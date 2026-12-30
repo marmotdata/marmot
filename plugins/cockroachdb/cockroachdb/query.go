@@ -186,44 +186,28 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them, and makes every function in them CockroachDB's own. Both end with the transaction.
+func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
+	if identity != "marmot" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'; SET LOCAL search_path = pg_catalog"); err != nil {
+		return fmt.Errorf("naming the connection: %w", err)
+	}
+	return nil
+}
+
 // readKeywords are the statements that only read. Anything else is refused before CockroachDB sees it: EXPLAIN of a write does not itself write, but ReadOnly is the only thing stopping the statement underneath, and autocommit_before_ddl shows that a CockroachDB default can quietly undermine that for a whole class of statement, so a write is never handed to the engine in the first place.
 var readKeywords = toSet("select", "with", "values", "table")
+
+// syntax is CockroachDB's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, nests: true, names: `"`, texts: `'`, escapesAfter: []string{"b", "e"}, tags: true}
 
 // isReadStatement reports whether a statement's first keyword, after any
 // comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+2:]
-		default:
-			end := strings.IndexFunc(rest, isNotASCIILetter)
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
-}
-
-func isASCIILetter(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
-}
-
-func isNotASCIILetter(r rune) bool {
-	return !isASCIILetter(r)
+	words, err := syntax.read(statement)
+	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
 }
 
 // refuseWrite reports why a statement cannot run as a Marmot data query, or nil when it can proceed to the engine for planning or execution.
@@ -240,7 +224,7 @@ func refuseWrite(statement string) error {
 // mutatingFunctions are built-in functions that mutate session or cluster state rather than compute a value from their arguments, keyed by their bare, unqualified name. A call to one is refused outright rather than merely marked Incomplete: Incomplete only widens the grant a plan needs, it does not stop the call from running, and a rolled-back transaction does not always undo a session-level change on CockroachDB, which a pooled connection then carries into the next caller's query.
 var mutatingFunctions = toSet("set_config", "setval", "setseed")
 
-// mutatingSchemaQualifiedFunctions are mutatingFunctions that only live outside pg_catalog. Unlike pg_catalog, crdb_internal is never implicitly searched, so these only ever appear schema-qualified and are matched on their full name rather than isMutatingFunctionCall's pg_catalog-stripping rule.
+// mutatingSchemaQualifiedFunctions are mutatingFunctions that only live outside pg_catalog. Unlike pg_catalog, crdb_internal is never implicitly searched, so these only ever appear schema-qualified. Any function of these names counts as one of them, whatever its schema.
 var mutatingSchemaQualifiedFunctions = toSet(
 	"crdb_internal.set_vmodule", "crdb_internal.set_trace_verbose",
 	"crdb_internal.reset_sql_stats", "crdb_internal.reset_activity_tables",
@@ -249,67 +233,12 @@ var mutatingSchemaQualifiedFunctions = toSet(
 	"crdb_internal.reset_multi_region_zone_configs_for_table",
 )
 
-// isMutatingFunctionCall reports whether a called name is one of mutatingFunctions or mutatingSchemaQualifiedFunctions, stripping a pg_catalog qualifier the same way isSafeFunction does before matching a bare name.
-func isMutatingFunctionCall(name string) bool {
-	lower := strings.ToLower(name)
-	if mutatingSchemaQualifiedFunctions[lower] {
-		return true
-	}
-	if rest, ok := strings.CutPrefix(lower, "pg_catalog."); ok {
-		lower = rest
-	}
-	if strings.Contains(lower, ".") {
-		return false
-	}
-	return mutatingFunctions[lower]
-}
-
 // callsMutatingFunction reports whether a statement calls a mutating function, ignoring comments and string literals so neither hides a call nor is mistaken for one. A statement it cannot read cleanly, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
 func callsMutatingFunction(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				i = len(statement)
-				continue
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case statement[i] == '\'':
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-
-	for _, m := range callPattern.FindAllStringSubmatch(code.String(), -1) {
-		if isMutatingFunctionCall(m[1]) {
-			return true
-		}
-	}
-	return false
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool {
+		return mutatingFunctions[name] || mutatingSchemaQualifiedFunctions["crdb_internal."+name]
+	})
 }
 
 // mutationNodes are the first words of an EXPLAIN (VERBOSE) node name that change data. DDL cannot appear inside a CTE or a square-bracket subquery, so isReadStatement already keeps it away from this plan, but these are checked unconditionally in case that screen is ever bypassed. The statement forms this really exists to catch are a writable CTE and the square-bracket form, such as "SELECT * FROM [INSERT INTO t ... RETURNING ...]", both of which plan as a normal read at the top with the write nested underneath.
@@ -485,7 +414,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, true)
 	if err != nil {
 		return nil, err
 	}
@@ -496,9 +425,12 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		planText, err := explainStatement(ctx, tx, req.Statement)
 		if err != nil {
-			return err
+			return explainMissing(err, config.QueryDatabase)
 		}
 
 		summary, err := parsePlan(planText)
@@ -539,7 +471,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		return err
 	}
 
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, false)
 	if err != nil {
 		return err
 	}
@@ -549,11 +481,20 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
-		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
 		}
-		defer rows.Close()
+		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
+		queryCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, err := tx.Query(queryCtx, req.Statement, pgx.QueryExecModeExec)
+		if err != nil {
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
+		}
+		defer func() {
+			stop()
+			rows.Close()
+		}()
 
 		typeMap := tx.Conn().TypeMap()
 		fields := rows.FieldDescriptions()
@@ -567,6 +508,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 
 		chunk := pluginsdk.QueryResultChunk{Columns: columns}
 		var sent int64
+		var full bool
 		for rows.Next() {
 			values, err := rows.Values()
 			if err != nil {
@@ -579,6 +521,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			chunk.Rows = append(chunk.Rows, values)
 			sent++
 			if req.MaxRows > 0 && sent >= req.MaxRows {
+				full = true
+				stop()
 				break
 			}
 			if len(chunk.Rows) >= executeChunkRows {
@@ -589,8 +533,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			}
 		}
 		rows.Close()
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+		if err := rows.Err(); err != nil && !full {
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		// Always emit the final chunk, even empty, so the schema reaches

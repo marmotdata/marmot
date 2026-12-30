@@ -88,9 +88,10 @@ func (r *PostgresMembershipRepository) CreateMemberships(ctx context.Context, ru
 	return nil
 }
 
+// DeleteMembershipsByAsset removes what is left of an asset that is gone. One that a run brought back meanwhile keeps its own.
 func (r *PostgresMembershipRepository) DeleteMembershipsByAsset(ctx context.Context, assetID string) error {
 	start := time.Now()
-	_, err := r.db.Exec(ctx, `DELETE FROM asset_rule_memberships WHERE asset_id = $1`, assetID)
+	_, err := r.db.Exec(ctx, `DELETE FROM asset_rule_memberships WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, assetID)
 	r.recorder.RecordDBQuery(ctx, "arm_delete_by_asset", time.Since(start), err == nil)
 	if err != nil {
 		return fmt.Errorf("deleting memberships by asset: %w", err)
@@ -174,6 +175,7 @@ func (r *PostgresMembershipRepository) GetExistingMembershipAssetIDs(ctx context
 	return existing, rows.Err()
 }
 
+// CreateTermMemberships links a rule's terms to the assets it matches, apart from a term that somebody took off an asset.
 func (r *PostgresMembershipRepository) CreateTermMemberships(ctx context.Context, ruleID string, termIDs []string, assetIDs []string) error {
 	if len(assetIDs) == 0 || len(termIDs) == 0 {
 		return nil
@@ -193,7 +195,8 @@ func (r *PostgresMembershipRepository) CreateTermMemberships(ctx context.Context
 		for _, termID := range termIDs {
 			_, err := tx.Exec(ctx, `
 				INSERT INTO asset_terms (asset_id, glossary_term_id, source)
-				VALUES ($1, $2, $3)
+				SELECT $1::text, ($2::text)::uuid, $3::text
+				WHERE NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1::text AND fields->'terms_off' ? LOWER($2::text))
 				ON CONFLICT (asset_id, glossary_term_id) DO NOTHING`,
 				assetID, termID, source)
 			if err != nil {
@@ -215,7 +218,7 @@ func (r *PostgresMembershipRepository) CreateTermMemberships(ctx context.Context
 func (r *PostgresMembershipRepository) DeleteTermMembershipsByAsset(ctx context.Context, assetID string) error {
 	start := time.Now()
 	_, err := r.db.Exec(ctx,
-		`DELETE FROM asset_terms WHERE asset_id = $1 AND source LIKE 'rule:%'`, assetID)
+		`DELETE FROM asset_terms WHERE asset_id = $1 AND source LIKE 'rule:%' AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, assetID)
 	r.recorder.RecordDBQuery(ctx, "arm_delete_terms_by_asset", time.Since(start), err == nil)
 	if err != nil {
 		return fmt.Errorf("deleting term memberships by asset: %w", err)

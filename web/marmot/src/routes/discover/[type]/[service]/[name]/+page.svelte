@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { isWebUrl } from '#lib/sanitize.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { setPageShows } from '#lib/assistant/onPage.ts';
 	import { getAssetQueryPreview } from '#lib/dataquery/api.ts';
+	import type { LineageEdge } from '#lib/lineage/types.ts';
 	import type { Asset, AssetTabCounts, EnrichedExternalLink } from '#lib/assets/types.ts';
 	import { setCrumbs, BladeSlot } from '#lib/mm/index.ts';
 	import {
@@ -19,8 +22,12 @@
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import AssetMetadata from '#components/asset/AssetMetadata.svelte';
 	import Lineage from '#components/lineage/Lineage.svelte';
-	import { flowNeighbourCount } from '#components/lineage/graph.ts';
+	import { flowNeighbourCount, keyNeighbourIds, partitionIds } from '#components/lineage/graph.ts';
+	import AssetTools from '#components/asset/AssetTools.svelte';
+	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
+	import AssetAccount from '#components/asset/AssetAccount.svelte';
 	import AssetContents from '#components/asset/AssetContents.svelte';
+	import { whatStays } from '#components/asset/contents.ts';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
 	import AssetEnvironmentsView from '#components/asset/AssetEnvironmentsView.svelte';
 	import AssetRunHistory from '#components/asset/AssetRunHistory.svelte';
@@ -28,17 +35,21 @@
 	import AssetQueryPanel from '#components/dataquery/AssetQueryPanel.svelte';
 	import SubscribeButton from '#components/asset/SubscribeButton.svelte';
 	import AssetPageBlade from '#components/asset/AssetPageBlade.svelte';
+	import AssetReplacement from '#components/asset/AssetReplacement.svelte';
 	import AssetOwnerPicker, { type AssetOwner } from '#components/asset/AssetOwnerPicker.svelte';
 	import AssetLinksEditor from '#components/asset/AssetLinksEditor.svelte';
 	import { linkIcon, providerKey } from '#components/asset/assetFormat.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatRelativeTime } from '#lib/utils/index.ts';
-	import { formatNumber } from '#lib/utils/format.ts';
+	import { formatDate, formatNumber } from '#lib/utils/format.ts';
+	import { formatBytes } from '#lib/settings/system.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import type { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import '@marmotdata/elements/code-sample.js';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	type TabId =
 		| 'documentation'
@@ -50,7 +61,8 @@
 		| 'queries'
 		| 'query'
 		| 'environments'
-		| 'contents';
+		| 'contents'
+		| 'tools';
 
 	interface TabDef {
 		id: TabId;
@@ -63,13 +75,24 @@
 	let enrichedLinks = $state<EnrichedExternalLink[]>([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
+	let missing = $state(false);
 
 	let owners: AssetOwner[] = $state([]);
 	let counts = $state<AssetTabCounts | null>(null);
+	let tools = $state<ToolsOfAsset['tools']>([]);
+	let managed = $state<ToolsOfAsset['managed_by']>([]);
 	let children: Asset[] = $state([]);
+	// The lineage one step around the asset
+	let around = $state<{ edges: LineageEdge[]; assets: Asset[] }>({ edges: [], assets: [] });
 	let parents: Asset[] = $state([]);
+	// The tables this one's keys lead to, and those whose keys lead to it
+	let pointsTo: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
 	let flowNeighbours = $state<number | null>(null);
+	// How many partitions the table has, which its Contents tab lists
+	let partitions = $state(0);
+	/** What the delete dialog says of what is in the asset. */
+	let staying = $state('');
 	let loadingChildren = $state(false);
 
 	let editingNotes = $state(false);
@@ -81,18 +104,25 @@
 
 	let deleteDialog = $state<MmConfirmDialog>();
 	let deleting = $state(false);
+	// The page of an agent that runs in Marmot, which this asset mirrors: deleting the asset would only bring it back
+	let agentHref = $derived.by(() => {
+		const id = asset?.metadata?.marmot_agent_id;
+		return typeof id === 'string' && id ? resolve('/agents/[id]', { id }) : '';
+	});
 
 	// The blade starts folded on tabs that need the width; a fold or unfold by hand holds until the tab changes.
 	let bladeOverride = $state<boolean | null>(null);
 
 	let canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
-	const canQueryData = auth.hasPermission('assets', 'query');
+	const canQueryData = $derived(auth.hasPermission('assets', 'query'));
 
 	let assetType = $derived(page.params.type ?? '');
 	let assetService = $derived(page.params.service ?? '');
 	let assetName = $derived(page.params.name ?? '');
 
 	let isAgent = $derived((asset?.type || '').toLowerCase() === 'agent');
+	// An agent that runs in Marmot lists its runs on its own page, so only agents that report from elsewhere have them here
+	let hasRuns = $derived(isAgent && !asset?.metadata?.marmot_agent_id);
 	// A knowledge entry has its own page under Knowledge, so the catalog view only shows when asked for with ?view=asset.
 	let isKnowledge = $derived(!!kindOfType(asset?.type, $knowledgeKinds));
 	$effect(() => {
@@ -130,7 +160,7 @@
 				label: m.discover_tab_runs(),
 				icon: 'play-arrow',
 				count: counts?.agent_runs || undefined,
-				show: isAgent
+				show: hasRuns
 			},
 			{
 				id: 'schema',
@@ -175,8 +205,16 @@
 				icon: 'folder-open',
 				count: children.length,
 				show:
-					driveProviders.has((a.providers?.[0] ?? '').toLowerCase()) &&
-					(children.length > 0 || parents.length > 0)
+					partitions > 0 ||
+					(driveProviders.has((a.providers?.[0] ?? '').toLowerCase()) &&
+						(children.length > 0 || parents.length > 0))
+			},
+			{
+				id: 'tools',
+				label: m.changes_tools_tab(),
+				icon: 'construction',
+				count: tools.length,
+				show: tools.length > 0
 			},
 			{ id: 'metadata', label: m.discover_tab_metadata(), icon: 'data-object', show: isAgent }
 		];
@@ -187,7 +225,7 @@
 	let activeTab = $derived.by((): TabId => {
 		const ids = tabs.map((t) => t.id);
 		if (requestedTab && ids.includes(requestedTab as TabId)) return requestedTab as TabId;
-		return isAgent ? 'runs' : isKnowledge ? 'documentation' : 'metadata';
+		return hasRuns ? 'runs' : isKnowledge ? 'documentation' : 'metadata';
 	});
 
 	const wideTabs = new Set<TabId>(['schema', 'lineage', 'runs', 'run-history', 'queries']);
@@ -244,9 +282,15 @@
 		try {
 			loading = true;
 			error = null;
+			missing = false;
 			const response = await fetchApi(
 				`/assets/lookup?${new URLSearchParams({ type: assetType, service: assetService, name: assetName })}`
 			);
+			if (response.status === 404) {
+				asset = null;
+				missing = true;
+				return;
+			}
 			if (!response.ok) {
 				throw new Error(m.discover_asset_fetch_error());
 			}
@@ -266,8 +310,12 @@
 	async function fetchChildren() {
 		if (!asset?.id || !asset?.mrn) {
 			children = [];
+			around = { edges: [], assets: [] };
 			parents = [];
+			pointsTo = [];
 			flowNeighbours = null;
+			partitions = 0;
+			staying = '';
 			return;
 		}
 		const self = asset.mrn;
@@ -284,14 +332,22 @@
 			const assets: Asset[] = (data.nodes || [])
 				.map((node: { asset?: Asset }) => node.asset)
 				.filter((a: Asset | undefined): a is Asset => !!a);
+			around = { edges: data.edges || [], assets };
 			children = assets.filter((a) => childMrns.has(a.mrn));
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
+			const keys = keyNeighbourIds(data.edges || [], self);
+			pointsTo = assets.filter((a) => keys.to.has(a.mrn));
 			flowNeighbours = flowNeighbourCount(data.edges || [], self);
+			partitions = partitionIds(data, self).size;
+			staying = whatStays(data, self);
 		} catch (err) {
 			console.error('Failed to fetch contents:', err);
 			children = [];
+			around = { edges: [], assets: [] };
 			parents = [];
 			flowNeighbours = null;
+			partitions = 0;
+			staying = '';
 		} finally {
 			loadingChildren = false;
 		}
@@ -308,6 +364,20 @@
 			counts = null;
 		}
 	}
+
+	// The tab is there only when a plugin's tool works on this asset, so a failure or a missing permission leaves the page as it was
+	async function fetchTools() {
+		if (!asset?.id || !auth.hasPermission('tool', 'use')) return;
+		const id = asset.id;
+		try {
+			const found = await getAssetTools(id);
+			if (asset?.id === id) ({ tools, managed_by: managed } = found);
+		} catch {
+			tools = [];
+		}
+	}
+
+	onAccessChange(fetchTools);
 
 	async function fetchOwners() {
 		if (!asset?.id) return;
@@ -348,19 +418,64 @@
 		}
 	}
 
-	async function saveTags(tags: string[]): Promise<boolean> {
-		if (!asset?.id) return false;
-		const response = await fetchApi(`/assets/${asset.id}`, {
-			method: 'PUT',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ tags })
-		});
-		if (!response.ok) {
+	let changingReplacement = $state(false);
+
+	// Without a table it takes back what was said
+	async function setReplacement(table?: string): Promise<boolean> {
+		const of = asset;
+		if (!of?.id || !canManageAssets) return false;
+		changingReplacement = true;
+		try {
+			const response = await fetchApi(`/assets/replaced-by/${encodeURIComponent(of.id)}`, {
+				method: table ? 'PUT' : 'DELETE',
+				body: table && JSON.stringify({ asset_id: table })
+			});
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) {
+				toasts.error(data.error || m.asset_page_replacement_error());
+				return false;
+			}
+			of.replaced = data.replaced;
+			return true;
+		} catch {
+			toasts.error(m.asset_page_replacement_error());
+			return false;
+		} finally {
+			changingReplacement = false;
+		}
+	}
+
+	// One tag at a time, as saving the whole list would leave on what a source sends and undo what others changed since the page was opened
+	let tagChanges: Promise<unknown> = Promise.resolve();
+
+	// Each waits for the one before it, so the list shown is the one the last change left
+	function changeTag(method: 'POST' | 'DELETE', tag: string): Promise<boolean> {
+		const id = asset?.id;
+		const change = tagChanges.then(() => sendTag(id, method, tag));
+		tagChanges = change;
+		return change;
+	}
+
+	async function sendTag(
+		id: string | undefined,
+		method: 'POST' | 'DELETE',
+		tag: string
+	): Promise<boolean> {
+		if (!id) return false;
+		try {
+			const response = await fetchApi(`/assets/tags/${id}`, {
+				method,
+				body: JSON.stringify({ tag })
+			});
+			if (!response.ok) throw new Error(String(response.status));
+			const tags = (await response.json()).tags ?? [];
+			// Another asset may be open by now
+			if (asset?.id === id) asset.tags = tags;
+			return true;
+		} catch {
 			toasts.error(m.asset_page_tags_save_error());
 			return false;
 		}
-		asset.tags = tags;
-		return true;
 	}
 
 	async function addTag(e: SubmitEvent) {
@@ -371,7 +486,7 @@
 			tagDraft = '';
 			return;
 		}
-		if (await saveTags([...(asset.tags ?? []), tag])) {
+		if (await changeTag('POST', tag)) {
 			tagDraft = '';
 			tagPopoverOpen = false;
 		}
@@ -428,7 +543,7 @@
 		}
 	}
 
-	// Size first, then freshness, as in "1,284 rows · Updated 5 hours ago".
+	// Size first, then freshness, as in "1,284 rows · 96 kB · Updated 5 hours ago".
 	let caption = $derived.by(() => {
 		if (!asset) return '';
 		const parts: string[] = [];
@@ -439,6 +554,7 @@
 				m.asset_size_rows({ count: asset.row_count, formatted: formatNumber(asset.row_count) })
 			);
 		}
+		if (asset.size_bytes != null) parts.push(formatBytes(asset.size_bytes));
 		if (asset.updated_at) {
 			parts.push(m.asset_page_caption_updated({ when: formatRelativeTime(asset.updated_at) }));
 		}
@@ -467,6 +583,11 @@
 			: ''
 	);
 
+	// So that a change Marmot makes to this asset, and to no other, says the page is out of date
+	$effect(() => {
+		if (asset) setPageShows(page.url.pathname, [asset.id, asset.mrn]);
+	});
+
 	$effect(() => {
 		if (assetType && assetService && assetName) {
 			fetchAsset();
@@ -480,6 +601,9 @@
 			fetchOwners();
 			fetchChildren();
 			fetchCounts();
+			tools = [];
+			// What it reads of the viewer's access is not to start all of this again
+			untrack(fetchTools);
 			editingNotes = false;
 		}
 	});
@@ -487,6 +611,18 @@
 
 {#if loading && !asset}
 	<mm-loading active caption={m.discover_asset_loading()}></mm-loading>
+{:else if missing}
+	<!-- The same for everybody and for any link, so it tells nobody whether there was ever something here. -->
+	<mm-empty-state
+		heading={m.discover_asset_missing_heading()}
+		description={m.discover_asset_missing_body()}
+		level={1}
+		seed={2}
+	>
+		<mm-button slot="action" icon="search" href={resolve('/discover')}>
+			{m.errors_search_catalog()}
+		</mm-button>
+	</mm-empty-state>
 {:else if error || !asset}
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		<mm-page-header heading={assetName}></mm-page-header>
@@ -547,14 +683,26 @@
 						{/if}
 					</div>
 				</div>
+			{:else if canManageAssets && !asset.user_description && !asset.description}
+				<!-- Stands where the description would, as quiet as the rows for owners, tags and links below it. -->
+				<mm-button
+					slot="description"
+					variant="ghost"
+					size="sm"
+					icon="add"
+					style="margin-inline-start: calc(-1 * var(--space-3))"
+					onclick={startEditingNotes}
+				>
+					{m.asset_page_add_description()}
+				</mm-button>
 			{/if}
 
-			{#each asset.tags ?? [] as tag (tag)}
+			{#each shownTags(asset.tags) as tag (tag)}
 				<mm-tag
 					slot="tags"
 					href={`${resolve('/discover')}?tags=${encodeURIComponent(tag)}`}
 					removable={canManageAssets}
-					onmm-remove={() => saveTags((asset?.tags ?? []).filter((t) => t !== tag))}
+					onmm-remove={() => changeTag('DELETE', tag)}
 				>
 					{tag}
 				</mm-tag>
@@ -620,6 +768,9 @@
 			{#if canManageAssets}
 				<span slot="links" style="display: contents">
 					<AssetLinksEditor bind:links={asset.external_links} assetId={asset.id} />
+					{#if isTable && !asset.is_stub && !asset.replaced}
+						<AssetReplacement {asset} onchoose={(table) => setReplacement(table.id)} />
+					{/if}
 				</span>
 			{/if}
 
@@ -639,7 +790,7 @@
 							{m.asset_page_edit_notes()}
 						</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item value="delete" icon="delete" danger>
+						<mm-menu-item value="delete" icon="delete" danger disabled={!!agentHref}>
 							{m.asset_page_delete_asset()}
 						</mm-menu-item>
 					</mm-menu>
@@ -651,6 +802,59 @@
 				</mm-button>
 			{/if}
 		</mm-page-header>
+
+		{#if agentHref}
+			<mm-callout tone="info" heading={m.agents_asset_banner_heading()}>
+				{m.agents_asset_banner_body()}
+				<mm-button slot="actions" size="sm" href={agentHref}>
+					{m.agents_asset_banner_action()}
+				</mm-button>
+			</mm-callout>
+		{/if}
+
+		{#if asset.protected_by_earlier && asset.tags?.includes('sensitive')}
+			<mm-callout tone="info" compact>{m.asset_page_sensitive_earlier()}</mm-callout>
+		{/if}
+
+		{#if asset.replaced}
+			{@const by = asset.replaced}
+			{@const path = discoverPath(by.mrn)}
+			<mm-callout tone="info" compact data-replaced>
+				{m.asset_page_replaced_by()}
+				<a class="mm-link" href={path ? resolve(discoverPathname(path)) : undefined}>{by.name}</a>.
+				{m.asset_page_replaced_said({ who: by.said_by, when: formatDate(by.said_at) })}
+				{#if by.confirmed_by}
+					{m.asset_page_replaced_confirmed({ who: by.confirmed_by })}
+				{:else if !by.confirmed}
+					{by.owned
+						? m.asset_page_replaced_unconfirmed_owner()
+						: m.asset_page_replaced_unconfirmed()}
+				{/if}
+				{#if canManageAssets}
+					{#if by.can_confirm}
+						<mm-button
+							slot="actions"
+							size="sm"
+							disabled={changingReplacement}
+							onclick={() => setReplacement(by.id)}
+						>
+							{m.common_confirm()}
+						</mm-button>
+					{/if}
+					<mm-button
+						slot="actions"
+						variant="ghost"
+						size="sm"
+						disabled={changingReplacement}
+						onclick={() => setReplacement()}
+					>
+						{m.glossary_undo()}
+					</mm-button>
+				{/if}
+			</mm-callout>
+		{/if}
+
+		<AssetAccount {asset} edges={around.edges} assets={around.assets} />
 
 		<div class="mm-stack" style="--mm-gap: var(--space-6)">
 			<!-- An asset has up to eleven tabs, so the count cap is lifted and tabs move into More only when the width runs out -->
@@ -682,11 +886,16 @@
 			{:else if activeTab === 'environments'}
 				<AssetEnvironmentsView environments={asset.environments ?? {}} />
 			{:else if activeTab === 'schema'}
-				<SchemaEditor {asset} />
+				<SchemaEditor {asset} {pointsTo} />
 			{:else if activeTab === 'run-history'}
 				<AssetRunHistory {asset} />
 			{:else if activeTab === 'contents'}
-				<AssetContents {children} {parents} loading={loadingChildren} />
+				<!-- The link to a table's partitions is far below this on a phone, so it leads to the id and the tabs stay in sight. -->
+				<div id="contents" style:scroll-margin-block-start="8rem">
+					<AssetContents {children} {parents} loading={loadingChildren} />
+				</div>
+			{:else if activeTab === 'tools'}
+				<AssetTools {tools} {managed} />
 			{:else if activeTab === 'lineage'}
 				<Lineage currentAsset={asset} />
 			{/if}
@@ -695,8 +904,16 @@
 
 	<!-- The Lineage tab opens its own node blade, so the asset blade steps aside there to keep one blade on screen. -->
 	{#if activeTab !== 'lineage'}
+		{@const shown = asset}
 		<BladeSlot label={m.asset_page_blade_heading()} persistent>
-			<AssetPageBlade {asset} collapsed={bladeCollapsed} oncollapse={(c) => (bladeOverride = c)} />
+			{#snippet children(inPage)}
+				<AssetPageBlade
+					asset={shown}
+					{inPage}
+					collapsed={bladeCollapsed}
+					oncollapse={(c) => (bladeOverride = c)}
+				/>
+			{/snippet}
 		</BladeSlot>
 	{/if}
 
@@ -708,6 +925,6 @@
 		loading={deleting}
 		onmm-confirm={onDeleteConfirm}
 	>
-		<mm-text variant="dense" block>{m.asset_page_delete_body()}</mm-text>
+		<mm-text variant="dense" block>{m.asset_page_delete_body()} {staying}</mm-text>
 	</mm-confirm-dialog>
 {/if}

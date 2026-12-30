@@ -126,8 +126,17 @@ function subjectOf(token: string): string | null {
 // The server counts a sign-in as recent for an hour; stopping short of that leaves time to use it
 const RECENT_SIGN_IN_MS = 55 * 60 * 1000;
 
-/** Whether this session was signed in recently enough for an action that asks for a recent sign-in. The server decides; this only saves asking the person when it is plain they must. */
+// Set when the server refused an action for want of a recent sign-in, until the person confirms it's them. The server's answer wins over anything this page works out from the token, so the next try asks first instead of being refused again.
+let serverAskedToConfirm = false;
+
+/** Records that the server answered reauth_required, so the next action that needs a recent sign-in confirms first. */
+export function markReauthRequired(): void {
+	serverAskedToConfirm = true;
+}
+
+/** Whether this session was signed in recently enough for an action that asks for a recent sign-in. The server decides; this only saves asking the person when it is plain they must, and once the server has refused it always asks. */
 export function signedInRecently(): boolean {
+	if (serverAskedToConfirm) return false;
 	const token = auth.getToken();
 	const iat = token ? claimsOf(token).iat : undefined;
 	if (typeof iat !== 'number') return false;
@@ -142,6 +151,8 @@ function adopt(token: unknown) {
 	if (!me || subjectOf(token) !== me) throw new StepUpError('other_user');
 	const previous = auth.getToken();
 	auth.setToken(token);
+	// A fresh sign-in is what the server asked for
+	serverAskedToConfirm = false;
 	// The new token replaces the old one, so the old one is revoked rather than left working until it expires. Best effort: this tab no longer uses it.
 	if (previous && previous !== token) {
 		fetch('/api/v1/users/sign-out', {

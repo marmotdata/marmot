@@ -109,6 +109,12 @@ func (h *Handler) requireTeamManage() func(http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 
+			// Owning the team is not enough for someone asking in a channel, whose audience does not own it.
+			if common.BeyondAudience(r.Context(), "teams", "manage") {
+				common.RespondError(w, http.StatusForbidden, "Permission denied: requires team owner or teams:manage permission")
+				return
+			}
+
 			teamID := r.PathValue("id")
 			if teamID == "" {
 				common.RespondError(w, http.StatusBadRequest, "Team ID is required")

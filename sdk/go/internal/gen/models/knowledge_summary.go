@@ -22,6 +22,14 @@ type KnowledgeSummary struct {
 	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
+	// CheckFailing is set on an entry with a check that is false, which is held back like one with a reason to look at it.
+	CheckFailing bool `json:"check_failing,omitempty"`
+
+	// Confirmed is the person who last set the entry in force with a status change, and when.
+	Confirmed struct {
+		KnowledgeConfirmation
+	} `json:"confirmed,omitempty"`
+
 	// effective from
 	EffectiveFrom string `json:"effective_from,omitempty"`
 
@@ -37,17 +45,26 @@ type KnowledgeSummary struct {
 	// owners
 	Owners []*KnowledgeOwner `json:"owners"`
 
+	// PassedOn is set on a suggested entry that waits for someone who may edit knowledge, after the person it came from has kept it.
+	PassedOn bool `json:"passed_on,omitempty"`
+
 	// review by
 	ReviewBy string `json:"review_by,omitempty"`
 
 	// review due
 	ReviewDue bool `json:"review_due,omitempty"`
 
+	// ReviewReason says why the entry has to be looked at now. Models are not given a fact that has one.
+	ReviewReason string `json:"review_reason,omitempty"`
+
 	// state
 	State KnowledgeState `json:"state,omitempty"`
 
 	// status
 	Status string `json:"status,omitempty"`
+
+	// Suggested is set on an entry Marmot suggested that nobody has confirmed. Only a list that asks for them holds any.
+	Suggested bool `json:"suggested,omitempty"`
 
 	// summary
 	Summary string `json:"summary,omitempty"`
@@ -60,6 +77,10 @@ type KnowledgeSummary struct {
 func (m *KnowledgeSummary) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateOwners(formats); err != nil {
 		res = append(res, err)
 	}
@@ -71,6 +92,14 @@ func (m *KnowledgeSummary) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeSummary) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -129,6 +158,10 @@ func (m *KnowledgeSummary) validateState(formats strfmt.Registry) error {
 func (m *KnowledgeSummary) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateOwners(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -140,6 +173,11 @@ func (m *KnowledgeSummary) ContextValidate(ctx context.Context, formats strfmt.R
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeSummary) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

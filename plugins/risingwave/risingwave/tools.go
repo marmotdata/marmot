@@ -513,7 +513,7 @@ func describeJob(ctx context.Context, conn *pgx.Conn, req pluginsdk.ToolRequest)
 	}
 
 	rows, err := conn.Query(ctx, `
-		SELECT fragment_id, array_to_string(flags, ','), distribution_type, parallelism, array_to_string(upstream_fragment_ids, ',')
+		SELECT fragment_id, pg_catalog.array_to_string(flags, ','), distribution_type, parallelism, pg_catalog.array_to_string(upstream_fragment_ids, ',')
 		FROM rw_catalog.rw_fragments WHERE table_id = $1 ORDER BY fragment_id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("reading fragments: %w", err)

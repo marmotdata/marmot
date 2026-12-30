@@ -4,9 +4,12 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // RunSummary run summary
@@ -35,6 +38,9 @@ type RunSummary struct {
 	// errors count
 	ErrorsCount int64 `json:"errors_count,omitempty"`
 
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
+
 	// Glossary counts are absent from runs that predate them, and from
 	// sources that curate no business terms.
 	GlossaryTermsCreated int64 `json:"glossary_terms_created,omitempty"`
@@ -54,17 +60,89 @@ type RunSummary struct {
 	// lineage updated
 	LineageUpdated int64 `json:"lineage_updated,omitempty"`
 
+	// missing
+	Missing *MissingAssets `json:"missing,omitempty"`
+
 	// total entities
 	TotalEntities int64 `json:"total_entities,omitempty"`
+
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this run summary
-func (m *RunSummary) Validate(_ strfmt.Registry) error {
+func (m *RunSummary) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateMissing(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this run summary based on context it is used
-func (m *RunSummary) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *RunSummary) validateMissing(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Missing) { // not required
+		return nil
+	}
+
+	if m.Missing != nil {
+		if err := m.Missing.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this run summary based on the context it is used
+func (m *RunSummary) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateMissing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *RunSummary) contextValidateMissing(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Missing != nil {
+
+		if typeutils.IsZero(m.Missing) { // not required
+			return nil
+		}
+
+		if err := m.Missing.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

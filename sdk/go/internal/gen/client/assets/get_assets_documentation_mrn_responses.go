@@ -54,7 +54,7 @@ func NewGetAssetsDocumentationMrnOK() *GetAssetsDocumentationMrnOK {
 //
 // OK
 type GetAssetsDocumentationMrnOK struct {
-	Payload []*models.Documentation
+	Payload []*models.AssetDocumentation
 }
 
 // IsSuccess returns true when this get assets documentation mrn OK response has a 2xx status code
@@ -97,7 +97,7 @@ func (o *GetAssetsDocumentationMrnOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/assets/documentation/{mrn}][%d] getAssetsDocumentationMrnOK %s", 200, payload)
 }
 
-func (o *GetAssetsDocumentationMrnOK) GetPayload() []*models.Documentation {
+func (o *GetAssetsDocumentationMrnOK) GetPayload() []*models.AssetDocumentation {
 	return o.Payload
 }
 

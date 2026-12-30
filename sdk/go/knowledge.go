@@ -70,7 +70,7 @@ type KnowledgeAboutOptions struct {
 	Cursor   string
 }
 
-// KnowledgeSaveInput sets an entry's typed record. Nil Links or Rules leave them as they are; an empty slice clears them.
+// KnowledgeSaveInput sets an entry's typed record. Nil Links or Rules leave them as they are; an empty slice clears them. A link saved with an empty Field keeps the field it names now; to clear it, save with no links first and then with the link.
 type KnowledgeSaveInput struct {
 	Status        string
 	Fields        map[string]any
@@ -177,7 +177,7 @@ func (s *KnowledgeService) Save(ctx context.Context, assetID string, in Knowledg
 	return resp.Payload, nil
 }
 
-// MarkReviewed records that an owner checked the entry is still true, and sets the next review date (YYYY-MM-DD, or empty for none).
+// MarkReviewed records that an owner checked the entry is still true, and sets the next review date (YYYY-MM-DD, or empty to keep the current one).
 func (s *KnowledgeService) MarkReviewed(ctx context.Context, assetID, nextReview string) (*KnowledgeEntry, error) {
 	p := knowledge.NewPostKnowledgeEntryReviewedParams().WithContext(ctx).WithAssetID(assetID).
 		WithRequest(&models.KnowledgeReviewedRequest{ReviewBy: nextReview})
@@ -269,7 +269,7 @@ func (s *KnowledgeService) Writeup(ctx context.Context, mrn string) ([]*DocsPage
 	return out, nil
 }
 
-// SetWriteup replaces the content of an entry's first documentation page, or creates it when there is none.
+// SetWriteup replaces the content of an entry's first documentation page, or creates it when there is none. Empty content leaves an existing page as it is; use ClearWriteup to empty it.
 func (s *KnowledgeService) SetWriteup(ctx context.Context, mrn, title, content string) (*DocsPage, error) {
 	pages, err := s.Writeup(ctx, mrn)
 	if err != nil {
@@ -277,7 +277,7 @@ func (s *KnowledgeService) SetWriteup(ctx context.Context, mrn, title, content s
 	}
 	if len(pages) > 0 {
 		p := docs.NewPutDocsPageParams().WithContext(ctx).WithPageID(pages[0].ID).
-			WithRequest(&models.DocsUpdatePageRequest{Content: content})
+			WithRequest(&models.DocsUpdatePageRequest{Content: unlessEmpty(content)})
 		resp, err := s.gen.Docs.PutDocsPage(p, nil)
 		if err != nil {
 			return nil, mapErr(err)
@@ -291,4 +291,16 @@ func (s *KnowledgeService) SetWriteup(ctx context.Context, mrn, title, content s
 		return nil, mapErr(err)
 	}
 	return resp.Payload, nil
+}
+
+// ClearWriteup empties the content of an entry's first documentation page, and does nothing when there is none.
+func (s *KnowledgeService) ClearWriteup(ctx context.Context, mrn string) error {
+	pages, err := s.Writeup(ctx, mrn)
+	if err != nil || len(pages) == 0 {
+		return err
+	}
+	p := docs.NewPutDocsPageParams().WithContext(ctx).WithPageID(pages[0].ID).
+		WithRequest(&models.DocsUpdatePageRequest{Content: new("")})
+	_, err = s.gen.Docs.PutDocsPage(p, nil)
+	return mapErr(err)
 }

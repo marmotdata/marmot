@@ -13,7 +13,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,13 +27,26 @@ import (
 
 // Response budgets keep one answer well under the 10,000-token size Claude Code warns about; longer content says what was left out and how to ask for it.
 const (
-	cardBudget        = 24000
-	docsBudget        = 9000
-	maxSchemaColumns  = 60
-	maxMetadataKeys   = 30
-	maxMetadataValue  = 200
-	maxQueryText      = 2000
-	maxListSummary    = 160
+	cardBudget = 24000
+	// assistantBudget is what a batch takes for Ask Marmot, whose model is given the first 16,000 characters of a result
+	assistantBudget = 15000
+	// cardEnd is left for a card's headings and next steps when the rest of it is shared out
+	cardEnd          = 500
+	docsBudget       = 9000
+	maxSchemaColumns = 80
+	maxColumnComment = 300
+	maxColumnKey     = 160
+	schemaBudget     = 9000
+	maxMetadataKeys  = 30
+	maxMetadataValue = 200
+	maxLongMetadata  = 2000
+	longBudget       = 8000
+	maxQueryText     = 2000
+	maxListSummary   = 160
+	// Terms of one name told at once, and the characters their definitions share
+	maxMeanings       = 10
+	meaningsBudget    = 10000
+	maxQuotedTitle    = 80
 	maxLineageInCard  = 12
 	maxLineageInTrace = 60
 )
@@ -96,6 +113,7 @@ const (
 	codePermission      = "permission_denied"
 	codeUnavailable     = "unavailable"
 	codeLimitExceeded   = "limit_exceeded"
+	codeInternal        = "internal"
 )
 
 // toolError is a failed call: a code, one line saying what went wrong and what to do, and real calls to try next.
@@ -104,6 +122,15 @@ func toolError(code, message string, next ...step) *mcpsdk.CallToolResult {
 	fmt.Fprintf(&b, "Error (%s): %s", code, message)
 	writeNext(&b, next...)
 	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(b.String())}}, IsError: true}
+}
+
+// notAllowed refuses what the user may not do, in words that can be passed on to them. An outside client may be set up by the person who grants access, so it hears the permission's name too; Ask Marmot's model gave that name to people who could do nothing with it.
+func notAllowed(ctx context.Context, what, permission, more string, next ...step) *mcpsdk.CallToolResult {
+	message := fmt.Sprintf("The user may not %s. Tell them so, and that an administrator can give them access.%s", what, more)
+	if !origin.IsAssistant(ctx) {
+		message += fmt.Sprintf(" The permission it takes is %s.", permission)
+	}
+	return toolError(codePermission, message, next...)
 }
 
 // withOutput attaches out as the structured content of an error result: the MCP SDK leaves an error result's structured content empty, so a tool whose error still carries data an agent should read, such as which ids were not found, sets it here.
@@ -181,6 +208,28 @@ func scrubAnswer(s string) string { return scrub(s, ' ') }
 // scrub is safetext.Scrub, which says what counts as invisible; the same pass cleans what a community plugin sends before it is stored.
 func scrub(s string, breakAs rune) string { return safetext.Scrub(s, breakAs) }
 
+// wentWrong is what a model reads when a call broke inside Marmot.
+const wentWrong = "Something went wrong inside Marmot, and this call was not finished. If it was to change something, check whether it did before you try again."
+
+// answerFaults gives a call that panics an answer: a tool's is an ordinary tool error, any other method's an error. The SDK runs calls on goroutines of its own, where nothing else would catch it.
+func answerFaults(principal auth.Principal) mcpsdk.Middleware {
+	return func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, req mcpsdk.Request) (res mcpsdk.Result, err error) {
+			about := fault.About{"method": method, "principal": principal.AuditSubject()}
+			call, isCall := req.(*mcpsdk.CallToolRequest)
+			if isCall {
+				about["tool"] = call.Params.Name
+			}
+			defer fault.Caught(about, "Answering an MCP call failed", func() {
+				if res, err = nil, fault.Err; isCall {
+					res, err = toolError(codeInternal, wentWrong), nil
+				}
+			})
+			return next(ctx, method, req)
+		}
+	}
+}
+
 // scrubToolResults runs scrubAnswer over every tool answer as it leaves the server, structured content included, so a tool that renders catalog text without the helpers above, such as one a build adds, still passes no invisible characters to the model.
 func scrubToolResults(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
@@ -198,6 +247,26 @@ func scrubToolResults(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			r.StructuredContent = scrubStructured(r.StructuredContent)
 		}
 		return r, nil
+	}
+}
+
+// withCautions gives the assistant what its model must be warned of in an answer beside the answer, where nothing the catalogue holds can write. Other clients read the same warnings in the text.
+func withCautions(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		if !origin.IsAssistant(ctx) {
+			return next(ctx, method, req)
+		}
+		ctx = caution.Collect(ctx)
+		res, err := next(ctx, method, req)
+		if r, ok := res.(*mcpsdk.CallToolResult); ok && r != nil {
+			if all := caution.Of(ctx); len(all) > 0 {
+				if r.Meta == nil {
+					r.Meta = mcpsdk.Meta{}
+				}
+				r.Meta[caution.Key] = all
+			}
+		}
+		return res, err
 	}
 }
 

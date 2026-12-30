@@ -25,6 +25,9 @@ type AssetContributionFields struct {
 	// external links
 	ExternalLinks []*AssetExternalLink `json:"external_links"`
 
+	// LinksOff are the links a source sends that somebody took off the asset. They stay off for as long as the source sends them, unless somebody adds them again.
+	LinksOff []*AssetExternalLink `json:"links_off"`
+
 	// metadata
 	Metadata any `json:"metadata,omitempty"`
 
@@ -55,6 +58,10 @@ func (m *AssetContributionFields) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateExternalLinks(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateLinksOff(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -94,11 +101,45 @@ func (m *AssetContributionFields) validateExternalLinks(formats strfmt.Registry)
 	return nil
 }
 
+func (m *AssetContributionFields) validateLinksOff(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LinksOff) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.LinksOff); i++ {
+		if m.LinksOff[i] == nil {
+			return validate.Required("links_off"+"."+strconv.Itoa(i), "body", m.LinksOff[i])
+		}
+
+		if m.LinksOff[i] != nil {
+			if err := m.LinksOff[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("links_off" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("links_off" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this asset contribution fields based on the context it is used
 func (m *AssetContributionFields) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateExternalLinks(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateLinksOff(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -126,6 +167,35 @@ func (m *AssetContributionFields) contextValidateExternalLinks(ctx context.Conte
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("external_links" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *AssetContributionFields) contextValidateLinksOff(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.LinksOff); i++ {
+
+		if m.LinksOff[i] != nil {
+
+			if typeutils.IsZero(m.LinksOff[i]) { // not required
+				continue
+			}
+
+			if err := m.LinksOff[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("links_off" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("links_off" + "." + strconv.Itoa(i))
 				}
 
 				return err

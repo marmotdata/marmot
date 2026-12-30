@@ -1,0 +1,104 @@
+# Marmot on your own machine:
+# docker compose up -d --wait
+# Open http://127.0.0.1:8080 and choose your password. If you come more than 30 minutes after the first start, that takes a link, which this prints:
+# docker compose exec marmot marmot setup-link
+# If port 8080 is taken, put MARMOT_PORT=8090 in a file called .env beside this one.
+# If Marmot does not start, this says why: docker compose logs
+# Once that is put right: docker compose up -d --wait --force-recreate
+name: marmot-up
+
+services:
+  # Makes a random database password the first time, then exits. The volume starts with the owner of /var/lib/marmot, so Marmot can read what is in it.
+  init:
+    image: ghcr.io/marmotdata/marmot:latest
+    command: ["init", "/var/lib/marmot/database-password"]
+    network_mode: none
+    volumes:
+      - secrets:/var/lib/marmot
+
+  postgres:
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # Comes back by itself after a reboot.
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marmot
+      POSTGRES_DB: marmot
+      POSTGRES_PASSWORD_FILE: /run/marmot/database-password
+    volumes:
+      - database:/var/lib/postgresql
+      - secrets:/run/marmot:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    # Over TCP, because while it sets itself up Postgres answers only on its socket.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "marmot", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 60
+
+  marmot:
+    image: ghcr.io/marmotdata/marmot:latest
+    restart: unless-stopped
+    # Only this machine can open Marmot.
+    ports:
+      - "127.0.0.1:${MARMOT_PORT:-8080}:${MARMOT_PORT:-8080}"
+    environment:
+      MARMOT_SERVER_PORT: ${MARMOT_PORT:-8080}
+      MARMOT_AUTH_SETUP_LINK: "true"
+      # What the setup page and the log tell people to run.
+      MARMOT_AUTH_SETUP_LINK_COMMAND: docker compose -p ${COMPOSE_PROJECT_NAME:-marmot-up} exec marmot marmot setup-link
+      MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
+      MARMOT_DATABASE_HOST: postgres
+      MARMOT_DATABASE_USER: marmot
+      MARMOT_DATABASE_PASSWORD_FILE: /run/marmot/database-password
+      MARMOT_DOCKER_ENDPOINT: ${MARMOT_SEES_DOCKER:+unix:///run/docker-proxy/docker.sock}
+    # Lets Marmot catalog what runs on this machine.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - files:/var/lib/marmot
+      - secrets:/run/marmot:ro
+      - docker:/run/docker-proxy:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Without a proxy, which Docker may have been told to give to every container.
+      test: ["CMD", "wget", "-Y", "off", "-q", "-O", "/dev/null", "http://127.0.0.1:${MARMOT_PORT:-8080}/readyz"]
+      interval: 2s
+      # Gives up before Marmot does, at two minutes, as the restart after that would begin the count again.
+      retries: 45
+
+  # Runs only after a yes to letting Marmot see what runs in Docker. It holds the Docker socket so that Marmot does not, and leaves out logs and the values of environment variables.
+  # To take the yes back, run this in this folder. What is cataloged already stays until you delete it:
+  # printf '\nMARMOT_SEES_DOCKER=\n' >> .env && docker compose up -d
+  docker-proxy:
+    image: ghcr.io/marmotdata/marmot:latest
+    # Compose removes it when this is 0. With scale instead, Compose 2.20 to 2.23 starts one.
+    deploy:
+      replicas: ${MARMOT_SEES_DOCKER:-0}
+    command: ["docker-proxy", "--listen", "unix:///var/lib/marmot/docker.sock", "--level", "${MARMOT_DOCKER_LEVEL:-catalog}"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    group_add: ["${MARMOT_DOCKER_GID:-0}"]
+    # Marmot reaches it through the volume, and nobody else does.
+    network_mode: none
+    volumes:
+      - docker:/var/lib/marmot
+      - type: bind
+        source: ${MARMOT_DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+
+volumes:
+  database:
+  # Holds the encryption key. Back it up with the database.
+  files:
+  # Holds only the socket through which Marmot asks docker-proxy.
+  docker:
+  # Holds only the database password. If this volume is lost, start again and then give the database the new password:
+  # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot" && docker compose up -d --wait
+  secrets:

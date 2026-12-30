@@ -75,12 +75,18 @@ type datasourceIndex struct {
 	byUID  map[string]*datasource
 	byName map[string]*datasource
 	def    *datasource
+	// places are the scopes that place worked out.
+	places map[string]string
+	// several are the scopes whose server holds the data of more than one cluster.
+	several map[string]bool
 }
 
 func indexDatasources(list []datasource) *datasourceIndex {
 	ix := &datasourceIndex{
-		byUID:  make(map[string]*datasource, len(list)),
-		byName: make(map[string]*datasource, len(list)),
+		byUID:   make(map[string]*datasource, len(list)),
+		byName:  make(map[string]*datasource, len(list)),
+		places:  make(map[string]string, len(list)),
+		several: make(map[string]bool),
 	}
 	for i := range list {
 		ds := &list[i]

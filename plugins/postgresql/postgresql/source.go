@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "postgresql",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "PostgreSQL",
 		Description:   "Discover databases, schemas, and tables from PostgreSQL instances",
 		Icon:          "postgresql",
@@ -68,7 +69,10 @@ type Config struct {
 	ExcludeSystemSchemas bool `json:"exclude_system_schemas" group:"Discovery" description:"Whether to exclude system schemas (pg_*)" default:"true"`
 
 	// Data query configuration
-	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries" default:"postgres"`
+	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the only database that holds tables. With tables in several databases, set it, or queries run against postgres."`
+
+	// queryDatabaseSet is whether the config names the query database, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 
 	// Tools configuration
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
@@ -98,6 +102,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -139,8 +145,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		config.SSLMode = "require"
 	}
 
-	if config.QueryDatabase == "" {
-		config.QueryDatabase = "postgres"
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
+		config.QueryDatabase = defaultQueryDatabase
 	}
 
 	// Go's zero value for a missing bool is false, so options documented as
@@ -205,11 +212,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}, fmt.Errorf("failed to discover databases: %w", err)
 	} else {
 		assets = append(assets, databaseAssets...)
-		if s.config.EnableMetrics {
-			statistics = append(statistics, databaseStats...)
-		}
+		statistics = append(statistics, databaseStats...)
 		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 	}
+	var unread []unreadDatabase
+	var views []*databaseViews
+	var notRead []pluginsdk.NotRead
 	for _, dbAsset := range databaseAssets {
 		if dbAsset.Type != "Database" {
 			continue
@@ -221,6 +229,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dbCtx, dbCancel := context.WithTimeout(ctx, 2*time.Minute)
 		if err := s.initConnection(dbCtx, dbName); err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to connect to database")
+			if !keptOut(err) {
+				unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
+			}
 			dbCancel()
 			continue
 		}
@@ -228,8 +239,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		objectAssets, err := s.discoverTablesAndViews(dbCtx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover tables and views")
+			unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
 		} else {
 			assets = append(assets, objectAssets...)
+			// What is still added to them is to reach the result
+			objectAssets = assets[len(assets)-len(objectAssets):]
 			log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
 
 			// Collect statistics if enabled
@@ -246,35 +260,60 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 					Type:   "CONTAINS",
 				})
 			}
+
+			partitions, err := s.discoverPartitions(dbCtx, dbName, objectAssets)
+			if err != nil {
+				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover which tables are partitions")
+				notRead = append(notRead, linksNotRead(objectAssets, "Table", "partitions", dbName, err)...)
+			}
+			lineages = append(lineages, partitions...)
 		}
 		if s.config.DiscoverForeignKeys {
 			log.Debug().Str("database", dbName).Msg("Starting foreign key discovery")
-			fkLineages, err := s.discoverForeignKeys(dbCtx, dbName)
+			fkLineages, keys, err := s.discoverForeignKeys(dbCtx, dbName)
 			if err != nil {
 				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
+				notRead = append(notRead, linksNotRead(objectAssets, "Table", "foreign keys", dbName, err)...)
 			} else {
+				addForeignKeys(objectAssets, keys)
 				lineages = append(lineages, fkLineages...)
 				log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 			}
 		}
 		log.Debug().Str("database", dbName).Msg("Starting view column-lineage discovery")
-		viewLineages, err := s.discoverViewLineage(dbCtx, dbName, objectAssets)
+		read, err := s.readViews(dbCtx, dbName, objectAssets)
 		if err != nil {
-			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view column lineage")
-		} else {
-			lineages = append(lineages, viewLineages...)
-			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
+			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover what the views read")
+			notRead = append(notRead, linksNotRead(objectAssets, "View", "views", dbName, err)...)
+		} else if read != nil {
+			views = append(views, read)
 		}
 		dbCancel()
+	}
+	if gone := s.droppedMeanwhile(ctx, unread); len(gone) > 0 {
+		unread = slices.DeleteFunc(unread, func(d unreadDatabase) bool { return gone[assetMRN(s.config, "Database", d.name)] })
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
+		statistics = slices.DeleteFunc(statistics, func(st pluginsdk.Statistic) bool { return gone[st.AssetMRN] })
+	}
+	// The SQL is read once every database has been, so that long SQL takes no time from the tables of the next.
+	var late []unreadView
+	for _, v := range views {
+		edges, unreadViews := v.lineage(ctx)
+		lineages, late = append(lineages, edges...), append(late, unreadViews...)
+		log.Debug().Str("database", v.database).Int("count", len(edges)).Msg("Discovered view column-lineage edges")
 	}
 	return &pluginsdk.DiscoveryResult{
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    slices.Concat(s.notReadParts(unread), notRead, viewsNotRead(late)),
 
 		ZoneBindings: bindings,
 	}, nil
 }
+
+// connectTimeout is how long one connection may take to be made. Tests shorten it.
+var connectTimeout = 15 * time.Second
 
 func (s *Source) initConnection(ctx context.Context, database string) error {
 	s.closeConnection()
@@ -301,6 +340,9 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	config.MinConns = 1
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
+	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
+	config.ConnConfig.ConnectTimeout = connectTimeout
+	tellErrorFromNoTLS(&config.ConnConfig.Config)
 
 	s.config.signIn(ctx, config)
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
@@ -344,7 +386,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		SELECT
 			datname AS database_name,
 			pg_catalog.pg_get_userbyid(datdba) AS owner,
-			pg_database_size(datname) AS size,
 			pg_catalog.shobj_description(d.oid, 'pg_database') AS description,
 			pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
 			datcollate AS collate,
@@ -360,7 +401,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 			datname
 	`
 
-	rows, err := s.pool.Query(ctx, query)
+	rows, err := readCatalog(ctx, s.pool, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
@@ -373,7 +414,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		var (
 			name            string
 			owner           string
-			size            int64
 			description     sql.NullString
 			encoding        string
 			collate         string
@@ -384,7 +424,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		)
 
 		if err := rows.Scan(
-			&name, &owner, &size, &description, &encoding,
+			&name, &owner, &description, &encoding,
 			&collate, &ctype, &isTemplate, &allowConn, &connectionLimit,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan database row")
@@ -394,7 +434,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		log.Debug().
 			Str("database", name).
 			Str("owner", owner).
-			Int64("size", size).
 			Msg("Found database")
 
 		metadata := make(map[string]interface{})
@@ -417,14 +456,14 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
-		statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size)})
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &name,
-			MRN:       &mrnValue,
-			Type:      "Database",
-			Providers: []string{"PostgreSQL"},
-			Metadata:  metadata,
-			Tags:      processedTags,
+			Name:        &name,
+			MRN:         &mrnValue,
+			Type:        "Database",
+			Providers:   []string{"PostgreSQL"},
+			Description: written(description.String),
+			Metadata:    metadata,
+			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "PostgreSQL",
 				LastSyncAt: time.Now(),
@@ -437,9 +476,26 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
 	}
+	if !s.config.EnableMetrics {
+		return assets, nil, nil
+	}
 
-	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, statistics, nil
+	kept := assets[:0]
+	for _, a := range assets {
+		size, dropped, err := s.databaseSize(ctx, *a.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		if dropped {
+			continue
+		}
+		kept = append(kept, a)
+		if size != nil {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: *a.MRN, MetricName: "asset.size_bytes", Value: float64(*size)})
+		}
+	}
+	log.Debug().Int("count", len(kept)).Msg("Discovered databases")
+	return kept, statistics, nil
 }
 
 func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]pluginsdk.Asset, error) {
@@ -451,25 +507,25 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
             n.nspname AS schema_name,
             c.relname AS name,
             CASE
-                WHEN c.relkind = 'r' THEN 'table'
+                WHEN c.relkind IN ('r', 'p') THEN 'table'
                 WHEN c.relkind = 'v' THEN 'view'
                 WHEN c.relkind = 'm' THEN 'materialized_view'
             END AS object_type,
             pg_catalog.pg_get_userbyid(c.relowner) AS owner,
-            c.reltuples AS estimated_row_count,
+            CASE WHEN c.relkind <> 'p' THEN c.reltuples END AS estimated_row_count,
             pg_catalog.obj_description(c.oid, 'pg_class') AS description
         FROM
             pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
         WHERE
-            c.relkind IN ('r', 'v', 'm')
+            c.relkind IN ('r', 'p', 'v', 'm')
             AND (n.nspname !~ '^pg_' OR NOT $1)
             AND n.nspname != 'information_schema'
         ORDER BY
             n.nspname, c.relname
     `
 
-	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(queryCtx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
 		return nil, fmt.Errorf("querying tables: %w", err)
 	}
@@ -534,15 +590,12 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 		}
 
 		var assetType string
-		var assetDesc string
 
 		switch objectType {
 		case "table":
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("PostgreSQL table %s.%s in database %s", schemaName, objectName, dbName)
 		case "view", "materialized_view":
 			assetType = "View"
-			assetDesc = fmt.Sprintf("PostgreSQL view %s.%s in database %s", schemaName, objectName, dbName)
 		default:
 			continue
 		}
@@ -556,7 +609,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"PostgreSQL"},
-			Description: &assetDesc,
+			Description: written(description.String),
 			Metadata:    metadata,
 			Schema:      make(map[string]string),
 			Tags:        processedTags,
@@ -617,38 +670,48 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
         n.nspname AS schema_name,
         c.relname AS table_name,
         a.attname AS column_name,
-        pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+        ` + shown(`pg_catalog.format_type(a.atttypid, a.atttypmod)`) + ` AS data_type,
         CASE WHEN a.attnotnull THEN false ELSE true END AS is_nullable,
-        pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS column_default,
+        ` + shown(`pg_catalog.pg_get_expr(d.adbin, d.adrelid)`) + ` AS column_default,
         CASE WHEN EXISTS (
             SELECT 1 FROM pg_catalog.pg_constraint con
             WHERE con.conrelid = a.attrelid
             AND a.attnum = ANY(con.conkey)
             AND con.contype = 'p'
         ) THEN true ELSE false END AS is_primary_key,
-        col_description(a.attrelid, a.attnum) AS comment
+        (SELECT said.description FROM pg_catalog.pg_description said
+         WHERE said.objoid = a.attrelid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = a.attnum) AS comment,
+        ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = a.atttypid ORDER BY e.enumsortorder) AS labels,
+        ARRAY(SELECT ` + shown(`pg_catalog.pg_get_constraintdef(con.oid)`) + ` FROM pg_catalog.pg_constraint con
+              WHERE con.conrelid = a.attrelid AND con.contype = 'c' AND con.convalidated AND con.conkey = ARRAY[a.attnum]
+              -- Under some collations a list with 'a' allows 'A' too, and PostgreSQL checks nothing in a foreign table
+              AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_collation col WHERE col.oid = a.attcollation AND pg_catalog.to_jsonb(col)->>'collisdeterministic' = 'false')
+              AND c.relkind <> 'f'
+              AND NOT (c.relhassubclass AND EXISTS (
+                  WITH RECURSIVE part AS (
+                      SELECT i.inhrelid FROM pg_catalog.pg_inherits i WHERE i.inhparent = c.oid
+                      UNION
+                      SELECT i.inhrelid FROM part JOIN pg_catalog.pg_inherits i ON i.inhparent = part.inhrelid)
+                  SELECT 1 FROM part JOIN pg_catalog.pg_class f ON f.oid = part.inhrelid WHERE f.relkind = 'f'))
+              ORDER BY con.conname) AS checks
     FROM
-        pg_catalog.pg_attribute a
-        JOIN pg_catalog.pg_class c ON a.attrelid = c.oid
-        JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
+        -- Two arrays and not a list of pairs, which PostgreSQL compares with every column one by one and which may hold no more than 65,535 values
+        ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[])) AS k(schema_name, table_name)
+        JOIN pg_catalog.pg_namespace n ON n.nspname = k.schema_name::name
+        JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = k.table_name::name
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
         LEFT JOIN pg_catalog.pg_attrdef d ON a.attrelid = d.adrelid AND a.attnum = d.adnum
     WHERE
         a.attnum > 0
         AND NOT a.attisdropped
-        AND (n.nspname, c.relname) IN (
-    `
+    ORDER BY n.nspname, c.relname, a.attnum`
 
-	placeholders := make([]string, 0, len(schemaTables))
-	params := make([]interface{}, 0, len(schemaTables)*2)
-
+	schemas, tables := make([]string, len(schemaTables)), make([]string, len(schemaTables))
 	for i, st := range schemaTables {
-		placeholders = append(placeholders, fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2))
-		params = append(params, st.schema, st.table)
+		schemas[i], tables[i] = st.schema, st.table
 	}
 
-	query += strings.Join(placeholders, ", ") + ") ORDER BY n.nspname, c.relname, a.attnum"
-
-	rows, err := s.pool.Query(queryCtx, query, params...)
+	rows, err := readCatalog(queryCtx, s.pool, query, schemas, tables)
 	if err != nil {
 		return nil, fmt.Errorf("querying bulk column information: %w", err)
 	}
@@ -666,11 +729,13 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 			columnDefault sql.NullString
 			isPrimaryKey  bool
 			comment       sql.NullString
+			labels        []string
+			checks        []string
 		)
 
 		if err := rows.Scan(
 			&schemaName, &tableName, &columnName, &dataType, &isNullable,
-			&columnDefault, &isPrimaryKey, &comment,
+			&columnDefault, &isPrimaryKey, &comment, &labels, &checks,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan column row")
 			continue
@@ -693,6 +758,10 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 			column["comment"] = comment.String
 		}
 
+		if allowed := allowedValues(columnName, labels, checks); len(allowed) > 0 {
+			column["allowed_values"] = allowed
+		}
+
 		if _, exists := result[key]; !exists {
 			result[key] = make([]interface{}, 0)
 		}
@@ -707,17 +776,27 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 	return result, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+// discoverForeignKeys reads the database's foreign keys once, as the edges between its tables and as each table's keys by MRN.
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, map[string][]foreignKey, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. One row per pair of tables, however many columns or constraints link them.
+	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. A key to a partitioned table also has a copy for each partition, which the server adds; a copy names its original in conparentid, read through JSON since PostgreSQL 10 has no such column.
 	query := `
-    SELECT DISTINCT
+    SELECT
         sn.nspname AS source_schema,
         sc.relname AS source_table,
         tn.nspname AS target_schema,
-        tc.relname AS target_table
+        tc.relname AS target_table,
+        con.conname AS name,
+        ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+              ORDER BY k.position) AS source_columns,
+        ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+              ORDER BY k.position) AS target_columns,
+        EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
+                WHERE original.oid = (pg_catalog.to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
     FROM
         pg_catalog.pg_constraint con
         JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
@@ -728,19 +807,25 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
         con.contype = 'f'
         AND (sn.nspname !~ '^pg_' OR NOT $1)
         AND sn.nspname != 'information_schema'
-    ORDER BY 1, 2, 3, 4
+    ORDER BY 1, 2, 3, 4, 5
 `
 
-	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(queryCtx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := map[string][]foreignKey{}
+	linked := map[string]bool{}
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var (
+			sourceSchema, sourceTable, targetSchema, targetTable string
+			key                                                  foreignKey
+			isCopy                                               bool
+		)
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &key.Name, &key.Columns, &key.ReferencedColumns, &isCopy); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
@@ -752,18 +837,27 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		lineages = append(lineages, pluginsdk.LineageEdge{
+		edge := pluginsdk.LineageEdge{
 			Source: assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable),
 			Target: assetMRN(s.config, "Table", dbName, targetSchema, targetTable),
 			Type:   "FOREIGN_KEY",
-		})
+		}
+		if !isCopy {
+			key.ReferencedTable = targetSchema + "." + targetTable
+			keys[edge.Source] = append(keys[edge.Source], key)
+		}
+		// One edge per pair of tables, however many keys link them, and none from a table to itself.
+		if pair := edge.Source + " " + edge.Target; edge.Source != edge.Target && !linked[pair] {
+			linked[pair] = true
+			lineages = append(lineages, edge)
+		}
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset) []pluginsdk.Statistic {
@@ -773,16 +867,22 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 		SELECT
 			n.nspname || '.' || c.relname as table_name,
 			c.reltuples::bigint as row_count,
-			(SELECT COUNT(*) FROM information_schema.columns
+			(SELECT pg_catalog.count(*) FROM information_schema.columns
 			 WHERE table_schema = n.nspname AND table_name = c.relname) as column_count,
-			pg_total_relation_size(c.oid) as total_size_bytes
+			pg_catalog.pg_total_relation_size(c.oid) as total_size_bytes,
+			c.relkind = 'p' as is_partitioned
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relkind = 'r'
+		WHERE c.relkind IN ('r', 'p')
 		  AND n.nspname NOT LIKE 'pg_%'
 		  AND n.nspname != 'information_schema'`
 
-	rows, err := s.pool.Query(ctx, query)
+	partitioned, err := readAgain(func() (map[string]*partitionedTable, error) { return s.readPartitioned(ctx) })
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to read partitions, so partitioned tables have no row count or size")
+	}
+
+	rows, err := readCatalog(ctx, s.pool, query)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to collect table statistics")
 		return statistics
@@ -804,17 +904,36 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 
 	for rows.Next() {
 		var tableName string
-		var rowCount, columnCount, sizeBytes int64
+		var rowCount, columnCount int64
+		var size *int64
+		var isPartitioned bool
 
-		if err := rows.Scan(&tableName, &rowCount, &columnCount, &sizeBytes); err != nil {
+		if err := rows.Scan(&tableName, &rowCount, &columnCount, &size, &isPartitioned); err != nil {
 			continue
 		}
+		// The table was dropped after the query began.
+		if size == nil {
+			continue
+		}
+		sizeBytes := *size
 
 		assetMRN, ok := assetMap[tableName]
 		if !ok {
 			continue
 		}
 
+		statistics = append(statistics, pluginsdk.Statistic{
+			AssetMRN:   assetMRN,
+			MetricName: "asset.column_count",
+			Value:      float64(columnCount),
+		})
+		if isPartitioned {
+			held, ok := partitioned[tableName]
+			if !ok {
+				continue
+			}
+			rowCount, sizeBytes = held.rows, held.size
+		}
 		statistics = append(statistics,
 			pluginsdk.Statistic{
 				AssetMRN:   assetMRN,
@@ -823,108 +942,16 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 			},
 			pluginsdk.Statistic{
 				AssetMRN:   assetMRN,
-				MetricName: "asset.column_count",
-				Value:      float64(columnCount),
-			},
-			pluginsdk.Statistic{
-				AssetMRN:   assetMRN,
 				MetricName: "asset.size_bytes",
 				Value:      float64(sizeBytes),
 			},
 		)
 	}
+	if err := rows.Err(); err != nil {
+		log.Warn().Err(err).Msg("Failed to read all table statistics")
+	}
 
 	return statistics
-}
-
-// FetchSampleData implements the DataFetcher interface to retrieve sample data from a PostgreSQL table
-func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig, a *pluginsdk.Asset) ([]string, [][]interface{}, error) {
-	if a == nil || a.Metadata == nil {
-		return nil, nil, fmt.Errorf("asset or asset metadata is nil")
-	}
-
-	parsedConfig, err := pluginsdk.UnmarshalConfig[Config](config)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parsing plugin config: %w", err)
-	}
-	s.config = parsedConfig
-
-	database, _ := a.Metadata["database"].(string)
-	schema, _ := a.Metadata["schema"].(string)
-	table, _ := a.Metadata["table_name"].(string)
-
-	if database == "" {
-		return nil, nil, fmt.Errorf("could not determine database from asset metadata")
-	}
-	if table == "" && a.Name != nil {
-		table = *a.Name
-	}
-	if schema == "" {
-		return nil, nil, fmt.Errorf("could not determine schema from asset metadata")
-	}
-	if table == "" {
-		return nil, nil, fmt.Errorf("could not determine table name from asset metadata")
-	}
-
-	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	if err := s.initConnection(fetchCtx, database); err != nil {
-		return nil, nil, fmt.Errorf("connecting to database %s: %w", database, err)
-	}
-	defer s.closeConnection()
-
-	query := fmt.Sprintf(
-		"SELECT * FROM %s.%s LIMIT 20",
-		pgx.Identifier{schema}.Sanitize(),
-		pgx.Identifier{table}.Sanitize(),
-	)
-
-	log.Debug().
-		Str("database", database).
-		Str("schema", schema).
-		Str("table", table).
-		Msg("Fetching sample data")
-
-	rows, err := s.pool.Query(fetchCtx, query)
-	if err != nil {
-		return nil, nil, fmt.Errorf("querying table: %w", err)
-	}
-	defer rows.Close()
-
-	fieldDescriptions := rows.FieldDescriptions()
-	columnNames := make([]string, len(fieldDescriptions))
-	for i, fd := range fieldDescriptions {
-		columnNames[i] = string(fd.Name)
-	}
-
-	var dataRows [][]interface{}
-	for rows.Next() {
-		values, err := rows.Values()
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to scan row, skipping")
-			continue
-		}
-
-		// Convert pgx-specific types to JSON-friendly formats
-		convertedValues := make([]interface{}, len(values))
-		for i, val := range values {
-			convertedValues[i] = convertPgxValue(val)
-		}
-
-		dataRows = append(dataRows, convertedValues)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("iterating rows: %w", err)
-	}
-
-	log.Debug().
-		Int("columns", len(columnNames)).
-		Int("rows", len(dataRows)).
-		Msg("Successfully fetched sample data")
-
-	return columnNames, dataRows, nil
 }
 
 // convertPgxValue converts PostgreSQL-specific types to JSON-friendly formats
@@ -963,4 +990,12 @@ func convertPgxValue(val interface{}) interface{} {
 		// For other types, return as is
 		return val
 	}
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

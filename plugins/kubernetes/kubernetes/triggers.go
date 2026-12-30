@@ -147,7 +147,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 			Name:        triggerCustomCondition,
 			Version:     1,
 			Title:       "Custom condition",
-			Description: "Fires once per object when a CEL expression the runner's operator wrote has been true of it for for_minutes. The expression sees the object as `object` and must return a bool; it is compiled when the watch starts, and one that does not compile or return a bool stops the watch from starting. An evaluation error counts as false.",
+			Description: "Fires once per object when a CEL expression set with the trigger has been true of it for for_minutes. The expression sees the object as `object` and must return a bool; it is compiled when the watch starts, and one that does not compile or return a bool stops the watch from starting. An evaluation error counts as false.",
 			Targets:     []pluginsdk.TargetKind{kindPod, kindDeployment, kindStatefulSet, kindDaemonSet, kindJob, kindCronJob, kindNode, kindPVC, kindAutoscaler},
 			Params: []pluginsdk.ToolParam{
 				{Name: "kind", Description: "Kind of object to watch", Type: pluginsdk.ParamEnum, Required: true, Enum: customKinds},
@@ -228,7 +228,7 @@ func newWatchClient(config *Config) (k8s.Interface, error) {
 	}
 	imp := restConfig.Impersonate
 	if imp.UserName != "" || imp.UID != "" || len(imp.Groups) > 0 || len(imp.Extra) > 0 {
-		return nil, fmt.Errorf("the kubeconfig impersonates %q, which triggers never do: use the runner's own credentials", imp.UserName)
+		return nil, fmt.Errorf("the kubeconfig impersonates %q, which triggers never do: use a kubeconfig that does not", imp.UserName)
 	}
 	restConfig = rest.CopyConfig(restConfig)
 	restConfig.UserAgent = "marmot-plugin-kubernetes/triggers"

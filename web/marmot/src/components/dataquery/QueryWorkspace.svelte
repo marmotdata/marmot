@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Room, squeezed } from '#lib/mm/room.svelte.ts';
 	import { loadPluginIcons, pluginIcons, pluginLogo, sqlDialect } from '#lib/plugins/logo.ts';
 	import { mrnShortName } from '#lib/mrn.ts';
 	import { onMount, untrack } from 'svelte';
@@ -24,6 +25,7 @@
 		listQuerySources,
 		listQuerySourceTables,
 		QueryRefusedError,
+		SourceUnavailableError,
 		requestQueryAccess,
 		runQuery
 	} from '#lib/dataquery/api.ts';
@@ -43,6 +45,8 @@
 		QuerySourceTable
 	} from '#lib/dataquery/types.ts';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { setPageDetail } from '#lib/assistant/pageContext.ts';
 	import QueryDetail from './QueryDetail.svelte';
 	import QueryEmptyState from './QueryEmptyState.svelte';
 	import SavedQueries from './SavedQueries.svelte';
@@ -78,11 +82,24 @@
 
 	let source = $state('');
 	let statement = $state('');
+
+	// Marmot, asked from this page, sees the source and the SQL in the editor
+	$effect(() => {
+		setPageDetail(
+			page.url.pathname,
+			statement.trim()
+				? `Source: ${source || 'none chosen'}\nSQL in the editor:\n${statement}`
+				: `Source: ${source || 'none chosen'}\nThe editor is empty.`
+		);
+	});
+
 	let maxRows = $state(1000);
 	let running = $state(false);
 	let result = $state<QueryResult | null>(null);
 	let denied = $state('');
 	let refusal = $state<QueryRefusal | null>(null);
+	// Lacking the permission itself is put right by a role, not by changing the query
+	let needsAnalyst = $derived(refusal?.rule === 'permission');
 	let accessRequested = $state(false);
 	let requestingAccess = $state(false);
 	let cancelled = $state(false);
@@ -93,6 +110,10 @@
 	let progressTimer: ReturnType<typeof setInterval> | undefined;
 	let failure = $state('');
 	let unreachable = $state('');
+	// Why the source answers no queries and who can change that, in the server's words
+	let unavailable = $state('');
+	// The pipeline whose settings put that right, when this person may change them
+	let settingsOf = $state('');
 	// Marmot answered 503 because it is still loading plugins after a restart, which clears on its own
 	let starting = $state(false);
 	let sqlError = $state<SqlError | null>(null);
@@ -104,7 +125,19 @@
 	let editor = $state<MmSqlEditor>();
 
 	let explorerOpen = $state(true);
-	let wide = $state(true);
+	const phone = new Room(767, 0);
+	// Beside the open Ask Marmot panel the list stands above the editor and only when asked for, which is no choice for later
+	const beside = $derived(!phone.current && squeezed(767));
+	let explorerBeside = $state(false);
+	const explorerShown = $derived(!phone.current && (beside ? explorerBeside : explorerOpen));
+	// The pane has one size for both ways the list can stand, so each way's own is kept here
+	let explorerWidth = $state(Number(readStored('marmot.query.explorer-width')) || 336);
+	let explorerHeight = $state(240);
+	// Once shown the list is only hidden, so what is typed and opened in it stays
+	let explorerUsed = $state(false);
+	$effect.pre(() => {
+		if (explorerShown) explorerUsed = true;
+	});
 	// Below these toolbar widths (in rem, so a narrow pane beside a blade counts and not only a narrow viewport) the toolbar drops the shortcut hint and the Format SQL text, then the Run query text, so the row limit and run controls keep one line
 	const COMPACT_BELOW = 36;
 	const TIGHT_BELOW = 23;
@@ -329,6 +362,8 @@
 		cancelled = false;
 		failure = '';
 		unreachable = '';
+		unavailable = '';
+		settingsOf = '';
 		starting = false;
 		sqlError = null;
 		recordId = '';
@@ -393,6 +428,9 @@
 				refusal = e.refusal;
 				denied = readableReason(e.refusal.reason || message);
 				recordId = e.refusal.query_id ?? '';
+			} else if (e instanceof SourceUnavailableError) {
+				unavailable = readableReason(message);
+				settingsOf = e.pipelineId ?? '';
 			} else if (controller.signal.aborted || (e instanceof ApiError && e.status === 409))
 				cancelled = true;
 			else if (e instanceof ApiError && e.status === 403) denied = readableReason(message);
@@ -477,6 +515,10 @@
 	}
 
 	function toggleExplorer() {
+		if (beside) {
+			explorerBeside = !explorerBeside;
+			return;
+		}
 		explorerOpen = !explorerOpen;
 		store(EXPLORER_KEY, explorerOpen ? '1' : '0');
 	}
@@ -487,11 +529,15 @@
 		// A wrapped toolbar is taller, which can bring in the pane's scrollbar and narrow the toolbar, so without the hysteresis the modes would flip on every frame at the threshold
 		const mode = (on: boolean, width: number, below: number) =>
 			width < below ? true : width >= below + TOOLBAR_HYSTERESIS ? false : on;
+		let last = 0;
 		const check = () => {
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 			const width = bar.getBoundingClientRect().width / rem;
-			toolbarCompact = mode(toolbarCompact, width, COMPACT_BELOW);
-			toolbarTight = mode(toolbarTight, width, TIGHT_BELOW);
+			// No scrollbar moves it this far, so the layout around it changed, such as the list leaving its side, and the modes start afresh
+			const moved = Math.abs(width - last) >= TOOLBAR_HYSTERESIS;
+			last = width;
+			toolbarCompact = mode(!moved && toolbarCompact, width, COMPACT_BELOW);
+			toolbarTight = mode(!moved && toolbarTight, width, TIGHT_BELOW);
 		};
 		const ro = new ResizeObserver(check);
 		ro.observe(bar);
@@ -502,20 +548,20 @@
 
 	onMount(() => {
 		explorerOpen = readStored(EXPLORER_KEY) !== '0';
-		const mq = window.matchMedia('(min-width: 768px)');
-		wide = mq.matches;
-		const onChange = () => (wide = mq.matches);
-		mq.addEventListener('change', onChange);
 		if (initialStatement) setStatement(initialStatement);
 		loadMyAccess();
-		loadSources();
-		loadRecent().then(() => {
-			const name = initialSource || recent.find((q) => q.decision === 'allowed')?.source_name || '';
+		const listed = loadSources();
+		loadRecent().then(async () => {
+			let name = initialSource || recent.find((q) => q.decision === 'allowed')?.source_name || '';
+			if (!name) {
+				await listed;
+				// Nothing to choose between, and the person may have chosen while the list loaded
+				if (!source && sources.length === 1) name = sources[0].name;
+			}
 			if (name) selectSource(name);
 			if (autoRun && initialStatement) run(initialStatement);
 		});
 		return () => {
-			mq.removeEventListener('change', onChange);
 			stopProgress();
 		};
 	});
@@ -579,10 +625,14 @@
 					? m.dataquery_workspace_denied_permission_heading()
 					: m.dataquery_workspace_denied_heading()}
 			>
-				<span class="reason">{denied}</span>
-				{refusal.needed
-					? m.dataquery_workspace_denied_ask({ needed: refusal.needed })
-					: m.dataquery_workspace_denied_next()}
+				{#if needsAnalyst}
+					{m.dataquery_workspace_denied_analyst()}
+				{:else}
+					<span class="reason">{denied}</span>
+					{refusal.needed
+						? m.dataquery_workspace_denied_ask({ needed: refusal.needed })
+						: m.dataquery_workspace_denied_next()}
+				{/if}
 				<mm-button
 					slot="actions"
 					size="sm"
@@ -659,6 +709,23 @@
 			false,
 			true
 		)}
+	{:else if unavailable}
+		<div class="pad mm-stack">
+			<mm-callout tone="danger" heading={m.dataquery_workspace_unavailable_heading({ source })}>
+				<span class="reason">{unavailable}</span>
+				{#if settingsOf}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="secondary"
+						icon="settings"
+						href={resolve('/pipelines/[id]/edit', { id: settingsOf })}
+					>
+						{m.dataquery_workspace_unavailable_settings()}
+					</mm-button>
+				{/if}
+			</mm-callout>
+		</div>
 	{:else if failure}
 		{@render callout(
 			m.dataquery_workspace_failed_heading({ source }),
@@ -747,12 +814,12 @@
 			class:compact={toolbarCompact}
 			bind:this={toolbarEl}
 		>
-			{#if wide}
+			{#if !phone.current}
 				<mm-button
 					variant="ghost"
-					icon={explorerOpen ? 'left-panel-close' : 'left-panel-open'}
+					icon={explorerShown ? 'left-panel-close' : 'left-panel-open'}
 					label={m.dataquery_workspace_toggle_explorer()}
-					pressed={explorerOpen ? 'true' : 'false'}
+					pressed={explorerShown ? 'true' : 'false'}
 					onclick={toggleExplorer}
 				></mm-button>
 			{/if}
@@ -911,14 +978,20 @@
 {#if sourcesLoaded && !sourcesError && sourcesTotal === 0}
 	<QueryEmptyState />
 {:else if sourcesLoaded}
-	{#if wide && explorerOpen}
-		<mm-split-pane
-			label={m.dataquery_workspace_resize_explorer()}
-			default-position={336}
-			min-start={240}
-			storage-key="marmot.query.explorer-width"
-			class="fill"
-		>
+	<mm-split-pane
+		label={m.dataquery_workspace_resize_explorer()}
+		orientation={beside ? 'vertical' : 'horizontal'}
+		default-position={beside ? 240 : 336}
+		position={beside ? explorerHeight : explorerWidth}
+		min-start={beside ? 160 : 240}
+		storage-key={beside ? '' : 'marmot.query.explorer-width'}
+		class={['fill', beside && 'stacked', !explorerShown && 'alone']}
+		onmm-resize={(e: CustomEvent<{ position: number }>) => {
+			if (beside) explorerHeight = e.detail.position;
+			else explorerWidth = e.detail.position;
+		}}
+	>
+		{#if explorerUsed}
 			<div slot="start" class="fill">
 				<SourceExplorer
 					{sources}
@@ -935,11 +1008,9 @@
 					onColumns={addColumns}
 				/>
 			</div>
-			<div slot="end" class="fill">{@render workspace()}</div>
-		</mm-split-pane>
-	{:else}
-		{@render workspace()}
-	{/if}
+		{/if}
+		<div slot="end" class="fill">{@render workspace()}</div>
+	</mm-split-pane>
 {/if}
 
 {#if detailId}
@@ -947,10 +1018,21 @@
 {/if}
 
 <style>
+	.alone::part(start),
+	.alone::part(separator) {
+		display: none;
+	}
+	.alone::part(end) {
+		grid-area: 1 / 1 / -1 / -1;
+	}
 	.fill {
 		display: block;
 		block-size: 100%;
 		min-block-size: 0;
+	}
+	/* The pane measures itself only when its size changes, so turning it has to change its height */
+	.stacked {
+		block-size: calc(100% - 1px);
 	}
 
 	.main {
@@ -1032,7 +1114,7 @@
 		max-inline-size: 40rem;
 	}
 
-	@media (max-width: 767px) {
+	@container (max-width: 767px) {
 		.toolbar {
 			padding: var(--space-3) var(--space-4);
 		}

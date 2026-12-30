@@ -43,6 +43,8 @@ Rejected decisions stay findable, so nobody proposes the same thing again.
 
 The entry opens with its write-up already outlined. Write under each heading, and change the headings if they don't fit.
 
+You can also [ask Marmot](ask-marmot.md) to write one, such as "write down what we decided here". It shows you the whole entry first and saves a draft once you approve it.
+
 To change the details later, select **Edit details** on the entry.
 
 ## Status and review
@@ -79,7 +81,7 @@ On any asset's page, **Knowledge that applies here** lists the entries that cove
 
 To see them all, select **See all** under the list. The page that opens lists every entry about the asset, and you can filter by kind, status, **How it applies** and **Owning team**.
 
-To look something up without starting from an asset, search from the Knowledge home or select **Browse all**. Search matches titles, summaries, details and write-ups, and finds words as you type them, so "expen pol" finds the expenses policy.
+To look something up without starting from an asset, search from the Knowledge home or select **Browse all**. Search matches titles, summaries, details, write-ups and [text from your sources](MCP/index.md#text-from-your-sources), and finds words as you type them, so "expen pol" finds the expenses policy.
 
 ## From the CLI
 
@@ -113,7 +115,7 @@ An assistant connected to the [MCP server](MCP/index.md) gets these tools for kn
 
 - `search_knowledge` finds entries by words or kind, or, given a repository, service or table, every entry that applies to it, including inherited and rule-matched ones.
 - `read_knowledge` reads one entry in full: its status, owners, details, what it covers and its write-up. Long write-ups come back in parts by section.
-- `create_knowledge` saves something to knowledge, such as the steps that fixed an incident. It's only offered to identities with `assets:manage`. The assistant shows a preview first and saves only after the user approves it, the entry starts as a draft for someone to review, and text that looks like a password or key is refused.
+- `create_knowledge` saves something to knowledge, such as the steps that fixed an incident. It's only offered to identities with `assets:manage`. The assistant shows a preview first and saves only after the user approves it, the entry starts as a draft for someone to review, and text that holds a key, or an address with a password in it, is refused.
 
 The server tells connected assistants to check knowledge before they write docs, copy, UI or code for your company, and to say which entries they relied on. Superseded and retired entries are left out of searches unless the assistant asks for them, and reading one names the entry that replaced it.
 

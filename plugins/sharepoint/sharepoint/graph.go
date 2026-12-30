@@ -148,12 +148,16 @@ func (c *column) dataType() string {
 }
 
 type sitePage struct {
-	ID             string      `json:"id"`
-	Name           string      `json:"name"`
-	Title          string      `json:"title"`
-	Description    string      `json:"description"`
-	WebURL         string      `json:"webUrl"`
-	PageLayout     string      `json:"pageLayout"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	WebURL      string `json:"webUrl"`
+	PageLayout  string `json:"pageLayout"`
+	// PublishingState tells a published page from a draft, which only those who may edit the site see.
+	PublishingState struct {
+		Level string `json:"level"`
+	} `json:"publishingState"`
 	CreatedBy      identitySet `json:"createdBy"`
 	LastModifiedBy identitySet `json:"lastModifiedBy"`
 	CanvasLayout   *struct {
@@ -172,6 +176,9 @@ type webPart struct {
 	Type      string `json:"@odata.type"`
 	InnerHTML string `json:"innerHtml"`
 }
+
+// published reports whether everyone who may read the site sees the page as it is. A published page with changes that are not published is a draft until they are.
+func (p *sitePage) published() bool { return p.PublishingState.Level == "published" }
 
 // text is the page's text web parts as plain text, in reading order: each horizontal section's columns, then the vertical section.
 func (p *sitePage) text() string {
@@ -218,6 +225,9 @@ type channel struct {
 	WebURL          string `json:"webUrl"`
 }
 
+// forWholeTeam reports whether every member of the team sees the channel, which private and shared channels and those of a kind not known here are not known to be.
+func (c *channel) forWholeTeam() bool { return c.MembershipType == "standard" }
+
 type directoryObject struct {
 	Type              string `json:"@odata.type"`
 	ID                string `json:"id"`
@@ -229,9 +239,12 @@ type directoryObject struct {
 // pageSize is the $top asked of collections that take one; Graph pages the rest.
 const pageSize = 200
 
-func (d *discovery) getSite(ctx context.Context, path string) (*site, error) {
+// teamSitePath is the Graph path of a team's SharePoint site.
+func teamSitePath(team string) string { return "/groups/" + strings.ToLower(team) + "/sites/root" }
+
+func (c *client) getSite(ctx context.Context, path string) (*site, error) {
 	var s site
-	if _, err := d.client.do(ctx, http.MethodGet, path, nil, &s); err != nil {
+	if _, err := c.do(ctx, http.MethodGet, path, nil, &s); err != nil {
 		return nil, fmt.Errorf("reading the site: %w", err)
 	}
 	if !siteIDPattern.MatchString(s.ID) {

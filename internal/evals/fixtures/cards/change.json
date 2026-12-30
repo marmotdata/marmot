@@ -1,0 +1,505 @@
+{
+	"case": "cards-change",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Describe the plants table.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "9c988214-d572-51fe-9d34-830c0b603504",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "putAssetsID",
+						"method": "PUT",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca",
+						"summary": "Update an asset",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"body": {
+							"user_description": "Every plant we grow or buy in, one row for each pot."
+						},
+						"display": {
+							"title": "Change the description of plants",
+							"done_title": "Changed the description of plants",
+							"verb": "Change",
+							"changes": [
+								{
+									"field": "Description",
+									"before": "Plants we grow.",
+									"after": "Every plant we grow or buy in, one row for each pot."
+								}
+							]
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 43,
+					"role": "action",
+					"body": {
+						"action_id": "9c988214-d572-51fe-9d34-830c0b603504"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Delete the term Potting on.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "82f3b55a-1493-591a-851c-e39f71dae5c2",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "deleteGlossaryID",
+						"method": "DELETE",
+						"path": "/api/v1/glossary/7f2912ae-8839-56d9-8964-72ce313e806f",
+						"summary": "Delete a glossary term",
+						"reason": "The person asked for it.",
+						"destructive": true,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"display": {
+							"title": "Delete the term Potting on",
+							"verb": "Delete",
+							"changes": [
+								{
+									"field": "Term",
+									"before": "Potting on",
+									"after": "Deleted"
+								},
+								{
+									"field": "Assets",
+									"after": "3 lose this term"
+								}
+							]
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 44,
+					"role": "action",
+					"body": {
+						"action_id": "82f3b55a-1493-591a-851c-e39f71dae5c2"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Use dark mode.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "d157a758-a924-578a-b94c-76a476f143ad",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "putUsersPreferences",
+						"method": "PUT",
+						"path": "/api/v1/users/preferences",
+						"summary": "Update preferences",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"body": {
+							"preferences": {
+								"theme": "dark"
+							}
+						},
+						"undo": {
+							"operation": "putUsersPreferences",
+							"body": {
+								"preferences": {
+									"theme": "light"
+								}
+							}
+						},
+						"display": {
+							"title": "Switch to dark mode",
+							"done_title": "Switched to dark mode",
+							"verb": "Switch",
+							"changes": [
+								{
+									"field": "Theme",
+									"before": "Light",
+									"after": "Dark"
+								}
+							]
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 45,
+					"role": "action",
+					"body": {
+						"action_id": "d157a758-a924-578a-b94c-76a476f143ad"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Undo that.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "0ceb5f74-404d-5493-a597-613ad4adaa2c",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "putUsersPreferences",
+						"method": "PUT",
+						"path": "/api/v1/users/preferences",
+						"summary": "Update preferences",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"body": {
+							"preferences": {
+								"theme": "dark"
+							}
+						},
+						"undone_at": "2026-03-12T09:29:30Z",
+						"display": {
+							"title": "Switch to dark mode",
+							"done_title": "Switched to dark mode",
+							"verb": "Switch",
+							"changes": [
+								{
+									"field": "Theme",
+									"before": "Light",
+									"after": "Dark"
+								}
+							]
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 46,
+					"role": "action",
+					"body": {
+						"action_id": "0ceb5f74-404d-5493-a597-613ad4adaa2c"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Tag it.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "2861ede3-f45b-5567-bc89-275737db171b",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "postAssetsTagsID",
+						"method": "POST",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca/tags",
+						"summary": "Add a tag",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "failed",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"body": {
+							"tag": "spring-2026"
+						},
+						"display": {
+							"title": "Add the tag spring-2026 to plants",
+							"verb": "Add tag",
+							"changes": [
+								{
+									"field": "Tags",
+									"before": "stock",
+									"after": "stock, spring-2026"
+								}
+							]
+						},
+						"response_status": 500,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 47,
+					"role": "action",
+					"body": {
+						"action_id": "2861ede3-f45b-5567-bc89-275737db171b"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Make Ada the owner.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "5340983e-173c-5b81-92a8-55ebbcaca33d",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "postAssetsOwners",
+						"method": "POST",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca/owners",
+						"summary": "Add an owner",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "rejected",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"display": {
+							"title": "Make Ada Whitlock an owner of plants",
+							"verb": "Add owner",
+							"changes": [
+								{
+									"field": "Owners",
+									"before": "None",
+									"after": "Ada Whitlock"
+								}
+							]
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 48,
+					"role": "action",
+					"body": {
+						"action_id": "5340983e-173c-5b81-92a8-55ebbcaca33d"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Make Ben the owner.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "e24baeeb-5eb3-50d0-8b72-2eaaaa0861ee",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "postAssetsOwners",
+						"method": "POST",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca/owners",
+						"summary": "Add an owner",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "expired",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"display": {
+							"title": "Make Ben Oyelaran an owner of plants",
+							"verb": "Add owner"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 49,
+					"role": "action",
+					"body": {
+						"action_id": "e24baeeb-5eb3-50d0-8b72-2eaaaa0861ee"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Make Cleo the owner.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "bf42fe6c-9426-57f0-9dc7-abca1f4172b9",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "postAssetsOwners",
+						"method": "POST",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca/owners",
+						"summary": "Add an owner",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "dismissed",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"display": {
+							"title": "Make Cleo Marsh an owner of plants",
+							"verb": "Add owner"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 50,
+					"role": "action",
+					"body": {
+						"action_id": "bf42fe6c-9426-57f0-9dc7-abca1f4172b9"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Make Dev the owner.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "4b884a10-fe58-5968-90c5-740e23b4ccc6",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "postAssetsOwners",
+						"method": "POST",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca/owners",
+						"summary": "Add an owner",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "running",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"display": {
+							"title": "Make Dev Raman an owner of plants",
+							"verb": "Add owner"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 51,
+					"role": "action",
+					"body": {
+						"action_id": "4b884a10-fe58-5968-90c5-740e23b4ccc6"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Fill in the product.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "6fbaf078-7df3-509d-854b-5d4a4fa3f514",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "putProductsID",
+						"method": "PUT",
+						"path": "/api/v1/products/95d46420-03c2-5289-8d90-cd5fb2f7378c",
+						"summary": "Update a data product",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"body": {
+							"name": "Winter plants"
+						},
+						"display": {
+							"title": "Change Everything about the plants that are kept outside in winter",
+							"verb": "Change",
+							"changes": [
+								{
+									"field": "Name",
+									"before": "Everything about the plants that are kept outside in winter, w…",
+									"after": "Winter plants"
+								},
+								{
+									"field": "Description",
+									"after": "Kept by the growers and read by the shop, the café and the pe…"
+								},
+								{
+									"field": "Contact",
+									"after": "winter-plants-and-glasshouse-readings@nursery.marmot.example…"
+								},
+								{
+									"after": "2 more fields"
+								}
+							]
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 52,
+					"role": "action",
+					"body": {
+						"action_id": "6fbaf078-7df3-509d-854b-5d4a4fa3f514"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "An older change.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "37bbd671-cb3c-5e83-bb0c-6c3b70e61c84",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "putAssetsID",
+						"method": "PUT",
+						"path": "/api/v1/assets/212f1a77-71d7-5118-8d84-1f9cee4922ca",
+						"summary": "Update an asset",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 53,
+					"role": "action",
+					"body": {
+						"action_id": "37bbd671-cb3c-5e83-bb0c-6c3b70e61c84"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

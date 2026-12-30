@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // TaskFunc is the function signature for a singleton task.
@@ -103,6 +105,7 @@ func (t *SingletonTask) loop() {
 }
 
 func (t *SingletonTask) tryExecute() {
+	defer fault.Caught(fault.About{"task": t.name}, "Singleton task failed")
 	conn, err := t.db.Acquire(t.ctx)
 	if err != nil {
 		if t.ctx.Err() != nil {

@@ -5,10 +5,12 @@ package harness
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -240,7 +242,7 @@ func (f *Fixture) StopService(services ...string) func(t testing.TB) func() {
 	}
 }
 
-// Unload removes every proxy mapping that matches one of hosts, so the plugin's requests to them get the catch-all's 599, and returns a function that puts them back under their old ids, so the cleanup Load registered still removes them, and drops the requests to those hosts made meanwhile from the journal, so a later RequireAllMatched judges only the runs with the fake up.
+// Unload makes every mapping this Proxy loaded for one of hosts answer 599, as the catch-all does, and returns a function that puts them back and drops the requests to those hosts that reached the catch-all meanwhile, so a later RequireAllMatched judges only the runs with the fake up. The mappings of tests running beside this one stay as they are, and what this one's mappings refuse is not counted against those tests. Leave out a sign-in host where several tests answer the same request, since the newest mapping answers for all of them.
 func (p *Proxy) Unload(t testing.TB, hosts ...string) (restore func()) {
 	t.Helper()
 	want := map[string]bool{}
@@ -254,26 +256,30 @@ func (p *Proxy) Unload(t testing.TB, hosts ...string) (restore func()) {
 		t.Fatalf("decoding the proxy's mappings: %v", err)
 	}
 	start := time.Now().UTC()
+	put := func(m map[string]any) {
+		body, _ := json.Marshal(m)
+		p.admin(t, http.MethodPut, "/mappings/"+m["id"].(string), body)
+	}
 	var saved []map[string]any
 	for _, m := range list.Mappings {
-		req, _ := m["request"].(map[string]any)
-		if !hostMatches(req["host"], want) {
-			continue
-		}
 		id, _ := m["id"].(string)
-		if id == "" || id == CatchAllID {
+		req, _ := m["request"].(map[string]any)
+		if !slices.Contains(p.loaded, id) || !hostMatches(req["host"], want) {
 			continue
 		}
 		saved = append(saved, m)
-		p.admin(t, http.MethodDelete, "/mappings/"+id, nil)
+		down := maps.Clone(m)
+		down["response"] = map[string]any{"status": 599}
+		// A refused request does not move a scenario on.
+		delete(down, "newScenarioState")
+		put(down)
 	}
 	if len(saved) == 0 {
-		t.Fatalf("the proxy holds no mappings for %v to unload", hosts)
+		t.Fatalf("this test loaded no mappings for %v to unload", hosts)
 	}
 	return func() {
 		for _, m := range saved {
-			body, _ := json.Marshal(m)
-			p.admin(t, http.MethodPost, "/mappings", body)
+			put(m)
 		}
 		var journal struct {
 			Requests []struct {
@@ -281,13 +287,16 @@ func (p *Proxy) Unload(t testing.TB, hosts ...string) (restore func()) {
 				Request struct {
 					Host string `json:"host"`
 				} `json:"request"`
+				StubMapping struct {
+					ID string `json:"id"`
+				} `json:"stubMapping"`
 			} `json:"requests"`
 		}
 		if err := json.Unmarshal(p.admin(t, http.MethodGet, "/requests?since="+start.Format("2006-01-02T15:04:05.000Z"), nil), &journal); err != nil {
 			t.Fatalf("decoding the proxy journal: %v", err)
 		}
 		for _, r := range journal.Requests {
-			if want[strings.ToLower(r.Request.Host)] {
+			if r.StubMapping.ID == CatchAllID && want[strings.ToLower(r.Request.Host)] {
 				p.admin(t, http.MethodDelete, "/requests/"+r.ID, nil)
 			}
 		}

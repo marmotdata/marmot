@@ -17,6 +17,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Marmot keeps this plugin's process long-running and may call it concurrently, once for each source that uses the plugin, so the query path never reads the Source's config (which the SDK rewrites on every call) and instead keeps one connection per config, keyed by a hash of it.
@@ -30,6 +32,9 @@ var errReadOnly = errors.New("only read queries can run through Marmot")
 // connIdleTTL is how long a connection can go unused before it is closed.
 const connIdleTTL = 10 * time.Minute
 
+// marmotIdentity is who runs the statements Marmot starts by itself.
+const marmotIdentity = "marmot"
+
 // queryConns holds one connection per source config. Several sources served by the same plugin process are queried at once, so each keeps its own connection rather than closing another source's.
 type queryConns struct {
 	mu    sync.Mutex
@@ -41,13 +46,16 @@ type cachedConn struct {
 	db       *sql.DB
 	cleanup  func()
 	lastUsed time.Time
+	// users counts the calls that use it now. local says that it reads the configured file itself, which others may want to write, and letGo that Marmot read it by itself meanwhile, so that whoever uses it last closes it.
+	users        int
+	local, letGo bool
 }
 
-// connect returns a live connection for the config, reusing the cached one when it still answers a ping.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, error) {
+// connect returns a live connection for the config, reusing the cached one when it still answers a ping, and what ends its use.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig, identity string) (*sql.DB, func(), error) {
 	config, err := parseQueryConfig(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hash := configHash(config)
 
@@ -56,7 +64,7 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 		err := c.db.PingContext(pingCtx)
 		cancel()
 		if err == nil {
-			return c.db, nil
+			return c.db, func() { s.query.release(hash, c, identity) }, nil
 		}
 		log.Warn().Err(err).Msg("Cached DuckDB connection failed ping, reconnecting")
 		s.query.drop(hash, c)
@@ -65,17 +73,17 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 	// Resolving a remote path and opening the file can take time, so both happen outside the lock and never hold up queries against other sources.
 	localPath, cleanup, err := filesource.ResolveFilePath(ctx, config.FileSourceConfig, config.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolving file path: %w", err)
+		return nil, nil, fmt.Errorf("resolving file path: %w", err)
 	}
 
 	db, err := openQueryDB(ctx, localPath)
 	if err != nil {
 		cleanup()
-		return nil, fmt.Errorf("opening database: %w", err)
+		return nil, nil, sayBusy(fmt.Errorf("opening database: %w", err))
 	}
 
-	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup})
-	return c.db, nil
+	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup, local: localPath == config.Path})
+	return c.db, func() { s.query.release(hash, c, identity) }, nil
 }
 
 // parseQueryConfig unmarshals and validates raw the same way Validate does, independent of whatever the Source's own config currently holds.
@@ -92,7 +100,7 @@ func parseQueryConfig(raw pluginsdk.RawConfig) (*Config, error) {
 
 // openQueryDB opens path with the exact DSN discovery uses (see readOnlyDSN), and allows a handful of concurrent read-only connections since DuckDB permits several readers against the same file.
 func openQueryDB(ctx context.Context, path string) (*sql.DB, error) {
-	db, err := sql.Open("duckdb", readOnlyDSN(path))
+	db, err := openReadOnly(path)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +122,7 @@ func (q *queryConns) get(hash string) *cachedConn {
 	q.closeIdle(now)
 	if c, ok := q.conns[hash]; ok {
 		c.lastUsed = now
+		c.users++
 		return c
 	}
 	return nil
@@ -126,14 +135,31 @@ func (q *queryConns) put(hash string, fresh *cachedConn) *cachedConn {
 	if c, ok := q.conns[hash]; ok {
 		go fresh.close()
 		c.lastUsed = time.Now()
+		c.users++
 		return c
 	}
 	if q.conns == nil {
 		q.conns = make(map[string]*cachedConn)
 	}
 	fresh.lastUsed = time.Now()
+	fresh.users = 1
 	q.conns[hash] = fresh
 	return fresh
+}
+
+// release ends a call's use of a connection. One that Marmot used by itself closes as soon as nobody uses it, so that counting never keeps a file from whoever writes it.
+func (q *queryConns) release(hash string, c *cachedConn, identity string) {
+	q.mu.Lock()
+	c.users--
+	c.letGo = c.letGo || c.local && identity == marmotIdentity
+	last := c.letGo && c.users == 0 && q.conns[hash] == c
+	if last {
+		delete(q.conns, hash)
+	}
+	q.mu.Unlock()
+	if last {
+		c.close()
+	}
 }
 
 // drop removes a connection that failed its ping, unless it has already been replaced.
@@ -161,6 +187,16 @@ func (c *cachedConn) close() {
 	c.cleanup()
 }
 
+// sayBusy marks the error of a file that another program holds, which Marmot tries again after the next run.
+func sayBusy(err error) error {
+	for _, said := range []string{"Could not set lock on file", "being used by another process", "File is already open in"} {
+		if strings.Contains(err.Error(), said) {
+			return status.Error(codes.Aborted, err.Error())
+		}
+	}
+	return err
+}
+
 func configHash(c *Config) string {
 	data, err := json.Marshal(c) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
 	if err != nil {
@@ -170,191 +206,72 @@ func configHash(c *Config) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// maxStatement is the longest statement in bytes. DuckDB goes through the tables of a FROM by recursion, and enough of them end the plugin's process.
+const maxStatement = 100_000
+
+func allowed(statement string) error {
+	if len(statement) > maxStatement {
+		return fmt.Errorf("the statement is %d bytes long and Marmot runs none longer than %d", len(statement), maxStatement)
+	}
+	words, err := syntax.read(statement)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errReadOnly, err)
+	}
+	// DuckDB's driver runs every statement of a text but the last while it prepares it, so a second one would run without having been planned or granted
+	if _, single := words.single(); !single {
+		return fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
+	}
+	if first := words.first(); first.kind != kindWord || !readKeywords[first.text] {
+		return errReadOnly
+	}
+	return nil
+}
+
+// syntax is how DuckDB writes comments, strings and names.
+var syntax = sqlSyntax{lineComments: []string{"--"}, returnEnds: true, nests: true, names: "\"`", texts: `'`, escapesAfter: []string{"e"}, tags: true}
+
 // readKeywords are the statement forms DuckDB treats as reads with no side effects of their own. Anything else is refused before DuckDB ever sees it, because the read-only attachment only stops a statement from writing; it does not stop one from running at all.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true, "from": true}
 
-// isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
-func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+2:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-			})
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
-}
-
-// singleStatement reports whether sql is exactly one statement. DuckDB's driver extracts every statement in a semicolon-separated batch and, while preparing it, executes every one but the last for real; a second statement hidden after the one Marmot planned would then run during ExecuteQuery without ever having been planned or granted. Marmot sends one statement per call, so anything else here is refused rather than analysed, including a statement left inside an unterminated comment or quote, since what follows it cannot be classified safely either.
-func singleStatement(sql string) bool {
-	redacted, ok := redactLiterals(sql)
-	if !ok {
-		return false
-	}
-	statements := 0
-	for _, part := range strings.Split(redacted, ";") {
-		if strings.TrimSpace(part) != "" {
-			statements++
-		}
-	}
-	return statements <= 1
-}
-
-// redactLiterals blanks out the contents of string and quoted identifier literals and strips comments, so that a semicolon or keyword inside one is never mistaken for a statement boundary or a keyword. It reports false when a quote or block comment is left open, because what follows cannot be classified safely.
-func redactLiterals(s string) (string, bool) {
-	var out strings.Builder
-	for i := 0; i < len(s); i++ {
-		switch {
-		case strings.HasPrefix(s[i:], "--"):
-			end := strings.IndexByte(s[i:], '\n')
-			if end < 0 {
-				// The comment runs to the end of the string with no closing newline, which is ordinary SQL; nothing can follow it.
-				return out.String(), true
-			}
-			i += end
-			out.WriteByte(' ')
-		case strings.HasPrefix(s[i:], "/*"):
-			end := strings.Index(s[i+2:], "*/")
-			if end < 0 {
-				return out.String(), false
-			}
-			i += end + 3
-			out.WriteByte(' ')
-		case s[i] == '\'' || s[i] == '"':
-			quote := s[i]
-			closed := false
-			for i++; i < len(s); i++ {
-				if s[i] == quote {
-					if i+1 < len(s) && s[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return out.String(), false
-			}
-			out.WriteByte('x')
-		default:
-			out.WriteByte(s[i])
-		}
-	}
-	return out.String(), true
-}
-
-// explainNode mirrors the parts of EXPLAIN (FORMAT JSON) output the planner needs. A scan of a real table or view names it under extra_info.Table as "<database>.<schema>.<name>"; DuckDB has no materialised views, so a statement over a view never reaches the planner as a view at all, it is rewritten into the view's defining query first and the plan names the view's own base tables instead. A table function such as range or read_csv names itself under extra_info.Function instead, with no asset behind it.
-type explainNode struct {
-	Children  []explainNode  `json:"children"`
-	ExtraInfo map[string]any `json:"extra_info"`
-}
-
-// safeTableFunctions are table functions DuckDB can run entirely from their own arguments, generating rows rather than reading them from anywhere. enable_external_access already refuses every function that would touch the filesystem or the network, but any other table function Marmot has not vetted is treated as possibly reading data the plan cannot name.
-var safeTableFunctions = map[string]bool{
-	"RANGE": true, "GENERATE_SERIES": true, "UNNEST": true, "REPEAT_ROW": true,
-}
-
-// tableRef is a schema-qualified table or view name, in the same shape discovery addresses one by.
-type tableRef struct {
-	schema, table string
-}
-
-// PlanQuery asks DuckDB what a statement would read via EXPLAIN (FORMAT JSON), so the engine does the SQL parsing, then maps each scanned table to the same MRN discovery gives it so grants written against catalogued assets bind on the query path too.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives them, so grants written against catalogued assets bind on the query path too. DuckDB parses the statement and runs no part of it, because this comes before anyone has decided whether it may run; see tableReader. A view stands for the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	if !singleStatement(req.Statement) || !isReadStatement(req.Statement) {
-		return nil, errReadOnly
+	if err := allowed(req.Statement); err != nil {
+		return nil, err
 	}
 
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	config, err := parseQueryConfig(raw)
 	if err != nil {
 		return nil, err
 	}
 	database := databaseName(config.Path)
 
-	rows, err := db.QueryContext(ctx, "EXPLAIN (FORMAT JSON) "+req.Statement)
+	read, err := readTables(ctx, db, req.Statement)
 	if err != nil {
-		return nil, fmt.Errorf("planning statement: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for rows.Next() {
-		var key, value string
-		if err := rows.Scan(&key, &value); err != nil {
-			return nil, fmt.Errorf("reading plan: %w", err)
-		}
-		var nodes []explainNode
-		if err := json.Unmarshal([]byte(value), &nodes); err != nil {
-			return nil, fmt.Errorf("parsing plan: %w", err)
-		}
-		for _, n := range nodes {
-			walkPlan(config, database, n, plan, seen)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating plan rows: %w", err)
+	plan := &pluginsdk.QueryPlan{Incomplete: read.unsure}
+	for _, ref := range read.found {
+		plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(config, database, "Table", ref.schema, ref.table))
 	}
 	return plan, nil
 }
 
-// walkPlan adds every table the plan scans and marks it incomplete if it calls a table function Marmot has not vetted as side-effect and data free.
-func walkPlan(cfg *Config, database string, node explainNode, plan *pluginsdk.QueryPlan, seen map[tableRef]bool) {
-	if qualified, _ := node.ExtraInfo["Table"].(string); qualified != "" {
-		if ref, ok := parseTableRef(qualified); ok && !seen[ref] {
-			seen[ref] = true
-			plan.ReferencedMRNs = append(plan.ReferencedMRNs, assetMRN(cfg, database, "Table", ref.schema, ref.table))
-		}
-	} else if fn, _ := node.ExtraInfo["Function"].(string); fn != "" && !safeTableFunctions[fn] {
-		plan.Incomplete = true
-	}
-	for _, child := range node.Children {
-		walkPlan(cfg, database, child, plan, seen)
-	}
-}
-
-// parseTableRef splits a plan's "<database>.<schema>.<name>" into the schema and name discovery addresses the same table or view by; the database component is the file itself, which the MRN takes from the configured path instead.
-func parseTableRef(qualified string) (tableRef, bool) {
-	parts := strings.Split(qualified, ".")
-	if len(parts) < 2 {
-		return tableRef{}, false
-	}
-	return tableRef{schema: parts[len(parts)-2], table: parts[len(parts)-1]}, true
-}
-
 // ExecuteQuery runs the statement and streams rows back in chunks, the first carrying the column schema. The database/sql driver refuses to run a write against a connection opened with access_mode=read_only, so the read-only DSN is the hard boundary; the keyword and single-statement checks below only keep an obvious misuse from ever reaching the engine.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	if !singleStatement(req.Statement) || !isReadStatement(req.Statement) {
-		return errReadOnly
+	if err := allowed(req.Statement); err != nil {
+		return err
 	}
 
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	rows, err := db.QueryContext(ctx, req.Statement)
 	if err != nil {

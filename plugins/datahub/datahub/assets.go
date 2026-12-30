@@ -191,8 +191,8 @@ func (c *collector) newAsset(cm common, ref entityRef, env string, t target, met
 	if link != "" {
 		asset.ExternalLinks = append(asset.ExternalLinks, pluginsdk.AssetExternalLink{Name: "DataHub", Icon: "mdi:database-search", URL: link})
 	}
-	if cm.Properties != nil && cm.Properties.ExternalURL != "" {
-		asset.ExternalLinks = append(asset.ExternalLinks, pluginsdk.AssetExternalLink{Name: "Open in " + t.Provider, Icon: "mdi:open-in-new", URL: cm.Properties.ExternalURL})
+	if cm.Properties != nil && webLink(cm.Properties.ExternalURL) != "" {
+		asset.ExternalLinks = append(asset.ExternalLinks, pluginsdk.AssetExternalLink{Name: "Open in " + t.Provider, Icon: "mdi:open-in-new", URL: webLink(cm.Properties.ExternalURL)})
 	}
 	for _, l := range c.config.ExternalLinks {
 		asset.ExternalLinks = append(asset.ExternalLinks, pluginsdk.AssetExternalLink{Name: l.Name, Icon: l.Icon, URL: l.URL})
@@ -314,8 +314,11 @@ func customProps(p *entityProperties) map[string]string {
 	}
 	out := make(map[string]string, len(p.CustomProperties))
 	for _, cp := range p.CustomProperties {
-		if cp.Value != nil {
-			out[cp.Key] = *cp.Value
+		if cp.Value == nil {
+			continue
+		}
+		if value := cleanAddressesIn(*cp.Value); value != "" || *cp.Value == "" {
+			out[cp.Key] = value
 		}
 	}
 	return out

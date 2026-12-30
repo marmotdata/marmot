@@ -15,27 +15,27 @@ admission policy sees the whole object; scale is therefore not granted.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $fullname }}
-  namespace: {{ $ns }}
+  name: {{ $fullname | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 rules:
-  {{- if or $a.scale $a.rolloutRestart }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if or $a.scale $a.rolloutRestart }}
+  {{- if or $a.scale $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if $a.rolloutRestart }}
+  {{- if or $a.rolloutRestart $a.setImage $a.breakGlass }}
   - apiGroups: ["apps"]
     resources: ["daemonsets"]
     verbs: ["get", "list", "watch", "patch"]
   {{- end }}
-  {{- if $a.scale }}
+  {{- if or $a.scale $a.breakGlass }}
   # Read only: a plan warns when an autoscaler would override a scale.
   - apiGroups: ["autoscaling"]
     resources: ["horizontalpodautoscalers"]
@@ -70,22 +70,38 @@ rules:
   # Triggers watch these through informers, which list and then watch.
   {{- include "marmot-tools.triggerRules" $ | nindent 2 }}
   {{- end }}
+  {{- if $.Values.discovery.enabled }}
+  # A pipeline's runs. A Role may grant get on the one namespace it is in.
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: [{{ $ns | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["services", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs", "jobs"]
+    verbs: ["get", "list"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $fullname }}
-  namespace: {{ $ns }}
+  name: {{ $fullname | quote }}
+  namespace: {{ $ns | quote }}
   labels:
     {{- include "marmot-tools.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $fullname }}
+  name: {{ $fullname | quote }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" $ }}
-    namespace: {{ $.Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" $ | quote }}
+    namespace: {{ $.Release.Namespace | quote }}
 {{- end }}
 {{- end }}
 {{- if $a.cordon }}
@@ -115,8 +131,8 @@ roleRef:
   name: {{ $fullname }}-nodes
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}
 {{- if .Values.triggers.clusterWide }}
 ---
@@ -146,6 +162,6 @@ roleRef:
   name: {{ $fullname }}-triggers
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot-tools.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "marmot-tools.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}

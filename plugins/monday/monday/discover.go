@@ -2,6 +2,7 @@ package monday
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
+
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
 
 const (
 	// workspacePageSize and boardPageSize are how many workspaces and boards one page asks for; boards carry their columns and groups, so a smaller page keeps each query inside the complexity budget.
@@ -41,13 +45,16 @@ const (
 	colMirror        = "mirror"
 )
 
+// mainWorkspaceID is what monday.com may send for the main workspace of an account it has not migrated, where others get no ID.
+const mainWorkspaceID = "-1"
+
 // Board object types: only boards are catalogued, not the boards that hold subitems or documents.
 const boardObjectBoard = "board"
 
 // The queries ask only for structure. None of them names items, column values, updates or a user's email, so discovery cannot read them.
 const (
 	workspaceFields = `id name kind description created_at`
-	boardFields     = `id name description board_kind state type workspace_id board_folder_id item_terminology url folder { id name } owners { name } groups { id title position archived deleted } columns { id title type description archived settings }`
+	boardFields     = `id name description board_kind state type workspace_id workspace { id kind } board_folder_id item_terminology url folder { id name } owners { name } groups { id title position archived deleted } columns { id title type description archived settings }`
 
 	workspacesQuery     = `query MarmotWorkspaces($page: Int!) { workspaces(limit: 100, page: $page, state: active) { ` + workspaceFields + ` } }`
 	workspacesByIDQuery = `query MarmotWorkspacesByID($ids: [ID!], $page: Int!) { workspaces(ids: $ids, limit: 100, page: $page, state: active) { ` + workspaceFields + ` } }`
@@ -81,20 +88,21 @@ type column struct {
 }
 
 type board struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	Description     string   `json:"description"`
-	BoardKind       string   `json:"board_kind"`
-	State           string   `json:"state"`
-	Type            string   `json:"type"`
-	WorkspaceID     string   `json:"workspace_id"`
-	BoardFolderID   string   `json:"board_folder_id"`
-	ItemTerminology string   `json:"item_terminology"`
-	URL             string   `json:"url"`
-	Folder          *named   `json:"folder"`
-	Owners          []named  `json:"owners"`
-	Groups          []group  `json:"groups"`
-	Columns         []column `json:"columns"`
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	BoardKind       string     `json:"board_kind"`
+	State           string     `json:"state"`
+	Type            string     `json:"type"`
+	WorkspaceID     string     `json:"workspace_id"`
+	BoardFolderID   string     `json:"board_folder_id"`
+	ItemTerminology string     `json:"item_terminology"`
+	URL             string     `json:"url"`
+	Workspace       *workspace `json:"workspace"`
+	Folder          *named     `json:"folder"`
+	Owners          []named    `json:"owners"`
+	Groups          []group    `json:"groups"`
+	Columns         []column   `json:"columns"`
 }
 
 type named struct {
@@ -194,6 +202,7 @@ func (s columnSettings) displayed() []linked {
 	return out
 }
 
+// boardIDs returns the boards a column names.
 func boardIDs(ids []flexID) []string {
 	var out []string
 	for _, id := range ids {
@@ -202,6 +211,29 @@ func boardIDs(ids []flexID) []string {
 		}
 	}
 	return out
+}
+
+// boardIDs returns the boards a column names, without those the run leaves out.
+func (b *builder) boardIDs(ids []flexID) []string {
+	return slices.DeleteFunc(boardIDs(ids), func(id string) bool { return b.private[id] })
+}
+
+// openWorkspace reports whether a workspace is catalogued: one that is open to the account, or that the pipeline names.
+func (c *Config) openWorkspace(w *workspace) bool {
+	return w.Kind == "open" || slices.Contains(c.Workspaces, w.ID)
+}
+
+// openBoard reports whether the whole account may see a board, given its workspace's ID and what monday.com tells of the workspace, if anything. Only its subscribers see a private or a shareable board.
+func (c *Config) openBoard(kind, workspaceID string, ws *workspace) bool {
+	if kind != "public" || c.unknownWorkspace(workspaceID, ws) {
+		return false
+	}
+	return ws == nil || ws.Kind == "" || c.openWorkspace(ws)
+}
+
+// unknownWorkspace reports whether monday.com does not tell who may open a board's workspace, which may be a closed one. The main workspace, which everyone is in, has no ID or mainWorkspaceID.
+func (c *Config) unknownWorkspace(workspaceID string, ws *workspace) bool {
+	return (ws == nil || ws.Kind == "") && workspaceID != "" && workspaceID != mainWorkspaceID && !slices.Contains(c.Workspaces, workspaceID)
 }
 
 // listWorkspaces reads every workspace in scope, page by page.
@@ -262,6 +294,9 @@ func listBoards(ctx context.Context, c *client, workspaceIDs []string) ([]board,
 				continue
 			}
 			seen[b.ID] = true
+			if b.WorkspaceID == mainWorkspaceID {
+				b.WorkspaceID = ""
+			}
 			all = append(all, *b)
 		}
 		if len(out.Boards) < boardPageSize {
@@ -295,9 +330,40 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	b := newBuilder(config, workspaces, boards)
+	if n := len(workspaces) - len(b.workspaces); n+len(b.private) > 0 {
+		log.Info().Int("workspaces", n).Int("boards", len(b.private)).Msg("Left out workspaces and boards that monday.com does not say the whole account may see")
+	}
 	if err := b.build(); err != nil {
 		return nil, err
 	}
+	var left []leftOut
+	unplaced := false
+	for i := range boards {
+		bd := &boards[i]
+		unplaced = unplaced || b.unknown[bd.ID] || len(workspaces) == 0 && bd.WorkspaceID != "" && b.byID[bd.ID] != nil
+		if b.private[bd.ID] && !b.unknown[bd.ID] {
+			left = append(left, leftOut{b.boardMRN(bd.ID), boardType})
+		}
+		// Only a board tells of a closed workspace the token's user is not in.
+		if ws := bd.Workspace; ws != nil && ws.Kind != "" && !config.openWorkspace(ws) {
+			left = append(left, leftOut{b.workspaceMRN(ws.ID), workspaceType})
+		}
+	}
+	for i := range workspaces {
+		if !config.openWorkspace(&workspaces[i]) {
+			left = append(left, leftOut{b.workspaceMRN(workspaces[i].ID), workspaceType})
+		}
+	}
+	if unplaced {
+		types := []string{workspaceType}
+		if len(b.unknown) > 0 {
+			types = append(types, boardType)
+		}
+		for _, t := range types {
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: t, Reason: "monday.com listed boards but not the workspaces that some of them are in. The token's user may have lost its access to the workspaces."})
+		}
+	}
+	letGo(ctx, b.result, left)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -313,8 +379,12 @@ type builder struct {
 	wsByID     map[string]*workspace
 	boards     []board
 	byID       map[string]*board
-	result     *pluginsdk.DiscoveryResult
-	seen       map[string]bool
+	// private holds the boards left out because only some of the account may see them.
+	private map[string]bool
+	// unknown holds those of them that are public in a workspace nothing is known of, so they count as unread, not as closed.
+	unknown map[string]bool
+	result  *pluginsdk.DiscoveryResult
+	seen    map[string]bool
 	// edges maps each edge's key to its index in result.Lineage.
 	edges map[string]int
 }
@@ -322,13 +392,27 @@ type builder struct {
 func newBuilder(config *Config, workspaces []workspace, boards []board) *builder {
 	b := &builder{
 		config: config, workspaces: workspaces, wsByID: map[string]*workspace{},
-		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{},
+		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{}, unknown: map[string]bool{},
 	}
+	// A workspace that isn't open to the account is catalogued only when the pipeline names it.
+	b.workspaces = slices.DeleteFunc(slices.Clone(b.workspaces), func(w workspace) bool { return !config.openWorkspace(&w) })
+	for i := range b.workspaces {
+		b.wsByID[b.workspaces[i].ID] = &b.workspaces[i]
+	}
+	listed := map[string]*workspace{}
 	for i := range workspaces {
-		b.wsByID[workspaces[i].ID] = &workspaces[i]
+		listed[workspaces[i].ID] = &workspaces[i]
 	}
 	for _, bd := range boards {
 		if bd.Type != "" && bd.Type != boardObjectBoard {
+			continue
+		}
+		ws := cmp.Or(listed[bd.WorkspaceID], bd.Workspace)
+		if !config.openBoard(bd.BoardKind, bd.WorkspaceID, ws) {
+			b.private[bd.ID] = true
+			if bd.BoardKind == "public" && config.unknownWorkspace(bd.WorkspaceID, ws) {
+				b.unknown[bd.ID] = true
+			}
 			continue
 		}
 		b.boards = append(b.boards, bd)
@@ -434,7 +518,7 @@ func (b *builder) board(bd *board) error {
 		set := col.settings()
 		switch col.Type {
 		case colBoardRelation:
-			for _, id := range boardIDs(set.BoardIDs) {
+			for _, id := range b.boardIDs(set.BoardIDs) {
 				if _, ok := b.byID[id]; ok {
 					b.edge(mrn, b.boardMRN(id), referencesEdge, nil)
 				}
@@ -462,8 +546,13 @@ func (b *builder) board(bd *board) error {
 	return nil
 }
 
-// mirrorSources returns the boards a mirror column shows: the boards its settings name with the columns shown, or else every board its relation columns connect to.
+// mirrorSources returns the boards a mirror column shows, without those the run leaves out.
 func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
+	return slices.DeleteFunc(bd.mirrorSources(set), func(l linked) bool { return b.private[l.BoardID] })
+}
+
+// mirrorSources returns the boards a mirror column shows: the boards its settings name with the columns shown, or else every board its relation columns connect to.
+func (b *board) mirrorSources(set columnSettings) []linked {
 	if d := set.displayed(); len(d) > 0 {
 		var out []linked
 		for _, l := range d {
@@ -475,7 +564,7 @@ func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
 	}
 	var out []linked
 	for _, relID := range sortedKeys(set.RelationColumn) {
-		rel := bd.column(relID)
+		rel := b.column(relID)
 		if rel == nil || rel.Type != colBoardRelation {
 			continue
 		}
@@ -597,7 +686,7 @@ func (b *builder) columns(bd *board) ([]boardColumn, []string, []string) {
 				col.Labels = append(col.Labels, n)
 			}
 		case colBoardRelation:
-			col.ConnectedBoards = boardIDs(set.BoardIDs)
+			col.ConnectedBoards = b.boardIDs(set.BoardIDs)
 			for _, id := range col.ConnectedBoards {
 				if !slices.Contains(connected, id) {
 					connected = append(connected, id)
@@ -682,6 +771,7 @@ func (b *builder) document(mrn, text string) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, maxDocBytes), Source: provider,
 	})
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 // describe turns a description into one line.

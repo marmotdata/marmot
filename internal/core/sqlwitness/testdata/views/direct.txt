@@ -1,0 +1,82 @@
+# d01 postgresql a whole row as text, by hand
+SELECT e.id FROM events e JOIN trains t ON e.ticket_ref = t.number AND t.*::text = e.kind
+= join events(ticket_ref) = trains(number) more
+# d02 sqlserver nvarchar without a length keeps 30 letters
+SELECT s.code FROM stations s JOIN units u ON CAST(s.name AS nvarchar) = u.serial
+= join stations(name) = units(serial) converted
+# d03 sqlserver varchar without a length keeps 30 letters
+SELECT s.code FROM stations s JOIN units u ON CAST(s.name AS varchar) = CAST(u.serial AS varchar)
+= join stations(name) = units(serial) converted
+# d04 sqlserver a length is a cut
+SELECT s.code FROM stations s JOIN units u ON CAST(s.name AS varchar(10)) = u.serial
+= join stations(name) = units(serial) converted
+# d05 sqlserver COLLATE as people write it between databases
+SELECT s.code FROM stations s JOIN units u ON s.name COLLATE DATABASE_DEFAULT = u.serial COLLATE DATABASE_DEFAULT WHERE s.kind = 'hub'
+= join stations(name) = units(serial) converted?
+= cond stations.kind = 'hub'
+# d06 sqlserver VALUES
+SELECT s.code FROM stations s JOIN tickets k ON k.from_code = s.code JOIN (VALUES (1, 'a'), (2, 'b')) AS v(id, kind) ON v.id = s.region_id WHERE v.kind = 'a'
+= join stations(code) = tickets(from_code)
+# d07 sqlserver 2022 words
+SELECT k.id, sum(k.id) OVER w AS s FROM tickets k LEFT JOIN stations s ON s.code IS NOT DISTINCT FROM k.from_code WHERE k.fare IS DISTINCT FROM 'first' AND trim(leading 'x' from s.kind) = 'hub' WINDOW w AS (PARTITION BY k.fare)
+= join stations(code) = tickets(from_code)
+# d08 bigquery no change
+SELECT s.code FROM stations s JOIN tickets k ON CAST(s.code AS STRING) = k.from_code WHERE s.kind IS DISTINCT FROM 'hub' QUALIFY row_number() OVER (PARTITION BY s.code ORDER BY k.id) = 1
+= join stations(code) = tickets(from_code)
+# d09 bigquery a number
+SELECT c.id FROM crew c JOIN trains t ON c.train_no = CAST(t.id AS STRING)
+= join crew(train_no) = trains(id) converted
+# d10 bigquery WINDOW behind HAVING
+SELECT k.fare, count(*) OVER w AS n FROM tickets k JOIN trains t USING (id) GROUP BY k.fare HAVING count(*) > 1 WINDOW w AS (PARTITION BY fare)
+= join tickets(id) = trains(id)
+# d11 snowflake casts
+SELECT s.code FROM stations s JOIN tickets k ON s.code::varchar = k.from_code::string WHERE s.kind::varchar(2) = 'hu'
+= join stations(code) = tickets(from_code)
+# d12 snowflake VALUES
+SELECT s.code FROM stations s JOIN (VALUES ('A', 1), ('B', 2)) AS tickets (from_code, n) ON tickets.from_code = s.code
+# d13 snowflake columns named both and overlaps
+SELECT trim(w."both") AS b, w.both AS c, trim(both) AS d FROM "window" w JOIN "values" v ON v.both = w.both AND trim(w.both) = 'x'
+= join values(both) = window(both)
+# d14 trino
+SELECT s.code FROM stations s INNER JOIN tickets k ON (CAST(s.code AS varchar) = k.from_code) INNER JOIN (VALUES ROW ('A', 1), ROW ('B', 2)) v (a, b) ON (v.a = s.code) WHERE (k.fare IS DISTINCT FROM 'first')
+= join stations(code) = tickets(from_code)
+# d15 trino unnest with ordinality
+SELECT p.id FROM passengers p JOIN tickets k ON k.passenger_id = p.id CROSS JOIN UNNEST(p.contact_ids) WITH ORDINALITY AS t (id, n)
+= join passengers(id) = tickets(passenger_id)
+# d16 snowflake an alias overlaps without AS
+SELECT count(*) overlaps FROM tickets k JOIN stations s ON s.code = k.from_code
+= join stations(code) = tickets(from_code)
+# d17 bigquery a table named overlaps
+SELECT o.id FROM overlaps o JOIN tickets k ON k.id = o.id WHERE overlaps.id = 0
+= join overlaps(id) = tickets(id)
+# d18 snowflake IS NOT DISTINCT FROM NULL
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE k.id IS NOT DISTINCT FROM NULL
+= join passengers(id) = tickets(passenger_id)
+# d19 trino IS NOT DISTINCT FROM of the kept side
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id LEFT JOIN crew c ON c.train_no = t.number AND t.number IS NOT DISTINCT FROM l.label
+= join lines(id) = trains(line_id) more?
+= join crew(train_no) = trains(number)
+# d20 sqlserver unicode lost
+SELECT s.code FROM stations s JOIN units u ON CAST(s.nname AS varchar) = u.serial
+? join stations(nname) = units(serial) converted
+# d21 bigquery trim of a column named leading
+SELECT o.id FROM overlaps o JOIN `window` w ON trim(o.leading) = w.both AND trim(leading) = 'x'
+= join overlaps(leading) = window(both) converted
+# d22 mysql NOT IN by hand
+SELECT id FROM tickets WHERE from_code NOT IN (SELECT code FROM stations WHERE kind = 'halt')
+= join stations(code) = tickets(from_code)
+# d23 postgresql COLLATE behind a value of a list
+SELECT id FROM tickets WHERE fare IN ('first' COLLATE ci, 'second')
+# d24 postgresql an equality of equalities
+SELECT k.id FROM tickets k JOIN trains t ON k.id = t.id IS NOT DISTINCT FROM (k.train_id = t.line_id)
+# d25 postgresql NOT before IS DISTINCT FROM without brackets
+SELECT k.id FROM tickets k JOIN trains t ON NOT k.train_id IS NOT DISTINCT FROM t.id
+# d26 postgresql cast of all to text and COLLATE after
+SELECT k.id FROM tickets k JOIN trains t ON k.train_id::text COLLATE "C" = t.id::text COLLATE "C"
+= join tickets(train_id) = trains(id) converted
+# d27 snowflake COLLATE as a function
+SELECT s.code FROM stations s JOIN tickets k ON COLLATE(s.code, 'en-ci') = COLLATE(k.from_code, 'en-ci')
+? join stations(code) = tickets(from_code) converted
+# d28 bigquery x is not wanted
+SELECT p.id FROM passengers p WHERE EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') IS DISTINCT FROM TRUE
+= join passengers(id) = tickets(passenger_id)

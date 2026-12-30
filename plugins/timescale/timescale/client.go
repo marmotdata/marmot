@@ -111,6 +111,9 @@ func (o object) metadata() map[string]interface{} {
 	return metadata
 }
 
+// connectTimeout is how long one connection may take to be made. Tests shorten it.
+var connectTimeout = 15 * time.Second
+
 func (s *Source) connect(ctx context.Context, database string) error {
 	s.disconnect()
 
@@ -136,6 +139,9 @@ func (s *Source) connect(ctx context.Context, database string) error {
 	config.MinConns = 1
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
+	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
+	config.ConnConfig.ConnectTimeout = connectTimeout
+	tellErrorFromNoTLS(&config.ConnConfig.Config)
 
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
@@ -167,19 +173,15 @@ func (s *Source) disconnect() {
 	}
 }
 
-// discoverDatabases lists the databases this run should read, one asset each.
-func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, error) {
+// discoverDatabases lists the databases this run should read, one asset each, with their sizes as asset.size_bytes statistics. A size is no metadata, because pg_database_size moves between identical runs and would rewrite the asset every time.
+func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	// pg_database_size raises an error for a database the user cannot
-	// connect to, so it is only called where the privilege check passes.
 	query := `
 		SELECT
 			d.datname,
 			pg_catalog.pg_get_userbyid(d.datdba) AS owner,
-			CASE WHEN pg_catalog.has_database_privilege(d.datname, 'CONNECT')
-			     THEN pg_catalog.pg_database_size(d.oid) END AS size,
 			pg_catalog.shobj_description(d.oid, 'pg_database') AS comment,
 			pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
 			d.datcollate,
@@ -191,9 +193,9 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		ORDER BY d.datname
 	`
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying databases: %w", err)
+		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
 	defer rows.Close()
 
@@ -203,16 +205,16 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	}
 
 	var assets []pluginsdk.Asset
+	var statistics []pluginsdk.Statistic
 
 	for rows.Next() {
 		var (
 			name, owner, encoding, collate, ctype string
-			size                                  *int64
 			comment                               *string
 			connectionLimit                       int
 		)
 
-		if err := rows.Scan(&name, &owner, &size, &comment, &encoding, &collate, &ctype, &connectionLimit); err != nil {
+		if err := rows.Scan(&name, &owner, &comment, &encoding, &collate, &ctype, &connectionLimit); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan database row")
 			continue
 		}
@@ -235,23 +237,23 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 			"ctype":            ctype,
 			"connection_limit": connectionLimit,
 		}
-		if size != nil {
-			metadata["size"] = *size
-		}
+		var said string
 		if comment != nil && *comment != "" {
-			metadata["comment"] = *comment
+			said = *comment
+			metadata["comment"] = said
 		}
 
 		mrnValue := assetMRN(s.config, "Database", name)
 		dbName := name
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &dbName,
-			MRN:       &mrnValue,
-			Type:      "Database",
-			Providers: []string{provider},
-			Metadata:  metadata,
-			Tags:      pluginsdk.InterpolateTags(s.config.Tags, metadata),
+			Name:        &dbName,
+			MRN:         &mrnValue,
+			Type:        "Database",
+			Providers:   []string{provider},
+			Description: written(said),
+			Metadata:    metadata,
+			Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
 			Sources: []pluginsdk.AssetSource{{
 				Name:       provider,
 				LastSyncAt: time.Now(),
@@ -262,11 +264,28 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating database rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
+	}
+	if !s.config.IncludeStatistics {
+		return assets, nil, nil
 	}
 
-	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, nil
+	kept := assets[:0]
+	for _, a := range assets {
+		size, dropped, err := s.databaseSize(ctx, *a.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		if dropped {
+			continue
+		}
+		kept = append(kept, a)
+		if size != nil {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: *a.MRN, MetricName: "asset.size_bytes", Value: float64(*size)})
+		}
+	}
+	log.Debug().Int("count", len(kept)).Msg("Discovered databases")
+	return kept, statistics, nil
 }
 
 // discoverObjects reads the tables, views and materialized views of the
@@ -289,10 +308,11 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 			END AS object_type,
 			pg_catalog.pg_get_userbyid(c.relowner) AS owner,
 			c.reltuples::bigint AS row_estimate,
-			COALESCE(pg_catalog.obj_description(c.oid, 'pg_class'), '') AS comment,
+			COALESCE((SELECT said.description FROM pg_catalog.pg_description said
+			          WHERE said.objoid = c.oid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = 0), '') AS comment,
 			pg_catalog.pg_total_relation_size(c.oid) AS size_bytes,
 			CASE WHEN c.relkind IN ('v', 'm')
-			     THEN COALESCE(pg_catalog.pg_get_viewdef(c.oid, true), '')
+			     THEN COALESCE(` + shown(`pg_catalog.pg_get_viewdef(c.oid, true)`) + `, '')
 			     ELSE '' END AS definition
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -305,7 +325,7 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 	}
 	query += " ORDER BY n.nspname, c.relname"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, fmt.Errorf("querying tables and views: %w", err)
 	}
@@ -316,14 +336,20 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 	for rows.Next() {
 		obj := object{Database: dbName}
 		var kind string
+		var size *int64
 
 		if err := rows.Scan(
 			&obj.Schema, &obj.Name, &kind, &obj.Owner,
-			&obj.RowEstimate, &obj.Comment, &obj.SizeBytes, &obj.Definition,
+			&obj.RowEstimate, &obj.Comment, &size, &obj.Definition,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan object row")
 			continue
 		}
+		// Only a relation dropped after the query began has no size.
+		if size == nil {
+			continue
+		}
+		obj.SizeBytes = *size
 
 		obj.Kind = objectKind(kind)
 		obj.Definition = strings.TrimSpace(obj.Definition)
@@ -365,11 +391,12 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 			n.nspname,
 			c.relname,
 			a.attname,
-			pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+			` + shown(`pg_catalog.format_type(a.atttypid, a.atttypmod)`) + ` AS data_type,
 			NOT a.attnotnull AS is_nullable,
-			COALESCE(pg_catalog.pg_get_expr(ad.adbin, ad.adrelid), '') AS column_default,
+			COALESCE(` + shown(`pg_catalog.pg_get_expr(ad.adbin, ad.adrelid)`) + `, '') AS column_default,
 			COALESCE(pk.is_primary_key, false) AS is_primary_key,
-			COALESCE(pg_catalog.col_description(a.attrelid, a.attnum), '') AS comment,
+			COALESCE((SELECT said.description FROM pg_catalog.pg_description said
+			          WHERE said.objoid = a.attrelid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = a.attnum), '') AS comment,
 			a.attidentity::text AS identity,
 			a.attgenerated::text AS generated
 		FROM pg_catalog.pg_attribute a
@@ -394,7 +421,7 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 	}
 	query += " ORDER BY n.nspname, c.relname, a.attnum"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, fmt.Errorf("querying columns: %w", err)
 	}
@@ -442,7 +469,7 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 // than information_schema because TimescaleDB copies a hypertable's
 // constraints onto every chunk, and the chunks are filtered out here by
 // schema.
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -451,7 +478,16 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 			sn.nspname AS source_schema,
 			sc.relname AS source_table,
 			tn.nspname AS target_schema,
-			tc.relname AS target_table
+			tc.relname AS target_table,
+			con.conname AS name,
+			ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+			      ORDER BY k.position) AS source_columns,
+			ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+			      ORDER BY k.position) AS target_columns,
+			EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
+			        WHERE original.oid = (pg_catalog.to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
 		FROM pg_catalog.pg_constraint con
 		JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
 		JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
@@ -463,35 +499,45 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 		query += " AND " + schemaFilterSQL("sn.nspname")
 		query += " AND " + schemaFilterSQL("tn.nspname")
 	}
-	query += " LIMIT 1000"
+	query += " ORDER BY con.conname, 1, 2, 3, 4"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	seen := make(map[string]struct{})
 
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var (
+			sourceSchema, sourceTable, targetSchema, targetTable string
+			key                                                  tableKey
+			isCopy                                               bool
+		)
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &key.Name, &key.Columns, &key.ReferencedColumns, &isCopy); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
 
 		sourceMRN := assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", dbName, targetSchema, targetTable)
+		// A key to a partitioned table has a copy for each partition, which the server adds.
+		if !isCopy {
+			key.ReferencedTable = targetSchema + "." + targetTable
+			keys[sourceMRN] = append(keys[sourceMRN], key)
+		}
 		if sourceMRN == targetMRN {
 			continue
 		}
 
-		key := sourceMRN + ":" + targetMRN
-		if _, exists := seen[key]; exists {
+		pair := sourceMRN + ":" + targetMRN
+		if _, exists := seen[pair]; exists {
 			continue
 		}
-		seen[key] = struct{}{}
+		seen[pair] = struct{}{}
 
 		log.Debug().
 			Str("source", sourceSchema+"."+sourceTable).
@@ -506,10 +552,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // columnCounts counts the columns of every user object, so statistics do not
@@ -519,7 +565,7 @@ func (s *Source) columnCounts(ctx context.Context) map[string]int64 {
 	defer cancel()
 
 	query := `
-		SELECT n.nspname, c.relname, count(*)
+		SELECT n.nspname, c.relname, pg_catalog.count(*)
 		FROM pg_catalog.pg_attribute a
 		JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -536,7 +582,7 @@ func (s *Source) columnCounts(ctx context.Context) map[string]int64 {
 
 	counts := make(map[string]int64)
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to count columns")
 		return counts
@@ -574,6 +620,7 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 
 		rowCount := float64(obj.RowEstimate)
 		sizeBytes := float64(obj.SizeBytes)
+		sized := obj.Kind != kindView // a view stores nothing itself, which is no size of 0
 
 		if ts != nil {
 			if size, ok := ts.sizes[obj.key()]; ok {
@@ -581,7 +628,7 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 					rowCount = float64(*size.Rows)
 				}
 				if size.Bytes != nil {
-					sizeBytes = float64(*size.Bytes)
+					sizeBytes, sized = float64(*size.Bytes), true
 				}
 			}
 			if ht, ok := ts.hypertables[obj.key()]; ok {
@@ -593,10 +640,10 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 			}
 		}
 
-		statistics = append(statistics,
-			pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.row_count", Value: rowCount},
-			pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.size_bytes", Value: sizeBytes},
-		)
+		statistics = append(statistics, pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.row_count", Value: rowCount})
+		if sized {
+			statistics = append(statistics, pluginsdk.Statistic{AssetMRN: assetMRNValue, MetricName: "asset.size_bytes", Value: sizeBytes})
+		}
 
 		if count, ok := counts[obj.key()]; ok {
 			statistics = append(statistics, pluginsdk.Statistic{
@@ -608,87 +655,6 @@ func buildStatistics(cfg *Config, objects []object, ts *timescaleInfo, counts ma
 	}
 
 	return statistics
-}
-
-// FetchSampleData implements pluginsdk.DataFetcher, reading a preview of the
-// rows behind one asset.
-func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawConfig, a *pluginsdk.Asset) ([]string, [][]interface{}, error) {
-	if a == nil || a.Metadata == nil {
-		return nil, nil, fmt.Errorf("asset or asset metadata is nil")
-	}
-
-	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
-	if err != nil {
-		return nil, nil, fmt.Errorf("unmarshalling config: %w", err)
-	}
-	pluginsdk.ApplyDefaults(config, rawConfig)
-	s.config = config
-
-	database, _ := a.Metadata["database"].(string)
-	schema, _ := a.Metadata["schema"].(string)
-	table, _ := a.Metadata["table_name"].(string)
-	if table == "" && a.Name != nil {
-		table = *a.Name
-	}
-
-	if database == "" {
-		return nil, nil, fmt.Errorf("could not determine database from asset metadata")
-	}
-	if schema == "" {
-		return nil, nil, fmt.Errorf("could not determine schema from asset metadata")
-	}
-	if table == "" {
-		return nil, nil, fmt.Errorf("could not determine table name from asset metadata")
-	}
-
-	fetchCtx, cancel := context.WithTimeout(ctx, queryTimeout)
-	defer cancel()
-
-	if err := s.connect(fetchCtx, database); err != nil {
-		return nil, nil, fmt.Errorf("connecting to database %s: %w", database, err)
-	}
-	defer s.disconnect()
-
-	query := fmt.Sprintf(
-		"SELECT * FROM %s.%s LIMIT 20",
-		pgx.Identifier{schema}.Sanitize(),
-		pgx.Identifier{table}.Sanitize(),
-	)
-
-	log.Debug().Str("database", database).Str("table", schema+"."+table).Msg("Fetching sample data")
-
-	rows, err := s.pool.Query(fetchCtx, query)
-	if err != nil {
-		return nil, nil, fmt.Errorf("querying table: %w", err)
-	}
-	defer rows.Close()
-
-	fields := rows.FieldDescriptions()
-	columnNames := make([]string, len(fields))
-	for i, f := range fields {
-		columnNames[i] = f.Name
-	}
-
-	var dataRows [][]interface{}
-	for rows.Next() {
-		values, err := rows.Values()
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to read row, skipping")
-			continue
-		}
-
-		converted := make([]interface{}, len(values))
-		for i, v := range values {
-			converted[i] = convertValue(v)
-		}
-		dataRows = append(dataRows, converted)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("iterating rows: %w", err)
-	}
-
-	return columnNames, dataRows, nil
 }
 
 // convertValue turns the PostgreSQL-specific values pgx returns into shapes

@@ -55,7 +55,6 @@ type queryClients struct {
 
 type cachedClient struct {
 	client   *bigquery.Client
-	config   *Config
 	lastUsed time.Time
 }
 
@@ -69,7 +68,8 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*bigquer
 	hash := configHash(config)
 
 	if c := s.query.get(hash); c != nil {
-		return c.client, c.config, nil
+		// The limit is each call's own
+		return c.client, config, nil
 	}
 
 	// Opening can take seconds, so it happens outside the lock and never
@@ -78,8 +78,8 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*bigquer
 	if err != nil {
 		return nil, nil, fmt.Errorf("connecting to BigQuery: %w", err)
 	}
-	c := s.query.put(hash, &cachedClient{client: client, config: config})
-	return c.client, c.config, nil
+	c := s.query.put(hash, &cachedClient{client: client})
+	return c.client, config, nil
 }
 
 func (q *queryClients) get(hash string) *cachedClient {
@@ -122,8 +122,11 @@ func (q *queryClients) closeIdle(now time.Time) {
 	}
 }
 
+// configHash is the same for two configs that differ in the bytes a query may bill only, which Marmot lowers for the statements it runs by itself.
 func configHash(c *Config) string {
-	data, err := json.Marshal(c) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
+	same := *c
+	same.MaxBytesBilled = 0
+	data, err := json.Marshal(same) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
 	if err != nil {
 		return ""
 	}
@@ -181,10 +184,8 @@ func withinCap(stats *bigquery.QueryStatistics, maxBytesBilled int64) error {
 	return nil
 }
 
-// externalQueryCall matches BigQuery's federated query function, the
-// standard way a statement reads from an external database at execution
-// time without that database's tables ever showing up as referenced tables.
-var externalQueryCall = regexp.MustCompile(`(?i)\bEXTERNAL_QUERY\s*\(`)
+// syntax is GoogleSQL's.
+var syntax = sqlSyntax{lineComments: []string{"--", "#"}, flat: true, names: "`", texts: `'"`, escapes: "'\"`", triple: true}
 
 // callsExternalQuery reports whether a statement invokes EXTERNAL_QUERY,
 // ignoring comments and string literals, so a mention inside a literal or a
@@ -192,52 +193,8 @@ var externalQueryCall = regexp.MustCompile(`(?i)\bEXTERNAL_QUERY\s*\(`)
 // an unterminated literal or comment, counts as calling it, so the check
 // fails closed.
 func callsExternalQuery(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"), strings.HasPrefix(statement[i:], "#"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return true
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case strings.HasPrefix(statement[i:], "'''"), strings.HasPrefix(statement[i:], `"""`):
-			quote := statement[i : i+3]
-			end := strings.Index(statement[i+3:], quote)
-			if end < 0 {
-				return true
-			}
-			i += 3 + end + 2
-			code.WriteString("''")
-		case statement[i] == '\'' || statement[i] == '"':
-			quote := statement[i]
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == quote {
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	return externalQueryCall.MatchString(code.String())
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool { return name == "external_query" })
 }
 
 // classifyMetadata maps a table's metadata to the asset type discovery gives

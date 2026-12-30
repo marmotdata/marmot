@@ -3,18 +3,20 @@ package atlassian
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// draftFooterPrefix starts the line the plugin adds to every draft page it writes, naming the task run. delete_draft_page discards only drafts that carry it.
+// draftFooterPrefix starts the line the plugin adds to every draft page it writes for a task run. footerPrefixes gives those for other callers. delete_draft_page discards only drafts that carry one.
 const draftFooterPrefix = "Drafted by Marmot, task run "
 
-func (e *engine) draftFooter() string { return draftFooterPrefix + e.runID() }
+func (e *engine) draftFooter() string { return e.footer(draftFooterPrefix) }
 
 type toolSpace struct {
 	ID         string `json:"id"`
@@ -67,7 +69,7 @@ func (e *engine) spaceByKey(ctx context.Context, key string) (*toolSpace, error)
 			return &out.Results[i], nil
 		}
 	}
-	return nil, fmt.Errorf("space %s: %w", key, ErrNotFound)
+	return nil, fmt.Errorf("space %s: %w", key, errSpaceNotFound)
 }
 
 // spaceOf reads the space a page is in and refuses it unless it is one tools may use.
@@ -77,12 +79,12 @@ func (e *engine) spaceOf(ctx context.Context, p *toolPage) (*toolSpace, error) {
 		return nil, err
 	}
 	if !e.tools.spaceAllowed(s.Key) {
-		return nil, fmt.Errorf("page %s is in space %s, which is %w: allow it in tools.confluence_spaces", p.ID, firstNonEmpty(s.Key, p.SpaceID), ErrOutOfScope)
+		return nil, fmt.Errorf("page %s is %w: allow its space in tools.confluence_spaces", p.ID, ErrOutOfScope)
 	}
 	return &s, nil
 }
 
-// readDraft reads a page that has never been published, in an allowed space. A published page is refused, even one with unpublished edits, so no tool ever touches what readers see.
+// readDraft reads a page Marmot drafted that has never been published, in an allowed space. A published page is refused, even one with unpublished edits, so no tool ever touches what readers see.
 func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpace, error) {
 	var p toolPage
 	err := e.c.get(ctx, e.c.confluence, pagePath(id), url.Values{"body-format": {"atlas_doc_format"}}, &p)
@@ -92,21 +94,56 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	if err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, nil, fmt.Errorf("page %s: %w", id, ErrNotFound)
+			return nil, nil, e.pageNotFound(ctx, "page "+id)
 		}
 		return nil, nil, err
 	}
 	if p.ID == "" {
-		return nil, nil, fmt.Errorf("page %s: %w", id, ErrNotFound)
+		return nil, nil, e.pageNotFound(ctx, "page "+id)
 	}
 	if p.Status != "draft" {
+		if err := e.mayViewPage(ctx, "page "+id, id); err != nil {
+			return nil, nil, err
+		}
+		if _, err := e.spaceOf(ctx, &p); err != nil {
+			return nil, nil, err
+		}
 		return nil, nil, fmt.Errorf("page %s is %s, not an unpublished draft, and tools never change a published page: %w", id, firstNonEmpty(p.Status, "published"), ErrState)
+	}
+	// A draft is seen only by its author and those they share it with, so one Marmot did not write is not there to be read.
+	text := adfStringToMarkdown(p.adf())
+	if !slices.ContainsFunc(footerPrefixes(draftFooterPrefix), func(prefix string) bool { return strings.Contains(text, prefix) }) {
+		return nil, nil, e.pageNotFound(ctx, "page "+id)
 	}
 	s, err := e.spaceOf(ctx, &p)
 	if err != nil {
 		return nil, nil, err
 	}
 	return &p, s, nil
+}
+
+// mayViewPage refuses a page that only some of its space's people may view, in the words for one that is not there. The refusal calls the page what.
+func (e *engine) mayViewPage(ctx context.Context, what, id string) error {
+	switch newRestrictions(e.c).ofContent(ctx, "page", id) {
+	case accessOpen:
+		return nil
+	case accessUnread:
+		return errAccessUnread
+	}
+	return e.pageNotFound(ctx, what)
+}
+
+// pageNotFound answers for a page that is not there to be read, and names the scope for folders when the connection lacks it, since a page in a folder cannot be checked without it. It asks about a folder that does not exist, so that a page that is hidden and one that is absent get the same answer.
+func (e *engine) pageNotFound(ctx context.Context, what string) error {
+	limits := newRestrictions(e.c)
+	page, folder := restrictionScopes["page"], restrictionScopes["folder"]
+	scope := page
+	if a := limits.ask(ctx, "folder", noSuchFolder.path(), nil, nil); a == accessUnread {
+		scope = page + " and " + folder
+	} else if limits.refused[folder] {
+		scope = folder
+	}
+	return fmt.Errorf("%s: %w", what, notFound("Confluence", scope))
 }
 
 func draftVersion(p *toolPage) string {
@@ -138,8 +175,11 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		var parent toolPage
 		if err := e.c.get(ctx, e.c.confluence, pagePath(parentID), nil, &parent); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return nil, fmt.Errorf("parent page %s: %w", parentID, ErrNotFound)
+				return nil, e.pageNotFound(ctx, "parent page "+parentID)
 			}
+			return nil, err
+		}
+		if err := e.mayViewPage(ctx, "parent page "+parentID, parentID); err != nil {
 			return nil, err
 		}
 		if parent.SpaceID != s.ID {
@@ -152,6 +192,12 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	}
 	for _, p := range same.Results {
 		if strings.EqualFold(oneLine(p.Title), title) {
+			// Confluence takes a draft whose title a published page has, so a page only some may view is not told of.
+			if err := e.mayViewPage(ctx, "page "+p.ID, p.ID); errors.Is(err, ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, err
+			}
 			return nil, fmt.Errorf("space %s already has page %s titled %q: %w", s.Key, p.ID, title, ErrState)
 		}
 	}
@@ -277,9 +323,6 @@ func (e *engine) deleteDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	page, s, err := e.readDraft(ctx, req.StringParam("page_id"))
 	if err != nil {
 		return nil, err
-	}
-	if !strings.Contains(adfStringToMarkdown(page.adf()), draftFooterPrefix) {
-		return nil, fmt.Errorf("draft %s is %w: it has no line naming a task run", page.ID, ErrNotOurs)
 	}
 	title, text, err := restorable(page)
 	if err != nil {

@@ -20,7 +20,7 @@ type AssetTabCounts struct {
 	// Lineage counts the distinct assets one edge away, upstream or downstream.
 	Lineage int64 `json:"lineage,omitempty"`
 
-	// Queries counts queries through Marmot that read the asset in the last 14 days.
+	// Queries counts queries through Marmot that read the asset, or a partition of it, in the last 14 days.
 	Queries int64 `json:"queries,omitempty"`
 
 	// Runs counts the distinct pipeline runs recorded against the asset.

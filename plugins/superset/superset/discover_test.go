@@ -260,7 +260,7 @@ func TestDiscover_NeverRecordsAConnectionPassword(t *testing.T) {
 
 	db := findAsset(result, "DataSource", "Shop")
 	require.NotNil(t, db)
-	assert.Equal(t, "postgresql://marmot:xxx@db.internal:5432/shop", db.Metadata["sqlalchemy_uri"])
+	assert.Equal(t, "postgresql://db.internal:5432/shop", db.Metadata["sqlalchemy_uri"])
 	for key, value := range db.Metadata {
 		assert.NotContains(t, fmt.Sprint(value), "s3cret", "metadata key %s leaks the password", key)
 	}

@@ -197,10 +197,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 				if input.Source == "" {
 					continue
 				}
-				inputURIs = appendUnique(inputURIs, input.Source)
+				inputURIs = appendUnique(inputURIs, cleanAddressesIn(input.Source))
 				ref, ok := parseDataSourceURI(input.Source)
 				if !ok {
-					log.Debug().Str("uri", input.Source).Msg("No Marmot asset for input data source")
+					log.Debug().Str("uri", cleanAddressesIn(input.Source)).Msg("No Marmot asset for input data source")
 					continue
 				}
 				addEdge(&lineages, seenEdges, pluginsdk.LineageEdge{
@@ -213,11 +213,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			if plan.Output == nil || plan.Output.Source == "" {
 				continue
 			}
-			outputURIs = appendUnique(outputURIs, plan.Output.Source)
+			outputURIs = appendUnique(outputURIs, cleanAddressesIn(plan.Output.Source))
 
 			ref, ok := parseDataSourceURI(plan.Output.Source)
 			if !ok {
-				log.Debug().Str("uri", plan.Output.Source).Msg("No Marmot asset for output data source")
+				log.Debug().Str("uri", cleanAddressesIn(plan.Output.Source)).Msg("No Marmot asset for output data source")
 				continue
 			}
 			outputMRN := nativeMRN(ref)
@@ -407,7 +407,7 @@ func buildRunHistory(pipelineMRN string, app application) pluginsdk.AssetRunHist
 			"append":            event.Append,
 		}
 		setIfNotEmpty(facets, "application_id", event.ApplicationID)
-		setIfNotEmpty(facets, "output", event.DataSourceURI)
+		setIfNotEmpty(facets, "output", cleanAddressesIn(event.DataSourceURI))
 		if event.DurationNs != nil {
 			facets["duration_ms"] = *event.DurationNs / int64(time.Millisecond)
 		}

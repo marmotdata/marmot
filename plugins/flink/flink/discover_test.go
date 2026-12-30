@@ -203,6 +203,18 @@ func TestDiscover_IgnoresPlanInputsThatNameNoVertex(t *testing.T) {
 	}
 }
 
+// A job the cluster lists but whose details fail is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfAJobThatCannotBeRead(t *testing.T) {
+	broken := newFakeJobManager().with(runningJob(), finishedJob()).failing("/jobs/e4ca10917efb90dc4579d7baad113fac")
+	result := discover(t, broken, nil)
+
+	unread := findAsset(result, "Pipeline", "State machine job")
+	require.NotNil(t, unread)
+	assert.Equal(t, "mrn://asset/pipeline/flink/state-machine-job", *unread.MRN)
+	assert.Empty(t, unread.Metadata)
+	assert.NotEmpty(t, findAsset(result, "Pipeline", "WordCount").Metadata)
+}
+
 func TestDiscover_SkipsTasksWhenConfigured(t *testing.T) {
 	result := discover(t, newFakeJobManager().with(finishedJob()), pluginsdk.RawConfig{"include_tasks": false})
 
@@ -313,15 +325,6 @@ func TestDiscover_DisambiguatedPipelineKeepsTheFlinkJobNameInItsRun(t *testing.T
 	require.NotEmpty(t, runs)
 	assert.Equal(t, "WordCount", runs[0].JobName)
 	assert.Equal(t, "00000000000000000000000000000001", runs[0].RunID)
-}
-
-func TestDiscover_ContinuesWhenOneJobCannotBeRead(t *testing.T) {
-	f := newFakeJobManager().with(runningJob(), finishedJob()).failing("/jobs/e4ca10917efb90dc4579d7baad113fac")
-
-	result := discover(t, f, nil)
-
-	assert.Nil(t, findAsset(result, "Pipeline", "State machine job"))
-	assert.NotNil(t, findAsset(result, "Pipeline", "WordCount"))
 }
 
 func TestDiscover_ContinuesWithoutTheJobConfig(t *testing.T) {

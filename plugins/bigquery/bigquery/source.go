@@ -24,14 +24,14 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "bigquery",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Google BigQuery",
 		Description:   "Discover datasets and tables from Google BigQuery projects",
 		Icon:          "bigquery",
 		Category:      "data-warehouse",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Statistics", "Query", "Data Preview", "Tools", "Triggers"},
+		Features:      []string{"Assets", "Lineage", "Statistics", "Query", "Data Preview", "Tools", "Triggers", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -70,13 +70,13 @@ type Config struct {
 
 	MaxBytesBilled int64 `json:"max_bytes_billed,omitempty" group:"Advanced" label:"Max Bytes Billed" description:"Caps the bytes any query the plugin runs may bill for: data queries, previews of views and external tables, job lineage and materialized view refreshes. BigQuery fails a query rather than exceed it, and a data query whose dry run already estimates more is refused before it runs. Defaults to 10GiB (10737418240); 0 also means the default" default:"10737418240" validate:"omitempty,min=0"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets tools may change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which datasets tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the write tools may change, on top of what the service account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Datasets []string `json:"datasets,omitempty" label:"Datasets" description:"Datasets in the project whose tables, materialized views and jobs the write tools may change. Empty allows no changes."`
+	Datasets []string `json:"datasets,omitempty" label:"Datasets" description:"Datasets in the project whose tables, materialized views and jobs the write tools may change. Empty allows no changes; reads need no entry here."`
 }
 
 // Example configuration for the plugin
@@ -449,12 +449,13 @@ func (s *Source) discoverDatasets(ctx context.Context) ([]pluginsdk.Asset, error
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, assetMetadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &datasetID,
-			MRN:       &mrnValue,
-			Type:      "Dataset",
-			Providers: []string{"BigQuery"},
-			Metadata:  assetMetadata,
-			Tags:      processedTags,
+			Name:        &datasetID,
+			MRN:         &mrnValue,
+			Type:        "Dataset",
+			Providers:   []string{"BigQuery"},
+			Description: said(metadata.Description),
+			Metadata:    assetMetadata,
+			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "BigQuery",
 				LastSyncAt: time.Now(),
@@ -584,19 +585,19 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			assetMetadata["external_data_config"] = externalConfig
 		}
 
+		if metadata.TableConstraints != nil {
+			setForeignKeys(assetMetadata, s.tableKeys(metadata.TableConstraints.ForeignKeys))
+		}
+
 		var assetType string
-		var assetDesc string
 
 		switch tableType {
 		case TableTypeTable:
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("BigQuery table %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		case TableTypeView:
 			assetType = "View"
-			assetDesc = fmt.Sprintf("BigQuery view %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		case TableTypeExternal:
 			assetType = "ExternalTable"
-			assetDesc = fmt.Sprintf("BigQuery external table %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		default:
 			continue
 		}
@@ -624,7 +625,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"BigQuery"},
-			Description: &assetDesc,
+			Description: said(metadata.Description),
 			Metadata:    assetMetadata,
 			Schema:      schema,
 			Tags:        processedTags,
@@ -635,6 +636,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 				Priority:   1,
 			}},
 		})
+		addViewSQL(&assets[len(assets)-1])
 	}
 
 	return assets, stats, nil
@@ -691,14 +693,14 @@ func (s *Source) convertFieldsToProperties(fields bigquery.Schema) map[string]in
 }
 
 func (s *Source) convertFieldToProperty(field *bigquery.FieldSchema) map[string]interface{} {
-	var property map[string]interface{}
+	property := s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
+	// JSON has one type for NUMERIC, TIMESTAMP, DATETIME and STRING, and a column's own description replaces the note that would tell them apart.
+	property["bigQueryType"] = string(field.Type)
 	if field.Repeated {
 		property = map[string]interface{}{
 			"type":  "array",
-			"items": s.convertBigQueryTypeToJSONType(field.Type, field.Schema),
+			"items": property,
 		}
-	} else {
-		property = s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
 	}
 
 	if field.Description != "" {
@@ -778,4 +780,12 @@ func (s *Source) extractRequiredFields(fields bigquery.Schema) []string {
 		}
 	}
 	return required
+}
+
+// said returns the description someone wrote in the source, and nil when there is none.
+func said(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

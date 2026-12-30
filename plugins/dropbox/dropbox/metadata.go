@@ -30,4 +30,5 @@ type FileFields struct {
 	ContentHash string `json:"content_hash" metadata:"content_hash" description:"Dropbox content hash of the file, which changes when its content does"`
 	PublicLink  string `json:"public_link" metadata:"public_link" description:"Shared link to the file that anyone may open, when one already exists. Links limited to a team, a password or members are never recorded"`
 	URL         string `json:"url" metadata:"url" description:"File URL in Dropbox"`
+	TextClosed  string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and models don't read the file's text, when they don't"`
 }

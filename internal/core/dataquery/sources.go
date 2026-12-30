@@ -1,15 +1,21 @@
 package dataquery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
@@ -27,6 +33,18 @@ type SourceTable struct {
 	SampleStatement string   `json:"sample_statement,omitempty"`
 	// RowCount is the table's size as its plugin last reported it in the catalog, when it reports one.
 	RowCount *int64 `json:"row_count,omitempty"`
+	// place is its schema and its name there.
+	place [2]string
+	// database is the one it is in, where a statement has to be run there: the source has tables in several and a query reaches one.
+	database string
+	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
+	Bare bool `json:"bare,omitempty"`
+	// Alike is set when nothing matches the search and this table's name is only spelt like it.
+	Alike bool `json:"alike,omitempty"`
+	// In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.
+	In string `json:"in,omitempty"`
+	// Replaced is the table that somebody said replaces this one, which the list has before it when both are on it.
+	Replaced *asset.Replaced `json:"replaced,omitempty"`
 } // @name QuerySourceTable
 
 // SourceTablesFilter narrows the tables listed for a source. Metadata pins
@@ -43,6 +61,14 @@ type SourceTablesFilter struct {
 	Metadata    map[string]string
 	Required    []string
 	Limit       int
+	// First is what the metadata of the tables read by a name alone has, the first that holds one of the name before the next. With a Search they go before others of the same name.
+	First []map[string]string
+	// Alike lists the tables with a name spelt like Search, closest first, in place of those that contain it.
+	Alike bool
+	// ByWorth lists tables alone and no partitions, and after those that were queried the ones most depends on.
+	ByWorth bool
+	// EveryDatabase lists the tables of all databases of a source whose settings name none, and not only of the one its queries run in.
+	EveryDatabase bool
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
 	Assets func(idExpr string, next int) (sql string, args []any)
 }
@@ -54,14 +80,87 @@ type sourceTableLocator struct {
 	required  []string
 	metadata  func(config map[string]any) map[string]string
 	statement func(meta map[string]any, name string) string
+	// bare, when set, is where the engine looks for a table named without a schema or database, first to last, as metadata. It is nil where the config cannot tell.
+	bare func(config map[string]any) []map[string]string
+	// in is the engine's default schema, where a query may write or leave it out otherwise than the plugin catalogues it.
+	in string
+	// database, when set, is how the plugin picks the database its queries run in from the databases the source has tables in, for a config that names none. It replaces metadata's pin.
+	database *databaseChoice
 }
+
+// databaseChoice mirrors how a plugin that catalogues every database on a server picks the one its queries run in: the fallback while it holds tables, else the database it was told to connect to, else the only database with tables, else the fallback.
+type databaseChoice struct {
+	fallback string
+	// scoped is set when the config's database limits discovery to that database, so queries run in it whatever else the server holds.
+	scoped bool
+	// connects is set when the config's database is only the one the plugin connects to first.
+	connects bool
+}
+
+// named is the database the config itself settles on, or "".
+func (c databaseChoice) named(config map[string]any) string {
+	if database := configString(config, "query_database"); database != "" {
+		return database
+	}
+	if c.scoped {
+		return configString(config, "database")
+	}
+	return ""
+}
+
+// choose returns the database queries run in, given the databases the source has tables in.
+func (c databaseChoice) choose(config map[string]any, found []string) string {
+	if database := c.named(config); database != "" {
+		return database
+	}
+	if slices.Contains(found, c.fallback) {
+		return c.fallback
+	}
+	if database := configString(config, "database"); c.connects && database != "" && database != c.fallback {
+		return database
+	}
+	if len(found) == 1 {
+		return found[0]
+	}
+	return c.fallback
+}
+
+// QueryDatabaseWarning says which database a source's queries would run in when its tables are in several and its config does not say which to query, or "" when there is nothing to choose. databases are the ones a connection test found tables in.
+func QueryDatabaseWarning(pluginID string, config map[string]any, databases []string) string {
+	locator, ok := sourceTableLocators[pluginID]
+	if !ok || locator.database == nil || locator.database.named(config) != "" {
+		return ""
+	}
+	found := userDatabases(databases)
+	if len(found) < 2 {
+		return ""
+	}
+	return fmt.Sprintf("Tables were found in several databases: %s. Queries run in %s unless you set Query Database.",
+		strings.Join(found, ", "), locator.database.choose(config, found))
+}
+
+// userDatabases sorts databases, once each, without the ones a cloud provider keeps for itself, which plugins never pick.
+func userDatabases(databases []string) []string {
+	var out []string
+	for _, database := range databases {
+		if database != "" && !slices.Contains(managedDatabases, database) {
+			out = append(out, database)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+var managedDatabases = []string{"azure_maintenance", "azure_sys", "cloudsqladmin", "rdsadmin"}
 
 var sourceTableLocators = map[string]sourceTableLocator{
 	"postgresql": {
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", false),
+		database:  &databaseChoice{fallback: "postgres"},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// TimescaleDB discovers under the PostgreSQL label, but falls back to the
 	// discovered database rather than "postgres" when no query database is set.
@@ -69,7 +168,9 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", true),
+		database:  &databaseChoice{fallback: "postgres", scoped: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// CockroachDB names assets db.schema.table, so the statement is built
 	// from the metadata, never the name.
@@ -77,7 +178,9 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "CockroachDB",
 		required:  []string{"schema", "table_name"},
 		metadata:  queryDatabase("defaultdb", true),
+		database:  &databaseChoice{fallback: "defaultdb", scoped: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// Redshift queries run through the Data API on one database: query_database, else the database the plugin connects to, else dev.
 	"redshift": {
@@ -85,13 +188,16 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		required:  []string{"database", "schema", "table_name"},
 		metadata:  queryDatabase("dev", true),
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
-	// RisingWave names assets db.schema.object like CockroachDB and connects to one database, dev unless query_database says otherwise.
+	// RisingWave names assets db.schema.object like CockroachDB and queries one database: query_database, else dev while it holds anything, else the database the plugin connects to.
 	"risingwave": {
 		label:     "RisingWave",
 		required:  []string{"schema", "table_name"},
 		metadata:  queryDatabase("dev", false),
+		database:  &databaseChoice{fallback: "dev", connects: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	"trino": {
 		label:    "Trino",
@@ -126,7 +232,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	// ClickHouse reads across databases, so names are always database-qualified.
 	"clickhouse": {
-		label:    "ClickHouse",
+		label: "ClickHouse",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"database": cmp.Or(configString(config, "database"), "default")}}
+		},
 		required: []string{"database", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return previewStatement(quoteIdent(metaString(meta, "database")) + "." + quoteIdent(metaString(meta, "table_name")))
@@ -135,7 +244,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// Oracle folds unquoted names to upper case and stores them that way, so
 	// names are always quoted exactly as catalogued, and it has no LIMIT.
 	"oracle": {
-		label:    "Oracle",
+		label: "Oracle",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"schema": configString(config, "user")}}
+		},
 		required: []string{"schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return "SELECT *\nFROM " + alwaysQuoteIdent(metaString(meta, "schema")) + "." +
@@ -144,7 +256,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	// SQL Server queries reach every database the login can open, so names are database.schema.table, each in brackets, and it has no LIMIT.
 	"mssql": {
-		label:    "SQL Server",
+		label: "SQL Server",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"database": cmp.Or(configString(config, "query_database"), configString(config, "database"), "master"), "schema": "dbo"}}
+		},
 		required: []string{"database", "schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return "SELECT TOP 10 *\nFROM " + bracketIdent(metaString(meta, "database")) + "." +
@@ -155,6 +270,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// the scoping it needs.
 	"sqlite": {
 		label:    "SQLite",
+		in:       "main",
 		required: []string{"table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return previewStatement(quoteIdent(metaString(meta, "table_name")))
@@ -162,6 +278,8 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	"duckdb": {
 		label:    "DuckDB",
+		in:       "main",
+		bare:     bareIn("schema", "main"),
 		required: []string{"schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			schema, table := metaString(meta, "schema"), metaString(meta, "table_name")
@@ -233,6 +351,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// Spanner queries run against one database, query_instance and query_database, else the only configured instance and database, so only that database's tables are listed. GoogleSQL quotes names in backticks and the PostgreSQL dialect in double quotes.
 	"spanner": {
 		label:    "Spanner",
+		bare:     bareIn("schema", ""),
 		required: []string{"instance_id", "database_id", "table_name"},
 		metadata: func(config map[string]any) map[string]string {
 			return map[string]string{
@@ -285,6 +404,38 @@ func postgresPreview(meta map[string]any, name string) string {
 	return previewStatement(quoteIdent(schema) + "." + quoteIdent(table))
 }
 
+// bareIn looks in one schema or database, whose metadata key is key.
+func bareIn(key, name string) func(map[string]any) []map[string]string {
+	return func(map[string]any) []map[string]string { return []map[string]string{{key: name}} }
+}
+
+// postgresPath is PostgreSQL's own search path, "$user", public. A role or database with another one is not known here, which is why a note that goes by it names the other tables too.
+func postgresPath(config map[string]any) []map[string]string {
+	var out []map[string]string
+	if user := cmp.Or(configString(config, "db_user"), configString(config, "user")); user != "" {
+		out = append(out, map[string]string{"schema": user})
+	}
+	return append(out, map[string]string{"schema": "public"})
+}
+
+// markBare sets Bare on the one table of each name that is found first in places.
+func markBare(tables []SourceTable, meta map[string]map[string]any, places []map[string]string) {
+	marked := map[string]bool{}
+	for _, place := range places {
+		for i := range tables {
+			m := meta[tables[i].MRN]
+			name := strings.ToLower(cmp.Or(metaString(m, "table_name"), tables[i].Name))
+			in := !marked[name]
+			for key, value := range place {
+				in = in && strings.EqualFold(metaString(m, key), value)
+			}
+			if in {
+				tables[i].Bare, marked[name] = true, true
+			}
+		}
+	}
+}
+
 func mysqlPreview(meta map[string]any, _ string) string {
 	return previewStatement(backtickIdent(metaString(meta, "database")) + "." + backtickIdent(metaString(meta, "table_name")))
 }
@@ -307,10 +458,13 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
 var plainIdent = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
+// reservedIdents are words that tables are named by and that mean something else where a table is expected, in PostgreSQL, Trino, ClickHouse, SQLite or DuckDB. A bare user even reads as the person signed in.
+var reservedIdents = strings.Fields("all analyze and any array as asc authorization between binary both by case cast check collate collation column constraint create cross current_date current_user cube default delete desc distinct do else end escape except exists false fetch for foreign freeze from full grant group grouping having in index initially inner insert intersect into is join lateral leading left like limit localtime natural not null offset on only or order outer overlaps placing primary references returning right rollup select session_user set similar some symmetric table tablesample then to trailing transaction trigger true union unique unnest update user using values variadic verbose when where window with")
+
 // quoteIdent leaves plain lower-case identifiers bare and double-quotes
 // anything else, which is valid in both PostgreSQL and Trino.
 func quoteIdent(id string) string {
-	if plainIdent.MatchString(id) {
+	if plainIdent.MatchString(id) && !slices.Contains(reservedIdents, id) {
 		return id
 	}
 	return `"` + strings.ReplaceAll(id, `"`, `""`) + `"`
@@ -368,7 +522,7 @@ func metaString(meta map[string]any, key string) string {
 func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error) {
 	args := []any{f.SourceID, "%" + likeEscaper.Replace(f.Search) + "%", systemSchemas, time.Now().Add(-30 * 24 * time.Hour), f.SourceLabel}
 	prop := func(keyArg int) string {
-		return fmt.Sprintf("COALESCE(p.props->>$%d, a.metadata->>$%d)", keyArg, keyArg)
+		return fmt.Sprintf("COALESCE(props->>$%d, a.metadata->>$%d)", keyArg, keyArg)
 	}
 	where := ""
 	for key, value := range f.Metadata {
@@ -388,29 +542,82 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		args = append(args, condArgs...)
 		where += " AND " + cond
 	}
+	order := "COALESCE(u.queries, 0) DESC, a.name, a.mrn"
+	// The log is read once for all tables, as before PostgreSQL 18 no index finds one by its MRN alone. Settings that pin the tables make thousands look like one row to the planner, which then goes through the log or the counts again for each: hence the array, planned as ten rows, and the counts in one object
+	counted := "counted AS (SELECT mrn AS of, mrn FROM listed UNION SELECT mrn, mrn FROM unnest(ARRAY(SELECT mrn FROM listed)) mrn)"
+	match := "a.name ILIKE $2"
+	switch {
+	case f.Search == "" || f.ByWorth:
+	case f.Alike:
+		args = append(args, f.Search)
+		match = fmt.Sprintf("$2::text IS NOT NULL AND word_similarity($%d, a.name) >= 0.3", len(args))
+		order = fmt.Sprintf("word_similarity($%[1]d, a.name) DESC, similarity($%[1]d, a.name) DESC, ", len(args)) + order
+	default:
+		// The one of that very name goes first, and of several the one a query reads by it, so that a limit never cuts them
+		args = append(args, f.Search)
+		first := fmt.Sprintf("(lower(COALESCE(props->>'table_name', a.metadata->>'table_name', a.name)) = lower($%d)) DESC, ", len(args))
+		for _, place := range f.First {
+			in := "true"
+			for _, key := range slices.Sorted(maps.Keys(place)) {
+				args = append(args, key, place[key])
+				in += fmt.Sprintf(" AND lower(COALESCE(%s, '')) = lower($%d)", prop(len(args)-1), len(args))
+			}
+			first += "(" + in + ") DESC, "
+		}
+		order = first + order
+	}
 	args = append(args, f.Limit)
+	if f.ByWorth {
+		// A partition is left out, since its rows are those of the table people mean
+		where += ` AND a.type = 'Table' AND NOT EXISTS (
+			SELECT 1 FROM lineage_edges e JOIN assets p ON p.mrn = e.source_mrn
+			WHERE e.target_mrn = a.mrn AND e.type = 'CONTAINS' AND p.metadata ? 'partition_key')`
+		// A query of a partitioned table is logged as one of each of its partitions
+		counted = `part AS (
+			SELECT a.mrn AS of, e.target_mrn AS mrn FROM listed a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS'
+			WHERE a.metadata ? 'partition_key'
+			UNION
+			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
+		), counted AS (
+			SELECT mrn AS of, mrn FROM listed UNION SELECT of, mrn FROM part
+		)`
+		size := make([]string, len(rowCountKeys))
+		for i, key := range rowCountKeys {
+			size[i] = "CASE WHEN a.metadata->>'" + key + "' ~ '^[0-9]{1,18}$' THEN (a.metadata->>'" + key + "')::bigint END"
+		}
+		order = `COALESCE(u.queries, 0) DESC,
+			(SELECT count(*) FROM lineage_edges e WHERE e.target_mrn = a.mrn AND e.type = 'FOREIGN_KEY') DESC,
+			(SELECT count(DISTINCT e.target_mrn) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
+			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name, a.mrn`
+	}
 
 	rows, err := r.db.Query(ctx, `
+		WITH RECURSIVE listed AS MATERIALIZED (
+			SELECT a.id, a.mrn, a.name, a.type, a.metadata, a.user_description, a.description, a.tags, p.props
+			FROM asset_schedules link
+			JOIN assets a ON a.id = link.asset_id
+			LEFT JOIN LATERAL (
+				SELECT s->'properties' AS props
+				FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
+				WHERE s->>'name' = $5
+				LIMIT 1
+			) p ON true
+			WHERE link.schedule_id = $1
+			  AND a.type IN ('Table', 'View')
+			  AND `+match+`
+			  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+`
+		), `+counted+`, used AS (
+			SELECT of, max(queries) AS queries FROM (
+				SELECT c.of, sum(t.queries) AS queries FROM counted c JOIN data_query_table_stats_hourly t ON t.mrn = c.mrn
+				WHERE t.bucket >= $4 GROUP BY c.of, c.mrn
+			) q GROUP BY of
+		)
 		SELECT a.mrn, a.id, COALESCE(a.name, ''), a.type, COALESCE(a.metadata->>'schema', ''),
 		       COALESCE(NULLIF(a.user_description, ''), a.description, ''), COALESCE(a.tags, '{}'),
-		       COALESCE(u.queries, 0), COALESCE(a.metadata, '{}'::jsonb) || COALESCE(p.props, '{}'::jsonb)
-		FROM asset_schedules link
-		JOIN assets a ON a.id = link.asset_id
-		LEFT JOIN LATERAL (
-			SELECT s->'properties' AS props
-			FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
-			WHERE s->>'name' = $5
-			LIMIT 1
-		) p ON true
-		LEFT JOIN LATERAL (
-			SELECT sum(t.queries) AS queries FROM data_query_table_stats_hourly t
-			WHERE t.mrn = a.mrn AND t.bucket >= $4
-		) u ON true
-		WHERE link.schedule_id = $1
-		  AND a.type IN ('Table', 'View')
-		  AND a.name ILIKE $2
-		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+fmt.Sprintf(`
-		ORDER BY COALESCE(u.queries, 0) DESC, a.name
+		       COALESCE(u.queries, 0), COALESCE(a.metadata, '{}'::jsonb) || COALESCE(a.props, '{}'::jsonb)
+		FROM listed a
+		CROSS JOIN LATERAL (SELECT ((SELECT jsonb_object_agg(of, queries) FROM used)->>a.mrn)::numeric AS queries) u
+		ORDER BY `+order+fmt.Sprintf(`
 		LIMIT $%d`, len(args)), args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing source tables: %w", err)
@@ -429,6 +636,70 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		meta[t.MRN] = m
 	}
 	return tables, meta, rows.Err()
+}
+
+// Partition is a table that holds a part of another's rows.
+type Partition struct {
+	// Asset has its ID, name and MRN, with its tags, descriptions and schema when they are asked for.
+	Asset asset.Asset
+	// Marked is set when it has glossary terms or something written on its columns.
+	Marked bool
+}
+
+func (r *PostgresRepository) PartitionsOf(ctx context.Context, assetIDs []string) (map[string][]Partition, error) {
+	return PartitionsOf(ctx, r.db, assetIDs, false)
+}
+
+// PartitionsOf lists the catalogued partitions of those of some tables that are partitioned, however many levels down. described also gives what is said of them.
+func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string, described bool) (map[string][]Partition, error) {
+	rows, err := db.Query(ctx, `
+		WITH RECURSIVE part AS (
+			SELECT a.id AS of, e.target_mrn AS mrn
+			FROM assets a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS'
+			WHERE a.id = ANY($1) AND a.metadata ? 'partition_key'
+			UNION
+			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
+		)
+		SELECT part.of, a.id, a.name, a.mrn, COALESCE(a.providers, '{}'), COALESCE(a.tags, '{}'),
+		       CASE WHEN $2 THEN a.description END, CASE WHEN $2 THEN a.user_description END, CASE WHEN $2 THEN a.schema END,
+		       $2 AND (EXISTS (SELECT 1 FROM asset_terms t WHERE t.asset_id = a.id) OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id))
+		FROM part JOIN assets a ON a.mrn = part.mrn`, assetIDs, described)
+	if err != nil {
+		return nil, fmt.Errorf("listing partitions: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]Partition{}
+	for rows.Next() {
+		var of string
+		var p Partition
+		if err := rows.Scan(&of, &p.Asset.ID, &p.Asset.Name, &p.Asset.MRN, &p.Asset.Providers, &p.Asset.Tags, &p.Asset.Description, &p.Asset.UserDescription, &p.Asset.Schema, &p.Marked); err != nil {
+			return nil, fmt.Errorf("reading a partition: %w", err)
+		}
+		out[of] = append(out[of], p)
+	}
+	return out, rows.Err()
+}
+
+// SourceDatabases names the databases a source's catalogued tables are in, reading its plugin's own properties before the merged metadata as ListSourceTables does.
+func (r *PostgresRepository) SourceDatabases(ctx context.Context, sourceID, sourceLabel string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT COALESCE(p.props->>'database', a.metadata->>'database')
+		FROM asset_schedules link
+		JOIN assets a ON a.id = link.asset_id
+		LEFT JOIN LATERAL (
+			SELECT s->'properties' AS props
+			FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
+			WHERE s->>'name' = $2
+			LIMIT 1
+		) p ON true
+		WHERE link.schedule_id = $1
+		  AND a.type IN ('Table', 'View', 'Materialized View', 'Source')
+		  AND COALESCE(p.props->>'database', a.metadata->>'database', '') <> ''
+		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`, sourceID, sourceLabel, systemSchemas)
+	if err != nil {
+		return nil, fmt.Errorf("listing source databases: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // QueryableSourcesForAsset names the queryable sources whose pipelines catalogued the asset, most recently linked first.
@@ -513,13 +784,13 @@ func (r *PostgresRepository) SourceActivity(ctx context.Context, sources []*Sour
 	rows, err = r.db.Query(ctx, `
 		SELECT n.name, COALESCE(w.queries, 0), l.started_at
 		FROM unnest($1::text[]) AS n(name)
-		LEFT JOIN LATERAL (
-			SELECT sum(queries) AS queries FROM data_query_stats_hourly
-			WHERE source_name = n.name AND bucket >= $2
-		) w ON true
+		LEFT JOIN (
+			SELECT source_name, sum(queries) AS queries FROM data_query_stats_hourly
+			WHERE source_name = ANY($1) AND bucket >= $2 GROUP BY source_name
+		) w ON w.source_name = n.name
 		LEFT JOIN LATERAL (
 			SELECT started_at FROM data_queries
-			WHERE source_name = n.name
+			WHERE source_name = n.name AND principal_type <> '`+PrincipalMarmot+`'
 			ORDER BY started_at DESC LIMIT 1
 		) l ON true`, names, time.Now().Add(-7*24*time.Hour))
 	if err != nil {
@@ -541,13 +812,43 @@ func (r *PostgresRepository) SourceActivity(ctx context.Context, sources []*Sour
 	return rows.Err()
 }
 
+// maxSourceTables bounds how many tables are listed at once.
+const maxSourceTables = 1000
+
 // ListSourceTables lists the catalogued tables a source can reach, busiest
 // first, each with a statement that previews it.
 func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal, sourceName, search string, limit int) ([]SourceTable, error) {
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 {
 		limit = 25
 	}
-	return s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: limit})
+	tables, err := s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables)})
+	if errors.Is(err, ErrSourceNotFound) {
+		return nil, s.explain(ctx, principal, sourceName, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.newFirst(ctx, principal, tables), nil
+}
+
+// newFirst says of the tables listed which are replaced, and puts what replaces one before it.
+func (s *service) newFirst(ctx context.Context, principal auth.Principal, tables []SourceTable) []SourceTable {
+	if s.opts.Replaced == nil || len(tables) == 0 {
+		return tables
+	}
+	ids := make([]string, len(tables))
+	for i, t := range tables {
+		ids[i] = t.AssetID
+	}
+	replaced, err := s.opts.Replaced(ctx, principal, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which of a source's tables are replaced")
+		return tables
+	}
+	for i := range tables {
+		tables[i].Replaced = replaced[tables[i].AssetID]
+	}
+	return asset.NewFirst(tables, func(t SourceTable) string { return t.AssetID }, replaced)
 }
 
 // AssetPreview is how to preview one catalogued table: the source to run it against and the statement in that source's dialect.
@@ -605,21 +906,52 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		}
 	}
 	locator, known := sourceTableLocators[source.PluginID]
+	apart := false
 	if known {
 		filter.SourceLabel = locator.label
 		filter.Required = locator.required
 		// A served source keeps no config, since its plugin runs elsewhere, and its schedule link is the only scoping there is.
 		if locator.metadata != nil && len(source.Config) > 0 {
 			filter.Metadata = locator.metadata(source.Config)
+			if locator.database != nil && locator.database.named(source.Config) == "" {
+				found, err := s.repo.SourceDatabases(ctx, source.ID, locator.label)
+				if err != nil {
+					return nil, err
+				}
+				databases := userDatabases(found)
+				if apart = filter.EveryDatabase && len(databases) > 1; apart {
+					filter.Metadata, filter.Required = nil, append(slices.Clone(filter.Required), "database")
+				} else {
+					filter.Metadata = map[string]string{"database": locator.database.choose(source.Config, databases)}
+				}
+			}
 		}
+	}
+
+	if known && locator.bare != nil && len(source.Config) > 0 {
+		filter.First = locator.bare(source.Config)
 	}
 
 	tables, meta, err := s.repo.ListSourceTables(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
+	if len(tables) == 0 && filter.Search != "" {
+		// Nothing contains what was asked for, which a letter that is wrong is enough for
+		limit := filter.Limit
+		filter.Alike, filter.Limit = true, alikeRead
+		if tables, meta, err = s.repo.ListSourceTables(ctx, filter); err != nil {
+			return nil, err
+		}
+		tables = closest(filter.Search, tables, limit)
+	}
+	markBare(tables, meta, filter.First)
 	for i := range tables {
-		tables[i].RowCount = rowCountOf(meta[tables[i].MRN])
+		tables[i].RowCount, tables[i].In = rowCountOf(meta[tables[i].MRN]), locator.in
+		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}
+		if apart {
+			tables[i].database = metaString(meta[tables[i].MRN], "database")
+		}
 		if known {
 			tables[i].SampleStatement = locator.statement(meta[tables[i].MRN], tables[i].Name)
 		} else {

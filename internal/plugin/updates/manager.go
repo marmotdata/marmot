@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/index"
 	"github.com/marmotdata/marmot/internal/plugin/install"
@@ -68,6 +69,8 @@ var (
 // Config configures a Manager.
 type Config struct {
 	DB *pgxpool.Pool
+	// ListenDSN reaches the database itself, since a pooler never passes notifications on; the address of DB by default.
+	ListenDSN string
 	// Install is how plugins are pulled; the manager supplies Pins itself.
 	Install install.Options
 	// IndexEnabled turns on checking the plugin index. Off, plugins run the release's pins or whatever an admin set before.
@@ -296,16 +299,19 @@ func (m *Manager) refreshIndex(ctx context.Context) error {
 		r.Body, r.Signature = nil, nil
 	}
 
+	m.mu.RLock()
+	onBlocks := m.onBlocks
+	m.mu.RUnlock()
+	// First, since an index that is held already is not looked at again
+	if idx != nil && onBlocks != nil {
+		onBlocks(ctx, idx.CommunityBlocks)
+	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if idx != nil {
 		m.idx = idx
 	}
 	m.idxRow = r
-	onBlocks := m.onBlocks
-	m.mu.Unlock()
-	if idx != nil && onBlocks != nil {
-		onBlocks(ctx, idx.CommunityBlocks)
-	}
 	return nil
 }
 
@@ -350,7 +356,7 @@ func (m *Manager) Stop() {
 
 func (m *Manager) listen(ctx context.Context) {
 	for ctx.Err() == nil {
-		err := m.listenOnce(ctx)
+		err := fault.Try(nil, "Hearing of changed plugins failed", func() error { return m.listenOnce(ctx) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -367,7 +373,14 @@ func (m *Manager) listen(ctx context.Context) {
 
 // listenOnce listens on its own connection rather than one taken from the pool, so it never counts against the pool the rest of Marmot queries through.
 func (m *Manager) listenOnce(ctx context.Context) error {
-	c, err := pgx.ConnectConfig(ctx, m.cfg.DB.Config().ConnConfig.Copy())
+	cfg := m.cfg.DB.Config().ConnConfig.Copy()
+	if m.cfg.ListenDSN != "" {
+		var err error
+		if cfg, err = pgx.ParseConfig(m.cfg.ListenDSN); err != nil {
+			return err
+		}
+	}
+	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -397,6 +410,7 @@ func (m *Manager) listenOnce(ctx context.Context) error {
 
 // Reconcile moves every plugin this replica has loaded to the version it should run at. Failures are logged and kept for the status page; the plugin stays on the version it had.
 func (m *Manager) Reconcile(ctx context.Context) {
+	defer fault.Caught(nil, "Keeping plugins at their versions failed")
 	if err := m.Load(ctx); err != nil {
 		log.Warn().Err(err).Msg("Failed to read plugin versions")
 		return
@@ -424,7 +438,7 @@ func (m *Manager) Reconcile(ctx context.Context) {
 			continue
 		}
 		// Installed on another replica, or a download that failed before: both are retried here.
-		if err := m.switchTo(ctx, name); err != nil {
+		if err := fault.Try(fault.About{"plugin": name}, "Switching a plugin's version failed", func() error { return m.switchTo(ctx, name) }); err != nil {
 			if errors.Is(err, install.ErrNotCached) {
 				log.Debug().Err(err).Str("plugin", name).Msg("Installed plugin is not cached and downloads are off")
 				continue

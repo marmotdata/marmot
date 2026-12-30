@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -19,8 +20,15 @@ import (
 // swagger:model SearchResponse
 type SearchResponse struct {
 
+	// DocumentsSearched is left out when the text of every document was looked at, as far as this search has a use for it. "some" and "none" say that a document with the words may be missing.
+	// Enum: ["some","none"]
+	DocumentsSearched string `json:"documents_searched,omitempty"`
+
 	// facets
 	Facets *Facets `json:"facets,omitempty"`
+
+	// Incomplete says that the search ran out of time, so something that matches may be missing.
+	Incomplete bool `json:"incomplete,omitempty"`
 
 	// limit
 	Limit int64 `json:"limit,omitempty"`
@@ -33,11 +41,18 @@ type SearchResponse struct {
 
 	// total
 	Total int64 `json:"total,omitempty"`
+
+	// TotalAtLeast says that more may match than the total: a search with words or conditions counts its first 1,000 matches, and one that runs out of time what it has found.
+	TotalAtLeast bool `json:"total_at_least,omitempty"`
 }
 
 // Validate validates this search response
 func (m *SearchResponse) Validate(formats strfmt.Registry) error {
 	var res []error
+
+	if err := m.validateDocumentsSearched(formats); err != nil {
+		res = append(res, err)
+	}
 
 	if err := m.validateFacets(formats); err != nil {
 		res = append(res, err)
@@ -50,6 +65,48 @@ func (m *SearchResponse) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+var searchResponseTypeDocumentsSearchedPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["some","none"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		searchResponseTypeDocumentsSearchedPropEnum = append(searchResponseTypeDocumentsSearchedPropEnum, v)
+	}
+}
+
+const (
+
+	// SearchResponseDocumentsSearchedSome captures enum value "some"
+	SearchResponseDocumentsSearchedSome string = "some"
+
+	// SearchResponseDocumentsSearchedNone captures enum value "none"
+	SearchResponseDocumentsSearchedNone string = "none"
+)
+
+// prop value enum
+func (m *SearchResponse) validateDocumentsSearchedEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, searchResponseTypeDocumentsSearchedPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *SearchResponse) validateDocumentsSearched(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.DocumentsSearched) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateDocumentsSearchedEnum("documents_searched", "body", m.DocumentsSearched); err != nil {
+		return err
+	}
+
 	return nil
 }
 

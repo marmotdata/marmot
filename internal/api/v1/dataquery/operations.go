@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -46,10 +47,33 @@ type QueryUnavailableResponse struct {
 	Code  string `json:"code"`
 } // @name QueryUnavailableResponse
 
+// SourceUnavailableResponse says why a source answers no queries and who can change that.
+type SourceUnavailableResponse struct {
+	Error string `json:"error"`
+	// Code is source_unavailable.
+	Code string `json:"code"`
+	// PipelineID is the pipeline whose settings put it right, for someone who may change them.
+	PipelineID string `json:"pipeline_id,omitempty"`
+} // @name SourceUnavailableResponse
+
 // respondServiceError maps data query service errors onto HTTP statuses.
 func respondServiceError(w http.ResponseWriter, err error) {
 	var denied *dataquery.DeniedError
+	var why *pipelinetools.Why
 	switch {
+	case errors.As(err, &why):
+		status := http.StatusConflict
+		switch {
+		case errors.Is(err, dataquery.ErrSourceNotFound):
+			status = http.StatusNotFound
+		case why.Cause == pipelinetools.CauseSignIn:
+			status = http.StatusBadRequest
+		}
+		out := SourceUnavailableResponse{Error: why.Error(), Code: "source_unavailable"}
+		if why.InSettings() {
+			out.PipelineID = why.ID
+		}
+		common.RespondJSON(w, status, out)
 	case errors.As(err, &denied):
 		common.RespondJSON(w, http.StatusForbidden, QueryRefusedResponse{Error: err.Error(), Code: "query_denied", Refusal: denied.Refusal})
 	case errors.Is(err, dataquery.ErrCancelled), errors.Is(err, dataquery.ErrNotRunning):
@@ -97,7 +121,7 @@ func (h *Handler) listSources(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary  List a source's tables
-// @Description Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+// @Description Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 // @Tags     query
 // @Produce  json
 // @Param    name path string true "Source name"
@@ -110,6 +134,9 @@ func (h *Handler) listSources(w http.ResponseWriter, r *http.Request) {
 // @Router   /api/v1/query/sources/{name}/tables [get]
 func (h *Handler) listSourceTables(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit > 100 {
+		limit = 0
+	}
 	principal, _ := common.PrincipalFromContext(r.Context())
 	tables, err := h.queryService.ListSourceTables(r.Context(), principal, r.PathValue("name"), r.URL.Query().Get("q"), limit)
 	if err != nil {
@@ -219,11 +246,11 @@ func parseTime(value string) (time.Time, error) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success  200 {object} dataquery.QueryResult
-// @Failure  400 {object} common.ErrorResponse
+// @Failure  400 {object} SourceUnavailableResponse "The query is not valid or failed. With the code source_unavailable, the source did not accept the pipeline's sign-in"
 // @Param    X-Marmot-Client header string false "editor (or web) when the query comes from the web UI's query editor"
 // @Failure  403 {object} QueryRefusedResponse
-// @Failure  404 {object} common.ErrorResponse
-// @Failure  409 {object} common.ErrorResponse "The query was cancelled"
+// @Failure  404 {object} SourceUnavailableResponse "There is no such source to query, and why, with the code source_unavailable"
+// @Failure  409 {object} SourceUnavailableResponse "The query was cancelled, or the source answers no queries, and why, with the code source_unavailable"
 // @Failure  503 {object} QueryUnavailableResponse "Marmot is still loading plugins after starting; retry after Retry-After"
 // @Router   /api/v1/query/run [post]
 func (h *Handler) query(w http.ResponseWriter, r *http.Request) {
@@ -261,12 +288,13 @@ func (h *Handler) query(w http.ResponseWriter, r *http.Request) {
 // @Param    reason query string false "Outcome reason: role, permission, policy, source_error, timeout, unreachable or cancelled"
 // @Param    decision query string false "allowed or denied"
 // @Param    status query string false "running, completed, failed, cancelled or denied"
-// @Param    mrn query string false "Only queries that referenced this MRN"
+// @Param    mrn query string false "Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
 // @Param    origin query string false "Only queries with this origin, such as task_run:<id>"
 // @Param    principal_type query string false "Principal type"
 // @Param    principal_id query string false "Principal ID"
 // @Param    mine query bool false "Only the caller's own queries"
-// @Param    client query string false "Comma-separated clients to include: api, mcp, cli or editor"
+// @Param    client query string false "Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+// @Param    without_marmot query bool false "Leave out what Marmot ran by itself, such as counting what a table holds"
 // @Param    from query string false "Only queries started at or after this time (RFC 3339)"
 // @Param    to query string false "Only queries started before this time (RFC 3339)"
 // @Param    q query string false "Matches the caller, agent, service account, source, statement or a referenced MRN"
@@ -290,6 +318,9 @@ func (h *Handler) listQueries(w http.ResponseWriter, r *http.Request) {
 	limit := filter.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 50
+	}
+	for _, q := range queries {
+		asReadBy(r, q)
 	}
 	common.RespondJSON(w, http.StatusOK, ListQueriesResponse{Queries: queries, Total: total, Limit: limit, Offset: max(filter.Offset, 0)})
 }
@@ -318,6 +349,7 @@ func (h *Handler) historyFilter(w http.ResponseWriter, r *http.Request) (dataque
 		MRN:           q.Get("mrn"),
 		Origin:        q.Get("origin"),
 		Clients:       splitList(q.Get("client")),
+		WithoutMarmot: q.Get("without_marmot") == "true",
 		Search:        q.Get("q"),
 		Limit:         limit,
 		Offset:        offset,
@@ -370,6 +402,7 @@ const exportMax = 100_000
 // @Param    reason query string false "Outcome reason"
 // @Param    origin query string false "Only queries with this origin"
 // @Param    client query string false "Comma-separated clients"
+// @Param    without_marmot query bool false "Leave out what Marmot ran by itself"
 // @Param    from query string false "RFC 3339"
 // @Param    to query string false "RFC 3339"
 // @Param    q query string false "Search"
@@ -402,6 +435,7 @@ func (h *Handler) exportQueries(w http.ResponseWriter, r *http.Request) {
 		if written >= exportMax {
 			return errStop
 		}
+		asReadBy(r, q)
 		if err := out.Write(exportRow(q)); err != nil {
 			return err
 		}
@@ -509,7 +543,15 @@ func (h *Handler) getQuery(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, dataquery.ErrQueryNotFound)
 		return
 	}
+	asReadBy(r, query)
 	common.RespondJSON(w, http.StatusOK, query)
+}
+
+// asReadBy leaves in a logged query what the caller may read of it.
+func asReadBy(r *http.Request, q *dataquery.Query) {
+	if !common.HasPermission(r.Context(), "ingestion", "manage") {
+		q.HideSignIn()
+	}
 }
 
 // clientOf names the client behind a REST query: the marmot CLI identifies itself in its User-Agent and the web UI sends X-Marmot-Client on every request, so editor queries are told apart from other API calls. Both are informational and taken at the caller's word.

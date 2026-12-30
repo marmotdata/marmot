@@ -166,6 +166,8 @@ type Run struct {
 	UpdateTime *float64   `json:"updateTime"`
 	Tags       []Tag      `json:"tags"`
 	StepStats  []StepStat `json:"stepStats"`
+	// Error is what the run's event log says of its failure, read only for the newest failed runs.
+	Error string `json:"-"`
 }
 
 // AssetKey is the multi-part key that identifies a software-defined asset.
@@ -381,6 +383,52 @@ func (c *Client) ListRepositories(ctx context.Context) ([]Repository, error) {
 	}
 
 	return out.RepositoriesOrError.Nodes, nil
+}
+
+const locationsQuery = `query MarmotLocations {
+  workspaceOrError {
+    __typename
+    ... on Workspace {
+      locationEntries {
+        name
+        locationOrLoadError {
+          __typename
+          ... on PythonError { message }
+        }
+      }
+    }
+    ... on PythonError { message }
+  }
+}`
+
+// UnloadedLocations names the code locations Dagster could not load, such as one with a broken import. ListRepositories leaves them out without an error.
+func (c *Client) UnloadedLocations(ctx context.Context) ([]string, error) {
+	var out struct {
+		WorkspaceOrError struct {
+			Typename        string `json:"__typename"`
+			Message         string `json:"message"`
+			LocationEntries []struct {
+				Name                string `json:"name"`
+				LocationOrLoadError *struct {
+					Typename string `json:"__typename"`
+				} `json:"locationOrLoadError"`
+			} `json:"locationEntries"`
+		} `json:"workspaceOrError"`
+	}
+	if err := c.do(ctx, locationsQuery, nil, &out); err != nil {
+		return nil, err
+	}
+	if err := unionError(out.WorkspaceOrError.Typename, "Workspace", out.WorkspaceOrError.Message); err != nil {
+		return nil, err
+	}
+	var unloaded []string
+	for _, e := range out.WorkspaceOrError.LocationEntries {
+		// Nothing at all stands for one that is still loading.
+		if e.LocationOrLoadError == nil || e.LocationOrLoadError.Typename != "RepositoryLocation" {
+			unloaded = append(unloaded, e.Name)
+		}
+	}
+	return unloaded, nil
 }
 
 // JobOpHandles returns the ops of one job, each with its input dependencies.

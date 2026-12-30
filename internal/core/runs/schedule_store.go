@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/plugin"
-	"github.com/robfig/cron/v3"
 )
 
 // Job run status constants
@@ -30,12 +32,16 @@ const (
 var (
 	ErrScheduleNotFound   = errors.New("schedule not found")
 	ErrScheduleNameExists = errors.New("schedule name already exists")
+	// ErrCertificateChanged is returned when the certificate a pipeline trusts was changed between reading the pipeline and writing it.
+	ErrCertificateChanged = errors.New("the certificate this pipeline trusts was changed meanwhile")
 	ErrJobRunNotFound     = errors.New("job run not found")
 	ErrJobRunNotClaimable = errors.New("job run not claimable")
 	// ErrInvalidScheduleID is returned when a filter names a schedule by an id that is not a UUID.
 	ErrInvalidScheduleID = errors.New("invalid schedule id")
 	// ErrJobRunNotActive is returned when a job run cannot move on because it was cancelled or has already finished.
-	ErrJobRunNotActive       = errors.New("job run is no longer active")
+	ErrJobRunNotActive = errors.New("job run is no longer active")
+	// ErrJobRunGoing is returned when a pipeline is to run while a run of it is still going.
+	ErrJobRunGoing           = errors.New("a run of this pipeline is still going")
 	ErrInvalidJobStatus      = errors.New("invalid job status")
 	ErrInvalidCronExpression = errors.New("invalid cron expression")
 	// ErrSourceOwned is returned when a source name is already taken by a pipeline Marmot runs or by another principal's served plugin.
@@ -55,10 +61,14 @@ type Schedule struct {
 	Enabled        bool                   `json:"enabled"`
 	Queryable      bool                   `json:"queryable"`
 	IngestOnQuery  bool                   `json:"ingest_on_query"`
-	LastRunAt      *time.Time             `json:"last_run_at,omitempty"`
-	LastRunStatus  *string                `json:"last_run_status,omitempty"`
-	NextRunAt      *time.Time             `json:"next_run_at,omitempty"`
-	ManagedBy      *string                `json:"managed_by,omitempty"`
+	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run while it answers queries: what somebody chose, or else true. Absent for a plugin whose tables Marmot cannot check.
+	CheckTables *bool `json:"check_tables,omitempty"`
+	// SetCheckTables is what CheckTables is to become. A save without it leaves what is stored alone, whatever was read before.
+	SetCheckTables *bool      `json:"-"`
+	LastRunAt      *time.Time `json:"last_run_at,omitempty"`
+	LastRunStatus  *string    `json:"last_run_status,omitempty"`
+	NextRunAt      *time.Time `json:"next_run_at,omitempty"`
+	ManagedBy      *string    `json:"managed_by,omitempty"`
 	// Identity is what a system must trust to accept this pipeline's
 	// tokens; attached by the API on servers with a workload identity
 	// issuer, absent otherwise.
@@ -68,6 +78,8 @@ type Schedule struct {
 	ServedByID   *string `json:"served_by_id,omitempty"`
 	// ServingConnected reports, for a served source, whether its plugin holds a live connection to Marmot now; it is only filled in when schedules are read one at a time or listed.
 	ServingConnected bool `json:"serving_connected"`
+	// PluginAnswersNone is set for a served source whose serving process last said that its plugin answers no queries; it is only filled in when schedules are read one at a time or listed.
+	PluginAnswersNone bool `json:"-"`
 	// Description says what the pipeline catalogs, in the words of whoever set it up.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and names, with OwnerID, who is told when a run fails; both are nil for an unowned pipeline.
@@ -81,6 +93,10 @@ type Schedule struct {
 	CreatedByName string    `json:"created_by_name,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// Certificate is the source's self-made certificate the pipeline was last told to trust, and by whom; it is only filled in when schedules are read one at a time or listed.
+	Certificate *TrustedCertificate `json:"certificate,omitempty"`
+	// certificateBefore is the certificate setting an update was decided on; the update is refused when another one is stored by then.
+	certificateBefore *string
 } // @name Schedule
 
 // Owner types a schedule can name.
@@ -94,8 +110,17 @@ type ScheduleFilter struct {
 	Enabled *bool
 	Search  string
 	Status  string
-	Limit   int
-	Offset  int
+	// LooksAfter keeps the pipelines of one person, their own before their teams' and those before the ones nobody owns.
+	LooksAfter *LooksAfter
+	Limit      int
+	Offset     int
+}
+
+// LooksAfter is whose pipelines are meant: those a person or a team of theirs owns, and those they set up that nobody owns.
+type LooksAfter struct {
+	UserID string
+	// Unowned adds every other pipeline that nobody owns.
+	Unowned bool
 }
 
 // Status filters a schedule list accepts beyond the job run statuses.
@@ -117,6 +142,33 @@ func ValidScheduleStatusFilter(status string) bool {
 func (s *Schedule) Served() bool {
 	return s.ServedByID != nil
 }
+
+// CheckTablesByDefault is whether Marmot checks the tables of a source for which nobody has chosen (see Schedule.ChecksTables). It can only check those of databases and of BigQuery, which says beforehand what a statement costs (see dataquery.ChecksTables).
+const CheckTablesByDefault = true
+
+// ChecksTables reports whether Marmot checks the source's tables after a pipeline run.
+func (s *Schedule) ChecksTables() bool {
+	if !s.Queryable || s.Served() {
+		return false
+	}
+	if s.CheckTables != nil {
+		return *s.CheckTables
+	}
+	return CheckTablesByDefault
+}
+
+// showChecks fills in what holds while nobody has chosen, and nothing for a plugin whose tables are never checked.
+func (s *Schedule) showChecks() {
+	switch {
+	case !dataquery.ChecksTables(s.PluginID):
+		s.CheckTables = nil
+	case s.CheckTables == nil:
+		s.CheckTables = new(CheckTablesByDefault)
+	}
+}
+
+// ChecksTablesSQL is ChecksTables as a condition on a row of ingestion_schedules.
+var ChecksTablesSQL = fmt.Sprintf("(queryable AND served_by_id IS NULL AND COALESCE(check_tables, %t))", CheckTablesByDefault)
 
 type JobRun struct {
 	ID                 string                 `json:"id"`
@@ -145,6 +197,15 @@ type JobRun struct {
 	ConnectingAt *time.Time `json:"connecting_at,omitempty"`
 	ExtractingAt *time.Time `json:"extracting_at,omitempty"`
 	WritingAt    *time.Time `json:"writing_at,omitempty"`
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings,omitempty"`
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool                  `json:"found_nothing,omitempty"`
+	Missing      *plugin.MissingAssets `json:"missing,omitempty"`
+	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
+	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
+	// IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
 } // @name JobRun
 
 // ValidJobStatus checks if a job status is valid
@@ -190,9 +251,22 @@ type ScheduleRepository interface {
 	BeginJobRunWrite(ctx context.Context, id string) error
 	CountJobRunsWriting(ctx context.Context, scheduleID string) (int, error)
 	CompleteJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int) error
+	// SucceedJobRun ends a job run that went well and saves the summary of its plugin run with it, so nobody ever reads a run as succeeded without its warnings.
+	SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
+	// RenewJobRun says that the server running a job run is still there. It returns ErrJobRunNotActive when the run has ended.
+	RenewJobRun(ctx context.Context, id string) error
+	// RenewIngest says that whoever does a run from outside is still there. The first sign it sends of its own accord makes the run one that ends when they stop.
+	RenewIngest(ctx context.Context, runID string, ownAccord bool) error
+	// ForgetRemovedAssets clears what is kept of assets that runs removed too long ago to bring back. What people wrote has no clock.
+	ForgetRemovedAssets(ctx context.Context) error
+	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there, and those from outside of which nothing was heard for silentIngest.
+	AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error)
+	// EndOldJobRun ends a run without a sign of life for a day, with its plugin run, and reports whether it was one. It tells nobody, as nobody waits for it any more.
+	EndOldJobRun(ctx context.Context, id, reason string) (bool, error)
 	CancelJobRun(ctx context.Context, id string) error
 	MarkJobRunPhase(ctx context.Context, id, phase string) error
+	MarkJobRunCertificate(ctx context.Context, id string) error
 
 	// Asset-schedule associations
 	LinkAssetsByMRN(ctx context.Context, scheduleID string, assetMRNs []string) error
@@ -209,8 +283,7 @@ func NewSchedulePostgresRepository(db *pgxpool.Pool) ScheduleRepository {
 
 // validateCronExpression validates a cron expression and returns the next run time
 func validateCronExpression(cronExpr string) (time.Time, error) {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	schedule, err := parser.Parse(cronExpr)
+	schedule, err := assetsignal.ParseCron(cronExpr)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -236,9 +309,10 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 	}
 
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, next_run_at, created_by, description, owner_user_id, owner_team_id, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at, check_tables)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at, updated_at`
 
 	err = r.db.QueryRow(ctx, query,
@@ -254,6 +328,10 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		schedule.Description,
 		ownerUserID,
 		ownerTeamID,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
+		schedule.SetCheckTables,
 	).Scan(&schedule.ID, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if err != nil {
@@ -262,6 +340,7 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		}
 		return fmt.Errorf("failed to create schedule: %w", err)
 	}
+	schedule.showChecks()
 
 	return nil
 }
@@ -299,7 +378,7 @@ func (r *SchedulePostgresRepository) GetScheduleByName(ctx context.Context, name
 // scheduleSelect reads a schedule with what the pipeline pages show beside it: its owner's and creator's names, its latest run's status, how many assets it currently catalogs and, for a served source, whether its plugin is connected now. The asset count reads the checkpoints of the same baseline run staleness uses, so it agrees with what a run would remove. A served source's plugin ingests through the CLI rather than as a job Marmot schedules, so its last run is read from those runs instead.
 const scheduleSelect = `
 	SELECT
-		s.id, s.name, s.plugin_id, s.config, s.cron_expression, s.enabled, s.queryable, s.ingest_on_query,
+		s.id, s.name, s.plugin_id, s.config, s.cron_expression, s.enabled, s.queryable, s.ingest_on_query, s.check_tables,
 		COALESCE(s.last_run_at, cli.started_at), s.next_run_at, s.managed_by, s.served_by_type, s.served_by_id, s.created_by, s.created_at, s.updated_at,
 		s.description,
 		CASE WHEN s.owner_user_id IS NOT NULL THEN 'user' WHEN s.owner_team_id IS NOT NULL THEN 'team' END,
@@ -308,7 +387,16 @@ const scheduleSelect = `
 		COALESCE(lr.status, cli.status),
 		COALESCE(ac.n, 0),
 		COALESCE(sv.connected, false),
-		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by)
+		COALESCE((
+			SELECT e.served_tools -> s.name ->> 'no_queries' = 'true'
+			FROM plugin_serve_enrolments e
+			WHERE s.served_by_id IS NOT NULL AND s.name = ANY(e.sources)
+			  AND e.principal_type = s.served_by_type AND e.principal_id = s.served_by_id
+			ORDER BY e.created_at DESC
+			LIMIT 1
+		), false),
+		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by),
+		s.certificate_fingerprint, s.certificate_trusted_by, s.certificate_trusted_at
 	FROM ingestion_schedules s
 	LEFT JOIN users owner_user ON owner_user.id = s.owner_user_id
 	LEFT JOIN teams owner_team ON owner_team.id = s.owner_team_id
@@ -355,7 +443,8 @@ const scheduleSelect = `
 func scanSchedule(row pgx.Row) (*Schedule, error) {
 	schedule := &Schedule{}
 	var configJSON []byte
-	var createdByName *string
+	var createdByName, trustedFingerprint, trustedBy *string
+	var trustedAt *time.Time
 	if err := row.Scan(
 		&schedule.ID,
 		&schedule.Name,
@@ -365,6 +454,7 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.Enabled,
 		&schedule.Queryable,
 		&schedule.IngestOnQuery,
+		&schedule.CheckTables,
 		&schedule.LastRunAt,
 		&schedule.NextRunAt,
 		&schedule.ManagedBy,
@@ -380,15 +470,26 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.LastRunStatus,
 		&schedule.AssetCount,
 		&schedule.ServingConnected,
+		&schedule.PluginAnswersNone,
 		&createdByName,
+		&trustedFingerprint,
+		&trustedBy,
+		&trustedAt,
 	); err != nil {
 		return nil, err
 	}
+	schedule.showChecks()
 	if createdByName != nil {
 		schedule.CreatedByName = *createdByName
 	}
 	if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
+	}
+	if trustedFingerprint != nil {
+		schedule.Certificate = &TrustedCertificate{Fingerprint: *trustedFingerprint, InUse: *trustedFingerprint == CertificateFingerprint(schedule.Config), TrustedAt: trustedAt}
+		if trustedBy != nil {
+			schedule.Certificate.TrustedBy = *trustedBy
+		}
 	}
 	return schedule, nil
 }
@@ -423,10 +524,13 @@ func scheduleWriteError(err error) error {
 
 func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedule *Schedule) error {
 	// Validate cron expression if provided (empty means manual-only pipeline)
+	var next *time.Time
 	if schedule.CronExpression != "" {
-		if _, err := validateCronExpression(schedule.CronExpression); err != nil {
+		nextRun, err := validateCronExpression(schedule.CronExpression)
+		if err != nil {
 			return ErrInvalidCronExpression
 		}
+		next = &nextRun
 	}
 
 	configJSON, err := json.Marshal(schedule.Config)
@@ -435,12 +539,20 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 	}
 
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
+	// What Marmot counted in the source's tables goes with the switch, and with the name it is kept under. What people said of a table is no pipeline's, whatever that is called
 	query := `
+		WITH before AS (SELECT name FROM ingestion_schedules WHERE id = $8),
+		updated AS (
 		UPDATE ingestion_schedules
-		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4, enabled = $5, queryable = $6, ingest_on_query = $7,
-			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, updated_at = NOW()
-		WHERE id = $8
-		RETURNING updated_at`
+		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4::varchar, enabled = $5, queryable = $6, ingest_on_query = $7,
+			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, check_tables = COALESCE($17::boolean, check_tables), updated_at = NOW(),
+			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
+		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
+		RETURNING name, updated_at, ` + ChecksTablesSQL + ` AS checked),
+		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.kind <> 'refused' AND f.source = before.name AND (NOT updated.checked OR updated.name <> before.name)),
+		unread AS (DELETE FROM asset_use u USING updated WHERE u.schedule_id = $8 AND NOT updated.checked)
+		SELECT updated_at FROM updated`
 
 	err = r.db.QueryRow(ctx, query,
 		schedule.Name,
@@ -454,11 +566,20 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		schedule.Description,
 		ownerUserID,
 		ownerTeamID,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
+		schedule.certificateBefore,
+		next,
+		schedule.SetCheckTables,
 	).Scan(&schedule.UpdatedAt)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrScheduleNotFound
+			if _, missing := r.GetSchedule(ctx, schedule.ID); missing != nil {
+				return missing
+			}
+			return ErrCertificateChanged
 		}
 		if mapped := scheduleWriteError(err); mapped != err {
 			return mapped
@@ -473,10 +594,11 @@ func (r *SchedulePostgresRepository) DeleteSchedule(ctx context.Context, id stri
 	if !isUUID(id) {
 		return ErrScheduleNotFound
 	}
-	// What the pipeline's owner allowed community plugins goes with the pipeline, so a later pipeline given its name starts with nothing allowed.
+	// What the pipeline's owner allowed community plugins goes with the pipeline, so a later pipeline given its name starts with nothing allowed. So does what Marmot counted in its tables.
 	query := `
 		WITH deleted AS (DELETE FROM ingestion_schedules WHERE id = $1 RETURNING id, name),
-		cleared AS (DELETE FROM community_plugin_allowances WHERE pipeline_name IN (SELECT name FROM deleted))
+		cleared AS (DELETE FROM community_plugin_allowances WHERE pipeline_name IN (SELECT name FROM deleted)),
+		forgotten AS (DELETE FROM asset_facts WHERE kind <> 'refused' AND source IN (SELECT name FROM deleted))
 		SELECT id FROM deleted`
 
 	var returnedID string
@@ -524,6 +646,18 @@ func (r *SchedulePostgresRepository) SearchSchedules(ctx context.Context, filter
 	default:
 		conditions = append(conditions, "lr.status = "+add(filter.Status))
 	}
+	order := "s.name"
+	if by := filter.LooksAfter; by != nil {
+		me := add(by.UserID)
+		theirs := "s.owner_user_id::text = " + me + " OR s.owner_user_id IS NULL AND s.owner_team_id IS NULL AND s.created_by = " + me
+		teams := "s.owner_team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.user_id::text = " + me + ")"
+		mine := "(" + theirs + " OR " + teams
+		if by.Unowned {
+			mine += " OR s.owner_user_id IS NULL AND s.owner_team_id IS NULL"
+		}
+		conditions = append(conditions, mine+")")
+		order = "CASE WHEN " + theirs + " THEN 0 WHEN s.owner_team_id IS NOT NULL THEN 1 ELSE 2 END, s.name"
+	}
 	where := ""
 	if len(conditions) > 0 {
 		where = " WHERE " + strings.Join(conditions, " AND ")
@@ -546,7 +680,7 @@ func (r *SchedulePostgresRepository) SearchSchedules(ctx context.Context, filter
 
 	limitArg := add(filter.Limit)
 	offsetArg := add(filter.Offset)
-	rows, err := r.db.Query(ctx, scheduleSelect+where+" ORDER BY s.name LIMIT "+limitArg+" OFFSET "+offsetArg, args...)
+	rows, err := r.db.Query(ctx, scheduleSelect+where+" ORDER BY "+order+" LIMIT "+limitArg+" OFFSET "+offsetArg, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list schedules: %w", err)
 	}
@@ -631,6 +765,13 @@ func claimServedSource(ctx context.Context, tx pgx.Tx, schedule *Schedule) error
 	}
 	if err != nil {
 		return fmt.Errorf("claiming served source: %w", err)
+	}
+	// Marmot checks no tables of a source served from elsewhere
+	if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE kind <> 'refused' AND source = $1`, schedule.Name); err != nil {
+		return fmt.Errorf("deleting what was measured of a source: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM asset_use WHERE schedule_id = $1`, schedule.ID); err != nil {
+		return fmt.Errorf("deleting how much the tables of a source are used: %w", err)
 	}
 	return linkServedSourceAssets(ctx, tx, schedule)
 }
@@ -724,9 +865,9 @@ func (r *SchedulePostgresRepository) UpdateScheduleLastRun(ctx context.Context, 
 
 func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, limit int) ([]*Schedule, error) {
 	query := `
-		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
+		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, check_tables, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
 		FROM ingestion_schedules
-		WHERE enabled = true AND managed_by IS NULL AND next_run_at IS NOT NULL AND next_run_at <= NOW()
+		WHERE enabled = true AND managed_by IS NULL AND cron_expression <> '' AND next_run_at IS NOT NULL AND next_run_at <= NOW()
 		ORDER BY next_run_at
 		LIMIT $1`
 
@@ -749,6 +890,7 @@ func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, 
 			&schedule.Enabled,
 			&schedule.Queryable,
 			&schedule.IngestOnQuery,
+			&schedule.CheckTables,
 			&schedule.LastRunAt,
 			&schedule.NextRunAt,
 			&schedule.ManagedBy,
@@ -765,6 +907,7 @@ func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, 
 		if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 			return nil, fmt.Errorf("unmarshaling config: %w", err)
 		}
+		schedule.showChecks()
 		schedules = append(schedules, schedule)
 	}
 
@@ -785,7 +928,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 	}
 
 	rows, err := r.db.Query(ctx, `
-		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
+		SELECT id, name, plugin_id, config, cron_expression, enabled, queryable, ingest_on_query, check_tables, last_run_at, next_run_at, managed_by, served_by_type, served_by_id, created_by, created_at, updated_at
 		FROM ingestion_schedules
 		WHERE queryable = true AND (name ILIKE $1 OR plugin_id ILIKE $1)
 		ORDER BY name
@@ -808,6 +951,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 			&schedule.Enabled,
 			&schedule.Queryable,
 			&schedule.IngestOnQuery,
+			&schedule.CheckTables,
 			&schedule.LastRunAt,
 			&schedule.NextRunAt,
 			&schedule.ManagedBy,
@@ -822,6 +966,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 		if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 			return nil, 0, fmt.Errorf("unmarshaling config: %w", err)
 		}
+		schedule.showChecks()
 		schedules = append(schedules, schedule)
 	}
 
@@ -833,9 +978,40 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 
 // Job run operations
 
+// goingJobRun holds for a run that may still write to the catalog: one that has not ended, or was cancelled while it wrote and finishes that. jr is the job run and pr its plugin run.
+const goingJobRun = `(jr.status IN ('pending', 'claimed', 'running') OR (jr.status = 'cancelled' AND jr.writing_at IS NOT NULL AND pr.status = 'running'))`
+
+// CreateJobRun returns ErrJobRunGoing when another run of the same pipeline is still going. Of two at once, the older view of the source would remove what the newer one has just added.
 func (r *SchedulePostgresRepository) CreateJobRun(ctx context.Context, run *JobRun) error {
 	if !ValidJobStatus(run.Status) {
 		return ErrInvalidJobStatus
+	}
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("creating job run: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if run.ScheduleID != nil {
+		// Two servers asking at the same moment take turns.
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id FROM ingestion_schedules WHERE id = $1 FOR NO KEY UPDATE`, *run.ScheduleID).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrScheduleNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking schedule: %w", err)
+		}
+		var going bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM ingestion_job_runs jr LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
+				WHERE jr.schedule_id = $1 AND `+goingJobRun+`)`, *run.ScheduleID).Scan(&going); err != nil {
+			return fmt.Errorf("looking for a run that is still going: %w", err)
+		}
+		if going {
+			return ErrJobRunGoing
+		}
 	}
 
 	query := `
@@ -843,13 +1019,16 @@ func (r *SchedulePostgresRepository) CreateJobRun(ctx context.Context, run *JobR
 		VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, $7)
 		RETURNING id, created_at, updated_at`
 
-	err := r.db.QueryRow(ctx, query, run.ScheduleID, run.Status, run.CreatedBy, run.PipelineName, run.SourceName, run.PluginRunID, run.StartedAt).Scan(
+	err = tx.QueryRow(ctx, query, run.ScheduleID, run.Status, run.CreatedBy, run.PipelineName, run.SourceName, run.PluginRunID, run.StartedAt).Scan(
 		&run.ID,
 		&run.CreatedAt,
 		&run.UpdatedAt,
 	)
 
 	if err != nil {
+		return fmt.Errorf("failed to create job run: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("failed to create job run: %w", err)
 	}
 
@@ -869,14 +1048,21 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		WHERE jr.id = $1`
 
 	run := &JobRun{}
 	var configJSON []byte
+	var usedIdentity bool
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&run.ID,
 		&run.ScheduleID,
@@ -902,6 +1088,11 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&run.SourceName,
 		&configJSON,
 		&run.CreatedBy,
+		&run.Warnings,
+		&run.FoundNothing,
+		&run.Missing,
+		&run.CertificateNotTrusted,
+		&usedIdentity,
 	)
 
 	if err != nil {
@@ -913,6 +1104,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 
 	// Set RunID same as ID for now
 	run.RunID = run.ID
+	run.markIdentityRefused(usedIdentity)
 
 	// Unmarshal config
 	if err := json.Unmarshal(configJSON, &run.Config); err != nil {
@@ -1014,8 +1206,14 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		%s
@@ -1041,6 +1239,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 	for rows.Next() {
 		run := &JobRun{}
 		var configJSON []byte
+		var usedIdentity bool
 		err := rows.Scan(
 			&run.ID,
 			&run.ScheduleID,
@@ -1066,6 +1265,11 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&run.SourceName,
 			&configJSON,
 			&run.CreatedBy,
+			&run.Warnings,
+			&run.FoundNothing,
+			&run.Missing,
+			&run.CertificateNotTrusted,
+			&usedIdentity,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job run: %w", err)
@@ -1073,6 +1277,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 
 		// Set RunID same as ID for now
 		run.RunID = run.ID
+		run.markIdentityRefused(usedIdentity)
 
 		// Unmarshal config
 		if err := json.Unmarshal(configJSON, &run.Config); err != nil {
@@ -1227,14 +1432,21 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(jr.pipeline_name, s.name, 'Manual Run') as pipeline_name,
 			COALESCE(jr.source_name, s.plugin_id, '') as source_name,
 			COALESCE(s.config, '{}'::jsonb) as config,
-			COALESCE(jr.created_by, u.username, '') as created_by
+			COALESCE(jr.created_by, u.username, '') as created_by,
+			pr.summary->'warnings' as warnings,
+			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
+		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
 		LEFT JOIN users u ON s.created_by = u.id::text
 		WHERE jr.plugin_run_id = $1`
 
 	run := &JobRun{}
 	var configJSON []byte
+	var usedIdentity bool
 	err := r.db.QueryRow(ctx, query, pluginRunID).Scan(
 		&run.ID,
 		&run.ScheduleID,
@@ -1260,6 +1472,11 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&run.SourceName,
 		&configJSON,
 		&run.CreatedBy,
+		&run.Warnings,
+		&run.FoundNothing,
+		&run.Missing,
+		&run.CertificateNotTrusted,
+		&usedIdentity,
 	)
 
 	if err != nil {
@@ -1270,6 +1487,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 	}
 
 	run.RunID = run.ID
+	run.markIdentityRefused(usedIdentity)
 
 	if err := json.Unmarshal(configJSON, &run.Config); err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
@@ -1312,14 +1530,30 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 	if status != JobStatusSucceeded && status != JobStatusFailed {
 		return ErrInvalidJobStatus
 	}
+	return r.endJobRun(ctx, id, status, errorMessage, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded, nil)
+}
 
+func (r *SchedulePostgresRepository) SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error {
+	saved, err := json.Marshal(summary)
+	if err != nil {
+		return fmt.Errorf("marshaling summary: %w", err)
+	}
+	return r.endJobRun(ctx, id, JobStatusSucceeded, nil, summary.AssetsCreated, summary.AssetsUpdated, summary.AssetsDeleted, summary.LineageCreated, summary.DocumentationAdded, saved)
+}
+
+func (r *SchedulePostgresRepository) endJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int, summary []byte) error {
 	query := `
-		UPDATE ingestion_job_runs
-		SET status = $1, finished_at = NOW(), error_message = $2,
-			assets_created = $3, assets_updated = $4, assets_deleted = $5,
-			lineage_created = $6, documentation_added = $7, updated_at = NOW()
-		WHERE id = $8 AND status IN ($9, $10, $11)
-		RETURNING id, schedule_id`
+		WITH ended AS (
+			UPDATE ingestion_job_runs
+			SET status = $1, finished_at = NOW(), error_message = $2,
+				assets_created = $3, assets_updated = $4, assets_deleted = $5,
+				lineage_created = $6, documentation_added = $7, updated_at = NOW()
+			WHERE id = $8 AND status IN ($9, $10, $11)
+			RETURNING id, schedule_id, plugin_run_id
+		), summed AS (
+			UPDATE runs SET summary = $12::jsonb || CASE WHEN runs.summary ? 'missing' THEN jsonb_build_object('missing', runs.summary->'missing') ELSE '{}' END FROM ended WHERE runs.id = ended.plugin_run_id AND $12::jsonb IS NOT NULL
+		)
+		SELECT id, schedule_id FROM ended`
 
 	var returnedID string
 	var scheduleID *string
@@ -1333,6 +1567,7 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 		documentationAdded,
 		id,
 		JobStatusPending, JobStatusClaimed, JobStatusRunning,
+		summary,
 	).Scan(&returnedID, &scheduleID)
 
 	if err != nil {
@@ -1371,6 +1606,96 @@ func (r *SchedulePostgresRepository) ReleaseExpiredClaims(ctx context.Context, e
 	}
 
 	return int(result.RowsAffected()), nil
+}
+
+func (r *SchedulePostgresRepository) RenewJobRun(ctx context.Context, id string) error {
+	// One that is cancelled may still be writing.
+	tag, err := r.db.Exec(ctx, `UPDATE ingestion_job_runs SET updated_at = NOW() WHERE id = $1 AND status IN ('running', 'cancelled')`, id)
+	if err != nil {
+		return fmt.Errorf("renewing job run: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return r.inactiveOrMissing(ctx, id)
+	}
+	return nil
+}
+
+// ingestWorker names the worker of a run that marmot ingest does and gives signs of.
+const ingestWorker = "marmot ingest"
+
+// silentIngest is how long nothing may be heard of a run from outside. It is longer than a server's, as nothing waits for such a run and a laptop may nap or Marmot restart meanwhile.
+const silentIngest = 15 * time.Minute
+
+func (r *SchedulePostgresRepository) RenewIngest(ctx context.Context, runID string, ownAccord bool) error {
+	var id string
+	var going bool
+	err := r.db.QueryRow(ctx, `
+		SELECT jr.id::text, pr.status = 'running' FROM ingestion_job_runs jr JOIN runs pr ON pr.id = jr.plugin_run_id
+		WHERE pr.run_id = $1 AND jr.schedule_id IS NULL`, runID).Scan(&id, &going)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrJobRunNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("finding a run to renew: %w", err)
+	}
+	if !going {
+		return ErrJobRunNotActive
+	}
+	if ownAccord {
+		if _, err := r.db.Exec(ctx, `UPDATE ingestion_job_runs SET claimed_by = $2 WHERE id = $1 AND claimed_by IS NULL`, id, ingestWorker); err != nil {
+			return fmt.Errorf("renewing a run from outside: %w", err)
+		}
+	}
+	return r.RenewJobRun(ctx, id)
+}
+
+func (r *SchedulePostgresRepository) ForgetRemovedAssets(ctx context.Context) error {
+	if _, err := r.db.Exec(ctx, `WITH away AS (SELECT asset_id FROM removed_rows WHERE table_name = 'removed_assets'),
+		lineage AS (DELETE FROM removed_lineage WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM away WHERE asset_id IN (source_id, target_id)))
+		DELETE FROM removed_assets r WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM away WHERE away.asset_id = r.asset_id)`); err != nil {
+		return fmt.Errorf("forgetting removed assets: %w", err)
+	}
+	return nil
+}
+
+// AbandonedJobRuns also lists the runs from outside, which have no schedule and hold up no other. One that never gave a sign, such as an older CLI's or a script's, may go on for as long as it likes.
+func (r *SchedulePostgresRepository) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT jr.id::text FROM ingestion_job_runs jr LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
+		WHERE jr.status IN ('running', 'cancelled') AND CASE
+			WHEN jr.schedule_id IS NOT NULL THEN `+goingJobRun+` AND jr.updated_at < NOW() - make_interval(secs => $1)
+			ELSE jr.claimed_by IS NOT NULL AND (jr.status = 'running' OR pr.status = 'running') AND jr.updated_at < NOW() - make_interval(secs => $2)
+		END`, expiry.Seconds(), silentIngest.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("listing abandoned job runs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing abandoned job runs: %w", err)
+	}
+	return ids, nil
+}
+
+func (r *SchedulePostgresRepository) EndOldJobRun(ctx context.Context, id, reason string) (bool, error) {
+	var old bool
+	// One that was cancelled stays so, and only its plugin run is left to end. That one ends now, as the next run looks for what ended after the last that went well.
+	err := r.db.QueryRow(ctx, `
+		WITH old AS (
+			UPDATE ingestion_job_runs
+			SET status = CASE status WHEN 'cancelled' THEN status ELSE 'failed' END,
+				error_message = CASE status WHEN 'cancelled' THEN error_message ELSE $2 END,
+				finished_at = COALESCE(finished_at, updated_at), updated_at = NOW()
+			WHERE id = $1 AND status IN ('running', 'cancelled') AND updated_at < NOW() - INTERVAL '1 day'
+			RETURNING plugin_run_id, status, error_message
+		), ended AS (
+			UPDATE runs SET status = old.status, completed_at = NOW(), error_message = old.error_message
+			FROM old WHERE runs.id = old.plugin_run_id AND runs.status = 'running'
+		)
+		SELECT EXISTS (SELECT 1 FROM old)`, id, reason).Scan(&old)
+	if err != nil {
+		return false, fmt.Errorf("ending an old job run: %w", err)
+	}
+	return old, nil
 }
 
 func (r *SchedulePostgresRepository) CancelJobRun(ctx context.Context, id string) error {
@@ -1445,15 +1770,19 @@ func (r *SchedulePostgresRepository) UpsertSchedule(ctx context.Context, schedul
 		return fmt.Errorf("marshaling config: %w", err)
 	}
 
+	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
 	query := `
-		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, next_run_at, managed_by, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, next_run_at, managed_by, created_by, certificate_fingerprint, certificate_trusted_by, certificate_trusted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (name) DO UPDATE SET
 			plugin_id = EXCLUDED.plugin_id,
 			config = EXCLUDED.config,
 			cron_expression = EXCLUDED.cron_expression,
 			enabled = EXCLUDED.enabled,
 			next_run_at = EXCLUDED.next_run_at,
+			certificate_fingerprint = EXCLUDED.certificate_fingerprint,
+			certificate_trusted_by = EXCLUDED.certificate_trusted_by,
+			certificate_trusted_at = EXCLUDED.certificate_trusted_at,
 			updated_at = NOW()
 		WHERE ingestion_schedules.managed_by = EXCLUDED.managed_by
 		RETURNING id, managed_by, created_at, updated_at`
@@ -1467,6 +1796,9 @@ func (r *SchedulePostgresRepository) UpsertSchedule(ctx context.Context, schedul
 		schedule.NextRunAt,
 		schedule.ManagedBy,
 		schedule.CreatedBy,
+		trustedFingerprint,
+		trustedBy,
+		trustedAt,
 	).Scan(&schedule.ID, &schedule.ManagedBy, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if errors.Is(err, pgx.ErrNoRows) {

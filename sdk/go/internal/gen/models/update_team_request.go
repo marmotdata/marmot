@@ -15,13 +15,13 @@ import (
 type UpdateTeamRequest struct {
 
 	// description
-	Description string `json:"description,omitempty"`
+	Description *string `json:"description,omitempty"`
 
 	// metadata
 	Metadata any `json:"metadata,omitempty"`
 
 	// name
-	Name string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 
 	// tags
 	Tags []string `json:"tags"`

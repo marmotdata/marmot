@@ -41,7 +41,7 @@ type Config struct {
 	IncludeTenants bool `json:"include_tenants" group:"Discovery" label:"Tenants" description:"List the tenants of multi-tenant collections in their metadata, with each one's activity status unless the collection activates tenants automatically, since a read would change it." default:"true"`
 	MaxTenants     int  `json:"max_tenants,omitempty" group:"Discovery" label:"Tenants listed" description:"Most tenants listed per collection, in name order." default:"100" validate:"omitempty,min=1,max=10000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which collections and aliases tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which collections and aliases tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -69,7 +69,7 @@ func signInMethods() []pluginsdk.SignInMethod {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "weaviate",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Weaviate",
 		Description:   "Discover collections, their properties, vector settings, tenants and aliases from Weaviate, with cross-references as lineage",
 		Icon:          "weaviate",
@@ -242,13 +242,12 @@ func (d *discovery) addCollection(cl class, tenants []tenant, aliases []string) 
 func (d *discovery) addAlias(a alias) {
 	mrnValue := d.config.AssetMRN(aliasType, provider, a.Alias)
 	d.result.Assets = append(d.result.Assets, pluginsdk.Asset{
-		MRN:         &mrnValue,
-		Name:        ptr(a.Alias),
-		Type:        aliasType,
-		Providers:   []string{provider},
-		Description: ptr(fmt.Sprintf("Weaviate alias of collection %s", a.Class)),
-		Metadata:    map[string]any{"alias_name": a.Alias, "collection_name": a.Class},
-		Tags:        d.config.Tags,
+		MRN:       &mrnValue,
+		Name:      ptr(a.Alias),
+		Type:      aliasType,
+		Providers: []string{provider},
+		Metadata:  map[string]any{"alias_name": a.Alias, "collection_name": a.Class},
+		Tags:      d.config.Tags,
 	})
 	// The same edge the qdrant and elasticsearch plugins draw from an alias to what it points at.
 	d.result.Lineage = append(d.result.Lineage, pluginsdk.LineageEdge{Source: mrnValue, Target: d.collectionMRN(a.Class), Type: "REFERENCES"})

@@ -30,6 +30,10 @@ class AssetContributionFields(BaseModel):
 
     description: StrictStr | None = None
     external_links: list[AssetExternalLink] | None = None
+    links_off: list[AssetExternalLink] | None = Field(
+        default=None,
+        description="LinksOff are the links a source sends that somebody took off the asset. They stay off for as long as the source sends them, unless somebody adds them again.",
+    )
     metadata: dict[str, Any] | None = None
     name: StrictStr | None = None
     providers: list[StrictStr] | None = None
@@ -41,6 +45,7 @@ class AssetContributionFields(BaseModel):
     __properties: ClassVar[list[str]] = [
         "description",
         "external_links",
+        "links_off",
         "metadata",
         "name",
         "providers",
@@ -96,6 +101,12 @@ class AssetContributionFields(BaseModel):
                     _item_external_links.to_dict() if _item_external_links is not None else None
                 )
             _dict["external_links"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in links_off (list)
+        _items = []
+        if self.links_off:
+            for _item_links_off in self.links_off:
+                _items.append(_item_links_off.to_dict() if _item_links_off is not None else None)
+            _dict["links_off"] = _items
         return _dict
 
     @classmethod
@@ -114,6 +125,9 @@ class AssetContributionFields(BaseModel):
                     AssetExternalLink.from_dict(_item) for _item in obj["external_links"]
                 ]
                 if obj.get("external_links") is not None
+                else None,
+                "links_off": [AssetExternalLink.from_dict(_item) for _item in obj["links_off"]]
+                if obj.get("links_off") is not None
                 else None,
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),

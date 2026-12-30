@@ -209,7 +209,8 @@ func TestMongoDB(t *testing.T) {
 			for k, v := range after.Assets[i].Metadata {
 				md[k] = v
 			}
-			md["size"], md["collection_count"], md["index_count"] = 192, 2, 2
+			md["collection_count"], md["index_count"] = 2, 2
+			after.Assets[i].SizeBytes = 192
 			after.Assets[i].Metadata = md
 		}
 	}

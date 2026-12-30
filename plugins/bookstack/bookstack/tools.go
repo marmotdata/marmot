@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// The tools search, read, update and create pages in the books the runner's tools.books lists. Every write is refused if its target changed after the plan, names its task run in the page's revision changelog, and never touches a draft. Nothing reads revisions, comments, users or roles, and the only delete removes a page these tools created, proven by the receipt the creation returned.
+// The tools search, read, update and create pages in the books the runner's tools.books lists. Every write is refused if its target changed after the plan, names its task run in the page's revision changelog, and never touches a draft. Nothing reads revisions, comments or users, and the only delete removes a page these tools created, proven by the receipt the creation returned.
 
 const (
 	toolSearchPages       = "search_pages"
@@ -59,7 +59,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolSearchPages, Version: 1, Title: "Search pages",
-			Description: "Searches the pages of the books the runner allows with BookStack's own search, and returns up to 25 matches with each page's name, book, chapter, tags, link and an extract. Search filters and tag terms in the query are ignored, so it never widens its own scope. The names and extracts are wiki text and untrusted.",
+			Description: "Searches the pages of the books listed in tools.books with BookStack's own search, and returns up to 25 matches with each page's name, book, chapter, tags, link and an extract. Search filters and tag terms in the query are ignored, so it never widens its own scope. The names and extracts are wiki text and untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},
@@ -70,14 +70,14 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolReadPage, Version: 1, Title: "Read a page",
-			Description:   "Returns a page's name, book, chapter, tags, link and text as Markdown, cut at 64 KiB, for a published page in a book the runner allows. The text is wiki text and untrusted.",
+			Description:   "Returns a page's name, book, chapter, tags, link and text as Markdown, cut at 64 KiB, for a published page in a book listed in tools.books. The text is wiki text and untrusted.",
 			Targets:       []pluginsdk.TargetKind{kindPage},
 			Params:        []pluginsdk.ToolParam{pageIDParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
 		{
 			Name: toolUpdatePage, Version: 1, Title: "Replace a page's text",
-			Description: "Replaces the text of a published page in a book the runner allows, and optionally its name, only if no one has changed the page since the plan. BookStack keeps the old text as a revision whose changelog names the task run. " +
+			Description: "Replaces the text of a published page in a book listed in tools.books, and optionally its name, only if no one has changed the page since the plan. BookStack keeps the old text as a revision whose changelog names the task run. " +
 				"Undone by putting back the Markdown or HTML and the name it replaced; a page whose current text is over 64 KiB is refused, because the undo could not carry it.",
 			Targets: []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{
@@ -90,7 +90,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolCreatePage, Version: 1, Title: "Create a page",
-			Description: "Creates a page in a book the runner allows, at the end of the book or of one of its chapters, with a footer naming the task run. " +
+			Description: "Creates a page in a book listed in tools.books, at the end of the book or of one of its chapters, with a footer naming the task run. " +
 				"Undone by deleting the page, which BookStack moves to its recycle bin.",
 			Targets: []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{
@@ -122,7 +122,7 @@ var (
 	// ErrStale is returned when the page or book changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a book tools.books leaves out, or a draft.
-	ErrOutOfScope = errors.New("outside what this runner's tools may touch")
+	ErrOutOfScope = errors.New("outside what the pipeline's tools may touch")
 	// ErrNotOurs is returned for a page the tools did not create.
 	ErrNotOurs = errors.New("not created by this plugin's tools")
 	// ErrNotFound is returned for a book, chapter or page the token's user cannot see.
@@ -176,7 +176,7 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, orig
 		return nil, err
 	}
 	if len(config.Tools.Books) == 0 {
-		return nil, fmt.Errorf("%w: the runner's tools.books allows no book", ErrOutOfScope)
+		return nil, fmt.Errorf("%w: the pipeline's tools.books setting lists no book", ErrOutOfScope)
 	}
 	if len(config.Tools.Books) > maxToolBooks {
 		return nil, fmt.Errorf("%w: tools.books lists more than %d books", ErrBadInput, maxToolBooks)
@@ -252,23 +252,32 @@ func (e *engine) book(slug string) (listedEntity, error) {
 			return b, nil
 		}
 	}
-	return listedEntity{}, fmt.Errorf("%w: book %q is not in the runner's tools.books", ErrOutOfScope, slug)
+	return listedEntity{}, fmt.Errorf("%w: book %q is not in the pipeline's tools.books setting", ErrOutOfScope, slug)
 }
 
-// page reads a published page the tools may act on: one in an allowed book.
+func noPage(id int64) error {
+	return fmt.Errorf("%w: the token's user can see no page %d", ErrNotFound, id)
+}
+
+// page reads a published page the tools may act on: one in an allowed book that everyone may see.
 func (e *engine) page(ctx context.Context, id int64) (*page, error) {
 	var p page
 	if err := e.w.c.get(ctx, "/api/pages/"+strconv.FormatInt(id, 10), nil, &p); err != nil {
 		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
-			return nil, fmt.Errorf("%w: the token's user can see no page %d", ErrNotFound, id)
+			return nil, noPage(id)
 		}
 		return nil, fmt.Errorf("reading page %d: %w", id, err)
 	}
 	if _, ok := e.allowed[p.BookID]; !ok {
-		return nil, fmt.Errorf("%w: page %d is not in a book the runner's tools.books allows", ErrOutOfScope, id)
+		return nil, fmt.Errorf("%w: page %d is not in a book the pipeline's tools.books setting lists", ErrOutOfScope, id)
 	}
 	if p.Draft {
 		return nil, fmt.Errorf("%w: page %d is a draft", ErrOutOfScope, id)
+	}
+	if hidden, err := e.w.hidden(ctx, pageItems(p.ID, p.ChapterID, p.BookID)); err != nil {
+		return nil, err
+	} else if hidden {
+		return nil, noPage(id)
 	}
 	return &p, nil
 }
@@ -281,17 +290,22 @@ func (e *engine) pageLink(p *page) string {
 	return e.w.pageURL(e.allowed[p.BookID].Slug, p)
 }
 
-func (e *engine) run() string {
-	return oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
 }
 
-// changelog is the revision note every write leaves, naming the task run.
+// changelog is the revision note every write leaves, naming what asked for it.
 func (e *engine) changelog() string {
-	return capText("Marmot task run "+e.run(), maxChangelog)
+	if run, ok := strings.CutPrefix(e.origin, pluginsdk.TaskRunOrigin); ok {
+		return capText("Marmot task run "+oneLine(run), maxChangelog)
+	}
+	return capText(oneLine(e.askedBy()), maxChangelog)
 }
 
 func (e *engine) footer() string {
-	return "_Created by a Marmot task (run " + e.run() + ")_"
+	return "_Created by " + oneLine(e.askedBy()) + "_"
 }
 
 // state is what a write looked at, and the plan made from it.
@@ -378,6 +392,11 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		st.book = b
+		if hidden, err := e.w.hidden(ctx, bookItems(b.ID)); err != nil {
+			return nil, err
+		} else if hidden {
+			return nil, fmt.Errorf("%w: the wiki has no book %q that everyone may see", ErrNotFound, b.Slug)
+		}
 		name := oneLine(req.StringParam("name"))
 		if name == "" {
 			return nil, fmt.Errorf("%w: the name is empty", ErrBadInput)
@@ -390,7 +409,13 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 				return nil, fmt.Errorf("reading book %s: %w", b.Slug, err)
 			}
 			i := slices.IndexFunc(full.Contents, func(c contentItem) bool { return c.Type == "chapter" && strings.EqualFold(c.Slug, slug) })
-			if i < 0 {
+			hidden := i < 0
+			if !hidden {
+				if hidden, err = e.w.hidden(ctx, chapterItems(full.Contents[i].ID, b.ID)); err != nil {
+					return nil, err
+				}
+			}
+			if hidden {
 				return nil, fmt.Errorf("%w: book %s has no chapter %q", ErrNotFound, b.Slug, slug)
 			}
 			st.chapter = &full.Contents[i]
@@ -418,7 +443,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		st.plan = &pluginsdk.ToolPlan{
 			Target:       e.pageTarget(p),
 			TargetKind:   kindPage,
-			Summary:      fmt.Sprintf("Delete the page %q, which a task created", capText(oneLine(p.Name), 80)),
+			Summary:      fmt.Sprintf("Delete the page %q, which Marmot created", capText(oneLine(p.Name), 80)),
 			Before:       mustJSON(map[string]any{"page_id": p.ID, "name": oneLine(p.Name)}),
 			Precondition: fmt.Sprintf("page:%d:%s:%d", p.ID, p.UpdatedAt, p.RevisionCount),
 		}
@@ -560,11 +585,26 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			if h.Type != "page" || h.Draft || h.BookID != id || len(hits) >= limit {
 				continue
 			}
+			if hidden, err := e.w.hidden(ctx, pageItems(h.ID, h.ChapterID, id)); err != nil {
+				return nil, err
+			} else if hidden {
+				continue
+			}
+			chapter := ""
+			if h.ChapterID != 0 {
+				hidden, err := e.w.hidden(ctx, chapterItems(h.ChapterID, id))
+				if err != nil {
+					return nil, err
+				}
+				if !hidden {
+					chapter = oneLine(h.Chapter.Name)
+				}
+			}
 			hits = append(hits, pageHit{
 				PageID:  h.ID,
 				Name:    oneLine(h.Name),
 				Book:    b.Slug,
-				Chapter: oneLine(h.Chapter.Name),
+				Chapter: chapter,
 				Tags:    tagStrings(h.Tags),
 				URL:     e.w.bookURL(b.Slug) + "/page/" + url.PathEscape(h.Slug),
 				Extract: capText(oneLine(textOf(parseHTML(h.Preview.Content).root)), maxSnippet),

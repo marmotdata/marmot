@@ -241,7 +241,7 @@ func TestDiscoverHonoursIncludeSwitches(t *testing.T) {
 		"include_dynamic_tables": false, "include_functions": false, "include_warehouses": false, "include_tags": false, "include_lineage": false,
 	}))
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"databases", "schemata", "tables", "views", "columns", "primary_keys"}, f.markers())
+	assert.ElementsMatch(t, []string{"databases", "schemata", "tables", "views", "columns", "primary_keys", "foreign_keys"}, f.markers())
 }
 
 func TestDiscoverZonedMRNs(t *testing.T) {

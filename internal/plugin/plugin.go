@@ -2,7 +2,10 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -60,7 +63,26 @@ type DiscoveryResult struct {
 	GlossaryTerms []GlossaryTerm            `json:"glossary_terms,omitempty"`
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
+	// NotRead are the parts of the source this run could not read; what earlier runs sent of them is kept.
+	NotRead []NotRead `json:"not_read,omitempty"`
+	// ReachedAt are the addresses the plugin reached the source at.
+	ReachedAt []pluginsdk.Identifier `json:"reached_at,omitempty"`
 }
+
+// FeatureNotRead is the feature a plugin lists when it names in DiscoveryResult.NotRead every part of the source it could not read, so what is missing from its result is really gone.
+const FeatureNotRead = "Unread Parts"
+
+// SaysNotRead reports whether a plugin names what it could not read, instead of leaving it out.
+func SaysNotRead(meta pluginsdk.Meta) bool {
+	return slices.ContainsFunc(meta.Features, func(f string) bool { return strings.EqualFold(strings.TrimSpace(f), FeatureNotRead) })
+}
+
+// NotRead mirrors pluginsdk.NotRead: a part of the source named by the asset it sits under, by asset type or by both, and the reason a person reads.
+type NotRead struct {
+	Under  string `json:"under,omitempty"`
+	Type   string `json:"type,omitempty"`
+	Reason string `json:"reason"`
+} // @name NotRead
 
 // GlossaryTerm mirrors pluginsdk.GlossaryTerm: a business definition the
 // source system curates. A term is identified by Name, which the plugin
@@ -117,6 +139,8 @@ type Run struct {
 	CreatedBy    string          `json:"created_by"`
 	// Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.
 	Owner string `json:"owner,omitempty"`
+	// KeepsNotRead is set on a run just started through the API: this server keeps the parts a batch says it could not read. A server that predates them leaves it out, and would remove those parts instead.
+	KeepsNotRead bool `json:"keeps_not_read,omitempty"`
 } // @name PluginRun
 
 type RunStatus string // @name RunStatus
@@ -147,7 +171,67 @@ type RunSummary struct {
 	AssetsTermsLinked    int `json:"assets_terms_linked,omitempty"`
 	// LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.
 	LineageDeleted int `json:"lineage_deleted,omitempty"`
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings,omitempty"`
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool           `json:"found_nothing,omitempty"`
+	Missing      *MissingAssets `json:"missing,omitempty"`
 } // @name RunSummary
+
+// MissingAssets are the assets a run kept because it found nothing where there was something, which a login that lost a right sees as well. Only a person can say that they are gone.
+type MissingAssets struct {
+	// Count is how many assets were kept, and Types how many of each type.
+	Count int           `json:"count"`
+	Types []MissingType `json:"types"`
+	// NoneOf are the types the run found nothing of, with how many of each were kept.
+	NoneOf []MissingType `json:"none_of,omitempty"`
+	// Inside are the first of the containers the run found empty, and InsideCount is how many there were.
+	Inside      []MissingInside `json:"inside,omitempty"`
+	InsideCount int             `json:"inside_count,omitempty"`
+	// Nothing is true when the run found no asset at all, and Others is how many links, documents and glossary terms were kept with nothing found.
+	Nothing bool `json:"nothing,omitempty"`
+	Others  int  `json:"others,omitempty"`
+	// Reasons are what the plugin itself said of why it found none of a type.
+	Reasons []string `json:"reasons,omitempty"`
+	// Warnings are those of the run's warnings that tell this.
+	Warnings []string `json:"warnings,omitempty"`
+	// Removing is true while they are being removed. Removed is how many went so far, and StillDescribed how many stay because another pipeline or person describes them as well.
+	Removing       bool `json:"removing,omitempty"`
+	Removed        int  `json:"removed,omitempty"`
+	StillDescribed int  `json:"still_described,omitempty"`
+	// PutAway is how many went with something that people had written on them, which comes back with the asset.
+	PutAway int `json:"put_away,omitempty"`
+	// RemovedBy is who had them removed, RemovingAt the last sign of that work and RemovedAt when it was done.
+	RemovedBy  string     `json:"removed_by,omitempty"`
+	RemovingAt *time.Time `json:"removing_at,omitempty"`
+	RemovedAt  *time.Time `json:"removed_at,omitempty"`
+} // @name MissingAssets
+
+// removingFor is how long after its last sign a removal counts as going on. Its server may have stopped.
+const removingFor = time.Minute
+
+// UnmarshalJSON also works out whether the removal is going on.
+func (m *MissingAssets) UnmarshalJSON(data []byte) error {
+	type stored MissingAssets
+	if err := json.Unmarshal(data, (*stored)(m)); err != nil {
+		return err
+	}
+	m.Removing = m.RemovedAt == nil && m.RemovingAt != nil && time.Since(*m.RemovingAt) < removingFor
+	return nil
+}
+
+// MissingInside is a container a run found empty.
+type MissingInside struct {
+	MRN  string `json:"mrn"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+} // @name MissingInside
+
+// MissingType is a type of asset and how many of it a run kept.
+type MissingType struct {
+	Type  string `json:"type"`
+	Count int    `json:"count"`
+} // @name MissingType
 
 // RunCheckpoint tracks what entities were processed in a run
 type RunCheckpoint struct {

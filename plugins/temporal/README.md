@@ -6,7 +6,7 @@ Action counts, recent runs, next run times, execution counts and last status cha
 
 ## Before you start
 
-A read-only role is enough to catalogue a namespace. On Temporal Cloud, use the namespace's gRPC endpoint with an API key or the client certificate the namespace accepts, and name the namespaces, since a namespace's credentials cannot list them there. Temporal records the task run as the identity, reason or note of every change a tool makes.
+A read-only role is enough to catalogue a namespace. On Temporal Cloud, use the namespace's gRPC endpoint with an API key or the client certificate the namespace accepts, and name the namespaces, since a namespace's credentials cannot list them there. Temporal records the task run, chat turn or MCP call as the identity, reason or note of every change a tool makes.
 
 ## Naming
 

@@ -134,13 +134,24 @@ type reader struct {
 	cardByID  map[string]*catalogCard
 	collected map[string]bool
 	full      bool
+	// private holds the cards left out because only some people may see them.
+	private map[string]bool
+	// limited holds the collections left out because only some people may see them.
+	limited []string
+	limits  *limits
 }
+
+// shared reports whether everyone who can read the collection may read the card.
+func (c *card) shared() bool { return sharedStatus(c.ShareStatus) }
+
+func sharedStatus(s string) bool { return s == "TEAM" || s == "PUBLIC" }
 
 func (r *reader) read(ctx context.Context) error {
 	r.folderByID = map[string]*catalogFolder{}
 	r.homes = map[string]string{}
 	r.cardByID = map[string]*catalogCard{}
 	r.collected = map[string]bool{}
+	r.private = map[string]bool{}
 	cols, err := list[collection](ctx, r.client, "/collections", nil)
 	if err != nil {
 		return fmt.Errorf("listing collections: %w", err)
@@ -160,12 +171,42 @@ func (r *reader) read(ctx context.Context) error {
 			return fmt.Errorf("collection %s is not one the token can read", id)
 		}
 	}
+	if err := r.leaveOut(ctx); err != nil {
+		return err
+	}
 	for _, c := range r.collections {
 		if err := r.readCollection(ctx, &c); err != nil {
 			return err
 		}
 	}
 	return r.readUnfiled(ctx)
+}
+
+// leaveOut drops the collections that only some may see before anything in them is read.
+func (r *reader) leaveOut(ctx context.Context) error {
+	r.limits = &limits{client: r.client, off: r.config.IncludeLimited}
+	var kept []collection
+	untold := 0
+	for _, c := range r.collections {
+		hidden, err := r.limits.limited(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if hidden {
+			delete(r.collected, c.ID)
+			r.limited = append(r.limited, c.ID)
+			continue
+		}
+		if !r.limits.tells(c.ID) {
+			untold++
+		}
+		kept = append(kept, c)
+	}
+	if untold > 0 {
+		log.Warn().Int("collections", untold).Msg("Guru does not tell this token who may see some collections, so search and assistants leave the texts of their cards closed. The metadata of each card says what opens it")
+	}
+	r.collections = kept
+	return nil
 }
 
 // readCollection lists a collection's folders and then each folder's subfolders and cards.
@@ -222,9 +263,13 @@ func (r *reader) addFolder(f folder, coll string) *catalogFolder {
 	return cf
 }
 
-// addCard records a card the first time it is seen and each folder it is seen in. Archived cards are left out; drafts are never listed by these endpoints.
+// addCard records a card the first time it is seen and each folder it is seen in. Archived and private cards are left out; drafts are never listed by these endpoints.
 func (r *reader) addCard(c card, coll, folderID string) {
 	if c.Archived || !idPattern.MatchString(c.ID) {
+		return
+	}
+	if !c.shared() {
+		r.private[c.ID] = true
 		return
 	}
 	cc := r.cardByID[c.ID]
@@ -418,6 +463,11 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		}
 		if cfg.IncludeContent && text != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
+			if r.limits.everybody(cc.coll) {
+				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+			} else {
+				metadata["text_closed_reason"] = closedReason
+			}
 		}
 	}
 	return result

@@ -1,3 +1,5 @@
+import type { ReplacedBy } from '#lib/assets/types.ts';
+
 export type AccessPrincipalType = 'user' | 'service_account';
 
 export type QueryDecision = 'allowed' | 'denied';
@@ -15,7 +17,7 @@ export type QueryOutcomeReason =
 	| 'unreachable'
 	| 'cancelled';
 
-export type QueryClient = 'api' | 'mcp' | 'cli' | 'editor';
+export type QueryClient = 'api' | 'mcp' | 'cli' | 'editor' | 'assistant';
 
 export interface QuerySource {
 	id: string;
@@ -39,6 +41,10 @@ export interface QuerySourceTable {
 	sample_statement?: string;
 	// The table's size as its plugin last reported it in the catalog
 	row_count?: number;
+	// Nothing matches the search, and this name is only spelt like it
+	alike?: boolean;
+	// The table that somebody said replaces this one
+	replaced?: ReplacedBy;
 }
 
 export interface QuerySourceList {
@@ -69,6 +75,8 @@ export interface QueryAssetContext {
 	columns_read?: number;
 	personal_data?: { name: string; read: boolean }[];
 	certified?: boolean;
+	// The referenced MRNs this entry stands for, when the query read several partitions of one table
+	partitions?: string[];
 }
 
 export interface QueryDecisionDetail {
@@ -156,6 +164,8 @@ export interface QueryHistoryFilter {
 	mine?: boolean;
 	// Comma-separated clients to include, such as mcp,cli
 	client?: string;
+	// Leaves out what Marmot ran by itself, such as counting what a table holds
+	without_marmot?: boolean;
 	// RFC 3339 bounds on when the query started
 	from?: string;
 	to?: string;
@@ -174,6 +184,14 @@ export interface QueryRunInput {
 	source: string;
 	statement: string;
 	max_rows?: number;
+}
+
+/** A question a person can ask of their own tables, with the MRNs of those it is about. */
+export interface FirstQuestion {
+	ask: string;
+	source: string;
+	plugin_id: string;
+	tables: string[];
 }
 
 export interface QueryResult {

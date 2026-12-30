@@ -2,6 +2,7 @@ package postgresql
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -62,24 +63,25 @@ func TestViewLineage_Integration(t *testing.T) {
 
 	// Talk to the same instance via the plugin's own connection path so
 	// the code under test uses its production wiring.
+	cc := conn.Config()
 	src := &Source{
 		config: &Config{
-			Host:                 "localhost",
-			Port:                 5433,
-			User:                 "airflow",
-			Password:             "airflow",
+			Host:                 cc.Host,
+			Port:                 int(cc.Port),
+			User:                 cc.User,
+			Password:             cc.Password,
 			SSLMode:              "disable",
 			IncludeColumns:       true,
 			ExcludeSystemSchemas: true,
 		},
 	}
-	require.NoError(t, src.initConnection(ctx, "airflow"))
+	require.NoError(t, src.initConnection(ctx, cc.Database))
 	t.Cleanup(src.closeConnection)
 
-	assets, err := src.discoverTablesAndViews(ctx, "airflow")
+	assets, err := src.discoverTablesAndViews(ctx, cc.Database)
 	require.NoError(t, err)
 
-	edges, err := src.discoverViewLineage(ctx, "airflow", assets)
+	edges, err := viewEdges(ctx, src, cc.Database, assets)
 	require.NoError(t, err)
 
 	viewEdge := findEdgeByTargetSuffix(edges, "orders_by_customer", "orders")
@@ -109,12 +111,7 @@ func TestViewLineage_PostgresDialectRegistered(t *testing.T) {
 	require.True(t, sqllineage.Supported("postgres"))
 
 	mrn := "mrn://asset/table/postgresql/shop.public.orders"
-	assetIdx := map[schemaTable]*pluginsdk.Asset{
-		{schema: "public", table: "orders"}: {
-			MRN:    &mrn,
-			Schema: map[string]string{"columns": `[{"column_name":"customer_id","data_type":"integer"},{"column_name":"total","data_type":"numeric"}]`},
-		},
-	}
+	columns := `[{"column_name":"customer_id","data_type":"integer"},{"column_name":"total","data_type":"numeric"}]`
 
 	var extractor sqllineage.Extractor
 	got, err := extractor.Extract(context.Background(), sqllineage.ExtractRequest{
@@ -122,7 +119,7 @@ func TestViewLineage_PostgresDialectRegistered(t *testing.T) {
 		Dialect:         "postgres",
 		DefaultDatabase: "shop",
 		DefaultSchema:   "public",
-		Sources:         buildExtractSources(assetIdx, "shop"),
+		Sources:         []sqllineage.ExtractSource{{MRN: mrn, Database: "shop", Schema: "public", Table: "orders", Columns: decodeColumns(columns)}},
 	})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []pluginsdk.ColumnEdge{
@@ -139,4 +136,17 @@ func findEdgeByTargetSuffix(edges []pluginsdk.LineageEdge, targetContains, sourc
 		}
 	}
 	return nil
+}
+
+// viewEdges links the views of one database, all of which must be read in time.
+func viewEdges(ctx context.Context, s *Source, dbName string, assets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
+	views, err := s.readViews(ctx, dbName, assets)
+	if err != nil || views == nil {
+		return nil, err
+	}
+	edges, unread := views.lineage(ctx)
+	if len(unread) > 0 {
+		return nil, fmt.Errorf("%d views were not read in time", len(unread))
+	}
+	return edges, nil
 }

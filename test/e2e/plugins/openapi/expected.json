@@ -3,7 +3,7 @@
   "trace": [
     "schema (P2-12): json_schema.go builds each response schema and sets example from libopenapi's MockGenerator (json_schema.go:183), which invents random values when the spec gives no example, so GET /pets 200:application/json differs on every run: a plugin bug (non-deterministic output), declared volatile only so the catalog check runs; AssertIdempotentRun fails on it",
     "plugins/openapi/openapi/source.go Discover: walks spec_path, reads only .json/.yaml/.yml, skips documents whose spec version is below 3 (legacy-swagger.json) and files with other extensions (notes.txt)",
-    "source.go createServiceAsset: one Service per spec named info.title; description is info.description or 'OpenAPI service: <title>'; metadata from OpenAPIFields via pluginsdk.MapToMetadata, which drops empty strings, zero ints, false bools and empty slices; tags are the config tags only",
+    "source.go createServiceAsset: one Service per spec named info.title; description is info.description, none without one; metadata from OpenAPIFields via pluginsdk.MapToMetadata, which drops empty strings, zero ints, false bools and empty slices; tags are the config tags only",
     "source.go createEndpointAssets: one Endpoint per operation named 'METHOD path'; description is summary else operation description; metadata summary/description fall back to the path item's; status_codes in spec order; tags = config tags + service title + operation tags + 'deprecated' when deprecated",
     "source.go serviceMRN/endpointMRN + plugin-sdk mrn.Asset: mrn://asset/<type lowercased>/openapi@<zone>/<title> and /<title>.<METHOD path>, each part lowercased with '/' and spaces turned into '-'",
     "internal/core/runs/scheduler.go: ParentMRN is not carried into Marmot, so the plugin emits no lineage",
@@ -147,12 +147,11 @@
       "providers": [
         "OpenAPI"
       ],
-      "description": "OpenAPI service: Orders E2E",
+      "description": null,
       "tags": [
         "e2e"
       ],
       "metadata": {
-        "description": "OpenAPI service: Orders E2E",
         "license_identifier": "Apache-2.0",
         "license_name": "Apache 2.0",
         "num_endpoints": 1,

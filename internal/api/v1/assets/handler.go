@@ -3,15 +3,21 @@ package assets
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
+	"slices"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sight"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -34,8 +40,13 @@ type Handler struct {
 	config           *config.Config
 	lookups          lookups.Recorder
 	details          *assetdetail.Store
+	measured         *tablefacts.Reader
 	signals          *assetsignal.Service
 	db               *pgxpool.Pool
+	search           search.Service
+	sight            sight.Sight
+	links            *assetlinks.Service
+	notices          *notification.Service
 }
 
 func NewHandler(
@@ -74,9 +85,33 @@ func (h *Handler) WithDetails(details *assetdetail.Store) *Handler {
 	return h
 }
 
+// WithSight sets which assets each reader may view. Without it whoever a route lets in may view them all.
+func (h *Handler) WithSight(s sight.Sight) *Handler {
+	h.sight = s
+	return h
+}
+
+// WithNotices tells the owners of a table what others say of it.
+func (h *Handler) WithNotices(notices *notification.Service) *Handler {
+	h.notices = notices
+	return h
+}
+
+// WithMeasured adds what Marmot counted in a table's columns to asset responses.
+func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
+	h.measured = measured
+	return h
+}
+
 // WithSignals adds staleness and popularity to asset responses and registers the stale assets listing; without it neither is served.
 func (h *Handler) WithSignals(signals *assetsignal.Service) *Handler {
 	h.signals = signals
+	return h
+}
+
+// WithSearch answers searches with words from the search of everything instead of ranking every asset.
+func (h *Handler) WithSearch(search search.Service) *Handler {
+	h.search = search
 	return h
 }
 
@@ -391,6 +426,13 @@ func (h *Handler) Routes() []common.Route {
 
 	if h.details != nil {
 		routes = append(routes, h.detailRoutes()...)
+	}
+
+	if h.links != nil {
+		routes = append(routes,
+			common.Route{Path: "/api/v1/assets/links/{id}", Method: http.MethodGet, Handler: h.getLinks, Middleware: view},
+			common.Route{Path: "/api/v1/assets/links/{id}/place", Method: http.MethodPut, Handler: h.putPlace, Middleware: append(slices.Clone(view), common.RequirePermission(h.userService, "ingestion", "manage"))},
+		)
 	}
 
 	if h.signals != nil {

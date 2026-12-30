@@ -23,7 +23,7 @@ Run a release tag, not `latest`, so a restart never upgrades Marmot behind your 
 
 Marmot encrypts what would let someone act on your behalf with `server.encryption_key`. That covers pipeline credentials, webhook URLs, the session signing key, the GitHub App's credentials and the [workload identity](../Configure/workload-identity.md) signing keys. Without a key, Marmot refuses to create or edit pipelines unless you set `server.allow_unencrypted`. Never set it in production.
 
-Generate a key:
+The [Docker Compose](Docker-Compose.md) setup has Marmot make the key itself and keep it in a file on a volume, with [`server.encryption_key_file`](../Configure/index.md#encryption-key-file). Keep that, or manage the key in your own secret store. To do that on a new install, generate a key:
 
 ```bash
 marmot generate-encryption-key
@@ -51,7 +51,7 @@ config:
 </TabPanel>
 <TabPanel>
 
-Pass it as an environment variable read from your `.env` file or secret manager:
+Pass it as an environment variable read from your `.env` file or secret manager, and remove `MARMOT_SERVER_ENCRYPTION_KEY_FILE`:
 
 ```yaml
 services:
@@ -67,7 +67,7 @@ services:
 If the key is lost or changes, Marmot won't start, because it can't read the session signing key, and every stored pipeline credential has to be entered again. Store a copy in your password manager or secret manager, apart from the database backups.
 </TipBox>
 
-[Session signing key](../Configure/index.md#session-signing-key) explains how to recover when the key is lost.
+[Lost encryption key](../Configure/index.md#lost-encryption-key) explains how to recover when the key is lost.
 
 ## Use a managed PostgreSQL
 
@@ -101,7 +101,7 @@ pg_dump --format=custom --file=marmot.dump \
   "postgres://marmot@db.internal:5432/marmot?sslmode=require"
 ```
 
-To restore, stop Marmot, restore into an empty database and start Marmot with the same encryption key:
+To restore, stop Marmot, restore into an empty database, not one a new Marmot has already started on, and start Marmot with the same encryption key:
 
 ```bash
 pg_restore --no-owner --dbname=marmot marmot.dump
@@ -122,7 +122,7 @@ Terminate TLS at your load balancer or ingress, or let Marmot serve it with a ce
 
 ## Lock down sign-in
 
-The first sign-in is `admin` with the password `admin`, and Marmot asks for a new password straight away. Sign in and change it before the server is reachable by anyone else.
+Don't put a new Marmot on the internet before it is set up. It has one account, `admin`, and for the first 30 minutes whoever opens Marmot first can choose its password. Set the [first password](../Configure/access-control.md#the-first-password) before you start it, and nobody else can. A Marmot set up by an earlier release starts with the password `admin`, so change it if nobody has.
 
 Then:
 
@@ -175,7 +175,9 @@ Marmot runs its database migrations when it starts, so to upgrade, replace the b
 
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
-3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica before a new one starts, because the two reject each other's sessions. With Helm, set `strategy.type: Recreate` for that upgrade; see [Helm](Helm.md#upgrades).
+3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica at once, because the two reject each other's sessions. With Helm, set the update strategy for that upgrade; see [Helm](Helm.md#upgrades).
+
+A server pointed at an empty database, for example because a volume was lost, counts as a new Marmot. Keep `MARMOT_AUTH_ADMIN_PASSWORD` set and no stranger can choose the password there.
 
 Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 
@@ -206,7 +208,8 @@ It answers `{"ready":true}`. Then sign in with single sign-on and confirm Marmot
 | What you see | What to do |
 | --- | --- |
 | Startup log shows `ENCRYPTION KEY NOT SET` and pipelines can't be created | Set `MARMOT_SERVER_ENCRYPTION_KEY` and restart |
-| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Session signing key](../Configure/index.md#session-signing-key) |
+| Marmot won't start and says the encryption key file is missing, empty or doesn't hold a key | Put the file back from your backup. See [Encryption key file](../Configure/index.md#encryption-key-file) |
+| Marmot won't start and logs an error about the JWT signing key | The encryption key changed. Put the previous key back, or follow [Lost encryption key](../Configure/index.md#lost-encryption-key) |
 | `/readyz` keeps answering `503` | Plugins are still downloading. Check the server can reach the plugin registry, or set `plugins.registry` to your mirror |
 | Sign-in redirects to the wrong address | Set `server.root_url` to the address people use |
 

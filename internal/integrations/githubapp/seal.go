@@ -128,6 +128,9 @@ type Grant struct {
 	Read         []int64 `json:"read"`
 	Write        []int64 `json:"write"`
 	IssuedAt     int64   `json:"iat"`
+	// PersonID and Person are who connected. Grants from before they were kept have neither, and serve runs only.
+	PersonID int64  `json:"pid,omitempty"`
+	Person   string `json:"p,omitempty"`
 }
 
 // signGrant returns "mga1.<payload>.<mac>".

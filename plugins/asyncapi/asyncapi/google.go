@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createGooglePubSubTopic(doc *asyncapi3.Document, channelName st
 	name := channelName
 	if binding.Topic != "" {
 		name = binding.Topic
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Google Pub/Sub topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "GooglePubSub", name)
@@ -80,7 +74,7 @@ func (s *Source) createGooglePubSubTopic(doc *asyncapi3.Document, channelName st
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"GooglePubSub"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

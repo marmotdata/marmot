@@ -3,9 +3,9 @@
   "trace": [
     "schema (P2-12): source.go:594 attachMessageSchemas stores each channel message's payload as schema.<message>_payload (json.Marshal of the payload); orders-events.yaml channel orderCreated message OrderCreated has payload object{orderId: string} and no headers, so the orders-created topic carries OrderCreated_payload only; the other channels' messages have no payload or headers",
     "plugins/asyncapi/asyncapi/source.go Discover: walks spec_path, parses .yaml/.yml/.json, skips non-v3 documents (legacy-v2.yaml); discover_services/channels/messages are read from the raw config with no default applied (Validate does not call ApplyDefaults and its environment default is lost when Discover re-unmarshals), so the test sets all three and environment explicitly",
-    "source.go createServiceAsset: Service named info.title, description info.description or 'AsyncAPI service: <title>'; metadata asyncapi_version, service_name, service_version, environment, description, contact_*, license, license_url, servers (names), protocols, channel_count, operation_count, with empty values dropped by cleanMetadata",
+    "source.go createServiceAsset: Service named info.title, description info.description, none without one; metadata asyncapi_version, service_name, service_version, environment, description, contact_*, license, license_url, servers (names), protocols, channel_count, operation_count, with empty values dropped by cleanMetadata",
     "kafka.go createKafkaTopic: Topic named binding.topic, provider Kafka, description channel description, metadata adds channel_name, topic_name, channel_address, partitions, replicas, cleanup_policy, retention_ms, binding_version",
-    "source.go createGenericChannelAsset: a channel without bindings is a Channel named its address, description or 'Channel: <name>', metadata adds channel_name, address, title",
+    "source.go createGenericChannelAsset: a channel without bindings is a Channel named its address, description when it has one, metadata adds channel_name, address, title",
     "mrn.go channelMRN: mrn://asset/channel/asyncapi@<zone>/<title>.<address>, a part containing '.' is quoted (plugin-sdk mrn.JoinPath); brokerMRN: Kafka gets a host hint kafka@host=kafka.e2e.test:9092 from the single kafka server, which marmot_resolve_asset_mrn (migrations/000083_first_class_mrns.sql) turns into the default zone because no zone is bound to that host, so the topic name carries a per-run prefix instead of a zone",
     "source.go Discover operations: send -> PRODUCES service->channel asset, receive -> CONSUMES channel asset->service, channel found from the raw channel reference",
     "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
@@ -108,7 +108,7 @@
       "providers": [
         "AsyncAPI"
       ],
-      "description": "AsyncAPI service: Inventory E2E",
+      "description": null,
       "tags": [
         "e2e"
       ],
@@ -128,7 +128,7 @@
       "providers": [
         "AsyncAPI"
       ],
-      "description": "Channel: stockChanged",
+      "description": null,
       "tags": [
         "e2e"
       ],

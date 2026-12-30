@@ -51,6 +51,8 @@ services:
     image: ghcr.io/marmotdata/marmot:latest
     ports:
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_PORT: 5432

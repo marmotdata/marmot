@@ -61,7 +61,7 @@ var (
 	// ErrNotFound is returned when the object does not exist or the service account cannot see it.
 	ErrNotFound = errors.New("not found, or the service account cannot see it")
 	// ErrOutOfScope is returned for a dataset the tools may not change or read.
-	ErrOutOfScope = errors.New("is outside what this runner's tools may touch")
+	ErrOutOfScope = errors.New("is outside what the pipeline's tools may touch")
 )
 
 var (

@@ -246,8 +246,8 @@ func TestGetTicket(t *testing.T) {
 
 func TestSearchArticles(t *testing.T) {
 	f := newFake(t)
-	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Query: map[string]string{"query": "password", "per_page": "10"}, Body: map[string]any{"results": []map[string]any{
-		{"id": 31, "title": "Reset your password", "html_url": "https://acme.zendesk.com/hc/en-us/articles/31", "section_id": 22, "label_names": []string{"password"}, "snippet": "Open the <em>password</em> page", "updated_at": "2026-03-01T12:00:00Z", "body": "<p>long body</p>"},
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Query: map[string]string{"query": "password", "per_page": "100"}, Body: map[string]any{"results": []map[string]any{
+		{"id": 31, "title": "Reset your password", "html_url": "https://acme.zendesk.com/hc/en-us/articles/31", "section_id": 22, "label_names": []string{"password"}, "user_segment_id": nil, "snippet": "Open the <em>password</em> page", "updated_at": "2026-03-01T12:00:00Z", "body": "<p>long body</p>"},
 	}}})
 	res, err := f.source().ExecuteTool(context.Background(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "password"}))
 	require.NoError(t, err)
@@ -266,7 +266,7 @@ func TestSearchUsesHelpCenterBrand(t *testing.T) {
 
 func (f *fakeZendesk) section() {
 	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/sections/21", Body: map[string]any{"section": map[string]any{"id": 21, "category_id": 11, "name": "Accounts", "locale": "en-us"}}})
-	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/sections/21/articles", Query: firstPage, Body: listPage("articles", "", map[string]any{"id": 33, "section_id": 21, "title": "Single sign-on for staff"})})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/sections/21/articles", Query: firstPage, Body: listPage("articles", "", map[string]any{"id": 33, "section_id": 21, "title": "Single sign-on for staff", "user_segment_id": nil})})
 }
 
 func TestCreateDraftArticleAndUndo(t *testing.T) {
@@ -305,7 +305,7 @@ func TestCreateDraftRefuses(t *testing.T) {
 }
 
 func (f *fakeZendesk) article(draft bool) {
-	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/4001", Body: map[string]any{"article": map[string]any{"id": 4001, "section_id": 21, "title": "Locked accounts", "body": "<p>Wait 15 minutes.</p>", "locale": "en-us", "source_locale": "en-us", "draft": draft, "updated_at": "2026-12-20T09:50:00Z"}}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/4001", Body: map[string]any{"article": map[string]any{"id": 4001, "section_id": 21, "title": "Locked accounts", "body": "<p>Wait 15 minutes.</p>", "locale": "en-us", "source_locale": "en-us", "user_segment_id": nil, "draft": draft, "updated_at": "2026-12-20T09:50:00Z"}}})
 }
 
 func TestUpdateDraftArticleAndUndo(t *testing.T) {
@@ -359,4 +359,27 @@ func TestLocalePattern(t *testing.T) {
 	for l, ok := range map[string]bool{"en-us": true, "fr": true, "zh-hant": true, "EN": false, "en_us": false, "": false, "e": false} {
 		assert.Equal(t, ok, localePattern(l), l)
 	}
+}
+
+// Without a locale the draft is the one in the article's own language. That language is not among the parameters, so the state after the change says which one it is.
+func TestReviewUpdateDraftNamesTheLanguageItWrites(t *testing.T) {
+	const article, body = "/api/v2/help_center/articles/4001", "<p>Wait 30 minutes.</p>"
+	f := newFake(t)
+	s, ctx := f.source(), context.Background()
+	after := map[string]string{}
+	for _, locale := range []string{"en-us", "fr"} {
+		f.override(route{Method: http.MethodGet, Path: article, Body: map[string]any{"article": map[string]any{"id": 4001, "section_id": 21, "title": "Locked accounts", "locale": locale, "user_segment_id": nil, "source_locale": locale, "draft": true, "updated_at": "2026-12-20T09:50:00Z"}}})
+		f.override(route{Method: http.MethodGet, Path: article + "/translations/" + locale, Body: map[string]any{"translation": map[string]any{"title": "Locked accounts", "body": "<p>" + locale + "</p>", "locale": locale, "draft": true, "updated_at": "2026-12-20T09:50:00Z"}}})
+		f.override(route{Method: http.MethodPut, Path: article + "/translations/" + locale, Body: map[string]any{"translation": map[string]any{"title": "Locked accounts", "updated_at": "2026-12-20T09:55:00Z"}}})
+		req := request(toolUpdateDraft, map[string]any{"article_id": "4001", "title": "Locked accounts", "body": body})
+		plan, err := s.PlanTool(ctx, toolConfig(f, nil), req)
+		require.NoError(t, err)
+		req.Precondition = plan.Precondition
+		_, err = s.ExecuteTool(ctx, toolConfig(f, nil), req)
+		require.NoError(t, err)
+		require.Len(t, f.calls(http.MethodPut, article+"/translations/"+locale), 1, "the %s draft is the one replaced", locale)
+		after[locale] = string(plan.After)
+		t.Logf("%s: %s: after %s", locale, plan.Summary, plan.After)
+	}
+	assert.NotEqual(t, after["en-us"], after["fr"], "two drafts, and the state after the change is the same")
 }

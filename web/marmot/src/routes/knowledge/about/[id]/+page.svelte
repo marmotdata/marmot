@@ -241,7 +241,7 @@
 							{@const kind = kindById(e.kind, $knowledgeKinds)}
 							<mm-list-item
 								href={resolve('/knowledge/[id]', { id: e.asset_id })}
-								title={e.summary || undefined}
+								title={e.summary ?? ''}
 								secondary={note(e)}
 								muted={e.state === 'historical'}
 							>

@@ -2,6 +2,7 @@
 	import '@marmotdata/elements/search-bar.js';
 	import '@marmotdata/elements/facet-sidebar.js';
 	import '@marmotdata/elements/popularity.js';
+	import '@marmotdata/elements/disclosure.js';
 	import {
 		buildSearch,
 		parseSearch,
@@ -10,15 +11,18 @@
 	} from '@marmotdata/elements/search-bar.js';
 	import type { MmFacetOption } from '@marmotdata/elements/classes/facet-sidebar.js';
 	import { untrack } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { MediaQuery, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { page, type ReadonlyURLSearchParams } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/env';
 	import { fetchApi } from '#lib/api.ts';
+	import type { ReplacedBy } from '#lib/assets/types.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
+	import { spanShort } from '#components/schema/columnFacts.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { containedName } from '#lib/lineage/names.ts';
 	import { mrnZone, mrnQualifiedName } from '#lib/mrn.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import type { Asset } from '#lib/assets/types.ts';
@@ -40,6 +44,7 @@
 	} from '#components/query/catalogSearch.ts';
 	import { PROVIDER_ICON_FALLBACK, hasProviderMark, typeIcon } from '@marmotdata/icons';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface SearchResultMetadata {
 		type?: string;
@@ -71,6 +76,12 @@
 		popularity?: number;
 		row_count?: number;
 		column_count?: number;
+		partitions?: number;
+		span?: { column: string; first: string; last: string };
+		replaced?: ReplacedBy;
+		matched_column?: string;
+		matched_comment?: string;
+		matched_passage?: { text: string; source: string; updated_at: string };
 		stale?: boolean;
 		linked_asset_count?: number;
 		asset_count?: number;
@@ -80,6 +91,8 @@
 	interface FacetValue {
 		value: string;
 		count: number;
+		/** Whether the count is of the first matches only, or not known when it is 0. */
+		at_least?: boolean;
 	}
 
 	interface OwnerFacetValue extends FacetValue {
@@ -89,6 +102,8 @@
 
 	interface Facets {
 		types: Record<string, number>;
+		/** The kinds of which more may match than their count, or some may when they have none. */
+		types_at_least?: string[];
 		asset_types: FacetValue[];
 		providers: FacetValue[];
 		tags: FacetValue[];
@@ -102,6 +117,10 @@
 		results: SearchResult[];
 		total: number;
 		facets: Facets;
+		documents_searched?: 'some' | 'none';
+		/** Whether more may match than the total. */
+		total_at_least?: boolean;
+		incomplete?: boolean;
 	}
 
 	/** The filters Discover keeps in its own URL params, read and written by the facets as well as the search bar. */
@@ -120,8 +139,8 @@
 
 	setCrumbs([{ label: m.discover_heading() }]);
 
-	const canManageAssets = auth.hasPermission('assets', 'manage');
-	const canAddPlugins = auth.hasPermission('ingestion', 'manage');
+	const canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
+	const canAddPlugins = $derived(auth.hasPermission('ingestion', 'manage'));
 
 	let filters = $state<Filters>({
 		q: '',
@@ -135,7 +154,16 @@
 	let currentPage = $state(1);
 	let barValue = $state('');
 	let results = $state<SearchResult[]>([]);
-	let total = $state(0);
+	/** How many match, unknown while they are counted. */
+	let total = $state<number | undefined>(0);
+	let totalAtLeast = $state(false);
+	/** Whether the counts beside the list are still on their way. */
+	let counting = $state(false);
+	let uncounted = $state(false);
+	let countLine = $state<HTMLElement>();
+	/** Whether a document with the words searched for may be missing, as not all were looked at. */
+	let unread = $state<SearchResponse['documents_searched']>();
+	let incomplete = $state(false);
 	let facets = $state<Facets>({
 		types: {},
 		asset_types: [],
@@ -152,6 +180,8 @@
 
 	let lastSearch: string | null = null;
 	let request = 0;
+	/** The filters that the counts shown are of. */
+	let countedFor = '';
 	let typingTimer: ReturnType<typeof setTimeout> | undefined;
 	let draftTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -250,14 +280,84 @@
 		});
 	});
 
+	/** Whether a search that found something ran out of time before it had counted what it matches. */
+	function lacksCounts(data: SearchResponse) {
+		return (
+			!!data.incomplete && !!data.results?.length && !Object.keys(data.facets?.types ?? {}).length
+		);
+	}
+
+	function showCounts(data: SearchResponse, of: string) {
+		total = data.total ?? 0;
+		totalAtLeast = !!data.total_at_least;
+		facets = {
+			types: data.facets?.types ?? {},
+			types_at_least: data.facets?.types_at_least ?? [],
+			asset_types: data.facets?.asset_types ?? [],
+			providers: data.facets?.providers ?? [],
+			tags: data.facets?.tags ?? [],
+			owners: data.facets?.owners ?? []
+		};
+		countedFor = of;
+	}
+
+	// Lets go of the height that the filters above the list are kept at, once the list is below what can be seen
+	$effect(() => {
+		if (!held || !list) return;
+		const seen = new IntersectionObserver(([entry]) => {
+			if (!entry.isIntersecting && entry.boundingClientRect.top > 0) held = 0;
+		});
+		seen.observe(list);
+		return () => seen.disconnect();
+	});
+
+	/** Counts what the filters match, after the page is asked for. Without an answer the page and the lists of filters stand, without counts. */
+	async function fetchCounts(id: number, of: string) {
+		counting = true;
+		uncounted = false;
+		const params = searchParams(filters, 0, 1);
+		params.append('part', 'counts');
+		try {
+			const response = await fetchApi(`/search?${params}`);
+			if (id !== request) return;
+			if (!response.ok) throw new Error(`search: ${response.status}`);
+			const data: SearchResponse = await response.json();
+			if (id !== request) return;
+			if (lacksCounts(data)) throw new Error('search: out of time');
+			// Fewer filters than before would pull up a list that stands below them
+			held = stacked ? (filterColumn?.offsetHeight ?? 0) : 0;
+			showCounts(data, of);
+		} catch (e) {
+			console.error('Error counting results:', e);
+			if (id === request) uncounted = true;
+		} finally {
+			if (id === request) counting = false;
+		}
+	}
+
 	async function fetchResults() {
 		const id = ++request;
 		loading = true;
 		error = null;
+		const params = searchParams(filters, (currentPage - 1) * PAGE_SIZE, PAGE_SIZE);
+		const of = JSON.stringify(filters);
+		// Counting what a filter matches in a large catalog takes far longer than its first page. Another page or order of the same matches has the counts already
+		const countsApart =
+			!filters.q &&
+			filters.types.length +
+				filters.providers.length +
+				filters.tags.length +
+				filters.owners.length >
+				0;
+		if (countsApart) params.append('part', 'results');
+		counting = uncounted = false;
+		if (countsApart && of !== countedFor) {
+			total = undefined;
+			countedFor = '';
+			fetchCounts(id, of);
+		}
 		try {
-			const response = await fetchApi(
-				`/search?${searchParams(filters, (currentPage - 1) * PAGE_SIZE, PAGE_SIZE)}`
-			);
+			const response = await fetchApi(`/search?${params}`);
 			if (id !== request) return;
 			if (!response.ok) {
 				const data = await response.json().catch(() => ({}));
@@ -267,14 +367,13 @@
 			const data: SearchResponse = await response.json();
 			if (id !== request) return;
 			results = data.results ?? [];
-			total = data.total ?? 0;
-			facets = {
-				types: data.facets?.types ?? {},
-				asset_types: data.facets?.asset_types ?? [],
-				providers: data.facets?.providers ?? [],
-				tags: data.facets?.tags ?? [],
-				owners: data.facets?.owners ?? []
-			};
+			unread = data.documents_searched;
+			incomplete = !!data.incomplete;
+			if (lacksCounts(data)) {
+				uncounted = true;
+				total = undefined;
+				countedFor = '';
+			} else if (!countsApart) showCounts(data, of);
 		} catch (e) {
 			if (id !== request) return;
 			error = { status: 0, message: e instanceof Error ? e.message : m.discover_error_unknown() };
@@ -328,7 +427,8 @@
 		draftTimer = setTimeout(async () => {
 			try {
 				const res = await fetchApi(`/search?${searchParams(decompose(value), 0, 1)}`);
-				draftCount = res.ok ? ((await res.json()) as SearchResponse).total : undefined;
+				const counted: SearchResponse | undefined = res.ok ? await res.json() : undefined;
+				draftCount = counted?.total_at_least ? undefined : counted?.total;
 			} catch {
 				draftCount = undefined;
 			}
@@ -413,6 +513,15 @@
 			.join(', ');
 	}
 
+	const shortened = (text: string) => (text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text);
+
+	/** What a result is about, and the passage of a document that a search found it by, with where and when it was read. */
+	function explained(r: SearchResult): string {
+		const p = r.matched_passage;
+		const quoted = p && `${p.text} (${p.source}, ${formatRelativeTime(p.updated_at)})`;
+		return r.matched_comment ?? [r.description, quoted].filter(Boolean).join('\n\n');
+	}
+
 	/** One quiet caption per row, as plain text separated by dots: what it is, its size, who owns it and its tags for assets, and the count that matters for each other kind. */
 	function caption(r: SearchResult): string {
 		const parts: string[] = [];
@@ -425,13 +534,22 @@
 			if (zone) parts.push(zone);
 			const qualified = mrnQualifiedName(r.metadata?.mrn);
 			if (qualified && qualified !== r.name.toLowerCase()) parts.push(qualified);
-			if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
+			if (r.replaced?.confirmed) parts.push(m.discover_result_replaced({ name: r.replaced.name }));
+			if (r.matched_comment) parts.push(shortened(r.matched_comment));
+			if (r.matched_passage) parts.push(r.matched_passage.text);
+			// The column a search matched says more than how many there are
+			if (r.matched_column)
+				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
+			// So does what period the rows are about, which people open one table after another to find
+			else if (r.span) parts.push(spanShort(r.span));
+			else if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
+			if (r.partitions) parts.push(containedName(r.partitions, 'partition'));
 			if (r.row_count)
 				parts.push(
 					m.discover_result_rows({ count: r.row_count, rows: compactNumber(r.row_count) })
 				);
 			parts.push(ownerNames(r));
-			parts.push(...(r.metadata?.tags ?? []).filter((t) => t !== 'pii' && t !== 'certified'));
+			parts.push(...shownTags(r.metadata?.tags).filter((t) => t !== 'pii' && t !== 'certified'));
 			if (r.updated_at)
 				parts.push(m.discover_result_updated({ when: formatRelativeTime(r.updated_at) }));
 		} else {
@@ -474,6 +592,20 @@
 			filters.tags.length > 0 ||
 			filters.owners.length > 0
 	);
+	// Where the filters no longer fit beside the results they fold away, so that the results come first. Ask Marmot takes its room from the page and not from the window
+	const narrow = new MediaQuery('max-width: 960px', false);
+	let room = $state(0);
+	let stacked = $derived(narrow.current || (room > 0 && room <= 640));
+	let filterColumn = $state<HTMLElement>();
+	let list = $state<HTMLElement>();
+	let held = $state(0);
+	let filterCount = $derived(
+		(narrowed(filters.kinds) ? filters.kinds.length : 0) +
+			filters.types.length +
+			filters.providers.length +
+			filters.tags.length +
+			filters.owners.length
+	);
 	let firstRun = $derived(loaded && !loading && !error && total === 0 && !filters.q && !hasFilters);
 
 	let fields = $derived<SearchBarField[]>(
@@ -484,39 +616,50 @@
 		})
 	);
 
+	/** A count as it is shown beside a filter, where one of other filters is left out until the new one is there, and one of the first matches only for good. */
+	const shown = (count: number, atLeast?: boolean) =>
+		total === undefined || atLeast ? undefined : count;
+	const ofKind = (kind: string) =>
+		shown(facets.types[kind] ?? 0, facets.types_at_least?.includes(kind));
+
 	let kindOptions = $derived<MmFacetOption[]>([
 		{
 			value: 'asset',
 			label: m.discover_facet_assets(),
 			icon: 'database',
-			count: facets.types.asset ?? 0
+			count: ofKind('asset')
 		},
 		{
 			value: 'data_product',
 			label: m.discover_facet_products(),
 			icon: 'package-2',
-			count: facets.types.data_product ?? 0
+			count: ofKind('data_product')
 		},
 		{
 			value: 'glossary',
 			label: m.discover_facet_terms(),
 			icon: 'menu-book',
-			count: facets.types.glossary ?? 0
+			count: ofKind('glossary')
 		},
 		{
 			value: 'team',
 			label: m.discover_facet_teams(),
 			icon: 'groups',
-			count: facets.types.team ?? 0
+			count: ofKind('team')
 		},
 		// Kinds an edition added show only once something of theirs matches, so a catalogue without any is not offered an empty filter
 		...addedSearchKinds()
-			.filter((k) => (facets.types[k.value] ?? 0) > 0 || filters.kinds.includes(k.value))
+			.filter(
+				(k) =>
+					(facets.types[k.value] ?? 0) > 0 ||
+					facets.types_at_least?.includes(k.value) ||
+					filters.kinds.includes(k.value)
+			)
 			.map((k) => ({
 				value: k.value,
 				label: k.pluralLabel(),
 				icon: k.icon,
-				count: facets.types[k.value] ?? 0
+				count: ofKind(k.value)
 			}))
 	]);
 	let typeOptions = $derived<MmFacetOption[]>(
@@ -525,7 +668,7 @@
 			value: f.value,
 			label: typeLabel(f.value),
 			icon: kindOfType(f.value, $knowledgeKinds)?.icon ?? typeIcon(f.value),
-			count: f.count
+			count: shown(f.count, f.at_least)
 		}))
 	);
 	let providerOptions = $derived<MmFacetOption[]>(
@@ -535,11 +678,11 @@
 			...(hasProviderMark(f.value)
 				? { provider: f.value.toLowerCase() }
 				: { icon: PROVIDER_ICON_FALLBACK }),
-			count: f.count
+			count: shown(f.count, f.at_least)
 		}))
 	);
 	let tagOptions = $derived<MmFacetOption[]>(
-		facets.tags.map((f) => ({ value: f.value, label: f.value, count: f.count }))
+		facets.tags.map((f) => ({ value: f.value, label: f.value, count: shown(f.count, f.at_least) }))
 	);
 	// Owners already picked stay listed even when the counts no longer return them, so they can be cleared.
 	let ownerOptions = $derived<MmFacetOption[]>([
@@ -547,13 +690,65 @@
 			value: f.value,
 			label: f.label || f.value,
 			icon: f.kind === 'team' ? 'groups' : 'person',
-			count: f.count
+			count: shown(f.count, f.at_least)
 		})),
 		...filters.owners
 			.filter((id) => !facets.owners.some((f) => f.value === id))
 			.map((id) => ({ value: id, label: id }))
 	]);
 </script>
+
+{#snippet facetGroups()}
+	<div
+		class="filters"
+		bind:this={filterColumn}
+		style:min-block-size={held && stacked ? `${held}px` : undefined}
+	>
+		<mm-facet-sidebar
+			heading={m.discover_filters_heading()}
+			hide-applied
+			onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
+				onFacets(e.detail.facets)}
+		>
+			<mm-facet
+				name="kind"
+				label={m.discover_kind_heading()}
+				options={kindOptions}
+				value={narrowed(filters.kinds) ? filters.kinds : []}
+			></mm-facet>
+			{#if showAssetFacets}
+				<mm-facet
+					name="type"
+					label={m.common_type()}
+					options={typeOptions}
+					value={filters.types}
+					collapsed={loaded && !counting && typeOptions.length === 0}
+				></mm-facet>
+				<mm-facet
+					name="provider"
+					label={m.discover_field_provider()}
+					options={providerOptions}
+					value={filters.providers}
+					collapsed={loaded && !counting && providerOptions.length === 0}
+				></mm-facet>
+				<mm-facet
+					name="tags"
+					label={m.common_tags()}
+					options={tagOptions}
+					value={filters.tags}
+					collapsed={loaded && !counting && tagOptions.length === 0}
+				></mm-facet>
+			{/if}
+			<mm-facet
+				name="owner"
+				label={m.discover_facet_owner()}
+				options={ownerOptions}
+				value={filters.owners}
+				collapsed={filters.owners.length === 0}
+			></mm-facet>
+		</mm-facet-sidebar>
+	</div>
+{/snippet}
 
 <svelte:head>
 	<title>{m.discover_page_title()}</title>
@@ -642,41 +837,22 @@
 			onmm-draft={(e: CustomEvent<{ value: string }>) => onDraft(e.detail.value)}
 		></mm-search-bar>
 
-		<div class="mm-split mm-split--sidebar">
-			<mm-facet-sidebar
-				heading={m.discover_filters_heading()}
-				hide-applied
-				onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
-					onFacets(e.detail.facets)}
-			>
-				<mm-facet
-					name="kind"
-					label={m.discover_kind_heading()}
-					options={kindOptions}
-					value={narrowed(filters.kinds) ? filters.kinds : []}
-				></mm-facet>
-				{#if showAssetFacets}
-					<mm-facet name="type" label={m.common_type()} options={typeOptions} value={filters.types}
-					></mm-facet>
-					<mm-facet
-						name="provider"
-						label={m.discover_field_provider()}
-						options={providerOptions}
-						value={filters.providers}
-					></mm-facet>
-					<mm-facet name="tags" label={m.common_tags()} options={tagOptions} value={filters.tags}
-					></mm-facet>
-				{/if}
-				<mm-facet
-					name="owner"
-					label={m.discover_facet_owner()}
-					options={ownerOptions}
-					value={filters.owners}
-					collapsed={filters.owners.length === 0}
-				></mm-facet>
-			</mm-facet-sidebar>
+		<div class="mm-split mm-split--sidebar" class:stacked bind:clientWidth={room}>
+			{#if stacked}
+				<mm-disclosure
+					class="folded"
+					summary={filterCount
+						? m.discover_filters_count({ count: filterCount })
+						: m.discover_filters_heading()}
+				>
+					{@render facetGroups()}
+				</mm-disclosure>
+			{:else}
+				{@render facetGroups()}
+			{/if}
 
 			<section
+				bind:this={list}
 				aria-label={m.discover_results_label()}
 				class="mm-stack"
 				style="--mm-gap: var(--space-4); min-width: 0"
@@ -688,7 +864,11 @@
 						</mm-callout>
 					{:else}
 						<mm-callout tone="danger" heading={m.discover_error_heading()}>
-							{error.status >= 500 ? m.discover_error_server() : error.message}
+							{error.status === 503
+								? m.discover_empty_incomplete_description()
+								: error.status >= 500
+									? m.discover_error_server()
+									: error.message}
 							<mm-button
 								slot="actions"
 								size="sm"
@@ -702,8 +882,18 @@
 					{/if}
 				{:else if loaded && !loading && results.length === 0}
 					<mm-empty-state
-						heading={m.discover_empty_heading()}
-						description={m.discover_empty_description()}
+						heading={incomplete
+							? m.discover_empty_incomplete_heading()
+							: unread
+								? m.discover_empty_unread_heading()
+								: m.discover_empty_heading()}
+						description={incomplete
+							? m.discover_empty_incomplete_description()
+							: unread === 'some'
+								? m.discover_empty_unread_description()
+								: unread
+									? m.discover_empty_no_documents_description()
+									: m.discover_empty_description()}
 						seed={5}
 					>
 						{#if hasFilters}
@@ -718,15 +908,42 @@
 						{/if}
 					</mm-empty-state>
 				{:else}
-					<div class="mm-cluster mm-cluster--between">
-						<mm-text variant="dense" tone="secondary" role="status">
-							{loaded ? m.discover_results_count({ count: total }) : ''}
+					<div class="mm-cluster mm-cluster--between counted">
+						<mm-text
+							variant="dense"
+							tone="secondary"
+							role="status"
+							tabindex="-1"
+							bind:this={countLine}
+						>
+							{#if loaded && counting}
+								<mm-skeleton loading shape="text" count={1} style="width: 6rem"></mm-skeleton>
+							{:else if uncounted}
+								{m.discover_uncounted()}
+								<mm-button
+									size="sm"
+									variant="text"
+									onclick={() => {
+										// The button goes, and the focus with it if it stays there
+										countLine?.focus();
+										fetchCounts(request, JSON.stringify(filters));
+									}}
+								>
+									{m.discover_try_again()}
+								</mm-button>
+							{:else}
+								{loaded && total !== undefined
+									? (totalAtLeast ? m.discover_results_count_at_least : m.discover_results_count)({
+											count: total
+										})
+									: ''}
+							{/if}
 						</mm-text>
 						<mm-select
 							label={m.discover_sort_label()}
 							hide-label
 							value={sort}
-							style="inline-size: 12rem"
+							style="flex: 0 1 12rem; min-inline-size: 0"
 							onmm-change={(e: CustomEvent<{ value: string }>) => onSort(e.detail.value)}
 						>
 							<mm-option value="relevance">{m.discover_sort_relevance()}</mm-option>
@@ -735,12 +952,17 @@
 							<mm-option value="name">{m.discover_sort_name()}</mm-option>
 						</mm-select>
 					</div>
+					{#if incomplete && !loading}
+						<mm-text variant="dense" tone="secondary" role="status">
+							{m.discover_cut_short()}
+						</mm-text>
+					{/if}
 					<mm-skeleton loading={loading && !results.length} shape="table-row" count={8}>
 						<mm-list class="results" aria-label={m.discover_results_label()} aria-busy={loading}>
 							{#each results as r (r.type + r.id)}
 								<mm-list-item
 									href={resolve(r.url as '/')}
-									title={r.description || undefined}
+									title={explained(r)}
 									secondary={caption(r)}
 									selected={selectedAsset?.id === r.id || selectedProduct?.id === r.id}
 									onclick={(e: MouseEvent) =>
@@ -778,9 +1000,10 @@
 							{/each}
 						</mm-list>
 					</mm-skeleton>
-					{#if total > PAGE_SIZE}
+					{#if total === undefined ? currentPage > 1 || results.length === PAGE_SIZE : total > PAGE_SIZE}
 						<mm-pagination
 							{total}
+							has-next={results.length === PAGE_SIZE}
 							page-size={PAGE_SIZE}
 							page={currentPage}
 							label={m.discover_pagination_label()}
@@ -804,6 +1027,27 @@
 <style>
 	.results {
 		border-block: 1px solid var(--mm-rule);
+	}
+	/* The browser keeps in place what the reader looks at, which is to be the list and not a filter that moves when others are left out */
+	.filters {
+		overflow-anchor: none;
+		min-width: 0;
+	}
+	/* On one line whatever it says, as a second one would move the list */
+	.counted {
+		flex-wrap: nowrap;
+	}
+	.counted mm-text {
+		outline: none;
+		white-space: nowrap;
+	}
+	.stacked {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	/* The button that opens the filters names them already; what the group is called stays for screen readers and for focus */
+	.folded mm-facet-sidebar::part(heading) {
+		position: absolute;
+		clip-path: inset(50%);
 	}
 	.lead {
 		display: inline-flex;

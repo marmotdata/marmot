@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -51,7 +52,7 @@ type Config struct {
 	// MarmotURL is the Marmot instance's public root URL, which Marmot sets on every call. Pull requests and comments link to it.
 	MarmotURL string `json:"marmot_url,omitempty" label:"Marmot URL" description:"Set by Marmot: the public root URL of the Marmot instance, which pull requests and comments link to" hidden:"true"`
 
-	Projects []string `json:"projects,omitempty" description:"Only discover these projects, by name. Leave empty to discover every project the credential can read."`
+	Projects []string `json:"projects,omitempty" description:"Only discover these projects, by name. Leave empty to discover every project the credential can read. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 
 	IncludeReadme            bool `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
 	IncludePipelines         bool `json:"include_pipelines" group:"What to include" label:"Pipelines" description:"Discover YAML and classic build pipelines." default:"true"`
@@ -63,8 +64,10 @@ type Config struct {
 	IncludeFeeds             bool `json:"include_feeds" group:"What to include" label:"Artifact feeds" description:"Discover Azure Artifacts feeds. Needs read access to packaging." default:"false"`
 	MaxWikiPages             int  `json:"max_wiki_pages,omitempty" group:"Advanced" label:"Pages per wiki" description:"The most pages catalogued from one wiki, from 1 to 2000." default:"200"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"What only some may see" description:"Also catalogue repositories and wikis that only some of their project's people may read, and open them in read tools. Everyone who can view assets in Marmot then sees them." default:"false"`
+
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -270,6 +273,9 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 	}
 
 	b := newBuilder(config)
+	if err := b.readAllLimits(ctx, c, projects); err != nil {
+		return nil, err
+	}
 	for i := range projects {
 		if err := b.discoverProject(ctx, c, &projects[i]); err != nil {
 			return nil, err
@@ -288,6 +294,10 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 		}
 	}
 	b.resolveLineage()
+	if len(b.left) > 0 {
+		log.Info().Int("items", len(b.left)).Msg("Left out repositories and wikis that only some of their project's people may read")
+		b.letGo(ctx)
+	}
 	return b.result, nil
 }
 

@@ -12,6 +12,8 @@ Grant the principal:
 - for queries and previews, `SELECT` on what it may read and nothing that writes: Marmot runs only single read statements, but they run as the principal;
 - for tools, `CAN MANAGE RUN` on the jobs and `CAN MANAGE` on the warehouses and pipelines they act on.
 
+Each job's newest three failed runs carry the error of the first task that failed, from the task's output. Older ones carry the message Databricks lists with the run.
+
 Objects the principal cannot see are not catalogued, and Databricks leaves out lineage it cannot see.
 
 For a service principal, create it in the account console, add it to the workspace and create an OAuth secret for it. To sign in with Marmot's identity instead, create a federation policy that trusts Marmot's issuer and the pipeline's subject, with the workspace URL as the audience: a service principal federation policy, or an account-wide one when no client ID is set. **Connect to Databricks** grants the `all-apis` and `offline_access` scopes, shows only on a Marmot that offers a Databricks connection and cannot be used by `marmot ingest`.
@@ -22,4 +24,4 @@ Unity Catalog objects get the names the Unity Catalog plugin gives them, such as
 
 ## Limits
 
-Column lineage through the lineage API costs one call per column; the system tables cost two queries a run instead. Any call the principal is refused fails the run, so a missing grant never withdraws assets. A preview reads the first 20 rows of a table or view.
+Column lineage through the lineage API costs one call per column; the system tables cost two queries a run instead. Any call the principal is refused fails the run, so a missing grant never withdraws assets. A preview reads the first 20 rows of a table or view. Each query is first sent as `DESCRIBE QUERY`, with which Databricks checks that it is one without running it.

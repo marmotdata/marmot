@@ -1,0 +1,22 @@
+# A k3s control plane of the test's own, never a cluster on the developer's machine. Pinned by digest; the tag is a note. It has no kubelet, which needs more of the host than a container always gets, so pods stay unscheduled and no image is pulled: a workload with replicas is an unhealthy one.
+services:
+  k3s:
+    image: rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1
+    command:
+      - server
+      - --disable=traefik,servicelb,metrics-server,local-storage,coredns
+      - --disable-network-policy
+      - --tls-san=127.0.0.1
+      - --disable-agent
+    privileged: true
+    tmpfs:
+      - /run
+      - /var/run
+    ports:
+      - "127.0.0.1::6443"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "kubectl", "get", "--raw", "/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

@@ -25,7 +25,15 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageResponse } from '#lib/lineage/types.ts';
 	import { containedName } from '#lib/lineage/names.ts';
-	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId } from './graph';
+	import {
+		buildGraph,
+		edgeKind,
+		flowNeighbourCount,
+		isGroupId,
+		linksOfLine,
+		oneRelationPerPair,
+		partOfLink
+	} from './graph';
 	import LineageNodeBlade from './LineageNodeBlade.svelte';
 	import AddLineageDialog from './AddLineageDialog.svelte';
 
@@ -249,13 +257,15 @@
 		if (error && !lineageData) return m.lineage_caption_not_loaded();
 		if (!lineageData) return '';
 		const assets = Math.max(lineageData.nodes.length, 1);
+		const links = oneRelationPerPair(lineageData.edges).length;
 		return [
 			m.lineage_caption_assets({ count: assets, formatted: formatNumber(assets) }),
 			m.lineage_caption_edges({
-				count: lineageData.edges.length,
-				formatted: formatNumber(lineageData.edges.length)
+				count: links,
+				formatted: formatNumber(links)
 			}),
-			m.lineage_caption_depth({ depth: formatNumber(depth) })
+			m.lineage_caption_depth({ depth: formatNumber(depth) }),
+			...(lineageData?.more_links ? [m.lineage_caption_links_left_out()] : [])
 		].join(' · ');
 	});
 
@@ -356,28 +366,49 @@
 
 	async function onEdgeDelete(e: CustomEvent<MmLineageEdgeDeleteDetail>) {
 		const { source, target, kind } = e.detail;
-		const candidates = (lineageData?.edges ?? []).filter(
+		const stored = lineageData?.edges ?? [];
+		const candidates = oneRelationPerPair(stored).filter(
 			(x) => x.source === source && x.target === target
 		);
 		const edge = candidates.find((x) => edgeKind(x.type) === kind) ?? candidates[0];
 		if (!edge) return;
+		if (edge.origin === 'linked') {
+			toasts.info(m.lineage_delete_linked());
+			return;
+		}
+		const links = linksOfLine(stored, edge).filter((l) => l.origin !== 'linked');
+		const count = links.length;
+		// A plugin or person declared one link on each partition, so they are deleted there.
+		if (links.some((l) => l.partition_links && !(l.partition && l.partition_links === 1))) {
+			toasts.info(m.lineage_delete_on_partitions());
+			return;
+		}
 		const ok = await MmConfirmDialog.confirm({
-			heading: m.lineage_delete_heading(),
-			body: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
-			confirmLabel: m.lineage_delete_edge()
+			heading: count > 1 ? m.lineage_delete_heading_several({ count }) : m.lineage_delete_heading(),
+			body:
+				count > 1
+					? m.lineage_delete_body_several({
+							source: nameOf(source),
+							target: nameOf(target),
+							types: links.map((l) => l.type).join(', ')
+						})
+					: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
+			confirmLabel: count > 1 ? m.lineage_delete_edges({ count }) : m.lineage_delete_edge()
 		});
 		if (!ok) return;
 		try {
-			const res = await fetchApi(`/lineage/direct/${encodeURIComponent(edge.id)}`, {
-				method: 'DELETE'
-			});
-			if (!res.ok) throw new Error();
-			toasts.success(m.lineage_deleted());
-			await fetchLineage();
+			for (const link of links) {
+				const res = await fetchApi(`/lineage/direct/${encodeURIComponent(link.id)}`, {
+					method: 'DELETE'
+				});
+				if (!res.ok) throw new Error();
+			}
+			toasts.success(count > 1 ? m.lineage_deleted_several({ count }) : m.lineage_deleted());
 		} catch (err) {
 			console.error('Error deleting lineage:', err);
 			toasts.error(m.lineage_delete_error());
 		}
+		await fetchLineage();
 	}
 
 	async function copyLink() {
@@ -461,6 +492,7 @@
 				node={selectedNode}
 				currentName={currentAsset.name}
 				edges={selectedEdges}
+				part={partOfLink(lineageData, currentId, selectedNode.id)}
 				columnEdges={selectedColumnEdges}
 				{nameOf}
 				onClose={() => (selectedId = '')}
@@ -475,6 +507,7 @@
 			node={selectedNode}
 			currentName={currentAsset.name}
 			edges={selectedEdges}
+			part={partOfLink(lineageData, currentId, selectedNode.id)}
 			columnEdges={selectedColumnEdges}
 			{nameOf}
 			onClose={() => (selectedId = '')}
@@ -525,7 +558,7 @@
 		border-block-end: 0;
 		border-radius: 0;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.lineage__head {
 			padding: var(--space-4);
 		}

@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // QuerySourceTable query source table
@@ -14,11 +16,20 @@ import (
 // swagger:model QuerySourceTable
 type QuerySourceTable struct {
 
+	// Alike is set when nothing matches the search and this table's name is only spelt like it.
+	Alike bool `json:"alike,omitempty"`
+
 	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
+	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
+	Bare bool `json:"bare,omitempty"`
+
 	// description
 	Description string `json:"description,omitempty"`
+
+	// In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.
+	In string `json:"in,omitempty"`
 
 	// mrn
 	Mrn string `json:"mrn,omitempty"`
@@ -28,6 +39,11 @@ type QuerySourceTable struct {
 
 	// queries
 	Queries int64 `json:"queries,omitempty"`
+
+	// Replaced is the table that somebody said replaces this one, which the list has before it when both are on it.
+	Replaced struct {
+		AssetReplaced
+	} `json:"replaced,omitempty"`
 
 	// RowCount is the table's size as its plugin last reported it in the catalog, when it reports one.
 	RowCount int64 `json:"row_count,omitempty"`
@@ -46,12 +62,43 @@ type QuerySourceTable struct {
 }
 
 // Validate validates this query source table
-func (m *QuerySourceTable) Validate(_ strfmt.Registry) error {
+func (m *QuerySourceTable) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateReplaced(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this query source table based on context it is used
-func (m *QuerySourceTable) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *QuerySourceTable) validateReplaced(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Replaced) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this query source table based on the context it is used
+func (m *QuerySourceTable) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateReplaced(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *QuerySourceTable) contextValidateReplaced(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

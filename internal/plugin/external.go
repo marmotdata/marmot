@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // External plugins are standalone marmot-plugin-* binaries built on
@@ -34,9 +36,20 @@ func DefaultPluginsDir() string {
 	return filepath.Join(home, ".marmot", "plugins")
 }
 
+// dirs are what UseDirs named.
+var dirs atomic.Pointer[pluginDirs]
+
+type pluginDirs struct{ plugins, cache string }
+
+// UseDirs names the plugins and cache directories for a process that is not handed the variables they come from. The local runner is told where the server's are, since how far up a binary's ownership is checked depends on them.
+func UseDirs(plugins, cache string) { dirs.Store(&pluginDirs{plugins, cache}) }
+
 // PluginsDir resolves the local plugins directory from the environment,
 // falling back to the default.
 func PluginsDir() string {
+	if d := dirs.Load(); d != nil {
+		return d.plugins
+	}
 	if dir := os.Getenv(PluginsDirEnvVar); dir != "" {
 		return dir
 	}
@@ -46,6 +59,9 @@ func PluginsDir() string {
 // CacheDir resolves the plugin cache directory. Downloaded plugins are
 // stored under <registry>/<name>/<version>/<os>_<arch>/ inside it.
 func CacheDir() string {
+	if d := dirs.Load(); d != nil {
+		return d.cache
+	}
 	if dir := os.Getenv(CacheDirEnvVar); dir != "" {
 		return dir
 	}
@@ -57,8 +73,14 @@ func CacheDir() string {
 // whose ID is already registered is skipped. Load failures are logged,
 // not returned: one broken plugin must not take down the rest.
 func LoadBinary(path string) {
-	registered, err := registerExternalPlugin(path)
+	var registered bool
+	err := fault.Try(fault.About{"plugin": path}, "Loading a plugin failed", func() (err error) {
+		registered, err = registerExternalPlugin(path)
+		return err
+	})
 	if err != nil {
+		// Until it runs, its file name is all that says which plugin it is.
+		GetRegistry().refuse(nameOfBinary(path), err)
 		log.Error().Err(err).Str("plugin", path).Msg("Failed to load external plugin")
 		return
 	}
@@ -70,11 +92,12 @@ func LoadBinary(path string) {
 // ReplaceBinary registers the plugin binary at path under id, replacing whatever is registered there, so a plugin can move to another version without a restart. The binary must report id as its own: a cached binary never gets to stand in for a different plugin.
 func ReplaceBinary(id, path string) error {
 	meta, source, err := openExternalPlugin(path)
-	if err != nil {
-		return err
+	if err == nil && meta.ID != id {
+		err = fmt.Errorf("plugin binary %s reports id %q, want %q", path, meta.ID, id)
 	}
-	if meta.ID != id {
-		return fmt.Errorf("plugin binary %s reports id %q, want %q", path, meta.ID, id)
+	if err != nil {
+		GetRegistry().refuse(id, err)
+		return err
 	}
 	GetRegistry().Replace(*meta, source)
 	log.Info().Str("plugin", path).Str("id", id).Msg("Replaced external plugin")
@@ -116,9 +139,27 @@ func openExternalPlugin(path string) (*pluginsdk.Meta, Source, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return openPinnedPlugin(Binary{Path: path, SHA256: sum})
+}
 
-	binary := Binary{Path: path, SHA256: sum}
-	process, err := binary.open()
+// LoadPinnedBinary registers the plugin binary under id only if it still has the checksum it was chosen with and reports that id. The local runner uses it to run exactly the plugins the server registered.
+func LoadPinnedBinary(id string, binary Binary) error {
+	if err := checkBinaryTrust(binary.Path); err != nil {
+		return err
+	}
+	meta, source, err := openPinnedPlugin(binary)
+	if err != nil {
+		return err
+	}
+	if meta.ID != id {
+		return fmt.Errorf("plugin binary %s reports id %q, want %q", binary.Path, meta.ID, id)
+	}
+	GetRegistry().Replace(*meta, source)
+	return nil
+}
+
+func openPinnedPlugin(binary Binary) (*pluginsdk.Meta, Source, error) {
+	process, err := binary.open(context.Background(), "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -148,8 +189,29 @@ type Binary struct {
 	SHA256 []byte
 }
 
-func (b Binary) open() (*pluginsdk.PluginProcess, error) {
-	return pluginsdk.Open(b.Path, b.SHA256, pluginLogger())
+// open starts the plugin id, which is "" for a binary that has not said what it is.
+func (b Binary) open(ctx context.Context, id string) (*pluginsdk.PluginProcess, error) {
+	cmd, err := b.tiedCommand()
+	if err != nil {
+		return nil, err
+	}
+	if id == "" {
+		id = nameOfBinary(b.Path)
+	}
+	starting.Add(1)
+	defer starting.Add(-1)
+	process, err := pluginsdk.OpenWithOptions(b.Path, nil, pluginLogger.of(ctx, id), pluginsdk.OpenOptions{Cmd: cmd})
+	if err != nil {
+		return nil, err
+	}
+	started.Range(func(p, _ any) bool {
+		if p.(*pluginsdk.PluginProcess).Exited() {
+			started.Delete(p)
+		}
+		return true
+	})
+	started.Store(process, nil)
+	return process, nil
 }
 
 // ExternalSource adapts an external plugin binary to the internal
@@ -172,10 +234,11 @@ func (s *ExternalSource) Binary() Binary {
 }
 
 func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
-	process, err := s.binary.open()
+	process, err := s.binary.open(context.Background(), s.meta.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -189,10 +252,11 @@ func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, erro
 }
 
 func (s *ExternalSource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
-	process, err := s.binary.open()
+	process, err := s.binary.open(ctx, s.meta.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -219,12 +283,4 @@ func convertDiscoveryResult(sdkResult *pluginsdk.DiscoveryResult) (*DiscoveryRes
 		return nil, fmt.Errorf("unmarshaling discovery result: %w", err)
 	}
 	return &result, nil
-}
-
-func pluginLogger() hclog.Logger {
-	return hclog.New(&hclog.LoggerOptions{
-		Name:   "plugin",
-		Level:  hclog.Warn,
-		Output: os.Stderr,
-	})
 }

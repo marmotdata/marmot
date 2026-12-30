@@ -43,7 +43,7 @@ func (e *attachEnv) run(t *testing.T, pipeline string, assets []CreateAssetInput
 	ctx := context.Background()
 	run, err := e.service.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	response, err := e.service.ProcessEntities(ctx, run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
+	response, err := e.service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 	require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 	return response, run.ID
@@ -93,6 +93,7 @@ var (
 )
 
 func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("customers")}, nil)
 
@@ -107,7 +108,7 @@ func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
 
 	// The edge to the missing table follows the rule for any edge with a missing end.
 	require.Len(t, first.Lineage, 1)
-	assert.Equal(t, StatusFailed, first.Lineage[0].Status)
+	assert.Equal(t, StatusWaiting, first.Lineage[0].Status)
 	assert.Nil(t, e.find(t, ordersMRN), "an edge to a skipped asset does not create it either")
 
 	// Nothing was checkpointed as created, so the next run skips it again rather than treating it as known.
@@ -119,6 +120,7 @@ func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
 }
 
 func TestAttachOnly_AttachesToAnAssetAnotherPipelineHolds(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	description := "Orders placed in the shop"
 	native := tableInput("orders")
@@ -145,6 +147,7 @@ func TestAttachOnly_AttachesToAnAssetAnotherPipelineHolds(t *testing.T) {
 }
 
 func TestAttachOnly_WithdrawsLikeAnyContributionWhenNoLongerSent(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders")}, nil)
 	e.run(t, contractsPipeline, []CreateAssetInput{contractFor("orders"), contractFor("customers")}, nil)
@@ -160,6 +163,7 @@ func TestAttachOnly_WithdrawsLikeAnyContributionWhenNoLongerSent(t *testing.T) {
 }
 
 func TestAttachOnly_DoesNotKeepAnAssetItsOwnPluginStoppedFinding(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders"), tableInput("customers")}, nil)
 	e.run(t, contractsPipeline, []CreateAssetInput{contractFor("orders")}, nil)
@@ -177,6 +181,7 @@ func TestAttachOnly_DoesNotKeepAnAssetItsOwnPluginStoppedFinding(t *testing.T) {
 }
 
 func TestAttachOnly_SkipsAnAssetHeldOnlyAsALineageStub(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	ctx := context.Background()
 	name := "orders"
@@ -197,6 +202,7 @@ func TestAttachOnly_SkipsAnAssetHeldOnlyAsALineageStub(t *testing.T) {
 }
 
 func TestAttachOnly_NeverMovesAnAssetFromAPreviousMRN(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders_old")}, nil)
 	oldMRN := "mrn://asset/table/postgresql/orders_old"

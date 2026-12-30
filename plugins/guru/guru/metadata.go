@@ -38,8 +38,9 @@ type CardFields struct {
 	NextVerification     string   `json:"next_verification" metadata:"next_verification" description:"When the card is next due for verification"`
 	Verifiers            []string `json:"verifiers" metadata:"verifiers" description:"Display names of the people and groups responsible for verifying the card, when owner and verifier names are included"`
 	Owner                string   `json:"owner" metadata:"owner" description:"Display name of the card's owner, when owner and verifier names are included"`
-	ShareStatus          string   `json:"share_status" metadata:"share_status" description:"Who can see the card: team, private or public"`
+	ShareStatus          string   `json:"share_status" metadata:"share_status" description:"Who can see the card: team or public. Private cards are left out"`
 	CreatedAt            string   `json:"created_at" metadata:"created_at" description:"When the card was created"`
 	UpdatedAt            string   `json:"updated_at" metadata:"updated_at" description:"When the card was last changed"`
 	URL                  string   `json:"url" metadata:"url" description:"Card URL in Guru"`
+	TextClosedReason     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the card, and what opens it"`
 }

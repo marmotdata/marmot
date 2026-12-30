@@ -21,6 +21,9 @@
           "Pipeline"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "api_url"
       }
     },
     "airflow": {
@@ -37,6 +40,28 @@
           "Dataset",
           "DAGRun"
         ]
+      },
+      "connects": {
+        "url": "host",
+        "user": "username"
+      },
+      "recognises": {
+        "plugin": "airflow",
+        "images": [
+          "airflow",
+          "astro-runtime"
+        ],
+        "environment": [
+          "AIRFLOW_HOME",
+          "AIRFLOW_VERSION"
+        ],
+        "port": 8080,
+        "charts": [
+          "airflow"
+        ],
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "airtable": {
@@ -59,7 +84,8 @@
           "View"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "alation": {
       "version": "0.1.1",
@@ -81,6 +107,9 @@
           "Curation"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "amplitude": {
@@ -104,7 +133,8 @@
           "Cohort"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "amundsen": {
       "version": "0.5.2",
@@ -126,6 +156,14 @@
           "Chart"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "user": "username",
+        "database": "database",
+        "encrypts": {
+          "setting": "encrypted",
+          "opens": "true"
+        }
       }
     },
     "argo": {
@@ -149,7 +187,8 @@
           "AppProject"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "asana": {
       "version": "0.1.1",
@@ -176,7 +215,8 @@
           "Task"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "asyncapi": {
       "version": "0.4.3",
@@ -201,7 +241,8 @@
           "Google Pub Sub"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "athena": {
       "version": "0.5.3",
@@ -225,6 +266,17 @@
           "Catalog"
         ],
         "produces_lineage": true
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "athena",
+        "schemes": [
+          "athena"
+        ],
+        "terraform_resources": [
+          "aws_athena_workgroup",
+          "aws_athena_database"
+        ]
       }
     },
     "atlan": {
@@ -246,6 +298,9 @@
           "Curation"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "base_url"
       }
     },
     "atlas": {
@@ -267,6 +322,9 @@
           "Curation"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "atlassian": {
@@ -292,6 +350,9 @@
           "Page"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "site_url"
       }
     },
     "azureblob": {
@@ -309,7 +370,8 @@
         "catalogs": [
           "Container"
         ]
-      }
+      },
+      "connects": {}
     },
     "azuredatafactory": {
       "version": "0.1.0",
@@ -333,7 +395,8 @@
           "Trigger"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "azuredevops": {
       "version": "0.1.0",
@@ -361,6 +424,9 @@
           "Pull Request"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "account": "organization"
       }
     },
     "bigquery": {
@@ -388,6 +454,20 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "bigquery",
+        "schemes": [
+          "bigquery"
+        ],
+        "terraform_resources": [
+          "google_bigquery_dataset",
+          "google_bigquery_table"
+        ],
+        "settings": {
+          "account": "project_id"
+        }
       }
     },
     "bigtable": {
@@ -409,7 +489,8 @@
           "Column"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "bookstack": {
       "version": "0.1.1",
@@ -432,6 +513,9 @@
           "Page"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "box": {
@@ -455,7 +539,8 @@
           "Document"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "cassandra": {
       "version": "0.4.3",
@@ -476,6 +561,15 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "hosts",
+        "port": "port",
+        "user": "username",
+        "encrypts": {
+          "setting": "ssl",
+          "opens": "true"
+        }
       }
     },
     "census": {
@@ -500,7 +594,8 @@
           "Object"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "clickhouse": {
       "version": "0.6.2",
@@ -522,6 +617,41 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "secure",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "clickhouse",
+        "images": [
+          "clickhouse",
+          "clickhouse-server"
+        ],
+        "environment": [
+          "CLICKHOUSE_CONFIG"
+        ],
+        "port": 9000,
+        "schemes": [
+          "clickhouse"
+        ],
+        "charts": [
+          "clickhouse"
+        ],
+        "other_ports": [
+          8123,
+          8443
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "clickup": {
@@ -545,7 +675,8 @@
           "List"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "cloudrun": {
       "version": "0.4.4",
@@ -567,7 +698,8 @@
           "Run Facet"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "cockroachdb": {
       "version": "0.6.2",
@@ -589,6 +721,21 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "ssl_mode",
+          "values": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "opens": "disable"
+        }
       }
     },
     "coda": {
@@ -614,7 +761,8 @@
           "View"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "collibra": {
       "version": "0.1.1",
@@ -635,6 +783,9 @@
           "Curation"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "confluent": {
@@ -645,6 +796,9 @@
         "description": "Discover Kafka topics from Confluent Cloud clusters",
         "icon": "confluent",
         "category": "streaming"
+      },
+      "connects": {
+        "address": "bootstrap_servers"
       }
     },
     "couchbase": {
@@ -666,6 +820,9 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "user": "username"
       }
     },
     "cube": {
@@ -686,6 +843,9 @@
           "View"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "base_url"
       }
     },
     "dagster": {
@@ -711,6 +871,9 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "databricks": {
@@ -746,6 +909,18 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "url": "host"
+      },
+      "recognises": {
+        "plugin": "databricks",
+        "schemes": [
+          "databricks"
+        ],
+        "terraform_providers": [
+          "databricks"
+        ]
       }
     },
     "datacontract": {
@@ -767,7 +942,8 @@
           "Dataset"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "datadog": {
       "version": "0.1.0",
@@ -793,7 +969,8 @@
           "Notebook"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "dataform": {
       "version": "0.1.1",
@@ -816,7 +993,8 @@
           "Process"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "datahub": {
       "version": "0.1.1",
@@ -840,6 +1018,9 @@
           "Dashboard"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "dataplex": {
@@ -861,7 +1042,8 @@
           "Curation"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "dbt": {
       "version": "0.5.2",
@@ -885,6 +1067,13 @@
           "Stats"
         ],
         "produces_lineage": true
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "dbt",
+        "files": [
+          "dbt_project.yml"
+        ]
       }
     },
     "dbtcloud": {
@@ -910,6 +1099,9 @@
           "Job"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "access_url"
       }
     },
     "deltalake": {
@@ -927,7 +1119,8 @@
         "catalogs": [
           "Table"
         ]
-      }
+      },
+      "connects": {}
     },
     "discord": {
       "version": "0.1.2",
@@ -947,7 +1140,8 @@
           "Channel"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "discourse": {
       "version": "0.1.1",
@@ -971,6 +1165,9 @@
           "Topic"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "doris": {
@@ -991,6 +1188,21 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "tls",
+          "values": [
+            "false",
+            "true",
+            "skip-verify",
+            "preferred"
+          ],
+          "opens": "false"
+        }
       }
     },
     "dremio": {
@@ -1014,6 +1226,9 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "dropbox": {
@@ -1035,7 +1250,8 @@
           "File"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "duckdb": {
       "version": "0.5.3",
@@ -1057,7 +1273,8 @@
         ],
         "produces_lineage": true,
         "supports_query": true
-      }
+      },
+      "connects": {}
     },
     "dynamodb": {
       "version": "0.4.4",
@@ -1070,6 +1287,13 @@
         "status": "experimental",
         "features": [
           "Assets"
+        ]
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "dynamodb",
+        "terraform_resources": [
+          "aws_dynamodb_table"
         ]
       }
     },
@@ -1088,7 +1312,8 @@
           "Run History"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "elasticsearch": {
       "version": "0.4.3",
@@ -1109,6 +1334,11 @@
           "Alias"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "addresses",
+        "list": true,
+        "user": "username"
       }
     },
     "entraid": {
@@ -1130,7 +1360,8 @@
           "AdministrativeUnit"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "eventhubs": {
       "version": "0.1.1",
@@ -1153,7 +1384,8 @@
           "Schema"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "fabric": {
       "version": "0.1.0",
@@ -1177,7 +1409,8 @@
           "Table"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "figma": {
       "version": "0.1.1",
@@ -1203,7 +1436,8 @@
           "Variable Collection"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "firebase": {
       "version": "0.4.4",
@@ -1226,7 +1460,8 @@
           "Firestore Column"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "firehose": {
       "version": "0.4.4",
@@ -1246,7 +1481,8 @@
           "Destination"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "fivetran": {
       "version": "0.1.1",
@@ -1267,7 +1503,8 @@
           "Table"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "flink": {
       "version": "0.4.3",
@@ -1288,6 +1525,9 @@
           "Task"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "freshdesk": {
@@ -1315,7 +1555,8 @@
           "Automation"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "ga4": {
       "version": "0.1.1",
@@ -1338,7 +1579,8 @@
           "Cohort"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "gcs": {
       "version": "0.4.4",
@@ -1350,6 +1592,13 @@
         "category": "storage",
         "catalogs": [
           "Bucket"
+        ]
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "gcs",
+        "terraform_resources": [
+          "google_storage_bucket"
         ]
       }
     },
@@ -1375,7 +1624,8 @@
           "Site"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "gitea": {
       "version": "0.1.1",
@@ -1401,6 +1651,10 @@
           "Package"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url",
+        "account": "owner"
       }
     },
     "github": {
@@ -1426,6 +1680,9 @@
           "Issue"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "account": "owner"
       }
     },
     "gitlab": {
@@ -1450,6 +1707,9 @@
           "Issue"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "instance_url"
       }
     },
     "gke": {
@@ -1467,7 +1727,8 @@
           "Run History"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "glossaryfile": {
       "version": "0.1.0",
@@ -1481,7 +1742,8 @@
         "features": [
           "Glossary"
         ]
-      }
+      },
+      "connects": {}
     },
     "glue": {
       "version": "0.4.4",
@@ -1503,6 +1765,15 @@
           "Crawler"
         ],
         "produces_lineage": true
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "glue",
+        "terraform_resources": [
+          "aws_glue_catalog_database",
+          "aws_glue_catalog_table",
+          "aws_glue_crawler"
+        ]
       }
     },
     "gluepipeline": {
@@ -1525,7 +1796,8 @@
           "Run Facet"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "googledrive": {
       "version": "0.4.4",
@@ -1541,7 +1813,8 @@
           "Lineage"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "googleworkspace": {
       "version": "0.1.0",
@@ -1563,7 +1836,8 @@
           "Folder"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "grafana": {
       "version": "0.4.3",
@@ -1587,6 +1861,9 @@
           "AlertRule"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "gravitino": {
@@ -1611,6 +1888,9 @@
           "Model"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "guru": {
@@ -1633,6 +1913,9 @@
           "Card"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "user": "username"
       }
     },
     "hightouch": {
@@ -1656,7 +1939,8 @@
           "Object"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "hive": {
       "version": "0.5.2",
@@ -1677,6 +1961,15 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "username",
+        "encrypts": {
+          "setting": "ssl",
+          "opens": "true"
+        }
       }
     },
     "iceberg": {
@@ -1698,6 +1991,12 @@
           "View"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "uri",
+        "shares": [
+          "warehouse"
+        ]
       }
     },
     "iglu": {
@@ -1719,6 +2018,9 @@
           "Table"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "intercom": {
@@ -1746,7 +2048,8 @@
           "Ticket Type"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "jenkins": {
       "version": "0.1.1",
@@ -1768,6 +2071,10 @@
           "Node"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url",
+        "user": "username"
       }
     },
     "kafka": {
@@ -1785,6 +2092,28 @@
         "catalogs": [
           "Topic"
         ]
+      },
+      "connects": {
+        "address": "bootstrap_servers"
+      },
+      "recognises": {
+        "plugin": "kafka",
+        "images": [
+          "kafka",
+          "kafka-native",
+          "cp-kafka",
+          "cp-server"
+        ],
+        "port": 9092,
+        "schemes": [
+          "kafka"
+        ],
+        "charts": [
+          "kafka"
+        ],
+        "settings": {
+          "address": "bootstrap_servers"
+        }
       }
     },
     "kafkaconnect": {
@@ -1806,6 +2135,10 @@
           "Topic"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host",
+        "user": "username"
       }
     },
     "kestra": {
@@ -1826,6 +2159,9 @@
           "Pipeline"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "keycloak": {
@@ -1848,6 +2184,9 @@
           "Role"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "kinesis": {
@@ -1866,7 +2205,8 @@
           "Stream",
           "Sample"
         ]
-      }
+      },
+      "connects": {}
     },
     "kubernetes": {
       "version": "0.5.2",
@@ -1896,6 +2236,9 @@
           "Flux HelmRelease"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "lambda": {
@@ -1915,7 +2258,8 @@
           "AWS Lambda"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "ldap": {
       "version": "0.1.1",
@@ -1935,7 +2279,8 @@
           "OrganizationalUnit"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "lightdash": {
       "version": "0.1.0",
@@ -1959,6 +2304,9 @@
           "Dashboard"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "base_url"
       }
     },
     "linear": {
@@ -1982,7 +2330,8 @@
           "Cycle"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "looker": {
       "version": "0.1.0",
@@ -2009,6 +2358,9 @@
           "Connection"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "base_url"
       }
     },
     "mariadb": {
@@ -2033,6 +2385,44 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "tls",
+          "values": [
+            "false",
+            "true",
+            "skip-verify",
+            "preferred"
+          ],
+          "opens": "false"
+        }
+      },
+      "recognises": {
+        "plugin": "mariadb",
+        "images": [
+          "mariadb"
+        ],
+        "environment": [
+          "GOSU_VERSION",
+          "MARIADB_VERSION"
+        ],
+        "port": 3306,
+        "schemes": [
+          "mariadb"
+        ],
+        "charts": [
+          "mariadb",
+          "mariadb-galera"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "markdown": {
@@ -2052,7 +2442,8 @@
         "catalogs": [
           "Knowledge entry"
         ]
-      }
+      },
+      "connects": {}
     },
     "marquez": {
       "version": "0.1.0",
@@ -2073,6 +2464,9 @@
           "Job"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "mattermost": {
@@ -2093,6 +2487,9 @@
           "Channel"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "mediawiki": {
@@ -2116,6 +2513,9 @@
           "Page"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "metabase": {
@@ -2136,6 +2536,23 @@
           "Card"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
+      },
+      "recognises": {
+        "plugin": "metabase",
+        "images": [
+          "metabase",
+          "metabase-enterprise"
+        ],
+        "port": 3000,
+        "charts": [
+          "metabase"
+        ],
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "mixpanel": {
@@ -2159,6 +2576,9 @@
           "Cohort"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "user": "username"
       }
     },
     "mlflow": {
@@ -2181,6 +2601,10 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "tracking_uri",
+        "user": "username"
       }
     },
     "monday": {
@@ -2202,7 +2626,8 @@
           "Board"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "mongodb": {
       "version": "0.4.2",
@@ -2223,6 +2648,42 @@
           "Schema"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "tls",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "mongodb",
+        "images": [
+          "mongo",
+          "mongodb",
+          "mongodb-community-server",
+          "mongodb-enterprise-server",
+          "percona-server-mongodb"
+        ],
+        "environment": [
+          "MONGO_MAJOR",
+          "MONGO_VERSION"
+        ],
+        "port": 27017,
+        "schemes": [
+          "mongodb",
+          "mongodb+srv"
+        ],
+        "charts": [
+          "mongodb",
+          "mongodb-sharded"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "mssql": {
@@ -2248,6 +2709,36 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "encrypt",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "mssql",
+        "images": [
+          "mssql/server",
+          "azure-sql-edge"
+        ],
+        "environment": [
+          "MSSQL_RPC_PORT",
+          "MSSQL_PID"
+        ],
+        "port": 1433,
+        "schemes": [
+          "sqlserver",
+          "mssql"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "mysql": {
@@ -2270,6 +2761,47 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "tls",
+          "values": [
+            "false",
+            "true",
+            "skip-verify",
+            "preferred"
+          ],
+          "opens": "false"
+        }
+      },
+      "recognises": {
+        "plugin": "mysql",
+        "images": [
+          "mysql",
+          "mysql-server",
+          "percona",
+          "percona-server"
+        ],
+        "environment": [
+          "MYSQL_MAJOR",
+          "MYSQL_VERSION"
+        ],
+        "port": 3306,
+        "schemes": [
+          "mysql",
+          "mysql2"
+        ],
+        "charts": [
+          "mysql"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "nats": {
@@ -2287,6 +2819,33 @@
         "catalogs": [
           "Stream"
         ]
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "username",
+        "encrypts": {
+          "setting": "tls",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "nats",
+        "images": [
+          "nats",
+          "nats-server"
+        ],
+        "port": 4222,
+        "schemes": [
+          "nats"
+        ],
+        "charts": [
+          "nats"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "neo4j": {
@@ -2309,6 +2868,9 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "user": "username"
       }
     },
     "nifi": {
@@ -2331,6 +2893,10 @@
           "Topic"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host",
+        "user": "username"
       }
     },
     "notion": {
@@ -2352,7 +2918,8 @@
           "Database"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "okta": {
       "version": "0.1.1",
@@ -2372,6 +2939,9 @@
           "Application"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "org_url"
       }
     },
     "onetrust": {
@@ -2397,7 +2967,8 @@
           "Classified table"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "openapi": {
       "version": "0.4.3",
@@ -2414,7 +2985,8 @@
         "catalogs": [
           "OpenAPI"
         ]
-      }
+      },
+      "connects": {}
     },
     "openmetadata": {
       "version": "0.5.2",
@@ -2445,6 +3017,9 @@
           "Drive"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "opensearch": {
@@ -2466,6 +3041,11 @@
           "Alias"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "addresses",
+        "list": true,
+        "user": "username"
       }
     },
     "oracle": {
@@ -2489,6 +3069,31 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "ssl",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "oracle",
+        "images": [
+          "oracle-free",
+          "oracle-xe",
+          "database/free",
+          "database/express",
+          "database/enterprise",
+          "oracle/database"
+        ],
+        "port": 1521,
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "outline": {
@@ -2511,6 +3116,9 @@
           "Team"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "pagerduty": {
@@ -2535,7 +3143,8 @@
           "Integration"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "pinot": {
       "version": "0.4.2",
@@ -2556,6 +3165,11 @@
           "Stream"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "controller_url",
+        "user": "username",
+        "database": "database"
       }
     },
     "postgresql": {
@@ -2580,6 +3194,50 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "query_database",
+        "encrypts": {
+          "setting": "ssl_mode",
+          "values": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "opens": "disable"
+        }
+      },
+      "recognises": {
+        "plugin": "postgresql",
+        "images": [
+          "postgres",
+          "postgresql",
+          "pgvector",
+          "postgis"
+        ],
+        "environment": [
+          "PG_MAJOR",
+          "PG_VERSION",
+          "PGDATA"
+        ],
+        "port": 5432,
+        "schemes": [
+          "postgres",
+          "postgresql",
+          "pgsql"
+        ],
+        "charts": [
+          "postgresql",
+          "postgresql-ha"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "posthog": {
@@ -2609,6 +3267,9 @@
           "Batch Export"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "powerbi": {
@@ -2634,7 +3295,8 @@
           "Datamart"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "prefect": {
       "version": "0.4.2",
@@ -2658,6 +3320,9 @@
           "Run Facet"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "presto": {
@@ -2679,6 +3344,15 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "secure",
+          "opens": "true"
+        }
       }
     },
     "productboard": {
@@ -2705,7 +3379,8 @@
           "Release Group"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "pubsub": {
       "version": "0.4.4",
@@ -2726,7 +3401,8 @@
           "Topic Column"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "pulsar": {
       "version": "0.1.0",
@@ -2749,6 +3425,9 @@
           "Pipeline"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "admin_url"
       }
     },
     "qdrant": {
@@ -2769,6 +3448,22 @@
           "Alias"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
+      },
+      "recognises": {
+        "plugin": "qdrant",
+        "images": [
+          "qdrant"
+        ],
+        "port": 6333,
+        "charts": [
+          "qdrant"
+        ],
+        "settings": {
+          "url": "url"
+        }
       }
     },
     "questdb": {
@@ -2789,6 +3484,20 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "ssl_mode",
+          "values": [
+            "disable",
+            "require"
+          ],
+          "opens": "disable"
+        }
       }
     },
     "rabbitmq": {
@@ -2811,6 +3520,31 @@
           "Stream"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url",
+        "user": "username"
+      },
+      "recognises": {
+        "plugin": "rabbitmq",
+        "images": [
+          "rabbitmq"
+        ],
+        "environment": [
+          "RABBITMQ_VERSION",
+          "RABBITMQ_DATA_DIR"
+        ],
+        "port": 15672,
+        "schemes": [
+          "amqp",
+          "amqps"
+        ],
+        "charts": [
+          "rabbitmq"
+        ],
+        "settings": {
+          "url": "url"
+        }
       }
     },
     "redash": {
@@ -2833,6 +3567,9 @@
           "Data Source"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "redis": {
@@ -2850,6 +3587,41 @@
         "catalogs": [
           "Database"
         ]
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "username",
+        "encrypts": {
+          "setting": "tls",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "redis",
+        "images": [
+          "redis",
+          "redis-stack",
+          "redis-stack-server"
+        ],
+        "environment": [
+          "REDIS_VERSION"
+        ],
+        "port": 6379,
+        "schemes": [
+          "redis",
+          "rediss",
+          "valkey"
+        ],
+        "charts": [
+          "redis",
+          "redis-cluster"
+        ],
+        "cache": true,
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "redpanda": {
@@ -2860,6 +3632,9 @@
         "description": "Discover topics from Redpanda clusters",
         "icon": "redpanda",
         "category": "streaming"
+      },
+      "connects": {
+        "address": "bootstrap_servers"
       }
     },
     "redshift": {
@@ -2884,6 +3659,19 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "database": "database"
+      },
+      "recognises": {
+        "plugin": "redshift",
+        "schemes": [
+          "redshift"
+        ],
+        "terraform_resources": [
+          "aws_redshift_cluster",
+          "aws_redshiftserverless_workgroup"
+        ]
       }
     },
     "risingwave": {
@@ -2909,6 +3697,22 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "ssl_mode",
+          "values": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "opens": "disable"
+        }
       }
     },
     "rocketchat": {
@@ -2930,6 +3734,9 @@
           "Channel"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "s3": {
@@ -2946,6 +3753,13 @@
         ],
         "catalogs": [
           "AWS S3"
+        ]
+      },
+      "connects": {},
+      "recognises": {
+        "plugin": "s3",
+        "terraform_resources": [
+          "aws_s3_bucket"
         ]
       }
     },
@@ -2971,7 +3785,8 @@
           "Training Job"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "salesforce": {
       "version": "0.1.1",
@@ -2996,6 +3811,9 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "url": "login_url"
       }
     },
     "sentry": {
@@ -3019,6 +3837,9 @@
           "Alert"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "servicebus": {
@@ -3041,7 +3862,8 @@
           "Subscription"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "servicenow": {
       "version": "0.1.0",
@@ -3067,6 +3889,10 @@
           "Document"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "instance_url",
+        "user": "username"
       }
     },
     "sftp": {
@@ -3089,6 +3915,11 @@
           "JSONColumn"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "username"
       }
     },
     "sharepoint": {
@@ -3116,7 +3947,8 @@
           "Channel"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "slack": {
       "version": "0.1.2",
@@ -3136,7 +3968,8 @@
           "Channel"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "smartsheet": {
       "version": "0.1.1",
@@ -3159,7 +3992,8 @@
           "Dashboard"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "snowflake": {
       "version": "0.1.0",
@@ -3189,6 +4023,26 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "user": "user",
+        "account": "account",
+        "shares": [
+          "role",
+          "warehouse"
+        ]
+      },
+      "recognises": {
+        "plugin": "snowflake",
+        "schemes": [
+          "snowflake"
+        ],
+        "terraform_providers": [
+          "snowflake"
+        ],
+        "settings": {
+          "account": "account"
+        }
       }
     },
     "sns": {
@@ -3208,7 +4062,8 @@
           "AWS SNS"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "spanner": {
       "version": "0.1.1",
@@ -3236,7 +4091,8 @@
         ],
         "produces_lineage": true,
         "supports_query": true
-      }
+      },
+      "connects": {}
     },
     "spline": {
       "version": "0.5.2",
@@ -3257,6 +4113,10 @@
           "Run Facet"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host",
+        "user": "username"
       }
     },
     "sqlite": {
@@ -3279,7 +4139,8 @@
         ],
         "produces_lineage": true,
         "supports_query": true
-      }
+      },
+      "connects": {}
     },
     "sqs": {
       "version": "0.4.4",
@@ -3298,7 +4159,8 @@
           "AWS SQS"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "starrocks": {
       "version": "0.5.2",
@@ -3319,6 +4181,21 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "tls",
+          "values": [
+            "false",
+            "true",
+            "skip-verify",
+            "preferred"
+          ],
+          "opens": "false"
+        }
       }
     },
     "stepfunctions": {
@@ -3341,7 +4218,8 @@
           "Schedule"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "stripe": {
       "version": "0.1.0",
@@ -3365,7 +4243,8 @@
           "Pipeline"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "superset": {
       "version": "0.4.3",
@@ -3388,6 +4267,26 @@
           "Database"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host",
+        "user": "username"
+      },
+      "recognises": {
+        "plugin": "superset",
+        "images": [
+          "superset"
+        ],
+        "environment": [
+          "SUPERSET_HOME"
+        ],
+        "port": 8088,
+        "charts": [
+          "superset"
+        ],
+        "settings": {
+          "url": "host"
+        }
       }
     },
     "tableau": {
@@ -3411,6 +4310,9 @@
           "Column"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "server_url"
       }
     },
     "temporal": {
@@ -3434,6 +4336,13 @@
           "Nexus Endpoint"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "address": "host_port",
+        "encrypts": {
+          "setting": "tls",
+          "opens": "false"
+        }
       }
     },
     "timescale": {
@@ -3457,6 +4366,34 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "database": "database",
+        "encrypts": {
+          "setting": "ssl_mode",
+          "values": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ],
+          "opens": "disable"
+        }
+      },
+      "recognises": {
+        "plugin": "timescale",
+        "images": [
+          "timescaledb",
+          "timescaledb-ha"
+        ],
+        "port": 5432,
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "trello": {
@@ -3478,7 +4415,8 @@
           "Board"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "trino": {
       "version": "0.5.2",
@@ -3501,6 +4439,32 @@
         ],
         "produces_lineage": true,
         "supports_query": true
+      },
+      "connects": {
+        "host": "host",
+        "port": "port",
+        "user": "user",
+        "encrypts": {
+          "setting": "secure",
+          "opens": "true"
+        }
+      },
+      "recognises": {
+        "plugin": "trino",
+        "images": [
+          "trino"
+        ],
+        "port": 8080,
+        "schemes": [
+          "trino"
+        ],
+        "charts": [
+          "trino"
+        ],
+        "settings": {
+          "host": "host",
+          "port": "port"
+        }
       }
     },
     "unitycatalog": {
@@ -3525,6 +4489,9 @@
           "Model"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "host"
       }
     },
     "vanta": {
@@ -3551,7 +4518,8 @@
           "Integration"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "vertexai": {
       "version": "0.4.4",
@@ -3577,7 +4545,8 @@
           "Pipeline Job"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "weaviate": {
       "version": "0.1.0",
@@ -3597,6 +4566,9 @@
           "Alias"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "wikijs": {
@@ -3619,6 +4591,9 @@
           "Page"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     },
     "zendesk": {
@@ -3651,7 +4626,8 @@
           "View"
         ],
         "produces_lineage": true
-      }
+      },
+      "connects": {}
     },
     "zulip": {
       "version": "0.1.0",
@@ -3671,6 +4647,9 @@
           "Channel"
         ],
         "produces_lineage": true
+      },
+      "connects": {
+        "url": "url"
       }
     }
   }

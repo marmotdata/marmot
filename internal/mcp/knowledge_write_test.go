@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/pkg/config"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -24,20 +26,34 @@ func (stubKnowledge) List(context.Context, knowledge.ListFilter) ([]knowledge.Su
 func (stubKnowledge) About(context.Context, string, knowledge.AboutFilter) (*knowledge.AboutPage, error) {
 	return &knowledge.AboutPage{}, nil
 }
-func (stubKnowledge) Save(context.Context, string, knowledge.SaveInput, string) (*knowledge.Entry, error) {
-	return nil, nil
-}
+
+func (stubKnowledge) Held(context.Context, []string) (map[string]string, error) { return nil, nil }
 
 type stubDocs struct{}
 
 func (stubDocs) GetPageTree(context.Context, docs.EntityType, string) (*docs.PageTree, error) {
 	return &docs.PageTree{}, nil
 }
-func (stubDocs) CreatePage(context.Context, docs.EntityType, string, docs.CreatePageInput, *string) (*docs.Page, error) {
-	return &docs.Page{}, nil
+
+type stubNotes struct {
+	err  error
+	made *notes.CreateInput
 }
 
-func listTools(t *testing.T, s *Server, p stubPrincipal) ([]string, string) {
+func (s stubNotes) Create(_ context.Context, _ auth.Principal, in notes.CreateInput) (*knowledge.Entry, error) {
+	if s.made != nil {
+		*s.made = in
+	}
+	return &knowledge.Entry{AssetID: "e1"}, s.err
+}
+
+func toolNames(t *testing.T, s *Server, p auth.Principal) []string {
+	t.Helper()
+	names, _ := listTools(t, s, p)
+	return names
+}
+
+func listTools(t *testing.T, s *Server, p auth.Principal) ([]string, string) {
 	t.Helper()
 	server := s.CreateMCPServer(context.Background(), p, "")
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, nil)
@@ -57,7 +73,7 @@ func listTools(t *testing.T, s *Server, p stubPrincipal) ([]string, string) {
 }
 
 func TestCreateKnowledgeOnlyOfferedToWriters(t *testing.T) {
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{})
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{})
 
 	writer := stubPrincipal{permissions: map[string]bool{"assets:manage": true}}
 	names, instructions := listTools(t, s, writer)
@@ -73,7 +89,7 @@ func TestCreateKnowledgeOnlyOfferedToWriters(t *testing.T) {
 }
 
 func TestCreateKnowledgeRefusesReadOnlyCallerAtCallTime(t *testing.T) {
-	tc := &ToolContext{principal: stubPrincipal{permissions: map[string]bool{"assets:view": true}}, knowledgeService: stubKnowledge{}, docsService: stubDocs{}}
+	tc := &ToolContext{principal: stubPrincipal{permissions: map[string]bool{"assets:view": true}}, knowledgeService: stubKnowledge{}, docsService: stubDocs{}, notes: stubNotes{}}
 	res, _, err := tc.createKnowledge(context.Background(), nil, CreateKnowledgeInput{Kind: "runbook", Title: "x", Summary: "x", Writeup: "x"})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
@@ -110,7 +126,6 @@ func TestFindSecret(t *testing.T) {
 		"github":     "token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
 		"marmot":     "X-API-Key: mrmt_u_i_xABmjqX-QIJcyZDyAAmvpiDpkSIXX",
 		"private":    "-----BEGIN OPENSSH PRIVATE KEY-----",
-		"password":   "password: hunter2hunter2",
 		"connection": "postgres://marmot:s3cretpass@db.internal:5432/marmot",
 	}
 	for name, text := range secrets {
@@ -122,6 +137,8 @@ func TestFindSecret(t *testing.T) {
 		`printf %s "$VALUE" | gcloud secrets versions add <secret> --data-file=-`,
 		"postgres://marmot:${PG_PASSWORD}@db.internal:5432/marmot",
 		"password: <database-password>",
+		"password: varchar(255), hashed with bcrypt",
+		fieldsText(map[string]any{"address": "postgres://marmot:<password>@db.internal/marmot"}),
 		"Set api_key to ${MARMOT_API_KEY}.",
 		"kubectl -n monitoring logs deploy/alloy",
 	}
@@ -137,17 +154,10 @@ func TestSimilarTitles(t *testing.T) {
 	assert.False(t, similarTitles("Update Logto's emails and sign-in page", "Test entry please ignore"))
 }
 
-// refusingAssets refuses every create as being over the instance's limit.
-type refusingAssets struct{ asset.Service }
-
-func (refusingAssets) Create(context.Context, asset.CreateInput) (*asset.Asset, error) {
-	return nil, &limits.ErrLimitExceeded{Resource: limits.ResourceAssets, Current: 20, Limit: 20}
-}
-
 // A create refused by the limit is not a passing failure, so the agent gets the limit's message and is told not to retry.
 func TestSaveKnowledgeOverTheLimitSaysNotToRetry(t *testing.T) {
-	tc := &ToolContext{principal: stubPrincipal{}, assetService: refusingAssets{}, knowledgeService: stubKnowledge{}, docsService: stubDocs{}}
-	res, _, err := tc.saveKnowledge(context.Background(), CreateKnowledgeInput{Kind: "runbook", Title: "Restart the loader", Summary: "x", Writeup: "x"}, knowledgePlan{mrn: "mrn://runbook/knowledge/restart-the-loader"})
+	tc := &ToolContext{principal: stubPrincipal{}, notes: stubNotes{err: &limits.ErrLimitExceeded{Resource: limits.ResourceAssets, Current: 20, Limit: 20}}}
+	res, _, err := tc.saveKnowledge(context.Background(), CreateKnowledgeInput{Kind: "runbook", Title: "Restart the loader", Summary: "x", Writeup: "x"}, knowledgePlan{})
 	require.NoError(t, err)
 	text := res.Content[0].(*mcpsdk.TextContent).Text
 	assert.True(t, res.IsError)
@@ -155,4 +165,19 @@ func TestSaveKnowledgeOverTheLimitSaysNotToRetry(t *testing.T) {
 	assert.NotContains(t, text, "Retry the same call")
 	assert.Contains(t, text, "do not retry")
 	assert.Contains(t, text, "limit_exceeded", "the code matches the REST answer")
+}
+
+// What is saved is what the preview showed, as a draft linked to what it applies to.
+func TestSaveKnowledgeSavesWhatThePreviewShowed(t *testing.T) {
+	var made notes.CreateInput
+	kind, _ := knowledge.KindByID("runbook")
+	tc := &ToolContext{principal: stubPrincipal{}, notes: stubNotes{made: &made}}
+	res, _, err := tc.saveKnowledge(context.Background(), CreateKnowledgeInput{Kind: "runbook", Title: " Restart the loader ", Summary: "Get it going.", Writeup: "\n1. Restart it.\n"},
+		knowledgePlan{kind: kind, status: "draft", fields: map[string]any{"escalation_contact": "#data"}, targets: []*asset.Asset{{ID: "a1"}}})
+	require.NoError(t, err)
+	assert.Contains(t, res.Content[0].(*mcpsdk.TextContent).Text, `Saved "Restart the loader" as a draft runbook (id e1)`)
+	assert.Equal(t, notes.CreateInput{
+		Kind: "runbook", Title: "Restart the loader", Summary: "Get it going.", Content: "1. Restart it.\n", Status: "draft", Via: "mcp",
+		Fields: map[string]any{"escalation_contact": "#data"}, Links: []knowledge.LinkInput{{Relation: "applies_to", TargetID: "a1"}},
+	}, made)
 }

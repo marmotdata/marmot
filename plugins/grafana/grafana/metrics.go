@@ -65,7 +65,7 @@ func (r *reader) window(req pluginsdk.ToolRequest, sinceParam string, def int64)
 	}
 	if floor := r.config.Tools.minStep(); step < floor {
 		if _, asked := req.IntParam("step_seconds"); asked {
-			warnings = append(warnings, fmt.Sprintf("step raised to the runner's floor of %s", floor))
+			warnings = append(warnings, fmt.Sprintf("step raised to %s, the least tools.min_step_seconds allows", floor))
 		}
 		step = floor
 	}

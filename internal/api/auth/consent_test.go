@@ -44,6 +44,10 @@ func (s *grantAwareAuthService) GenerateTokenForClient(_ context.Context, u *use
 	return "client|" + u.ID + "|" + clientID + "|" + grantID, nil
 }
 
+func (s *grantAwareAuthService) GenerateChatToken(context.Context, *user.User, string, time.Duration) (string, error) {
+	return "", coreauth.ErrChatToken
+}
+
 func (s *grantAwareAuthService) ValidateToken(ctx context.Context, token string) (*coreauth.Claims, error) {
 	parts := strings.Split(token, "|")
 	issued := jwt.RegisteredClaims{IssuedAt: jwt.NewNumericDate(time.Now())}

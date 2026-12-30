@@ -19,10 +19,11 @@ var (
 )
 
 type Role struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	IsSystem    bool         `json:"is_system"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	IsSystem    bool   `json:"is_system"`
+	// UserCount is how many people and service accounts hold the role.
 	UserCount   int          `json:"user_count,omitempty"`
 	Permissions []Permission `json:"permissions,omitempty"`
 	// PermissionKeys are the same permissions as resource_type:action keys, the form a role document is written in.
@@ -84,7 +85,10 @@ func NewPostgresStore(db *pgxpool.Pool) Store {
 const roleSelectBase = `
 	SELECT r.id, r.name, r.description, r.is_system, r.deleted_at, r.created_at, r.updated_at,
 	       (SELECT COUNT(DISTINCT ur.user_id)
-	          FROM user_roles ur WHERE ur.role_id = r.id) AS user_count,
+	          FROM user_roles ur WHERE ur.role_id = r.id)
+	       + (SELECT COUNT(*) FROM service_account_roles sr
+	            JOIN service_accounts sa ON sa.id = sr.service_account_id AND sa.deleted_at IS NULL
+	           WHERE sr.role_id = r.id) AS user_count,
 	       COALESCE((
 	           SELECT json_agg(json_build_object(
 	               'id', p.id, 'name', p.name, 'description', p.description,
@@ -282,10 +286,14 @@ func (s *PostgresStore) ReplacePermissions(ctx context.Context, roleID string, p
 	return tx.Commit(ctx)
 }
 
+// HasUsers reports whether anyone counted in UserCount holds the role.
 func (s *PostgresStore) HasUsers(ctx context.Context, roleID string) (bool, error) {
 	var exists bool
-	err := s.db.QueryRow(ctx,
-		`SELECT EXISTS(SELECT 1 FROM user_roles WHERE role_id = $1)`, roleID).Scan(&exists)
+	err := s.db.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM user_roles WHERE role_id = $1)
+		    OR EXISTS(SELECT 1 FROM service_account_roles sr
+		                JOIN service_accounts sa ON sa.id = sr.service_account_id AND sa.deleted_at IS NULL
+		               WHERE sr.role_id = $1)`, roleID).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("checking role users: %w", err)
 	}

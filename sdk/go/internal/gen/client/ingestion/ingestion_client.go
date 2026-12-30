@@ -92,6 +92,18 @@ type ClientService interface {
 	// GetIngestionSchedulesIDContext get an ingestion schedule by ID.
 	GetIngestionSchedulesIDContext(ctx context.Context, params *GetIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetIngestionSchedulesIDOK, error)
 
+	// IgnoreSourceSuggestion ignore a suggested source.
+	IgnoreSourceSuggestion(params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error)
+
+	// IgnoreSourceSuggestionContext ignore a suggested source.
+	IgnoreSourceSuggestionContext(ctx context.Context, params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error)
+
+	// ListSourceSuggestions list suggested sources.
+	ListSourceSuggestions(params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error)
+
+	// ListSourceSuggestionsContext list suggested sources.
+	ListSourceSuggestionsContext(ctx context.Context, params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error)
+
 	// PostIngestionIdentity show the identity a pipeline would sign in with.
 	PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
 
@@ -133,6 +145,12 @@ type ClientService interface {
 
 	// PutIngestionSchedulesIDContext update an ingestion schedule.
 	PutIngestionSchedulesIDContext(ctx context.Context, params *PutIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutIngestionSchedulesIDOK, error)
+
+	// RestoreSourceSuggestion suggest an ignored source again.
+	RestoreSourceSuggestion(params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error)
+
+	// RestoreSourceSuggestionContext suggest an ignored source again.
+	RestoreSourceSuggestionContext(ctx context.Context, params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error)
 
 	SetTransport(transport runtime.ContextualTransport)
 }
@@ -519,6 +537,140 @@ func (a *Client) GetIngestionSchedulesIDContext(ctx context.Context, params *Get
 	panic(msg)
 }
 
+// IgnoreSourceSuggestion ignores a suggested source.
+//
+// Stops suggesting a source, for everyone and for good. It can still be connected like any other..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.IgnoreSourceSuggestionContext] instead.
+func (a *Client) IgnoreSourceSuggestion(params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.IgnoreSourceSuggestionContext(ctx, params, authInfo, opts...)
+}
+
+// IgnoreSourceSuggestionContext ignores a suggested source.
+//
+// Stops suggesting a source, for everyone and for good. It can still be connected like any other..
+//
+// Do not use the deprecated [IgnoreSourceSuggestionParams.Context] with this method: it would be ignored.
+func (a *Client) IgnoreSourceSuggestionContext(ctx context.Context, params *IgnoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*IgnoreSourceSuggestionNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewIgnoreSourceSuggestionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "ignoreSourceSuggestion",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/ingestion/suggestions/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &IgnoreSourceSuggestionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*IgnoreSourceSuggestionNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for ignoreSourceSuggestion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListSourceSuggestions lists suggested sources.
+//
+// Returns sources that connected ones have shown and that no pipeline reads, such as a database in a container of a connected Docker host, best first. An address is worked out from what the container publishes and has not been tried. Each comes with the plugin's settings that take the address, never with a user or a secret..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListSourceSuggestionsContext] instead.
+func (a *Client) ListSourceSuggestions(params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListSourceSuggestionsContext(ctx, params, authInfo, opts...)
+}
+
+// ListSourceSuggestionsContext lists suggested sources.
+//
+// Returns sources that connected ones have shown and that no pipeline reads, such as a database in a container of a connected Docker host, best first. An address is worked out from what the container publishes and has not been tried. Each comes with the plugin's settings that take the address, never with a user or a secret..
+//
+// Do not use the deprecated [ListSourceSuggestionsParams.Context] with this method: it would be ignored.
+func (a *Client) ListSourceSuggestionsContext(ctx context.Context, params *ListSourceSuggestionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListSourceSuggestionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListSourceSuggestionsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listSourceSuggestions",
+		Method:             "GET",
+		PathPattern:        "/api/v1/ingestion/suggestions",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListSourceSuggestionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListSourceSuggestionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listSourceSuggestions: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // PostIngestionIdentity shows the identity a pipeline would sign in with.
 //
 // What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token..
@@ -588,7 +740,7 @@ func (a *Client) PostIngestionIdentityContext(ctx context.Context, params *PostI
 
 // PostIngestionRunsIDCancel cancels a running job.
 //
-// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it..
+// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -607,7 +759,7 @@ func (a *Client) PostIngestionRunsIDCancel(params *PostIngestionRunsIDCancelPara
 
 // PostIngestionRunsIDCancelContext cancels a running job.
 //
-// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it..
+// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it..
 //
 // Do not use the deprecated [PostIngestionRunsIDCancelParams.Context] with this method: it would be ignored.
 func (a *Client) PostIngestionRunsIDCancelContext(ctx context.Context, params *PostIngestionRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionRunsIDCancelNoContent, error) {
@@ -781,7 +933,7 @@ func (a *Client) PostIngestionSchedulesIDTriggerContext(ctx context.Context, par
 
 // PostIngestionTestConnection tests a plugin connection.
 //
-// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
+// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -800,7 +952,7 @@ func (a *Client) PostIngestionTestConnection(params *PostIngestionTestConnection
 
 // PostIngestionTestConnectionContext tests a plugin connection.
 //
-// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
+// Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work..
 //
 // Do not use the deprecated [PostIngestionTestConnectionParams.Context] with this method: it would be ignored.
 func (a *Client) PostIngestionTestConnectionContext(ctx context.Context, params *PostIngestionTestConnectionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionTestConnectionOK, error) {
@@ -969,6 +1121,73 @@ func (a *Client) PutIngestionSchedulesIDContext(ctx context.Context, params *Put
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putIngestionSchedulesID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RestoreSourceSuggestion suggests an ignored source again.
+//
+// Undoes ignoring a source, for everyone..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RestoreSourceSuggestionContext] instead.
+func (a *Client) RestoreSourceSuggestion(params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RestoreSourceSuggestionContext(ctx, params, authInfo, opts...)
+}
+
+// RestoreSourceSuggestionContext suggests an ignored source again.
+//
+// Undoes ignoring a source, for everyone..
+//
+// Do not use the deprecated [RestoreSourceSuggestionParams.Context] with this method: it would be ignored.
+func (a *Client) RestoreSourceSuggestionContext(ctx context.Context, params *RestoreSourceSuggestionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestoreSourceSuggestionNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRestoreSourceSuggestionParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "restoreSourceSuggestion",
+		Method:             "POST",
+		PathPattern:        "/api/v1/ingestion/suggestions/{id}/restore",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RestoreSourceSuggestionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RestoreSourceSuggestionNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for restoreSourceSuggestion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

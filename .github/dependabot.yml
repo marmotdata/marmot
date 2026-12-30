@@ -47,6 +47,12 @@ updates:
     patterns: ["*"]
     labels: ["dependencies", "kind/dependency", "area/build"]
 
+  - package-ecosystem: "docker-compose"
+    directory: "/deploy/quickstart"
+    multi-ecosystem-group: "all"
+    patterns: ["*"]
+    labels: ["dependencies", "kind/dependency", "area/build"]
+
   # plugins a-d
   - package-ecosystem: "gomod"
     directories:

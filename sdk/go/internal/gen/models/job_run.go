@@ -4,9 +4,12 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // JobRun job run
@@ -22,6 +25,9 @@ type JobRun struct {
 
 	// assets updated
 	AssetsUpdated int64 `json:"assets_updated,omitempty"`
+
+	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
+	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
 
 	// claimed at
 	ClaimedAt string `json:"claimed_at,omitempty"`
@@ -53,14 +59,23 @@ type JobRun struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
+	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
+	FoundNothing bool `json:"found_nothing,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
+
+	// IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
 
 	// lineage created
 	LineageCreated int64 `json:"lineage_created,omitempty"`
 
 	// log
 	Log string `json:"log,omitempty"`
+
+	// missing
+	Missing *MissingAssets `json:"missing,omitempty"`
 
 	// pipeline name
 	PipelineName string `json:"pipeline_name,omitempty"`
@@ -86,17 +101,86 @@ type JobRun struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
+	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
+	Warnings []string `json:"warnings"`
+
 	// writing at
 	WritingAt string `json:"writing_at,omitempty"`
 }
 
 // Validate validates this job run
-func (m *JobRun) Validate(_ strfmt.Registry) error {
+func (m *JobRun) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateMissing(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this job run based on context it is used
-func (m *JobRun) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *JobRun) validateMissing(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Missing) { // not required
+		return nil
+	}
+
+	if m.Missing != nil {
+		if err := m.Missing.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this job run based on the context it is used
+func (m *JobRun) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateMissing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *JobRun) contextValidateMissing(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Missing != nil {
+
+		if typeutils.IsZero(m.Missing) { // not required
+			return nil
+		}
+
+		if err := m.Missing.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

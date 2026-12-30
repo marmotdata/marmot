@@ -52,7 +52,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mlflow",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MLflow",
 		Description:   "Discover registered models, experiments and training datasets from MLflow tracking servers",
 		Icon:          "mlflow",
@@ -138,6 +138,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	experiments, err := d.client.searchExperiments(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to list experiments")
+		if s.config.IncludeExperiments {
+			d.notRead = append(d.notRead, notListed("", "Experiment", "experiments"))
+		}
 	}
 	for _, e := range experiments {
 		if e.LifecycleStage == "deleted" {
@@ -163,6 +166,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       d.assets,
 		Lineage:      d.lineage,
 		Statistics:   d.statistics,
+		NotRead:      d.notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -171,8 +175,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 // data share one Dataset asset, so datasets and edges are deduplicated
 // here rather than emitted twice.
 type discovery struct {
-	config *Config
-	client *client
+	config  *Config
+	client  *client
+	notRead []pluginsdk.NotRead
 
 	// experiments holds every active experiment by id.
 	experiments map[string]experiment
@@ -207,6 +212,9 @@ func (d *discovery) discoverModel(ctx context.Context, m registeredModel) {
 		r, err = d.client.getRun(ctx, latest.RunID)
 		if err != nil {
 			log.Warn().Err(err).Str("model", m.Name).Str("run_id", latest.RunID).Msg("Failed to fetch the run behind the latest model version")
+			if d.config.IncludeDatasets {
+				d.notRead = append(d.notRead, pluginsdk.NotRead{Type: "Dataset", Reason: "The datasets of some models could not be read, as the run behind the latest version may have been deleted or may not be read."})
+			}
 		}
 	}
 
@@ -305,7 +313,7 @@ func (d *discovery) modelAsset(m registeredModel, latest *modelVersion, versionC
 		}
 		putIf(metadata, "run_id", latest.RunID)
 		putIf(metadata, "status", latest.Status)
-		putIf(metadata, "artifact_uri", latest.Source)
+		putIf(metadata, "artifact_uri", cleanAddressesIn(latest.Source))
 	}
 
 	if r != nil {
@@ -314,7 +322,7 @@ func (d *discovery) modelAsset(m registeredModel, latest *modelVersion, versionC
 		if exp, ok := d.experiments[r.Info.ExperimentID]; ok {
 			metadata["experiment"] = exp.Name
 		}
-		putIf(metadata, "artifact_uri", r.Info.ArtifactURI)
+		putIf(metadata, "artifact_uri", cleanAddressesIn(r.Info.ArtifactURI))
 		if params := keyValueMap(r.Data.Params); len(params) > 0 {
 			metadata["hyperparameters"] = params
 		}
@@ -343,7 +351,7 @@ func (d *discovery) experimentAsset(e experiment) pluginsdk.Asset {
 		"updated_at":      formatMillis(e.LastUpdateTime),
 		"url":             d.experimentURL(e.ExperimentID),
 	}
-	putIf(metadata, "artifact_location", e.ArtifactLocation)
+	putIf(metadata, "artifact_location", cleanAddressesIn(e.ArtifactLocation))
 	if tags := keyValueMap(e.Tags); len(tags) > 0 {
 		metadata["tags"] = tags
 	}
@@ -421,7 +429,7 @@ func keyValueMap(pairs []keyValue) map[string]any {
 	}
 	out := make(map[string]any, len(pairs))
 	for _, p := range pairs {
-		out[p.Key] = p.Value
+		out[p.Key] = cleanAddressesIn(p.Value)
 	}
 	return out
 }

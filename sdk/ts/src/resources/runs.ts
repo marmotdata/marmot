@@ -1,6 +1,6 @@
 import type { operations } from "../_gen/schema.js";
 import type { Transport } from "../_http.js";
-import type { PluginRun, RunEntitiesResponse } from "../_models.js";
+import type { PluginRun, RemoveMissingResponse, RunEntitiesResponse } from "../_models.js";
 import { API_PREFIX } from "./index.js";
 
 /** Response shape for `GET /api/v1/runs`. Keyed by operationId, so it survives path changes. */
@@ -46,5 +46,10 @@ export class RunsResource {
     if (opts.limit !== undefined) query.limit = opts.limit;
     if (opts.offset !== undefined) query.offset = opts.offset;
     return this.transport.get<RunEntitiesResponse>(`${API_PREFIX}/runs/${runId}/entities`, query);
+  }
+
+  /** Remove what the latest run of a pipeline kept because it found nothing where there was something, once it is known to be gone. While the answer says removing, read the run until it no longer does. */
+  async removeMissing(runId: string): Promise<RemoveMissingResponse> {
+    return this.transport.post<RemoveMissingResponse>(`${API_PREFIX}/runs/${runId}/remove-missing`);
   }
 }

@@ -226,7 +226,7 @@ func wireError(err error) error {
 	return err
 }
 
-const footerPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+const footerPrefix = "\n\n[Posted by Marmot, "
 
 // engine plans and executes the plugin's tools.
 type engine struct {
@@ -249,7 +249,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return footerPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return footerPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.

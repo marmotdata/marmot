@@ -64,6 +64,7 @@ func (a *teamServiceAdapter) ListMembers(ctx context.Context, teamID string) ([]
 			Name:     m.Name,
 			Email:    m.Email,
 			Role:     m.Role,
+			Closed:   m.Closed,
 		}
 	}
 	return mcpMembers, nil
@@ -82,6 +83,22 @@ func (a *teamServiceAdapter) ListUserTeams(ctx context.Context, userID string) (
 	return mcpTeams, nil
 }
 
+func (a *teamServiceAdapter) TeamsNamed(ctx context.Context, name string) ([]*mcp.Team, error) {
+	found, err := a.teamService.TeamsNamed(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*mcp.Team, len(found))
+	for i, t := range found {
+		out[i] = toMCPTeam(t)
+	}
+	return out, nil
+}
+
+func (a *teamServiceAdapter) ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error) {
+	return a.teamService.ClosedAddresses(ctx, addresses)
+}
+
 func (a *teamServiceAdapter) FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error) {
 	return a.teamService.FindSimilarTeamNames(ctx, searchTerm, limit)
 }
@@ -95,13 +112,26 @@ func (a *teamServiceAdapter) ListAssetOwners(ctx context.Context, assetID string
 	mcpOwners := make([]mcp.Owner, len(owners))
 	for i, owner := range owners {
 		mcpOwners[i] = mcp.Owner{
-			Type:  owner.Type,
-			ID:    owner.ID,
-			Name:  owner.Name,
-			Email: owner.Email,
+			Type:   owner.Type,
+			ID:     owner.ID,
+			Name:   owner.Name,
+			Email:  owner.Email,
+			Closed: owner.Closed,
 		}
 	}
 	return mcpOwners, nil
+}
+
+func (a *teamServiceAdapter) OwnersNamed(ctx context.Context, names []string) (map[string]mcp.Owner, error) {
+	owners, err := a.teamService.OwnersNamed(ctx, names)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]mcp.Owner, len(owners))
+	for name, owner := range owners {
+		out[name] = mcp.Owner{Type: owner.Type, ID: owner.ID, Name: owner.Name}
+	}
+	return out, nil
 }
 
 func (a *teamServiceAdapter) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {

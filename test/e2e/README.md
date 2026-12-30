@@ -29,6 +29,19 @@ when a download or image pull fails, which the test reports as SKIP-INFRA. Each 
 OpenLineage namespace of its own and writes its outputs to a temporary directory, so on a reused stack a run whose
 events never arrive finds none of its jobs and fails.
 
+`agents` (gate) takes agents through a running Marmot on models that answer by script. It changes the instance's
+default models and where sensitive data may go and puts both back, so no other suite may change them while it runs.
+
+`plugin-tools` (gate) starts two servers of its own on one database, since a pause and the number of admins hold for a
+whole Marmot, and kills the one that runs the tools. It then runs a tool in the Docker image, which it builds from this
+checkout. Set `E2E_MARMOT_IMAGE` to test an image you already have. It also changes workloads in a k3s of its own through
+the kubernetes plugin, with the access that `charts/marmot-kubernetes-tools` gives, so it needs `helm`. It never reads your
+kubeconfig. `TestIdentity` has a Grafana of its own trust the keys of a Marmot it starts, and makes every read in chat, over
+MCP and from an agent; its containers have no network but each other.
+
+`chat` (gate) takes the Slack app from linking an account to an undone change. It starts a Marmot of its own, because the
+way to the fake Slack is in the process's environment. It needs Linux, where a Go program reads `SSL_CERT_FILE`.
+
 The runner's own rules have a fast test that needs no stack: `GOWORK=off go test ./cmd/e2e/`.
 
 ## Results
@@ -86,9 +99,27 @@ Tests read only the env file named by `MARMOT_E2E_TARGET` (default `stack/.stack
 Point it at another env file to run the same tests against another instance.
 
 `MARMOT_E2E_HOME_HEADING` sets the level-one heading the UI journeys expect on the home page after sign-in, as a
-JavaScript regular expression written without quotes. Leave it unset for the default, `^Welcome to Marmot`; set
+JavaScript regular expression written without quotes. Leave it unset for the default, `^(Home$|Good (morning|afternoon|evening))`; set
 it when the instance under test shows a different home page. Some tools read the env file through a shell, so keep
 the pattern free of characters the shell treats specially, such as `(`, `|` and spaces; use `.` or `\s` instead.
+
+## A model for tests
+
+`fakes/model` is a server that speaks the OpenAI chat completions protocol, streamed or not, for tests of anything in
+Marmot that asks a model. `model.Start(t)` runs one until the test ends, `Model(name)` names a model on it, and
+`Script` says what that model answers, one step for each request. Connect it with `POST /api/v1/models`, with the
+server's `URL` as `base_url`. `Sent` returns every request, so a test can check what the model was told and which tools it
+was offered. A request past the end of a script, or for a model nobody named, fails the test. Give each test models of its
+own name and pin them where Marmot allows it. Its own tests need no stack: `GOWORK=off go test -tags e2e ./fakes/model/`.
+
+## A Slack for tests
+
+`fakes/slack` is a Slack workspace. `slack.Start(t, channels)` runs one until the test ends, and a Marmot started with its
+`Env` takes it for slack.com: it is an HTTPS proxy that answers for Slack's hosts itself and passes nothing on. A request
+to any other host, or for a method it does not have, fails the test, and so does an acknowledgement that comes too late for
+Slack. It refuses unknown channels and block types as Slack does, and tells Marmot of its own direct messages. `Write`,
+`Type` and `Press` are what a person does, and `Shown` and `Told` are what they see. Its own tests need no stack:
+`GOWORK=off go test -tags e2e ./fakes/slack/`.
 
 ## Adding a plugin test
 
@@ -112,6 +143,7 @@ What `expected.json` holds for each asset, and how it is compared:
 | `mrn`, `type`, `name`, `providers`, `description`, `tags` | exactly |
 | `metadata` | key for key; an extra key fails |
 | `volatile_metadata` | an object of key to kind (`string`, `nonempty`, `number`, `integer`, `boolean`, `object`, `array`, `timestamp`): the key must be present with a value of that kind, and is not otherwise compared. A dotted key reaches into nested objects. A list of keys is refused. A scan time is not volatile: a `created` that is the time of the run is a plugin bug to record, not to hide |
+| `size_bytes` | the size the plugin measured, exactly, or `"positive"` where the fixture cannot fix it; once one asset in the file has it, an asset without it must have none |
 | `columns` | `schema.columns`, exactly and in order |
 | `schema` | every other schema key, exactly (the stored JSON string is decoded first) |
 | `volatile_schema` | schema keys that must be present with a value of the declared kind |
@@ -119,12 +151,12 @@ What `expected.json` holds for each asset, and how it is compared:
 Any non-empty schema key that `columns`, `schema` and `volatile_schema` do not declare fails, `columns` included
 when it is absent. `lineage` lists every edge that touches an expected asset, including edges to stubs or assets
 outside the expectation; any other edge touching an expected asset fails, and the run's lineage entities must be
-exactly these edges. An edge the plugin sends to an asset nothing catalogues is recorded by every run as a failed
+exactly these edges. An edge the plugin sends to an asset nothing catalogues is recorded by every run as a waiting
 lineage entity: list each one under `unresolved_lineage` (`source`, `target`, `type`), traced from the fixture and the
-plugin source like `lineage`. The run checks require the failed lineage entities to be exactly that list, so a
+plugin source like `lineage`. The run checks require the waiting lineage entities to be exactly that list, so a
 misspelt MRN cannot fail unnoticed on every run. `AssertIdempotentRun(t, c, first, again, want)` requires the second run to report no asset
 created, updated or deleted and no lineage created, every run entity `unchanged` apart from the declared
-`unresolved_lineage` edges, which fail the same way on every run, and the same entities as the first run.
+`unresolved_lineage` edges, which wait the same way on every run, and the same entities as the first run.
 
 Use a unique zone per run (`harness.UniqueName`) so runs against a reused stack never collide.
 `plugins/postgresql` is the worked example.

@@ -15,6 +15,7 @@ from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr, valid
 
 from marmot.generated.api_client import ApiClient, RequestSerialized
 from marmot.generated.api_response import ApiResponse
+from marmot.generated.models.first_questions_response import FirstQuestionsResponse
 from marmot.generated.models.list_saved_queries_response import ListSavedQueriesResponse
 from marmot.generated.models.pluginserve_enrol_input import PluginserveEnrolInput
 from marmot.generated.models.pluginserve_enrol_result import PluginserveEnrolResult
@@ -733,7 +734,7 @@ class QueryApi:
     ) -> QueryAssetStats:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -807,7 +808,7 @@ class QueryApi:
     ) -> ApiResponse[QueryAssetStats]:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -881,7 +882,7 @@ class QueryApi:
     ) -> RESTResponseType:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -1101,6 +1102,332 @@ class QueryApi:
         )
 
     @validate_call
+    async def api_v1_query_first_questions_get(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> FirstQuestionsResponse:
+        """First questions to ask
+
+        Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive.
+
+        :param source: Source name. Without it, the source with the most to ask
+        :type source: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._api_v1_query_first_questions_get_serialize(
+            source=source,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "FirstQuestionsResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def api_v1_query_first_questions_get_with_http_info(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[FirstQuestionsResponse]:
+        """First questions to ask
+
+        Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive.
+
+        :param source: Source name. Without it, the source with the most to ask
+        :type source: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._api_v1_query_first_questions_get_serialize(
+            source=source,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "FirstQuestionsResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def api_v1_query_first_questions_get_without_preload_content(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """First questions to ask
+
+        Up to three questions about the tables of a source that you may query, in words, for a person to ask, each with its source and the tables it is about. They are made from the catalog alone, and no query is run. The list is empty when no question reads well or when what it would return may be sensitive.
+
+        :param source: Source name. Without it, the source with the most to ask
+        :type source: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._api_v1_query_first_questions_get_serialize(
+            source=source,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "FirstQuestionsResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def api_v1_query_first_questions_get_sync(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> FirstQuestionsResponse:
+        """First questions to ask (synchronous)
+
+        Synchronous variant of :meth:`api_v1_query_first_questions_get`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.api_v1_query_first_questions_get(
+                source=source,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def api_v1_query_first_questions_get_sync_with_http_info(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[FirstQuestionsResponse]:
+        """First questions to ask (synchronous)
+
+        Synchronous variant of :meth:`api_v1_query_first_questions_get_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.api_v1_query_first_questions_get_with_http_info(
+                source=source,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def api_v1_query_first_questions_get_sync_without_preload_content(
+        self,
+        source: Annotated[
+            StrictStr | None,
+            Field(description="Source name. Without it, the source with the most to ask"),
+        ] = None,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """First questions to ask (synchronous)
+
+        Synchronous variant of :meth:`api_v1_query_first_questions_get_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.api_v1_query_first_questions_get_without_preload_content(
+                source=source,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _api_v1_query_first_questions_get_serialize(
+        self,
+        source,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        if source is not None:
+            _query_params.append(("source", source))
+
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/query/first-questions",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def api_v1_query_history_export_get(
         self,
         format: Annotated[StrictStr | None, Field(description="csv")] = None,
@@ -1118,6 +1445,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1152,6 +1482,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1191,6 +1523,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1230,6 +1563,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1264,6 +1600,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1303,6 +1641,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1342,6 +1681,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1376,6 +1718,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1415,6 +1759,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1450,6 +1795,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1479,6 +1827,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1509,6 +1858,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1538,6 +1890,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1568,6 +1921,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1597,6 +1953,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1619,6 +1976,7 @@ class QueryApi:
         reason,
         origin,
         client,
+        without_marmot,
         var_from,
         to,
         q,
@@ -1665,6 +2023,9 @@ class QueryApi:
 
         if client is not None:
             _query_params.append(("client", client))
+
+        if without_marmot is not None:
+            _query_params.append(("without_marmot", without_marmot))
 
         if var_from is not None:
             _query_params.append(("from", var_from))
@@ -1730,7 +2091,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -1743,7 +2107,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -1786,7 +2158,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -1796,8 +2168,10 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -1844,6 +2218,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1892,7 +2267,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -1905,7 +2283,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -1948,7 +2334,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -1958,8 +2344,10 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -2006,6 +2394,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -2054,7 +2443,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2067,7 +2459,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2110,7 +2510,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -2120,8 +2520,10 @@ class QueryApi:
         :type principal_id: str
         :param mine: Only the caller's own queries
         :type mine: bool
-        :param client: Comma-separated clients to include: api, mcp, cli or editor
+        :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -2168,6 +2570,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -2212,7 +2615,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2225,7 +2631,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2270,6 +2684,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2309,7 +2724,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2322,7 +2740,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2367,6 +2793,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2406,7 +2833,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2419,7 +2849,15 @@ class QueryApi:
         ] = None,
         client: Annotated[
             StrictStr | None,
-            Field(description="Comma-separated clients to include: api, mcp, cli or editor"),
+            Field(
+                description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+            ),
+        ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
         ] = None,
         var_from: Annotated[
             StrictStr | None,
@@ -2464,6 +2902,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2492,6 +2931,7 @@ class QueryApi:
         principal_id,
         mine,
         client,
+        without_marmot,
         var_from,
         to,
         q,
@@ -2554,6 +2994,9 @@ class QueryApi:
 
         if client is not None:
             _query_params.append(("client", client))
+
+        if without_marmot is not None:
+            _query_params.append(("without_marmot", without_marmot))
 
         if var_from is not None:
             _query_params.append(("from", var_from))
@@ -3580,10 +4023,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3652,10 +4095,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3724,10 +4167,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -6559,7 +7002,7 @@ class QueryApi:
     ) -> list[QuerySourceTable]:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str
@@ -6626,7 +7069,7 @@ class QueryApi:
     ) -> ApiResponse[list[QuerySourceTable]]:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str
@@ -6693,7 +7136,7 @@ class QueryApi:
     ) -> RESTResponseType:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str

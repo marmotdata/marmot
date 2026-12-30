@@ -3,6 +3,7 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"google.golang.org/grpc/codes"
@@ -13,9 +14,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // Level is how strongly this machine can confine a plugin.
@@ -264,6 +267,36 @@ type Launch struct {
 	violation *LimitError
 	stop      chan struct{}
 	closeOnce sync.Once
+	// started is Cmd once its process runs. The SDK starts it, so the watchdog may not look at Cmd itself before.
+	started atomic.Pointer[exec.Cmd]
+	// unwatched is set when the watchdog broke, after which the plugin may not run.
+	unwatched atomic.Bool
+}
+
+// command makes a command that sets started when it is started, whoever does so.
+func (l *Launch) command(name string, args ...string) *exec.Cmd {
+	ctx := &startContext{Context: context.Background()}
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: this very binary, with fixed arguments
+	ctx.begun = func() {
+		if cmd.Process != nil {
+			l.started.CompareAndSwap(nil, cmd)
+			if l.unwatched.Load() {
+				killGroup(cmd)
+			}
+		}
+	}
+	return cmd
+}
+
+// startContext never ends. Cmd.Start asks a command's context for its end once more after the process was made, on the goroutine that made it, which is the only word of a start that whoever hands a Cmd to others gets.
+type startContext struct {
+	context.Context
+	begun func()
+}
+
+func (c *startContext) Done() <-chan struct{} {
+	c.begun()
+	return nil
 }
 
 // Logger returns the logger to pass to the plugin SDK. It keeps what the launcher says, so a failure to start can be explained.
@@ -286,6 +319,9 @@ func (l *Launch) Explain(err error) error {
 	}
 	if limit != nil {
 		return fmt.Errorf("%w: %w", limit, err)
+	}
+	if l.unwatched.Load() {
+		return fmt.Errorf("Marmot could no longer watch the plugin's limits, so it stopped the plugin: %w", err) //nolint:staticcheck // ST1005: a name
 	}
 	if said := l.capture.launcher(); said != "" {
 		// What the plugin protocol says about a process that never spoke adds nothing to the launcher's own words.
@@ -356,8 +392,16 @@ func (l *Launch) Close() {
 	})
 }
 
+// giveUp stops the plugin, now or as soon as it is started: begun stores the command before it reads unwatched, so one of the two always sees the other.
+func (l *Launch) giveUp() {
+	l.unwatched.Store(true)
+	killGroup(l.started.Load())
+}
+
 // watch stops the plugin when its scratch directory outgrows its cap or is deeper than the host measures, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum, deleted files the plugin still holds open included. It is best-effort: what the host cannot measure, such as a directory it may not list or a file held only through a mapping the kernel hides from it, is left out of the sum and never stops the plugin.
 func (l *Launch) watch() {
+	// Nothing holds a plugin to its limits once this has ended
+	defer fault.Caught(nil, "Watching a plugin's limits failed, so the plugin was stopped", l.giveUp)
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 	var held heldFiles
@@ -367,24 +411,25 @@ func (l *Launch) watch() {
 			return
 		case <-ticker.C:
 		}
+		cmd := l.started.Load()
 		if tick%memoryEvery == 0 {
-			held = groupHeldFiles(l.Cmd, l.Scratch, l.own)
+			held = groupHeldFiles(cmd, l.Scratch, l.own)
 		}
 		var violation *LimitError
 		used, tooDeep := scratchUsage(l.Scratch)
 		switch {
 		case tooDeep || used+held.scratch > l.limits.ScratchBytes:
 			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, TooDeep: tooDeep} //nolint:gosec // G115: withDefaults makes it positive
-		case l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup:
+		case l.maxGroup > 0 && groupTasks(cmd) > l.maxGroup:
 			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
-		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(l.Cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
+		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
 			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
 		if violation != nil {
 			l.mu.Lock()
 			l.violation = violation
 			l.mu.Unlock()
-			killGroup(l.Cmd)
+			killGroup(cmd)
 			return
 		}
 	}
@@ -491,6 +536,9 @@ type launcherConfig struct {
 	Check   bool        `json:"check,omitempty"`
 	// JoinCgroup tells the launcher to move itself into its cgroup through cgroupFD before anything else, where it could not be started there.
 	JoinCgroup bool `json:"join_cgroup,omitempty"`
+	// UID and GID are the user and group the launcher maps into its user namespace.
+	UID int `json:"uid,omitempty"`
+	GID int `json:"gid,omitempty"`
 }
 
 // Descriptors the launcher is started with, after the three standard ones.

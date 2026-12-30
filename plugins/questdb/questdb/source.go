@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,6 +104,8 @@ type discoveredObject struct {
 	partitionCount int64
 	sizeBytes      int64
 	mrn            string
+	// unread says that one of the lookups failed.
+	unread bool
 }
 
 // Discover discovers QuestDB tables, views and materialized views.
@@ -163,6 +166,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 		objects = append(objects, s.inspect(ctx, t, view))
 	}
+
+	objects = s.withoutDropped(ctx, objects)
 
 	var (
 		assets     []pluginsdk.Asset
@@ -275,6 +280,7 @@ func (s *Source) inspect(ctx context.Context, t tableInfo, view *viewInfo) disco
 		columns, err := s.tableColumns(ctx, t.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("table", t.Name).Msg("Failed to read columns")
+			obj.unread = true
 		} else {
 			obj.columns = columns
 		}
@@ -284,6 +290,7 @@ func (s *Source) inspect(ctx context.Context, t tableInfo, view *viewInfo) disco
 		count, size, err := s.tablePartitions(ctx, t.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("table", t.Name).Msg("Failed to read partitions")
+			obj.unread = true
 		} else {
 			obj.partitionCount = count
 			obj.sizeBytes = size
@@ -291,6 +298,21 @@ func (s *Source) inspect(ctx context.Context, t tableInfo, view *viewInfo) disco
 	}
 
 	return obj
+}
+
+// withoutDropped leaves out the objects that could not be read because they were dropped after tables() listed them. Only a second look at tables() says so; an object that is still there, or whose list can't be read, stays.
+func (s *Source) withoutDropped(ctx context.Context, objects []discoveredObject) []discoveredObject {
+	if !slices.ContainsFunc(objects, func(o discoveredObject) bool { return o.unread }) {
+		return objects
+	}
+	tables, err := s.listTables(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to check whether the tables that could not be read still exist")
+		return objects
+	}
+	return slices.DeleteFunc(objects, func(o discoveredObject) bool {
+		return o.unread && !slices.ContainsFunc(tables, func(t tableInfo) bool { return t.Name == o.table.Name })
+	})
 }
 
 func (s *Source) tableColumns(ctx context.Context, table string) ([]columnInfo, error) {

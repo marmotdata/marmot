@@ -3,6 +3,7 @@ package sharepoint
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,6 +90,42 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// selected reports whether the app has Sites.Selected and nothing that lets it into sites nobody shared with it. Its token names its permissions, and one that can't be read counts as having more.
+func (c *client) selected(ctx context.Context) (bool, error) {
+	token, err := c.accessToken(ctx)
+	if err != nil {
+		return false, err
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return false, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false, nil
+	}
+	var claims struct {
+		Roles []string `json:"roles"`
+		// Scopes are what an app may do for a person who signed in, who sees more than was shared with the app.
+		Scopes string `json:"scp"`
+	}
+	if json.Unmarshal(raw, &claims) != nil || claims.Scopes != "" {
+		return false, nil
+	}
+	only := false
+	for _, r := range claims.Roles {
+		on, _, _ := strings.Cut(r, ".")
+		switch {
+		case r == "Sites.Selected":
+			only = true
+		case strings.HasSuffix(r, ".Selected"):
+		case on == "Sites" || on == "Files" || on == "Group" || on == "Directory":
+			return false, nil
+		}
+	}
+	return only, nil
 }
 
 // accessToken returns a cached token, or signs in with the client credentials grant when it is missing or about to expire.

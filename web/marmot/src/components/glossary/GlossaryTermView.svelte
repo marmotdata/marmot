@@ -27,6 +27,7 @@
 	import { possibleParents } from '#lib/glossary/tree.ts';
 	import type { CreateTermInput, GlossaryTerm, UpdateTermInput } from '#lib/glossary/types.ts';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	let {
 		term,
@@ -43,7 +44,7 @@
 	} = $props();
 
 	// Linking a term to an asset changes the asset, so it needs asset rights rather than glossary rights
-	const canLink = auth.hasPermission('assets', 'manage');
+	const canLink = $derived(auth.hasPermission('assets', 'manage'));
 	const LINKED_LIMIT = 12;
 
 	let editing = $state(false);
@@ -256,7 +257,7 @@
 {:else}
 	<article class="mm-page mm-stack">
 		<mm-page-header heading={term.name}>
-			{#each term.tags ?? [] as tag (tag)}
+			{#each shownTags(term.tags) as tag (tag)}
 				<mm-tag
 					slot="tags"
 					variant={tag === 'pii' ? 'pii' : tag === 'certified' ? 'certified' : 'plain'}

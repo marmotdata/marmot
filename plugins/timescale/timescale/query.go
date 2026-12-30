@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
-	"strconv"
+	"math"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -47,11 +47,7 @@ type cachedPool struct {
 	lastUsed time.Time
 }
 
-func (s *Source) queryPool(ctx context.Context, raw pluginsdk.RawConfig) (*pgxpool.Pool, error) {
-	config, err := parseConfig(raw)
-	if err != nil {
-		return nil, err
-	}
+func (s *Source) queryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
 	hash := configHash(config)
 
 	if pool := s.query.get(hash); pool != nil {
@@ -104,15 +100,7 @@ func (q *queryPools) closeIdle(now time.Time) {
 }
 
 func openQueryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
-	connURL := url.URL{
-		Scheme:   "postgres",
-		User:     url.UserPassword(config.User, config.Password),
-		Host:     net.JoinHostPort(config.Host, strconv.Itoa(config.Port)),
-		Path:     "/" + config.QueryDatabase,
-		RawQuery: url.Values{"sslmode": {config.SSLMode}}.Encode(),
-	}
-
-	poolConfig, err := pgxpool.ParseConfig(connURL.String())
+	poolConfig, err := pgxpool.ParseConfig(queryURL(config, config.QueryDatabase))
 	if err != nil {
 		return nil, fmt.Errorf("parsing connection string: %w", err)
 	}
@@ -161,6 +149,26 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them, and sets ownNames for them. Both end with the transaction.
+func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
+	if identity != "marmot" {
+		return nil
+	}
+	// Each statement is to see what others have made by then, whatever the login's default is
+	if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; SET LOCAL application_name = 'marmot-counting'; "+ownNames); err != nil {
+		return fmt.Errorf("naming the connection: %w", err)
+	}
+	return nil
+}
+
+// queryRows runs a statement as it was asked for, or its EXPLAIN. One of Marmot's own goes through countRows.
+func queryRows(ctx context.Context, tx pgx.Tx, req pluginsdk.QueryRequest, run string) (pgx.Rows, error) {
+	if req.Identity == "marmot" {
+		return countRows(ctx, tx, req.Statement, run)
+	}
+	return tx.Query(ctx, run, pgx.QueryExecModeExec)
+}
+
 type relation struct {
 	schema string
 	name   string
@@ -178,7 +186,12 @@ type planSummary struct {
 	relations []relation
 	// opaqueCalls are the functions the statement calls that may read data the plan cannot name, such as query_to_xml, which runs a query of its own at execution time.
 	opaqueCalls []string
+	// cost is the planner's for the whole statement, in pages read one after another.
+	cost float64
 }
+
+// pageBytes is what PostgreSQL reads at once, unless it was built otherwise.
+const pageBytes = 8192
 
 // nameKeys are EXPLAIN fields that hold names rather than expressions, so they are not searched for function calls.
 var nameKeys = map[string]bool{
@@ -244,6 +257,9 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 		return nil
 	}
 	for _, e := range explained {
+		if cost, ok := e.Plan["Total Cost"].(float64); ok {
+			summary.cost += cost
+		}
 		if err := walk(e.Plan, ""); err != nil {
 			return nil, err
 		}
@@ -251,7 +267,7 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 	return summary, nil
 }
 
-// internalRelations returns the relations from a plan whose schema is a TimescaleDB or PostgreSQL implementation detail, the only ones that can be chunks.
+// internalRelations returns the relations a statement names whose schema is a TimescaleDB or PostgreSQL implementation detail, the only ones that can be chunks or a continuous aggregate's own store.
 func internalRelations(relations []relation) []relation {
 	var internal []relation
 	for _, r := range relations {
@@ -269,12 +285,17 @@ func internalRelations(relations []relation) []relation {
 // materialization hypertable's chunks, and neither chunk nor materialization
 // hypertable is ever catalogued on its own. Only the chunks the plan actually
 // named are looked up, so a busy hypertable with thousands of chunks costs
-// nothing beyond what the statement already touches.
+// nothing beyond what the statement already touches. The materialization
+// hypertable itself is mapped too, as a statement can name it without the
+// plan reading any chunk of it.
 func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relation]mappedRelation, error) {
 	if len(chunks) == 0 {
 		return nil, nil
 	}
 
+	if _, err := tx.Exec(ctx, ownNames); err != nil {
+		return nil, fmt.Errorf("querying chunks: %w", err)
+	}
 	schemas := make([]string, len(chunks))
 	names := make([]string, len(chunks))
 	for i, c := range chunks {
@@ -294,7 +315,13 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 			ON ca.materialization_hypertable_schema = c.hypertable_schema
 			AND ca.materialization_hypertable_name = c.hypertable_name
 		WHERE (c.chunk_schema, c.chunk_name) IN (
-			SELECT * FROM unnest($1::text[], $2::text[])
+			SELECT * FROM ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[]))
+		)
+		UNION ALL
+		SELECT materialization_hypertable_schema, materialization_hypertable_name, view_schema, view_name, true
+		FROM timescaledb_information.continuous_aggregates
+		WHERE (materialization_hypertable_schema, materialization_hypertable_name) IN (
+			SELECT * FROM ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[]))
 		)`, schemas, names)
 	if err != nil {
 		return nil, fmt.Errorf("querying chunks: %w", err)
@@ -327,21 +354,31 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 // materialization hypertable's chunk, is resolved to the object discovery
 // catalogues rather than left as the internal name.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	pool, err := s.queryPool(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, true)
 	if err != nil {
 		return nil, err
 	}
-
-	config, err := parseConfig(raw)
+	pool, err := s.queryPool(ctx, config)
 	if err != nil {
 		return nil, err
 	}
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		var planJSON []byte
-		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+		rows, err := queryRows(ctx, tx, req, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement)
+		if err == nil {
+			planJSON, err = pgx.CollectExactlyOneRow(rows, pgx.RowTo[[]byte])
+		}
+		if errors.Is(err, errNotCounted) {
+			plan.Incomplete = true
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		summary, err := parsePlan(planJSON)
@@ -349,25 +386,47 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			return err
 		}
 
-		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
-		if len(summary.opaqueCalls) > 0 {
+		// The planner counts a page read as 1, so this tells a look at an index from a scan of the table and no more
+		plan.EstimatedBytes = int64(math.Ceil(min(summary.cost, 1<<50))) * pageBytes
+
+		read, err := readNamed(ctx, tx, req.Statement)
+		var denied *pgconn.PgError
+		if errors.As(err, &denied) && denied.Code == "42501" {
 			plan.Incomplete = true
-			log.Info().Strs("functions", summary.opaqueCalls).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+			log.Info().Err(err).Msg("The role may not read what a statement names; it needs access to the whole source")
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 
-		resolved, err := resolveChunks(ctx, tx, internalRelations(summary.relations))
+		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
+		if opaque := slices.Concat(summary.opaqueCalls, read.opaque); len(opaque) > 0 {
+			plan.Incomplete = true
+			log.Info().Strs("functions", opaque).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
+		}
+
+		relations := make([]relation, len(read.tables))
+		for i, t := range read.tables {
+			relations[i] = t.relation
+		}
+		resolved, err := resolveChunks(ctx, tx, internalRelations(relations))
 		if err != nil {
 			return fmt.Errorf("mapping chunks to hypertables: %w", err)
 		}
 
 		seen := map[string]bool{}
 		for _, r := range summary.relations {
-			var assetType string
-			target := r
-			if mapped, ok := resolved[r]; ok {
+			if !slices.Contains(relations, r) {
+				return fmt.Errorf("planning statement: its plan reads %s.%s, which it does not name", r.schema, r.name)
+			}
+		}
+		for _, t := range read.tables {
+			assetType, target := "Table", t.relation
+			if mapped, ok := resolved[target]; ok {
 				assetType, target = mapped.assetType, mapped.relation
-			} else {
-				assetType = relationType(ctx, tx, r)
+			} else if t.view {
+				assetType = "View"
 			}
 			mrnValue := assetMRN(config, assetType, config.QueryDatabase, target.schema, target.name)
 			if !seen[mrnValue] {
@@ -383,35 +442,33 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	return plan, nil
 }
 
-// relationType maps a relation to the asset type discovery gives it:
-// materialised views are catalogued as views, everything else as tables.
-func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
-	var relkind string
-	err := tx.QueryRow(ctx, `
-		SELECT c.relkind::text
-		FROM pg_catalog.pg_class c
-		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname = $1 AND c.relname = $2`, r.schema, r.name).Scan(&relkind)
-	if err == nil && (relkind == "v" || relkind == "m") {
-		return "View"
-	}
-	return "Table"
-}
-
 // ExecuteQuery runs the statement in a read-only transaction and streams rows
 // back in chunks, the first carrying the column schema.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	pool, err := s.queryPool(ctx, raw)
+	config, err := s.queryConfig(ctx, raw, false)
+	if err != nil {
+		return err
+	}
+	pool, err := s.queryPool(ctx, config)
 	if err != nil {
 		return err
 	}
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
-		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
 		}
-		defer rows.Close()
+		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
+		queryCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, err := queryRows(queryCtx, tx, req, req.Statement)
+		if err != nil {
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
+		}
+		defer func() {
+			stop()
+			rows.Close()
+		}()
 
 		typeMap := tx.Conn().TypeMap()
 		fields := rows.FieldDescriptions()
@@ -425,6 +482,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 
 		chunk := pluginsdk.QueryResultChunk{Columns: columns}
 		var sent int64
+		var full bool
 		for rows.Next() {
 			values, err := rows.Values()
 			if err != nil {
@@ -437,6 +495,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			chunk.Rows = append(chunk.Rows, values)
 			sent++
 			if req.MaxRows > 0 && sent >= req.MaxRows {
+				full = true
+				stop()
 				break
 			}
 			if len(chunk.Rows) >= executeChunkRows {
@@ -447,8 +507,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			}
 		}
 		rows.Close()
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+		if err := rows.Err(); err != nil && !full {
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		// Always emit the final chunk, even empty, so the schema reaches

@@ -15,13 +15,13 @@ import (
 type DocsUpdatePageRequest struct {
 
 	// content
-	Content string `json:"content,omitempty"`
+	Content *string `json:"content,omitempty"`
 
 	// emoji
-	Emoji string `json:"emoji,omitempty"`
+	Emoji *string `json:"emoji,omitempty"`
 
 	// title
-	Title string `json:"title,omitempty"`
+	Title *string `json:"title,omitempty"`
 }
 
 // Validate validates this docs update page request

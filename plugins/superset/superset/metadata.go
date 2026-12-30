@@ -64,7 +64,7 @@ type SupersetDatabaseFields struct {
 	Host           string `json:"host" metadata:"host" description:"Database host"`
 	Port           string `json:"port" metadata:"port" description:"Database port"`
 	Database       string `json:"database" metadata:"database" description:"Database or catalog the connection opens"`
-	SQLAlchemyURI  string `json:"sqlalchemy_uri" metadata:"sqlalchemy_uri" description:"Connection URI with the password masked"`
+	SQLAlchemyURI  string `json:"sqlalchemy_uri" metadata:"sqlalchemy_uri" description:"Connection URI without its user, password and settings"`
 	ExposeInSQLLab bool   `json:"expose_in_sqllab" metadata:"expose_in_sqllab" description:"Whether the database is available in SQL Lab"`
 	AllowDML       bool   `json:"allow_dml" metadata:"allow_dml" description:"Whether SQL Lab may run DML against it"`
 }

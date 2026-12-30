@@ -14,6 +14,8 @@ services:
       CLUSTER_HOSTNAME: node1
       DISABLE_TELEMETRY: "true"
       QUERY_DEFAULTS_LIMIT: "25"
+      # Weaviate takes no writes on a disk above 90% full unless told otherwise, however little the test needs.
+      DISK_USE_READONLY_PERCENTAGE: "100"
     ports:
       - "127.0.0.1::8080"
     mem_limit: 512m

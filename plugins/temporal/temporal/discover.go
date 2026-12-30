@@ -389,7 +389,7 @@ func (b *builder) addNexusEndpoint(e *nexus.Endpoint) {
 		}
 	}
 	if x := spec.GetTarget().GetExternal(); x != nil {
-		putIf(metadata, "target_url", x.GetUrl())
+		putIf(metadata, "target_url", cleanAddress(x.GetUrl(), true))
 	}
 	b.add(nexusEndpointType, spec.GetName(), mrn, payloadText(spec.GetDescription()), metadata)
 }

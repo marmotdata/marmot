@@ -144,8 +144,8 @@ func TestScale(t *testing.T) {
 	plan, result := planAndExecute(t, c, e, req)
 	assert.Equal(t, "deployment/payments/api", plan.Target)
 	assert.Equal(t, kindDeployment, plan.TargetKind)
-	assert.JSONEq(t, `{"spec":{"replicas":3}}`, string(plan.Before))
-	assert.JSONEq(t, `{"metadata":{"annotations":{"marmot.io/actor":"user:alice","marmot.io/origin":"task_run:42"}},"spec":{"replicas":5}}`, string(plan.After))
+	assert.JSONEq(t, `{"images":{"app":"app:v2"},"spec":{"replicas":3}}`, string(plan.Before))
+	assert.JSONEq(t, `{"images":{"app":"app:v2"},"metadata":{"annotations":{"marmot.io/actor":"user:alice","marmot.io/origin":"task_run:42"}},"spec":{"replicas":5}}`, string(plan.After))
 	assert.Contains(t, plan.Diff, "- spec.replicas: 3\n+ spec.replicas: 5\n")
 
 	dep, err := c.AppsV1().Deployments("payments").Get(context.Background(), "api", metav1.GetOptions{})
@@ -213,6 +213,38 @@ func TestExecuteRefusesStaleState(t *testing.T) {
 	req.Precondition = ""
 	_, err = e.Execute(ctx, req)
 	require.Error(t, err, "no precondition, no execution")
+}
+
+// Pods coming and going, and a CronJob's or a Flux object's own reports, change the status alone. A plan outlives those, or none for a workload in trouble could ever be approved.
+func TestExecuteOutlivesAStatusChange(t *testing.T) {
+	ctx := t.Context()
+	c := newCluster(t, deployment("payments", "api", 3))
+	e := engine(t, c, ToolsConfig{})
+	req := request(toolScale, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": int64(5)})
+	plan, err := e.Plan(ctx, req)
+	require.NoError(t, err)
+
+	dep, err := c.AppsV1().Deployments("payments").Get(ctx, "api", metav1.GetOptions{})
+	require.NoError(t, err)
+	dep.Status.UnavailableReplicas = 2
+	dep.ResourceVersion = "9"
+	require.NoError(t, c.Tracker().Update(appsv1.SchemeGroupVersion.WithResource("deployments"), dep, "payments"))
+
+	req.Precondition = plan.Precondition
+	_, err = e.Execute(ctx, req)
+	require.NoError(t, err)
+
+	// The same plan does not hold for an object made again under the same name.
+	dep, err = c.AppsV1().Deployments("payments").Get(ctx, "api", metav1.GetOptions{})
+	require.NoError(t, err)
+	plan, err = e.Plan(ctx, request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"}))
+	require.NoError(t, err)
+	dep.UID = "another-uid"
+	require.NoError(t, c.Tracker().Update(appsv1.SchemeGroupVersion.WithResource("deployments"), dep, "payments"))
+	req = request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"})
+	req.Precondition = plan.Precondition
+	_, err = e.Execute(ctx, req)
+	require.ErrorIs(t, err, ErrStale)
 }
 
 // The resourceVersion test travels in the patch itself, so a change that
@@ -290,6 +322,25 @@ func TestScope(t *testing.T) {
 
 	_, err = NewToolEngine(c, ToolsConfig{Selector: "=bad"})
 	require.Error(t, err)
+}
+
+// Somebody who declined a restart of one version has not declined it for the next.
+func TestAPlanSaysWhichImagesRun(t *testing.T) {
+	c := newCluster(t, deployment("payments", "api", 3))
+	e := engine(t, c, ToolsConfig{})
+	restart := request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"})
+	first, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"images":{"app":"app:v2"}}`, string(first.Before))
+	again, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(first.Before), string(again.Before))
+	assert.NotContains(t, first.Diff, "app:v2", "the image does not change")
+
+	planAndExecute(t, c, e, request(toolSetImage, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "container": "app", "image": "app:v3"}))
+	next, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"images":{"app":"app:v3"}}`, string(next.Before))
 }
 
 func TestRolloutRestart(t *testing.T) {
@@ -445,6 +496,7 @@ func TestEngineOnlyReadsAndPatches(t *testing.T) {
 		request(toolScale, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "replicas": int64(4)}),
 		request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"}),
 		request(toolRolloutUndo, map[string]any{"namespace": "payments", "name": "api"}),
+		request(toolSetImage, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "container": "app", "image": "app:v3"}),
 		request(toolCordon, map[string]any{"name": "a"}),
 		request(toolSuspendCronJob, map[string]any{"namespace": "payments", "name": "nightly"}),
 	} {

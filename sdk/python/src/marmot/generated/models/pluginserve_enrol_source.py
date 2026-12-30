@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,11 +31,15 @@ class PluginserveEnrolSource(BaseModel):
     config: dict[str, Any] | None = None
     name: StrictStr | None = None
     plugin_id: StrictStr | None = None
+    queries: StrictBool | None = Field(
+        default=None,
+        description="Queries says whether the source's plugin answers data queries. A process from before it could say so leaves it out.",
+    )
     tools: PluginserveServedTools | None = Field(
         default=None,
         description="Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.",
     )
-    __properties: ClassVar[list[str]] = ["config", "name", "plugin_id", "tools"]
+    __properties: ClassVar[list[str]] = ["config", "name", "plugin_id", "queries", "tools"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -93,6 +97,7 @@ class PluginserveEnrolSource(BaseModel):
                 "config": obj.get("config"),
                 "name": obj.get("name"),
                 "plugin_id": obj.get("plugin_id"),
+                "queries": obj.get("queries"),
                 "tools": PluginserveServedTools.from_dict(obj["tools"])
                 if obj.get("tools") is not None
                 else None,

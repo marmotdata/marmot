@@ -33,14 +33,17 @@ class TestSearchResponse(unittest.TestCase):
         model = SearchResponse()
         if include_optional:
             return SearchResponse(
+                documents_searched = 'some',
                 facets = marmot.generated.models.facets.Facets(
                     asset_types = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     owners = [
                         marmot.generated.models.owner_facet_value.OwnerFacetValue(
+                            at_least = True,
                             count = 56,
                             kind = '',
                             label = '',
@@ -48,17 +51,23 @@ class TestSearchResponse(unittest.TestCase):
                         ],
                     providers = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     tags = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     types = {
                         'key' : 56
-                        }, ),
+                        },
+                    types_at_least = [
+                        'asset'
+                        ], ),
+                incomplete = True,
                 limit = 56,
                 offset = 56,
                 results = [
@@ -68,6 +77,9 @@ class TestSearchResponse(unittest.TestCase):
                         description = '',
                         id = '',
                         linked_asset_count = 56,
+                        matched_column = '',
+                        matched_comment = '',
+                        matched_passage = null,
                         member_count = 56,
                         metadata = { },
                         name = '',
@@ -77,15 +89,19 @@ class TestSearchResponse(unittest.TestCase):
                                 kind = '',
                                 name = '', )
                             ],
+                        partitions = 56,
                         popularity = 56,
                         rank = 1.337,
+                        replaced = null,
                         row_count = 56,
+                        span = null,
                         stale = True,
                         type = 'asset',
                         updated_at = '',
                         url = '', )
                     ],
-                total = 56
+                total = 56,
+                total_at_least = True
             )
         else:
             return SearchResponse(

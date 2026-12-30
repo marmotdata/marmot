@@ -38,7 +38,7 @@ type Config struct {
 	AMQPAddress string `json:"amqp_address,omitempty" group:"Advanced" label:"AMQP address" description:"Host and port clients and other brokers use to reach this broker over AMQP, so their shovels and federation links find it. Defaults to the management URL's host on port 5672."`
 	PageSize    int    `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Exchanges and queues asked for per page." default:"500" validate:"omitempty,min=1,max=500"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which queues tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which queues tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

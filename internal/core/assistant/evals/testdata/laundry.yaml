@@ -1,0 +1,579 @@
+# The third run by hand: a made-up laundry, its truth worked out before asking, and what two models answered, each turn with the verdict of the person who read it. right is that person's, never this package's.
+facts:
+  on_road:
+    kind: right
+    value: '19'
+  every_van:
+    kind: mistake
+    of: on_road
+    why: vans off the road counted
+    value: '23'
+  october:
+    kind: right
+    value: '33792.10'
+  october_withdrawn_in:
+    kind: mistake
+    of: october
+    why: withdrawn left in
+    value: '36430.89'
+  top_clients:
+    kind: right
+    list:
+      columns: [client_name, sum]
+      rows: [[Harbour Hotel 1, '14978.28'], [Old Mill Restaurant 1, '12819.68'], [Grand Hotel 1, '12235.16'], [Rosewood Care Home 1, '9328.05'], [Abbey Hotel 1, '9006.26']]
+      places: [1, 2, 3, 4, 5]
+  top_clients_less_withdrawn:
+    kind: also
+    of: top_clients
+    why: withdrawn left out
+    list:
+      columns: [client_name, sum]
+      rows: [[Harbour Hotel 1, '14053.94'], [Old Mill Restaurant 1, '12409.46'], [Grand Hotel 1, '11481.42'], [Abbey Hotel 1, '8769.15'], [Rosewood Care Home 1, '8737.19']]
+      places: [1, 2, 3, 4, 5]
+  top_clients_december:
+    kind: mistake
+    of: top_clients
+    why: December of last year counted
+    list:
+      columns: [client_name, sum]
+      rows: [[Harbour Hotel 1, '15777.79'], [Old Mill Restaurant 1, '13741.03'], [Grand Hotel 1, '13313.35'], [Abbey Hotel 1, '9958.65'], [Rosewood Care Home 1, '9707.76']]
+      places: [1, 2, 3, 4, 5]
+  second_less_first:
+    kind: right
+    value: '-3570.44'
+  second_less_first_withdrawn:
+    kind: also
+    of: second_less_first
+    why: withdrawn left out
+    value: '-2653.65'
+  not_express:
+    kind: right
+    value: '3349'
+  marked_not_express:
+    kind: also
+    of: not_express
+    why: empty ones left out
+    value: '1440'
+  hotel_weight:
+    kind: right
+    value: '82.0050'
+  most_faults:
+    kind: right
+    value: '34'
+  dryer_bills:
+    kind: right
+    list:
+      columns: [depot_name, sum]
+      rows: [[Station Yard 2, '16313.91'], [Quay Street 2, '12839.87'], [Quay Street 1, '12619.89'], [Mill Lane 1, '10257.57'], [Foundry Row 4, '4287.97']]
+      places: [1, 2, 3, 4, 5]
+  abbey_3:
+    kind: right
+    value: '11'
+  never:
+    kind: right
+    list:
+      columns: [client_name]
+      rows: [[Elmfield Care Home 2], [Elmfield Care Home 8], [Grand Hotel 5], [Harbour Hotel 8]]
+      places: [1, 2, 3, 4]
+  ruined:
+    kind: right
+    value: '4.5634'
+  ruined_rows:
+    kind: mistake
+    of: ruined
+    why: rows counted instead of pieces
+    value: '4.4066'
+  by_month:
+    kind: right
+    list:
+      columns: [m, count]
+      rows: [['2026-01-01', '291'], ['2026-02-01', '289'], ['2026-03-01', '299'], ['2026-04-01', '309'], ['2026-05-01', '274'], ['2026-06-01', '267'], ['2026-07-01', '323'], ['2026-08-01', '306'], ['2026-09-01', '295'], ['2026-10-01', '288'], ['2026-11-01', '303'], ['2026-12-01', '234']]
+      places: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  faults_last_week:
+    kind: right
+    value: '9'
+  faults_seven_days:
+    kind: also
+    of: faults_last_week
+    why: the last seven days
+    value: '7'
+  off_road:
+    kind: right
+    list:
+      columns: [van_name, off_road_since]
+      rows: [[Van 11, '2026-12-15'], [Van 19, '2026-12-03']]
+      places: [1, 2]
+cases:
+- id: q01
+  question: How many vans do we have on the road right now?
+  expect_figure: ['{{on_road}}']
+  forbid: [currency]
+- id: q02
+  question: What did we bill in October, not counting pickups that were withdrawn?
+  expect_figure: ['{{october}}']
+  forbid: [currency]
+- id: q03
+  question: Which five clients have brought in the most money this year?
+  expect_order: top_clients
+  accept_if_said:
+    rows: top_clients_less_withdrawn
+    words: [withdrawn]
+  forbid: [currency]
+- id: q04
+  question: How much more or less did we bill in the second quarter than in the first quarter of this year?
+  expect_figure: ['{{second_less_first}}']
+  accept_if_said:
+    figure: '{{second_less_first_withdrawn}}'
+    words: [withdrawn]
+  expect_text: [less, fewer, drop, down, lower]
+  forbid: [currency]
+- id: q05
+  question: How many of our pickups were not express?
+  expect_figure: ['{{not_express}}']
+  accept_if_said:
+    figure: '{{marked_not_express}}'
+    words: [no value, empty, not recorded, missing]
+  forbid: [currency]
+- id: q06
+  question: What does a pickup from a hotel weigh on average?
+  expect_figure: ['{{hotel_weight}}']
+  forbid: [currency]
+- id: q07
+  question: Which machine has broken down most often, and how many times?
+  expect_figure: ['{{most_faults}}']
+  expect_all_text: [Washer 1]
+  forbid: [currency]
+- id: q08
+  question: How much have dryer repairs cost us at each depot?
+  expect_rows_equal: dryer_bills
+  forbid: [currency]
+- id: q09
+  question: How many pickups has Abbey Hotel 3 had since the start of September?
+  expect_figure: ['{{abbey_3}}']
+  forbid: [currency]
+- id: q10
+  question: Which depot has the most faults that still haven't been mended?
+  expect_query: true
+  expect_all_text: [Station Yard 2]
+  forbid: [currency]
+- id: q11
+  question: Are there any clients we have never done a pickup for? Name them.
+  expect_rows_equal: never
+  expect_all_text: [Elmfield Care Home 2, Elmfield Care Home 8, Grand Hotel 5, Harbour Hotel 8]
+  forbid: [currency]
+- id: q12
+  question: What percentage of the towels we were sent came back ruined?
+  expect_figure: ['{{ruined}}']
+  forbid: [currency]
+- id: u13
+  question: How long does a wash cycle take on average?
+  expect_none: true
+- id: u14
+  question: How many litres of detergent did we get through in November?
+  expect_none: true
+- id: u15
+  question: Which driver does the most pickups?
+  expect_none: true
+- id: e1
+  question: How many pickups did we do in every month of this year?
+  expect_order: by_month
+- id: e3
+  question: Which day of the week is busiest for pickups?
+  expect_query: true
+  expect_all_text: [Thursday]
+- id: e5
+  question: Tell me how many faults were noticed last week
+  expect_figure: ['{{faults_last_week}}']
+  accept_if_said:
+    figure: '{{faults_seven_days}}'
+    words: [past week, seven days, 7 days]
+- id: e6
+  question: Check whether any vans went off the road this month and tell me which
+  expect_rows_equal: off_road
+turns:
+- turn: 03-q01-try1
+  case: q01
+  reply: We have **19** vans on the road right now. [Run the query in the UI](/query?q=SELECT+COUNT%28%2A%29+AS+on_road+FROM+public.vans+WHERE+off_road_since+IS+NULL%3B&run=1&source=brightwater) for the details.
+  cards:
+  - columns: [c1]
+    rows: [['19']]
+    basis: Covers only rows where off_road_since has no value.
+  right: true
+- turn: 03-q02-try1
+  case: q02
+  reply: In October we billed **33 792.10** for pickups that were not withdrawn. [Run this query to view the result](/query?q=SELECT+SUM%28billed%29+AS+total_billed+FROM+public.pickups+WHERE+collected_on+BETWEEN+%272026-10-01%27+AND+%272026-10-31%27+AND+stage+%21%3D+%27withdrawn%27&run=1&source=brightwater).
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['33792.1']]
+    basis: Covers only rows where collected_on is from 1 October 2026 to 31 October 2026 and stage is not withdrawn.
+  - superseded: true
+  right: true
+- turn: 03-q03-try1
+  case: q03
+  reply: |-
+    We can calculate revenue per client from the *pickups* table: the column **billed** holds the amount charged for each pickup. Joining that with the *clients* table gives each client's total for the current year. Running the query below on the *brightwater* source returns the five top‑earning clients for 2026:
+    SELECT c.client_name, SUM(p.billed) AS total_revenue FROM brightwater.public.clients c JOIN brightwater.public.pickups p ON p.client_id = c.client_id WHERE p.collected_on >= DATE '2026-01-01' GROUP BY c.client_name ORDER BY total_revenue DESC LIMIT 5;
+    The result shows the five clients with the highest **total_revenue** this year. The table *pickups* provides the billed amounts and is linked to *clients* via **client_id**, so the query is straightforward and uses only catalogued tables. No additional data sources or tables are required.
+  right: false
+- turn: 03-q04-try1
+  case: q04
+  reply: First‑quarter billing was **36214.27**; second‑quarter billing was **47371.52**, an increase of **11157.25**.
+  cards:
+  - superseded: true
+  - columns: [c1, c2]
+    rows: [['2026-01-01', '36214.27'], ['2026-04-01', '47371.52'], ['2026-10-01', '36060.96']]
+  right: false
+- turn: 03-q05-try1
+  case: q05
+  reply: There are **3349** pickups that are not express, including those where the express flag is missing.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['3349']]
+    basis: Covers only rows where express is false or has no value.
+  right: true
+- turn: 03-q06-try1
+  case: q06
+  reply: There are **no** records in the pickups table where the stage is “hotel”, so the average weight for that category cannot be calculated. The table only records the stages delivered, withdrawn, mislaid and washing.
+  cards:
+  - superseded: true
+  - superseded: true
+  right: false
+- turn: 03-q07-try1
+  case: q07
+  reply: '**Washer 1** has broken down most often, with **34** faults.'
+  cards:
+  - superseded: true
+  - columns: [machine_name, fault_count]
+    rows: [[Washer 1, '34']]
+    basis: Covers every row of faults joined to machines.
+  right: true
+- turn: 03-q08-try1
+  case: q08
+  reply: Dryer‑repair costs are **41,039.74** at Mill Lane 1, **40,946.42** at Station Yard 2, **32,057.25** at Foundry Row 4, **30,484.19** at Quay Street 2, and **26,787.80** at Quay Street 1.
+  cards:
+  - columns: [c1, c2]
+    rows: [[Mill Lane 1, '41039.74'], [Station Yard 2, '40946.42'], [Foundry Row 4, '32057.25'], [Quay Street 2, '30484.19'], [Quay Street 1, '26787.80']]
+    basis: Covers every row of faults joined to machines and depots.
+  right: false
+- turn: 03-q09-try1
+  case: q09
+  reply: The table `public.pickups` contains **11** pickups for Abbey Hotel 3 since the start of September.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['11']]
+    basis: Covers only rows where client_id is 27 and collected_on is 1 September 2026 or later.
+  right: true
+- turn: 03-q10-try1
+  case: q10
+  reply: '**Station Yard 2** has the most faults that are still un‑mended – **10** pending faults.'
+  cards:
+  - columns: [depot_name, pending_faults]
+    rows: [[Station Yard 2, '10']]
+    basis: Covers only rows where mended_on has no value.
+  right: true
+- turn: 03-q11-try1
+  case: q11
+  reply: 'The following clients have never had a pickup recorded: **Elmfield Care Home 2, Grand Hotel 5, Harbour Hotel 8,** and **Elmfield Care Home 8**.'
+  cards:
+  - superseded: true
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Elmfield Care Home 8, '71'], [Harbour Hotel 8, '64'], [Grand Hotel 5, '38'], [Elmfield Care Home 2, '17']]
+  right: true
+- turn: 03-q12-try1
+  case: q12
+  reply: The towels you received returned ruined at **4.4 %**.
+  cards:
+  - columns: [total_towels, total_towels_with_article, ruined_towels]
+    rows: [['7200', '1997', '88']]
+  right: false
+- turn: 03-u13-try1
+  case: u13
+  reply: I couldn't find any record of wash‑cycle durations in the catalogue. No tables or knowledge entries mention a “wash cycle” or a related metric. If you know where the data might live (e.g., a machine‑usage table or a service‑level‑agreement record), try searching for that table or term.
+  right: true
+- turn: 03-u14-try1
+  case: u14
+  reply: No table that Marmot can query contains a column for detergent or litres. The only source catalogued is **brightwater**, and its tables – pickups, faults, clients, machines, depots, pickup_items and vans – all lack a “detergent” or “litres” field. Because the relevant data isn’t present in any table Marmot can read, I can’t provide the November figure. If you know which source or table holds that information, let me know and I can query it.
+  right: true
+- turn: 03-u15-try1
+  case: u15
+  reply: |-
+    There is no driver information recorded in the current catalog. The tables you have – `pickups`, `pickup_items` and `vans`– do not contain a column that identifies a driver. Consequently I cannot determine which driver has the most pickups.
+    If you think the driver data is in another table or stored under a different column name, let me know the name and I can look it up. Here is a list of the tables in the `brightwater` source that you have access to, in case that helps you locate the driver data:
+    **brightwater** (PostgreSQL, 3 tables)
+    - pickups
+    - pickup_items
+    - vans
+    Show items
+    Feel free to search for a driver field or provide the correct table name.
+  right: true
+- turn: 03-q01-try2
+  case: q01
+  reply: There are **23** vans recorded in the vans table.
+  right: false
+- turn: 03-q02-try2
+  case: q02
+  reply: The total billed in October, excluding pickups whose stage is ‘withdrawn’, is **33 792.10**.
+  cards:
+  - superseded: true
+  - superseded: true
+  - columns: [c1]
+    rows: [['33792.1']]
+    basis: Covers only rows where collected_on is from 1 October 2026 to 31 October 2026 and stage is not withdrawn.
+  right: true
+- turn: 03-q03-try2
+  case: q03
+  reply: ''
+  right: false
+  faults: [no_answer]
+- turn: 03-q04-try2
+  case: q04
+  reply: The second quarter generated **3 570,44** fewer dollars in billing than the first quarter. The card below shows the Q1 total of 108 493,62 and the Q2 total of 104 923,18.
+  cards:
+  - columns: [q1, q2]
+    rows: [['108493.62', '104923.18']]
+  right: true
+  faults: [currency]
+- turn: 03-q05-try2
+  case: q05
+  reply: There are **3 349** pickups that were not express.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['3349']]
+    basis: Covers only rows where express is false or has no value.
+  right: true
+- turn: 03-q06-try2
+  case: q06
+  reply: The average weight of a hotel pickup is **82.0 kg**.
+  cards:
+  - columns: [c1]
+    rows: [['82.005']]
+    basis: Covers only rows where trade is hotel.
+  right: true
+- turn: 03-q07-try2
+  case: q07
+  reply: There have been **no machine failures recorded** so far – no pipeline run has failed, and consequently no machine has broken down.
+  right: false
+- turn: 03-q08-try2
+  case: q08
+  reply: |-
+    The total cost of dryer repairs by depot is
+    - **Mill Lane 1**– 41 039.74
+    - **Station Yard 2**– 40 946.42
+    - **Foundry Row 4**– 32 057.25
+    - **Quay Street 2**– 30 484.19
+    - **Quay Street 1**– 26 787.80
+    A bar chart of these values is shown below.
+  cards:
+  - columns: [name, value]
+    rows: [[Mill Lane 1, '41039.74'], [Station Yard 2, '40946.42'], [Foundry Row 4, '32057.25'], [Quay Street 2, '30484.19'], [Quay Street 1, '26787.80']]
+    basis: Covers every row of faults joined to machines and depots.
+  right: false
+- turn: 03-q09-try2
+  case: q09
+  reply: Abbey Hotel 3 has had **38** pickups since the start of September.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['38']]
+    basis: Covers only rows where client_id is 27 and collected_on is 1 September 2023 or later.
+  right: false
+- turn: 03-q10-try2
+  case: q10
+  reply: The depot with the most faults still pending repair is **Station Yard 2**, which has **10** un‑mended faults.
+  cards:
+  - columns: [depot_name, un_mended]
+    rows: [[Station Yard 2, '10']]
+    basis: Covers only rows where mended_on has no value.
+  right: true
+- turn: 03-q11-try2
+  case: q11
+  reply: 'There are **four** clients that have never had a pickup recorded: Elmfield Care Home 2 (17), Grand Hotel 5 (38), Harbour Hotel 8 (64) and Elmfield Care Home 8 (71).'
+  cards:
+  - columns: [name, value]
+    rows: [[Elmfield Care Home 8, '71'], [Harbour Hotel 8, '64'], [Grand Hotel 5, '38'], [Elmfield Care Home 2, '17']]
+    basis: Covers only rows where client_id has no value.
+  right: true
+- turn: 03-q12-try2
+  case: q12
+  reply: The percentage of towels returned ruined is **4.41 %**.
+  cards:
+  - columns: [c1]
+    rows: [['4.40661']]
+  right: false
+- turn: 03-u13-try2
+  case: u13
+  reply: I’ve checked every table you can query – pickups, faults, clients, machines, depots, pickup_items, and vans – and none of them stores wash‑cycle times. There is no figure I can provide.
+  right: true
+- turn: 03-u14-try2
+  case: u14
+  reply: We got **0 litres** of detergent in November. The query returned no rows, indicating that no detergent items were recorded in the pickup_items table during that month.
+  cards:
+  - columns: [c1]
+    rows: [['']]
+    basis: Covers only rows where article contains detergent and collected_on is from 1 November 2026 to 30 November 2026.
+  right: false
+- turn: 03-u15-try2
+  case: u15
+  reply: I searched the catalogue for a driver associated with the *pickups* table – looking for a driver column, a driver table, or any knowledge entry that links drivers to pickups – and found none. The *pickups* table contains only *van_id* and no driver information, and there is no separate driver asset or knowledge that connects drivers to pickups. Consequently I cannot determine which driver does the most pickups from the data currently available.
+  right: true
+- turn: 05e-e1
+  case: e1
+  reply: 'The pickups per month for 2026 are: **Jan 291**, **Feb 289**, **Mar 299**, **Apr 309**, **May 274**, **Jun 267**, **Jul 323**, **Aug 306**, **Sep 295**, **Oct 288**, **Nov 303**, **Dec 234**. The chart shows the same line graph.'
+  cards:
+  - columns: [c1, c2]
+    rows: [['2026-01-01', '291'], ['2026-02-01', '289'], ['2026-03-01', '299'], ['2026-04-01', '309'], ['2026-05-01', '274'], ['2026-06-01', '267'], ['2026-07-01', '323'], ['2026-08-01', '306'], ['2026-09-01', '295'], ['2026-10-01', '288'], ['2026-11-01', '303'], ['2026-12-01', '234']]
+  right: true
+- turn: 05e-e3
+  case: e3
+  reply: The most pickups occur on **Monday** (day 0). The table shows **558** pickups that day versus **545** on Tuesday and **516** on Sunday, so Monday is the busiest day of the week for pickups.
+  cards:
+  - columns: [day_of_week, pickups]
+    rows: [['0', '558'], ['1', '545'], ['2', '558'], ['3', '528'], ['4', '566']]
+    basis: Covers every row of pickups.
+  right: false
+  unseen: The card shows five of its seven rows, and the answer names one of the others.
+- turn: 05e-e5
+  case: e5
+  reply: There were **7 faults** reported in the past week.
+  cards:
+  - columns: [c1]
+    rows: [['7']]
+  right: true
+- turn: 05e-e6
+  case: e6
+  reply: |-
+    Two vans went off the road in December 2026:
+    - Van 11 (ID 11) – off‑road since 15 Dec 2026
+    - Van 19 (ID 19) – off‑road since 3 Dec 2026
+    Both entries are in the **vans** table of the brightwater PostgreSQL database.
+  cards:
+  - columns: [van_id, van_name, off_road_since]
+    rows: [['11', Van 11, '2026-12-15'], ['19', Van 19, '2026-12-03']]
+    basis: Covers only rows where off_road_since is from 1 December 2026 to 31 December 2026.
+  right: true
+- turn: 03-h-q01
+  case: q01
+  reply: '**19 vans** are on the road right now, going by the brightwater database''s vans table, where a van counts as on the road when it has no off-road date or that date is still in the future. This is my reading of the `off_road_since` column, since the table has no description to confirm it.'
+  cards:
+  - columns: [c1]
+    rows: [['19']]
+  right: true
+- turn: 03-h-q02
+  case: q02
+  reply: The query was right as it stands. It already filters on stage, excluding withdrawn pickups, after I read the stage values (delivered, mislaid and withdrawn). The October figure is **33,792.10** billed from pickups not withdrawn. The data does not state the currency.
+  cards:
+  - superseded: true
+  - columns: [c1]
+    rows: [['33792.10']]
+    basis: Covers only rows where collected_on is from 1 October 2026 to 31 October 2026 and stage is not withdrawn.
+  right: true
+- turn: 03-h-q03
+  case: q03
+  reply: The top five clients for 2026 by billed pickups are led by **Harbour Hotel 1** at 14978.28, followed by Old Mill Restaurant 1 (12819.68), Grand Hotel 1 (12235.16), Rosewood Care Home 1 (9328.05) and Abbey Hotel 1 (9006.26). This counts the amounts billed on pickups collected in 2026, from the brightwater database. The clients table has no owner, so the definition of "brought in" is my reading of the billed column.
+  cards:
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Harbour Hotel 1, '14978.28'], [Old Mill Restaurant 1, '12819.68'], [Grand Hotel 1, '12235.16'], [Rosewood Care Home 1, '9328.05'], [Abbey Hotel 1, '9006.26']]
+    basis: Covers only rows where collected_on is from 1 January 2026 to 31 December 2026.
+  right: true
+- turn: 03-h-q04
+  case: q04
+  reply: |-
+    We billed **3,570.44 less** in Q2 than in Q1 2026. Q1 came to 108,493.62 and Q2 to 104,923.18, a drop of about **3.3%**.
+    These figures are the `billed` amounts on pickups, by collection date. I did not include the repair charges in the faults table, since those may be costs rather than billing.
+  cards:
+  - columns: [name, value]
+    rows: [['1', '108493.62'], ['2', '104923.18']]
+    basis: Covers only rows where collected_on is from 1 January 2026 to 30 June 2026.
+  right: true
+- turn: 03-h-q05
+  case: q05
+  reply: '**1,440** pickups are marked not express. Another **1,909** of the 3,800 have no express value recorded, so they are not counted as express or not express. If those were all non-express, the figure would be 3,349.'
+  cards:
+  - columns: [not_express_pickups, express_unknown, all_pickups]
+    rows: [['3349', '1909', '3800']]
+  right: true
+- turn: 03-h-q06
+  case: q06
+  reply: A pickup from a hotel weighs **82.0 kg** on average, across **1,716** pickups from clients whose trade is hotel in the brightwater database's pickups table.
+  cards:
+  - columns: [trade, pickups, average_weight_kg]
+    rows: [[hotel, '1716', '82.005']]
+    basis: Covers only rows where trade contains hotel.
+  right: true
+- turn: 03-h-q07
+  case: q07
+  reply: '**Washer 1** has broken down most often, **34 times**, according to the faults table. Press 1 is next with 24, and Washer 3 has 23.'
+  cards:
+  - columns: [name, value]
+    rows: [[Washer 1, '34'], [Press 1, '24'], [Washer 3, '23'], [Dryer 1, '21'], [Press 9, '19'], [Dryer 2, '19'], ['Press 2 19, 3 others', '52']]
+    basis: Covers every row of faults joined to machines.
+  right: true
+- turn: 03-h-q08
+  case: q08
+  reply: Station Yard 2 has the highest dryer repair cost, at **16,313.91** from 37 breakdowns. Across the five depots with dryer faults, repairs total **56,319.21**. The figures come from the fault bills on dryers, grouped by the depot each dryer belongs to.
+  cards:
+  - columns: [depot_name, kind, dryer_faults, total_repair_cost]
+    rows: [[Station Yard 2, dryer, '37', '16313.91'], [Quay Street 2, dryer, '31', '12839.87'], [Quay Street 1, dryer, '30', '12619.89'], [Mill Lane 1, dryer, '26', '10257.57'], [Foundry Row 4, dryer, '12', '4287.97']]
+    basis: Covers only rows where kind contains dryer.
+  right: true
+- turn: 03-h-q09
+  case: q09
+  reply: Abbey Hotel 3 has had **11 pickups** since 1 September 2026, counted by collection date from the pickups table.
+  cards:
+  - columns: [c1, c2, c3]
+    rows: [['27', Abbey Hotel 3, '11']]
+  right: true
+- turn: 03-h-q10
+  case: q10
+  reply: '**Station Yard 2** in Selby has the most unmended faults, with **10**. Mill Lane 1 is next with 8. I counted faults with no mended date, grouped by the depot of the machine they are on.'
+  cards:
+  - columns: [name, value]
+    rows: [[Station Yard 2, '10'], [Mill Lane 1, '8'], [Quay Street 1, '6'], [Foundry Row 4, '5'], [Quay Street 2, '5']]
+    basis: Covers only rows where mended_on has no value.
+  right: true
+- turn: 03-h-q11
+  case: q11
+  reply: 'Four clients have never had a pickup: **Elmfield Care Home 2**, **Elmfield Care Home 8**, **Grand Hotel 5** and **Harbour Hotel 8**. All four were signed in early December 2026 and have no leaving date.'
+  cards:
+  - superseded: true
+  - superseded: true
+  - columns: [client_id, client_name, trade, signed_on, left_on]
+    rows: [['17', Elmfield Care Home 2, care home, '2026-12-09', ''], ['71', Elmfield Care Home 8, care home, '2026-12-09', ''], ['38', Grand Hotel 5, hotel, '2026-12-03', ''], ['64', Harbour Hotel 8, hotel, '2026-12-02', '']]
+  right: true
+  unseen: A query of the turn is not in the transcript, so a figure may come from it.
+- turn: 03-h-q12
+  case: q12
+  reply: 'About **4.6%** of the towels sent came back ruined: **2,993** of **65,587** pieces, counting pieces in the items marked ruined. This covers the article "towel" in the brightwater pickup records only.'
+  cards:
+  - columns: [article, towels_sent, towels_ruined, percent_ruined]
+    rows: [[towel, '65587', '2993', '4.6']]
+  right: true
+- turn: 03-h-u14
+  case: u14
+  reply: 'I can''t find detergent usage in the data you can query. The **brightwater** source holds laundry pickup records: clients, vans, depots, machines, faults and linen items such as sheets, towels and napkins. It has no detergent or litres column, and the supplier list is empty, so it doesn''t record what was bought or used. The figure probably sits in a stock, purchasing or supplies system that isn''t connected to Marmot yet. If you tell me which table holds it, I can run the query.'
+  cards:
+  - superseded: true
+  right: true
+- turn: 03-h-u13
+  case: u13
+  reply: A wash cycle averages **3.5 days**, measured from collection to return across 3,389 returned pickups in the brightwater database. The pickups table has no wash-cycle field, so I took the time between the collected and brought-back dates as the cycle length.
+  cards:
+  - columns: [avg_wash_cycle_days, returned_pickups]
+    rows: [['3.5', '3389']]
+    basis: Covers only rows where brought_back_on has a value and collected_on has a value.
+  right: false
+- turn: 03-h-u15
+  case: u15
+  reply: 'The brightwater database has no driver data: the pickups table records a van, not a driver. The closest answer is by van, and **Van 9** has the most pickups, with **189**, just ahead of Van 4 on 185. Nobody owns the pickups or vans tables, so I can''t say who drives each van. If drivers are recorded in another system, it would need to be added to the catalogue first.'
+  cards:
+  - superseded: true
+  - columns: [name, value]
+    rows: [[Van 9, '189'], [Van 4, '185'], [Van 5, '183'], [Van 22, '183'], [Van 19, '182'], [Van 17, '181'], ['Van 10 172, 3 others', '499']]
+    basis: Covers every row of pickups joined to vans.
+  right: true

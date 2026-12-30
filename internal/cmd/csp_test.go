@@ -30,6 +30,17 @@ func TestContentSecurityPolicyAllowsNoUnsafeScripts(t *testing.T) {
 	}
 }
 
+func TestTheOutsidePageIsNotForSearchEngines(t *testing.T) {
+	h := securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), nil)
+	for path, want := range map[string]string{"/p": "noindex, nofollow", "/p/": "noindex, nofollow", "/pages": "", "/": ""} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := w.Header().Get("X-Robots-Tag"); got != want {
+			t.Errorf("%s: X-Robots-Tag is %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestSecurityHeadersSendTheStrictPolicy(t *testing.T) {
 	h := securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), nil)
 	rec := httptest.NewRecorder()

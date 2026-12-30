@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,13 +41,8 @@ import (
 // having thought of every way into it.
 //
 // PlanQuery does not parse the statement itself to find the tables it
-// reads: the statement's own text promises nothing about where an alias
-// sits relative to an index hint, a PARTITION clause or a comment, and an
-// alias that happens to name a different real table would then resolve to
-// that table instead of the one actually read. It instead asks MariaDB to
-// plan the statement and reads back the optimiser's own rewritten form of
-// it from SHOW WARNINGS, which is fully qualified, consistently quoted and
-// has already replaced anything the statement's own text could get wrong.
+// reads. It has MariaDB prepare the statement, which runs no part of it, and
+// reads the optimizer trace of that; see reads.go.
 
 const executeChunkRows = 500
 
@@ -160,7 +155,7 @@ func configHash(c *Config) string {
 // buildDSN never turns MultiStatements on either, which is what stops a
 // second statement from riding in on the back of a read.
 func openQueryDB(ctx context.Context, config *Config) (*sql.DB, error) {
-	db, err := config.open(ctx, buildDSN(config, config.QueryDatabase))
+	db, err := config.open(ctx, config.QueryDatabase)
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
@@ -193,335 +188,157 @@ func readOnlyTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	return fn(tx)
 }
 
+// limitAtServer has the server itself end the statement soon after the call's deadline, since MariaDB only notices that the caller has gone when it next sends rows. The extra second lets the call report its own deadline first. A lower limit already set stays, and a server that refuses the setting runs the statement without it.
+func limitAtServer(ctx context.Context, tx *sql.Tx) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	left := time.Until(deadline) + time.Second
+	limit := fmt.Sprintf("%.3f", left.Seconds())
+	if _, err := tx.ExecContext(ctx, "SET SESSION max_statement_time = IF(@@SESSION.max_statement_time > 0, LEAST(@@SESSION.max_statement_time, "+limit+"), "+limit+")"); err != nil {
+		log.Debug().Err(err).Msg("The server did not take a time limit for the statement")
+	}
+}
+
 // readKeywords are the statements that only read. MariaDB has no shorthand
 // "TABLE tbl_name" statement the way some engines do, so it is left out.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true}
 
-// forbiddenReadModifier matches clauses that turn an otherwise read-only
-// statement into one that writes, either to the database (FOR UPDATE, LOCK
-// IN SHARE MODE take locks a read-only transaction refuses) or to the
-// filesystem (INTO OUTFILE/DUMPFILE, which a read-only transaction does not
-// refuse at all).
-var forbiddenReadModifier = regexp.MustCompile(`(?i)\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bINTO\s+(?:OUTFILE|DUMPFILE)\b`)
+// syntax is that of MySQL and MariaDB. Two minus signs begin a comment only before a blank or a control character, and a comment that begins with /*! or /*M! is run as part of the statement, so it is refused. What the server's sql_mode changes is backslashMode's.
+var syntax = sqlSyntax{lineComments: []string{"#", "--"}, dashNeedsBlank: true, flat: true, names: "`", texts: `'"`, escapes: `'"`, refused: []string{"/*!", "/*M!"}}
 
 // classifyRead refuses anything but a single plain read, before the
-// statement ever reaches MariaDB, and returns the statement with its
-// literals and comments blanked out so a caller that needs to look at its
-// structure again, such as for a function call, does not have to reparse
-// it. PlanQuery and ExecuteQuery must have no side effects for statements
-// they refuse, and MariaDB's READ ONLY transaction does not cover DDL,
-// SELECT ... INTO OUTFILE or a user variable surviving onto the next query
-// on the same pooled connection, so this check is the actual boundary
-// rather than the transaction.
-func classifyRead(statement string) (code string, err error) {
-	code, ok := stripLiteralsAndComments(statement)
-	if !ok {
-		return "", errReadOnly
+// statement ever reaches MariaDB. PlanQuery and ExecuteQuery must have no side
+// effects for statements they refuse, and MariaDB's READ ONLY transaction does
+// not cover DDL, SELECT ... INTO OUTFILE or a user variable surviving onto the
+// next query on the same pooled connection, so this check is the actual
+// boundary rather than the transaction. FOR UPDATE and LOCK IN SHARE MODE take
+// locks that such a transaction refuses.
+func classifyRead(statement string) (sqlWords, error) {
+	words, err := syntax.read(statement)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	if hasExtraStatements(code) {
-		return "", errReadOnly
+	_, single := words.single()
+	if first := words.first(); !single || first.kind != kindWord || !readKeywords[first.text] {
+		return nil, errReadOnly
 	}
-
-	rest := strings.TrimLeft(code, " \t\r\n(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
+	if words.has("into", "outfile") || words.has("into", "dumpfile") || words.has("for", "update") || words.has("lock", "in", "share", "mode") || referencesUserVariable(statement) {
+		return nil, errReadOnly
 	}
-	if !readKeywords[strings.ToLower(rest[:end])] {
-		return "", errReadOnly
+	if words.callsRefused() {
+		return nil, errRefusedFunction
 	}
-
-	if forbiddenReadModifier.MatchString(code) {
-		return "", errReadOnly
-	}
-	if referencesUserVariable(code) {
-		return "", errReadOnly
-	}
-	return code, nil
+	return words, nil
 }
 
-// referencesUserVariable reports whether code reads or assigns a user
+// referencesUserVariable reports whether a statement reads or assigns a user
 // variable (@name): "SELECT @leak := (...)" and a later "SELECT @leak" are
 // both plain reads as far as classifyRead's keyword check is concerned, but
 // together they are a side channel between two callers sharing a pooled
 // connection, since the variable outlives a rolled-back transaction. "@@"
 // reads a system variable instead, which nothing a single statement run
 // through Marmot can set, so it is left alone.
-func referencesUserVariable(code string) bool {
-	for i := 0; i < len(code); i++ {
-		if code[i] != '@' {
-			continue
-		}
-		if i+1 < len(code) && code[i+1] == '@' {
-			i++
-			continue
-		}
+func referencesUserVariable(statement string) bool {
+	words, err := syntax.read(statement)
+	if err != nil {
 		return true
+	}
+	for i := 0; i < len(words); i++ {
+		if !words[i].sign("@") {
+			continue
+		}
+		if !words.at(i+1).sign("@") || words[i+1].from != words[i].to {
+			return true
+		}
+		i++ // a system variable's second '@'
 	}
 	return false
 }
 
-// stripLiteralsAndComments blanks out every string literal, quoted
-// identifier and comment in a statement, keeping the surrounding structure
-// so a keyword or punctuation check never trips on what is inside one of
-// them. ok is false when a literal or comment is left open, and the
-// statement is then treated as unsafe rather than guessed at.
-func stripLiteralsAndComments(statement string) (code string, ok bool) {
-	var b strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return "", false
+// callsStored reports whether a statement calls a stored function of any database, or may do so. Such a function can run a query of its own that reads tables no plan shows. traced are the calls that the optimizer trace names, which leaves out what stands in VALUES.
+func callsStored(ctx context.Context, tx *sql.Tx, words sqlWords, traced []string) (bool, error) {
+	names, sure := words.calledNames()
+	names = append(names, traced...)
+	if sure && len(names) == 0 {
+		return false, nil
+	}
+	query := "SELECT EXISTS (SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_TYPE <> 'PROCEDURE'"
+	var args []any
+	if sure && len(names) <= maxCalled {
+		// MariaDB compares the names, as it takes a letter with an accent for the one without
+		query += " AND CONVERT(ROUTINE_NAME USING utf8mb4) COLLATE utf8mb4_general_ci IN (?" + strings.Repeat(", ?", len(names)-1) + ")"
+		for _, name := range names {
+			args = append(args, name)
+		}
+	}
+	var stored bool
+	if err := tx.QueryRowContext(ctx, query+")", args...).Scan(&stored); err != nil {
+		return false, fmt.Errorf("looking up functions: %w", err)
+	}
+	return stored, nil
+}
+
+// maxCalled is how many names are looked up. A statement with more counts as calling a stored function where there is one.
+const maxCalled = 1000
+
+// calledNames are the names a statement calls, and false when one of them cannot be read for certain.
+func (words sqlWords) calledNames() ([]string, bool) {
+	var names []string
+	for i := range words {
+		if words[i].sign("(") && words.startsEarlier(i) {
+			return nil, false
+		}
+	}
+	for _, path := range words.calls() {
+		// A function can be one of a package
+		for _, name := range path {
+			if !name.exact {
+				return nil, false
 			}
-			i += end
-			b.WriteByte('\n')
-		case statement[i] == '#':
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return "", false
+			if !slices.Contains(names, name.text) {
+				names = append(names, name.text)
 			}
-			i += end
-			b.WriteByte('\n')
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return "", false
-			}
-			i += end + 3
-			b.WriteByte(' ')
-		case statement[i] == '\'' || statement[i] == '"':
-			quote := statement[i]
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' && i+1 < len(statement) {
-					i++
-					continue
-				}
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return "", false
-			}
-			b.WriteByte(quote)
-			b.WriteByte(quote)
-		case statement[i] == '`':
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '`' {
-					if i+1 < len(statement) && statement[i+1] == '`' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return "", false
-			}
-			b.WriteString("``")
-		default:
-			b.WriteByte(statement[i])
 		}
 	}
-	return b.String(), true
+	return names, true
 }
 
-// hasExtraStatements reports whether code, once blanked of literals and
-// comments, holds anything but whitespace after its first semicolon. A
-// single trailing semicolon is fine; anything beyond it is a second
-// statement, which the engine would refuse anyway since the connection
-// never sets MultiStatements.
-func hasExtraStatements(code string) bool {
-	i := strings.IndexByte(code, ';')
-	if i < 0 {
-		return false
-	}
-	return strings.TrimSpace(code[i+1:]) != ""
+// startsEarlier reports whether the name before the bracket at i can begin further left, with a number or a dollar sign, which makes it another name, such as 7month or $abs.
+func (words sqlWords) startsEarlier(i int) bool {
+	name, before := words.at(i-1), words.at(i-2)
+	return name.kind == kindNumber || name.sign("$") || name.glued || before.sign("$") && before.to == name.from
 }
 
-// loadObjects lists every table, view and sequence of the query database, so
-// a canonical table reference can be checked against what is actually
-// catalogued rather than guessed at.
-func loadObjects(ctx context.Context, tx *sql.Tx, database string) (map[string]string, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?", database)
-	if err != nil {
-		return nil, fmt.Errorf("listing tables: %w", err)
-	}
-	defer rows.Close()
+// errBackslash refuses what cannot be read for certain on a server with one of the modes below.
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one right before a quote")
 
-	objects := make(map[string]string)
-	for rows.Next() {
-		var name, tableType string
-		if err := rows.Scan(&name, &tableType); err != nil {
-			return nil, fmt.Errorf("scanning table row: %w", err)
-		}
-		objects[strings.ToLower(name)] = tableType
-	}
-	return objects, rows.Err()
+// changesReading reports whether a statement ends its texts elsewhere when a backslash is a plain character. It does so only where one stands right before a quote.
+func changesReading(statement string) bool {
+	return strings.Contains(statement, `\'`) || strings.Contains(statement, `\"`) || strings.Contains(statement, "\\`")
 }
 
-// loadFunctionNames lists the query database's stored functions, the only
-// routines MariaDB allows inside a SELECT's expression list.
-func loadFunctionNames(ctx context.Context, tx *sql.Tx, database string) (map[string]bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'", database)
-	if err != nil {
-		return nil, fmt.Errorf("listing functions: %w", err)
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash before a quote is refused there.
+func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
+	var mode string
+	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
+		return false, fmt.Errorf("reading sql_mode: %w", err)
 	}
-	defer rows.Close()
-
-	names := make(map[string]bool)
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("scanning function row: %w", err)
-		}
-		names[strings.ToLower(name)] = true
+	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
+	if changesReading(statement) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+		return plain, errBackslash
 	}
-	return names, rows.Err()
+	return plain, nil
 }
 
-// callsKnownFunction reports whether code calls any of the query database's
-// stored functions. MariaDB's EXPLAIN never mentions a statement's
-// expressions, so a call to a function that runs its own query never shows
-// up in the plan at all; the statement text is the only place left to look
-// for one.
-func callsKnownFunction(code string, functions map[string]bool) bool {
-	if len(functions) == 0 {
-		return false
-	}
-	names := make([]string, 0, len(functions))
-	for name := range functions {
-		names = append(names, regexp.QuoteMeta(name))
-	}
-	pattern := regexp.MustCompile(`(?i)\b(?:` + strings.Join(names, "|") + `)\s*\(`)
-	return pattern.MatchString(code)
-}
-
-// relation is a table, view or sequence a statement reads, named exactly as
-// MariaDB's optimiser names it once every identifier is fully qualified.
-type relation struct {
-	database string
-	table    string
-}
-
-// canonicalRelationPattern finds a table reference in the optimiser's
-// rewritten statement: always `db`.`table`, immediately after FROM, JOIN or
-// STRAIGHT_JOIN. The rewrite is machine-generated, so every table is
-// consistently double-backtick-quoted and fully qualified, with nothing of
-// the original statement's aliases, index hints, PARTITION clauses or
-// comments surviving into it. A column reference is always three parts
-// (db.table.column), never two, so it can never be mistaken for one of
-// these.
-var canonicalRelationPattern = regexp.MustCompile(
-	"(?i)\\b(?:from|join|straight_join)\\s+`((?:[^`]|``)+)`\\.`((?:[^`]|``)+)`",
-)
-
-// canonicalRelations asks MariaDB to plan the statement, then reads back
-// the optimiser's own rewritten form of it from SHOW WARNINGS (Note 1003).
-// That text is the one place a statement's real table references can be
-// read with certainty: a view the optimiser can merge is already replaced
-// by the base tables it reads, a comma join is already rewritten as an
-// explicit join, and every table is fully qualified and quoted the same
-// way, which the statement's own text, written and formatted however its
-// author liked, cannot promise. EXPLAIN alone does not populate SHOW
-// WARNINGS; EXTENDED is required.
-func canonicalRelations(ctx context.Context, tx *sql.Tx, statement string) ([]relation, error) {
-	if _, err := tx.ExecContext(ctx, "EXPLAIN EXTENDED "+statement); err != nil {
-		return nil, fmt.Errorf("planning statement: %w", err)
-	}
-
-	rows, err := tx.QueryContext(ctx, "SHOW WARNINGS")
-	if err != nil {
-		return nil, fmt.Errorf("reading the optimiser's rewritten statement: %w", err)
-	}
-	defer rows.Close()
-
-	var rewritten strings.Builder
-	for rows.Next() {
-		var level, message string
-		var code int
-		if err := rows.Scan(&level, &code, &message); err != nil {
-			return nil, fmt.Errorf("scanning planner output: %w", err)
-		}
-		// 1003 is the rewritten statement; anything else is a genuine
-		// warning about the statement, not SQL to parse.
-		if code == 1003 {
-			rewritten.WriteByte(' ')
-			rewritten.WriteString(message)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating planner output: %w", err)
-	}
-
-	var relations []relation
-	seen := map[relation]bool{}
-	for _, m := range canonicalRelationPattern.FindAllStringSubmatch(rewritten.String(), -1) {
-		r := relation{
-			database: strings.ReplaceAll(m[1], "``", "`"),
-			table:    strings.ReplaceAll(m[2], "``", "`"),
-		}
-		if !seen[r] {
-			seen[r] = true
-			relations = append(relations, r)
-		}
-	}
-	return relations, nil
-}
-
-// resolveRelations maps a statement's canonical table references onto asset
-// MRNs, the way discovery itself names them. A reference to a database
-// other than the one being queried is not something this source's
-// catalogue can vouch for, and a reference to a name the catalogue does not
-// currently list cannot be guessed at either; either marks the plan
-// incomplete, since naming the wrong table in a grant check would be worse
-// than asking for a grant on the whole source.
-func resolveRelations(cfg *Config, relations []relation, database string, objects map[string]string) (mrns []string, incomplete bool) {
-	seen := map[string]bool{}
-	for _, r := range relations {
-		if !strings.EqualFold(r.database, database) {
-			incomplete = true
-			continue
-		}
-
-		tableType, found := objects[strings.ToLower(r.table)]
-		if !found {
-			incomplete = true
-			continue
-		}
-		assetType, _, _, found := objectKind(tableType)
-		if !found {
-			incomplete = true
-			continue
-		}
-
-		m := assetMRN(cfg, assetType, database, r.table)
-		if !seen[m] {
-			seen[m] = true
-			mrns = append(mrns, m)
-		}
-	}
-	return mrns, incomplete
-}
-
-// PlanQuery asks MariaDB what a statement would read by planning it and
-// reading back the optimiser's own rewritten form of it, and maps each
-// table that names back to the MRN discovery gives it so grants written
-// against catalogued assets bind here too.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives
+// them, so grants written against catalogued assets bind here too. MariaDB
+// prepares the statement and runs no part of it, because this comes before
+// anyone has decided whether it may run; see preparedReads. A view stands for
+// the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	code, err := classifyRead(req.Statement)
+	words, err := classifyRead(req.Statement)
 	if err != nil {
 		return nil, err
 	}
@@ -534,32 +351,34 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	var plan *pluginsdk.QueryPlan
 	err = readOnlyTx(ctx, db, func(tx *sql.Tx) error {
-		objects, err := loadObjects(ctx, tx, config.QueryDatabase)
+		plain, err := backslashMode(ctx, tx, req.Statement)
 		if err != nil {
 			return err
 		}
-		functions, err := loadFunctionNames(ctx, tx, config.QueryDatabase)
-		if err != nil {
-			return err
-		}
-
-		relations, err := canonicalRelations(ctx, tx, req.Statement)
+		read, err := preparedReads(ctx, tx, req.Statement)
 		if err != nil {
 			return err
 		}
 
-		mrns, incomplete := resolveRelations(config, relations, config.QueryDatabase, objects)
-
-		// A table grant only means something if the statement's referenced
-		// tables cover everything it reads; a function that runs its own
-		// query reads tables this plan never sees, so access to the whole
-		// source is needed instead.
-		if callsKnownFunction(code, functions) {
-			incomplete = true
-			log.Info().Str("database", config.QueryDatabase).Msg("Statement calls a stored function that may read unlisted tables; it needs access to the whole source")
+		places := map[string][]place{}
+		for _, name := range read.names {
+			if places[name], err = placesOf(ctx, tx, name); err != nil {
+				return err
+			}
 		}
-
-		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: incomplete}
+		mrns, sure := read.resolve(config, req.Statement, places)
+		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure || plain}
+		if !plan.Incomplete {
+			plan.Incomplete = len(words.opaqueCalls()) > 0
+		}
+		if !plan.Incomplete {
+			if plan.Incomplete, err = callsStored(ctx, tx, words, read.calls); err != nil {
+				return err
+			}
+		}
+		if plan.Incomplete {
+			log.Info().Str("database", config.QueryDatabase).Msg("MariaDB does not show every table the statement reads; it needs access to the whole source")
+		}
 		return nil
 	})
 	if err != nil {
@@ -581,12 +400,23 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 	defer release()
 
+	// Closing the rows reads the rest of the result, so the call is cancelled first when no more rows are wanted. The transaction shares the context: with one of its own, a caller's cancel can close the rows before the driver sees it.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	return readOnlyTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := backslashMode(ctx, tx, req.Statement); err != nil {
+			return err
+		}
+		limitAtServer(ctx, tx)
+
 		rows, err := tx.QueryContext(ctx, req.Statement)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", err)
 		}
-		defer rows.Close()
+		defer func() {
+			stop()
+			_ = rows.Close()
+		}()
 
 		return streamRows(rows, req.MaxRows, emit)
 	})

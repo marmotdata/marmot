@@ -4,7 +4,7 @@ With a connection string in place of an Entra identity, the plugin reads a singl
 
 ## Required permissions
 
-Give the app registration or managed identity the **Reader** role on the namespaces, their resource group or the subscription. Disabling and enabling queues and subscriptions also needs write access to them, such as **Contributor** on the namespace, and the runner's `tools.entities` must list each one. A connection string needs a shared access policy with the Manage claim, which the management endpoint asks for even to read.
+Give the app registration or managed identity the **Reader** role on the namespaces, their resource group or the subscription. Disabling and enabling queues and subscriptions also needs write access to them, such as **Contributor** on the namespace, and each one must be listed under **Queues and subscriptions** in the pipeline's **Tools** settings (`tools.entities`). A connection string needs a shared access policy with the Manage claim, which the management endpoint asks for even to read.
 
 ## Sign in with Marmot's identity
 

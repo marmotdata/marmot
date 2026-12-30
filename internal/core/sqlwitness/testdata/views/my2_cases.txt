@@ -1,0 +1,32 @@
+# n01 LEFT JOIN and NOT EXISTS together
+SELECT p.id FROM passengers p JOIN stations s ON s.code = p.home_code WHERE NOT EXISTS (SELECT 1 FROM tickets k JOIN trains t ON t.id = k.train_id WHERE k.passenger_id = p.id AND t.number = 'x' AND k.fare IN ('first', 'second')) AND p.tier = 'gold'
+= join passengers(home_code) = stations(code)
+= join passengers(id) = tickets(passenger_id)
+= join tickets(train_id) = trains(id)
+= cond passengers.tier = 'gold'
+# n02 NOT <=> NULL and <=> NULL
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE k.id <=> NULL
+= join passengers(id) = tickets(passenger_id)
+# n03 trim with nothing to say which side
+SELECT s.code FROM stations s JOIN stops x ON x.station_code = trim('0' from s.code) JOIN delays d ON d.station_code = trim(both from s.code)
+? join stations(code) = stops(station_code) converted
+= join delays(station_code) = stations(code) converted
+# n04 COLLATE of what is asked
+SELECT id FROM passengers WHERE tier COLLATE utf8mb4_bin = 'gold' AND tier IN ('silver' COLLATE utf8mb4_bin, 'x')
+# n05 two windows and a filter on top
+SELECT y.fare FROM (SELECT fare, first_value(id) OVER w AS f, lag(id) OVER v AS g FROM tickets WINDOW w AS (PARTITION BY fare), v AS (ORDER BY id)) y WHERE y.f = 1 AND y.fare NOT IN ('first', 'second')
+# n06 char column
+SELECT s.code FROM stations s JOIN regions r ON r.country = s.country AND r.id = s.region_id WHERE s.country <> 'GB'
+= join regions(country, id) = stations(country, region_id)
+# n07 like with escape, not regexp
+SELECT s.code FROM stations s JOIN regions r ON r.id = s.region_id WHERE s.name LIKE 'a!%' ESCAPE '!' AND s.name NOT REGEXP '^b'
+= join regions(id) = stations(region_id)
+# n08 date and time functions
+SELECT k.id, date_format(k.sold_at, '%Y-%m') AS m, timestampdiff(DAY, k.sold_at, t.retired_at) AS d, extract(YEAR FROM k.sold_at) AS y FROM tickets k JOIN trains t ON t.id = k.train_id WHERE k.sold_at >= '2026-01-01' + INTERVAL 1 MONTH
+= join tickets(train_id) = trains(id)
+# n09 VALUES through WITH
+WITH v(code) AS (VALUES ROW('A'), ROW('B')) SELECT k.id FROM tickets k JOIN stations s ON s.code = k.from_code JOIN v ON v.code = s.code
+= join stations(code) = tickets(from_code)
+# n10 IN with a query that is not wanted, joined by two columns
+SELECT s.seq FROM stops s WHERE (s.train_id, s.station_code) NOT IN (SELECT d.train_id, d.station_code FROM delays d WHERE d.cause = 'ice')
+? join delays(station_code, train_id) = stops(station_code, train_id)

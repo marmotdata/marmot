@@ -37,7 +37,7 @@ const (
 	formatSelect = "select"
 )
 
-// The types below decode only what the plugin keeps. A doc's owner email, a page's authors and editors, formulas and every row value are never decoded.
+// The types below decode only what the plugin keeps. A doc's owner email beyond its domain, a page's authors and editors, formulas and every row value are never decoded.
 
 type reference struct {
 	ID          string `json:"id"`
@@ -46,16 +46,18 @@ type reference struct {
 }
 
 type doc struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	BrowserLink string     `json:"browserLink"`
-	OwnerName   string     `json:"ownerName"`
-	CreatedAt   string     `json:"createdAt"`
-	UpdatedAt   string     `json:"updatedAt"`
-	Workspace   *reference `json:"workspace"`
-	Folder      *reference `json:"folder"`
-	WorkspaceID string     `json:"workspaceId"`
-	FolderID    string     `json:"folderId"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	BrowserLink string `json:"browserLink"`
+	OwnerName   string `json:"ownerName"`
+	// OwnerDomain is compared with the domains a doc is shared with, and never kept.
+	OwnerDomain emailDomain `json:"owner"`
+	CreatedAt   string      `json:"createdAt"`
+	UpdatedAt   string      `json:"updatedAt"`
+	Workspace   *reference  `json:"workspace"`
+	Folder      *reference  `json:"folder"`
+	WorkspaceID string      `json:"workspaceId"`
+	FolderID    string      `json:"folderId"`
 	DocSize     *struct {
 		OverAPISizeLimit bool `json:"overApiSizeLimit"`
 	} `json:"docSize"`
@@ -336,6 +338,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	b := newBuilder(config)
+	var left []doc
+	if !config.IncludeLimited {
+		if docs, left, b.untold, err = leaveOut(ctx, c, docs); err != nil {
+			return nil, err
+		}
+	}
 	type read struct {
 		doc    doc
 		pages  []page
@@ -378,6 +386,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, err
 		}
 	}
+	if len(left) > 0 {
+		log.Info().Int("items", len(left)).Msg("Left out docs that only some people may see, with all that is in them")
+	}
+	if len(b.untold) > 0 {
+		log.Warn().Int("docs", len(b.untold)).Msg("Coda does not tell this token whom some docs are shared with, so search and assistants leave the texts of their pages closed. The metadata of each page says what opens it")
+	}
+	b.letGo(ctx, left)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -396,6 +411,8 @@ type builder struct {
 	edges  map[string]bool
 	// known maps doc ID/table ID to the table type of every table and view this run catalogues, so lookups resolve across docs.
 	known map[string]string
+	// untold holds the IDs of the docs Coda does not tell the sharing of.
+	untold map[string]bool
 }
 
 func newBuilder(config *Config) *builder {
@@ -511,6 +528,11 @@ func (b *builder) doc(d doc, pages []page, texts map[string]string, dt *docTable
 		if text, ok := texts[p.ID]; ok {
 			if cleaned := cleanText(text); strings.TrimSpace(cleaned) != "" {
 				b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: pmrn, Content: cleaned, Source: provider})
+				if b.untold[d.ID] {
+					pmd["text_closed_reason"] = closedReason
+				} else {
+					b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: pmrn, MetricName: openMark, Value: 1})
+				}
 			}
 		}
 	}
@@ -601,6 +623,7 @@ func (b *builder) view(docID, docName string, t *table) {
 		}
 	}
 	if b.add(viewType, nameOr(t.Name, t.ID), mrn, "", t.BrowserLink, md) {
+		b.edge(b.mrn(docType, docID), mrn, containsEdge)
 		b.edge(parent, mrn, dependsOnEdge)
 	}
 }

@@ -8,6 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { toasts, parseApiError, isLimitExceeded } from '#lib/stores/toast.ts';
@@ -29,7 +30,7 @@
 		{ label: m.assetnew_heading() }
 	]);
 
-	const canAddPlugins = auth.hasPermission('ingestion', 'manage');
+	const canAddPlugins = $derived(auth.hasPermission('ingestion', 'manage'));
 
 	const typeOptions = Object.entries(typeNames)
 		.map(([key, label]) => ({ key, label, icon: typeIcon(key) }))
@@ -84,13 +85,17 @@
 			ownerOptions = [me, ...ownerOptions.filter((o) => o.value !== me!.value)];
 			if (!owners.length) owners = [me.value];
 		});
-		if (canAddPlugins) {
-			fetchApi('/plugins')
-				.then((r) => (r.ok ? r.json() : null))
-				.then((data) => (plugins = Array.isArray(data?.plugins) ? data.plugins : []))
-				.catch(() => {});
-		}
+		loadPlugins();
 	});
+	onAccessChange(loadPlugins);
+
+	function loadPlugins() {
+		if (!canAddPlugins) return;
+		fetchApi('/plugins')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((data) => (plugins = Array.isArray(data?.plugins) ? data.plugins : []))
+			.catch(() => {});
+	}
 
 	// Known providers plus whatever was typed, so a source Marmot has no logo for can still be named.
 	let providerChoices = $derived.by(() => {
@@ -488,7 +493,7 @@
 		gap: var(--space-4);
 		align-items: start;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
 		}

@@ -16,7 +16,11 @@ from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr, valid
 from marmot.generated.api_client import ApiClient, RequestSerialized
 from marmot.generated.api_response import ApiResponse
 from marmot.generated.models.knowledge_about_page import KnowledgeAboutPage
+from marmot.generated.models.knowledge_answer_request import KnowledgeAnswerRequest
+from marmot.generated.models.knowledge_check import KnowledgeCheck
+from marmot.generated.models.knowledge_check_input import KnowledgeCheckInput
 from marmot.generated.models.knowledge_counts import KnowledgeCounts
+from marmot.generated.models.knowledge_create_request import KnowledgeCreateRequest
 from marmot.generated.models.knowledge_entries_response import KnowledgeEntriesResponse
 from marmot.generated.models.knowledge_entry import KnowledgeEntry
 from marmot.generated.models.knowledge_kinds_response import KnowledgeKindsResponse
@@ -41,6 +45,334 @@ class KnowledgeApi:
         self.api_client = api_client
 
     @validate_call
+    async def delete_knowledge_entry_check(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Remove a check from a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param id: ID of the check (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_knowledge_entry_check_serialize(
+            asset_id=asset_id,
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def delete_knowledge_entry_check_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Remove a check from a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param id: ID of the check (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_knowledge_entry_check_serialize(
+            asset_id=asset_id,
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def delete_knowledge_entry_check_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove a check from a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param id: ID of the check (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_knowledge_entry_check_serialize(
+            asset_id=asset_id,
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def delete_knowledge_entry_check_sync(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Remove a check from a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`delete_knowledge_entry_check`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_knowledge_entry_check(
+                asset_id=asset_id,
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_knowledge_entry_check_sync_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Remove a check from a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`delete_knowledge_entry_check_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_knowledge_entry_check_with_http_info(
+                asset_id=asset_id,
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_knowledge_entry_check_sync_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        id: Annotated[StrictStr, Field(description="ID of the check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove a check from a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`delete_knowledge_entry_check_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_knowledge_entry_check_without_preload_content(
+                asset_id=asset_id,
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _delete_knowledge_entry_check_serialize(
+        self,
+        asset_id,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if asset_id is not None:
+            _path_params["asset_id"] = asset_id
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="DELETE",
+            resource_path="/api/v1/knowledge/entries/{asset_id}/checks/{id}",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def get_knowledge_about(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID")],
@@ -54,6 +386,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -82,6 +426,10 @@ class KnowledgeApi:
         :type source: str
         :param relation: Only entries linked by this relation
         :type relation: str
+        :param suggested: Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param cursor: The next value of the previous page
         :type cursor: str
         :param limit: Entries per page, at most 100
@@ -114,6 +462,8 @@ class KnowledgeApi:
             state=state,
             source=source,
             relation=relation,
+            suggested=suggested,
+            readable=readable,
             cursor=cursor,
             limit=limit,
             _request_auth=_request_auth,
@@ -125,6 +475,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeAboutPage",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -148,6 +499,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -176,6 +539,10 @@ class KnowledgeApi:
         :type source: str
         :param relation: Only entries linked by this relation
         :type relation: str
+        :param suggested: Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param cursor: The next value of the previous page
         :type cursor: str
         :param limit: Entries per page, at most 100
@@ -208,6 +575,8 @@ class KnowledgeApi:
             state=state,
             source=source,
             relation=relation,
+            suggested=suggested,
+            readable=readable,
             cursor=cursor,
             limit=limit,
             _request_auth=_request_auth,
@@ -219,6 +588,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeAboutPage",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -242,6 +612,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -270,6 +652,10 @@ class KnowledgeApi:
         :type source: str
         :param relation: Only entries linked by this relation
         :type relation: str
+        :param suggested: Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param cursor: The next value of the previous page
         :type cursor: str
         :param limit: Entries per page, at most 100
@@ -302,6 +688,8 @@ class KnowledgeApi:
             state=state,
             source=source,
             relation=relation,
+            suggested=suggested,
+            readable=readable,
             cursor=cursor,
             limit=limit,
             _request_auth=_request_auth,
@@ -313,6 +701,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeAboutPage",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -332,6 +721,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -359,6 +760,8 @@ class KnowledgeApi:
                 state=state,
                 source=source,
                 relation=relation,
+                suggested=suggested,
+                readable=readable,
                 cursor=cursor,
                 limit=limit,
                 _request_timeout=_request_timeout,
@@ -383,6 +786,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -410,6 +825,8 @@ class KnowledgeApi:
                 state=state,
                 source=source,
                 relation=relation,
+                suggested=suggested,
+                readable=readable,
                 cursor=cursor,
                 limit=limit,
                 _request_timeout=_request_timeout,
@@ -434,6 +851,18 @@ class KnowledgeApi:
         ] = None,
         relation: Annotated[
             StrictStr | None, Field(description="Only entries linked by this relation")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed, for a person signed in to Marmot"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         cursor: Annotated[
             StrictStr | None, Field(description="The next value of the previous page")
@@ -461,6 +890,8 @@ class KnowledgeApi:
                 state=state,
                 source=source,
                 relation=relation,
+                suggested=suggested,
+                readable=readable,
                 cursor=cursor,
                 limit=limit,
                 _request_timeout=_request_timeout,
@@ -478,6 +909,8 @@ class KnowledgeApi:
         state,
         source,
         relation,
+        suggested,
+        readable,
         cursor,
         limit,
         _request_auth,
@@ -512,6 +945,12 @@ class KnowledgeApi:
 
         if relation is not None:
             _query_params.append(("relation", relation))
+
+        if suggested is not None:
+            _query_params.append(("suggested", suggested))
+
+        if readable is not None:
+            _query_params.append(("readable", readable))
 
         if cursor is not None:
             _query_params.append(("cursor", cursor))
@@ -843,6 +1282,18 @@ class KnowledgeApi:
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
         ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
+        ] = None,
         mine: Annotated[
             StrictBool | None,
             Field(description="Only entries owned by the caller or a team they are in"),
@@ -871,6 +1322,7 @@ class KnowledgeApi:
     ) -> KnowledgeEntriesResponse:
         """List knowledge entries
 
+        Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.
 
         :param kind: Comma-separated kind keys, such as policy,decision
         :type kind: str
@@ -880,6 +1332,10 @@ class KnowledgeApi:
         :type q: str
         :param review_due: Only entries whose review date has passed
         :type review_due: bool
+        :param suggested: Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param mine: Only entries owned by the caller or a team they are in
         :type mine: bool
         :param team: Comma-separated team IDs; only entries those teams own
@@ -917,6 +1373,8 @@ class KnowledgeApi:
             status=status,
             q=q,
             review_due=review_due,
+            suggested=suggested,
+            readable=readable,
             mine=mine,
             team=team,
             sort=sort,
@@ -930,6 +1388,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntriesResponse",
+            "403": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -955,6 +1414,18 @@ class KnowledgeApi:
         ] = None,
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         mine: Annotated[
             StrictBool | None,
@@ -984,6 +1455,7 @@ class KnowledgeApi:
     ) -> ApiResponse[KnowledgeEntriesResponse]:
         """List knowledge entries
 
+        Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.
 
         :param kind: Comma-separated kind keys, such as policy,decision
         :type kind: str
@@ -993,6 +1465,10 @@ class KnowledgeApi:
         :type q: str
         :param review_due: Only entries whose review date has passed
         :type review_due: bool
+        :param suggested: Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param mine: Only entries owned by the caller or a team they are in
         :type mine: bool
         :param team: Comma-separated team IDs; only entries those teams own
@@ -1030,6 +1506,8 @@ class KnowledgeApi:
             status=status,
             q=q,
             review_due=review_due,
+            suggested=suggested,
+            readable=readable,
             mine=mine,
             team=team,
             sort=sort,
@@ -1043,6 +1521,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntriesResponse",
+            "403": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1068,6 +1547,18 @@ class KnowledgeApi:
         ] = None,
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         mine: Annotated[
             StrictBool | None,
@@ -1097,6 +1588,7 @@ class KnowledgeApi:
     ) -> RESTResponseType:
         """List knowledge entries
 
+        Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog.
 
         :param kind: Comma-separated kind keys, such as policy,decision
         :type kind: str
@@ -1106,6 +1598,10 @@ class KnowledgeApi:
         :type q: str
         :param review_due: Only entries whose review date has passed
         :type review_due: bool
+        :param suggested: Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down
+        :type suggested: bool
+        :param readable: Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+        :type readable: bool
         :param mine: Only entries owned by the caller or a team they are in
         :type mine: bool
         :param team: Comma-separated team IDs; only entries those teams own
@@ -1143,6 +1639,8 @@ class KnowledgeApi:
             status=status,
             q=q,
             review_due=review_due,
+            suggested=suggested,
+            readable=readable,
             mine=mine,
             team=team,
             sort=sort,
@@ -1156,6 +1654,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntriesResponse",
+            "403": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -1177,6 +1676,18 @@ class KnowledgeApi:
         ] = None,
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         mine: Annotated[
             StrictBool | None,
@@ -1215,6 +1726,8 @@ class KnowledgeApi:
                 status=status,
                 q=q,
                 review_due=review_due,
+                suggested=suggested,
+                readable=readable,
                 mine=mine,
                 team=team,
                 sort=sort,
@@ -1245,6 +1758,18 @@ class KnowledgeApi:
         ] = None,
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         mine: Annotated[
             StrictBool | None,
@@ -1283,6 +1808,8 @@ class KnowledgeApi:
                 status=status,
                 q=q,
                 review_due=review_due,
+                suggested=suggested,
+                readable=readable,
                 mine=mine,
                 team=team,
                 sort=sort,
@@ -1313,6 +1840,18 @@ class KnowledgeApi:
         ] = None,
         review_due: Annotated[
             StrictBool | None, Field(description="Only entries whose review date has passed")
+        ] = None,
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down"
+            ),
+        ] = None,
+        readable: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model"
+            ),
         ] = None,
         mine: Annotated[
             StrictBool | None,
@@ -1351,6 +1890,8 @@ class KnowledgeApi:
                 status=status,
                 q=q,
                 review_due=review_due,
+                suggested=suggested,
+                readable=readable,
                 mine=mine,
                 team=team,
                 sort=sort,
@@ -1370,6 +1911,8 @@ class KnowledgeApi:
         status,
         q,
         review_due,
+        suggested,
+        readable,
         mine,
         team,
         sort,
@@ -1405,6 +1948,12 @@ class KnowledgeApi:
 
         if review_due is not None:
             _query_params.append(("review_due", review_due))
+
+        if suggested is not None:
+            _query_params.append(("suggested", suggested))
+
+        if readable is not None:
+            _query_params.append(("readable", readable))
 
         if mine is not None:
             _query_params.append(("mine", mine))
@@ -1451,6 +2000,12 @@ class KnowledgeApi:
     async def get_knowledge_entry(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1464,6 +2019,8 @@ class KnowledgeApi:
 
         :param asset_id: Asset ID of the entry (required)
         :type asset_id: str
+        :param suggested: Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog
+        :type suggested: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1488,6 +2045,7 @@ class KnowledgeApi:
 
         _param = self._get_knowledge_entry_serialize(
             asset_id=asset_id,
+            suggested=suggested,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1496,6 +2054,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1509,6 +2068,12 @@ class KnowledgeApi:
     async def get_knowledge_entry_with_http_info(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1522,6 +2087,8 @@ class KnowledgeApi:
 
         :param asset_id: Asset ID of the entry (required)
         :type asset_id: str
+        :param suggested: Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog
+        :type suggested: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1546,6 +2113,7 @@ class KnowledgeApi:
 
         _param = self._get_knowledge_entry_serialize(
             asset_id=asset_id,
+            suggested=suggested,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1554,6 +2122,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1567,6 +2136,12 @@ class KnowledgeApi:
     async def get_knowledge_entry_without_preload_content(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1580,6 +2155,8 @@ class KnowledgeApi:
 
         :param asset_id: Asset ID of the entry (required)
         :type asset_id: str
+        :param suggested: Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog
+        :type suggested: bool
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1604,6 +2181,7 @@ class KnowledgeApi:
 
         _param = self._get_knowledge_entry_serialize(
             asset_id=asset_id,
+            suggested=suggested,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1612,6 +2190,7 @@ class KnowledgeApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -1621,6 +2200,12 @@ class KnowledgeApi:
     def get_knowledge_entry_sync(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1637,6 +2222,7 @@ class KnowledgeApi:
         return run_sync(
             self.get_knowledge_entry(
                 asset_id=asset_id,
+                suggested=suggested,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1649,6 +2235,12 @@ class KnowledgeApi:
     def get_knowledge_entry_sync_with_http_info(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1665,6 +2257,7 @@ class KnowledgeApi:
         return run_sync(
             self.get_knowledge_entry_with_http_info(
                 asset_id=asset_id,
+                suggested=suggested,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1677,6 +2270,12 @@ class KnowledgeApi:
     def get_knowledge_entry_sync_without_preload_content(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        suggested: Annotated[
+            StrictBool | None,
+            Field(
+                description="Also return an entry Marmot suggested that nobody has confirmed, to the person it came from or, once they kept it, to those who may edit the catalog"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1693,6 +2292,7 @@ class KnowledgeApi:
         return run_sync(
             self.get_knowledge_entry_without_preload_content(
                 asset_id=asset_id,
+                suggested=suggested,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1704,6 +2304,7 @@ class KnowledgeApi:
     def _get_knowledge_entry_serialize(
         self,
         asset_id,
+        suggested,
         _request_auth,
         _content_type,
         _headers,
@@ -1725,6 +2326,9 @@ class KnowledgeApi:
         if asset_id is not None:
             _path_params["asset_id"] = asset_id
         # process the query parameters
+        if suggested is not None:
+            _query_params.append(("suggested", suggested))
+
         # process the header parameters
         # process the form parameters
         # process the body parameter
@@ -2429,6 +3033,1026 @@ class KnowledgeApi:
         )
 
     @validate_call
+    async def post_knowledge_entry(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeEntry:
+        """Create a knowledge entry
+
+        Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID.
+
+        :param knowledge_create_request: The entry (required)
+        :type knowledge_create_request: KnowledgeCreateRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_serialize(
+            knowledge_create_request=knowledge_create_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "LimitErrorResponse",
+            "409": "KnowledgeEntryExistsResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_knowledge_entry_with_http_info(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeEntry]:
+        """Create a knowledge entry
+
+        Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID.
+
+        :param knowledge_create_request: The entry (required)
+        :type knowledge_create_request: KnowledgeCreateRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_serialize(
+            knowledge_create_request=knowledge_create_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "LimitErrorResponse",
+            "409": "KnowledgeEntryExistsResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_knowledge_entry_without_preload_content(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Create a knowledge entry
+
+        Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID.
+
+        :param knowledge_create_request: The entry (required)
+        :type knowledge_create_request: KnowledgeCreateRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_serialize(
+            knowledge_create_request=knowledge_create_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "LimitErrorResponse",
+            "409": "KnowledgeEntryExistsResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_knowledge_entry_sync(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeEntry:
+        """Create a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry(
+                knowledge_create_request=knowledge_create_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_sync_with_http_info(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeEntry]:
+        """Create a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_with_http_info(
+                knowledge_create_request=knowledge_create_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_sync_without_preload_content(
+        self,
+        knowledge_create_request: Annotated[KnowledgeCreateRequest, Field(description="The entry")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Create a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_without_preload_content(
+                knowledge_create_request=knowledge_create_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_knowledge_entry_serialize(
+        self,
+        knowledge_create_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if knowledge_create_request is not None:
+            _body_params = knowledge_create_request
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/knowledge/entries",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_knowledge_entry_answer(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeEntry:
+        """Answer a suggested fact
+
+        Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found.
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_answer_request: The answer (required)
+        :type knowledge_answer_request: KnowledgeAnswerRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_answer_serialize(
+            asset_id=asset_id,
+            knowledge_answer_request=knowledge_answer_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_knowledge_entry_answer_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeEntry]:
+        """Answer a suggested fact
+
+        Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found.
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_answer_request: The answer (required)
+        :type knowledge_answer_request: KnowledgeAnswerRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_answer_serialize(
+            asset_id=asset_id,
+            knowledge_answer_request=knowledge_answer_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_knowledge_entry_answer_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Answer a suggested fact
+
+        Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found.
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_answer_request: The answer (required)
+        :type knowledge_answer_request: KnowledgeAnswerRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_answer_serialize(
+            asset_id=asset_id,
+            knowledge_answer_request=knowledge_answer_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "KnowledgeEntry",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_knowledge_entry_answer_sync(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeEntry:
+        """Answer a suggested fact (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_answer`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_answer(
+                asset_id=asset_id,
+                knowledge_answer_request=knowledge_answer_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_answer_sync_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeEntry]:
+        """Answer a suggested fact (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_answer_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_answer_with_http_info(
+                asset_id=asset_id,
+                knowledge_answer_request=knowledge_answer_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_answer_sync_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_answer_request: Annotated[
+            KnowledgeAnswerRequest, Field(description="The answer")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Answer a suggested fact (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_answer_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_answer_without_preload_content(
+                asset_id=asset_id,
+                knowledge_answer_request=knowledge_answer_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_knowledge_entry_answer_serialize(
+        self,
+        asset_id,
+        knowledge_answer_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if asset_id is not None:
+            _path_params["asset_id"] = asset_id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if knowledge_answer_request is not None:
+            _body_params = knowledge_answer_request
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/knowledge/entries/{asset_id}/answer",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_knowledge_entry_checks(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeCheck:
+        """Add a check to a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_check_input: The check (required)
+        :type knowledge_check_input: KnowledgeCheckInput
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_checks_serialize(
+            asset_id=asset_id,
+            knowledge_check_input=knowledge_check_input,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeCheck",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_knowledge_entry_checks_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeCheck]:
+        """Add a check to a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_check_input: The check (required)
+        :type knowledge_check_input: KnowledgeCheckInput
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_checks_serialize(
+            asset_id=asset_id,
+            knowledge_check_input=knowledge_check_input,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeCheck",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_knowledge_entry_checks_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Add a check to a knowledge entry
+
+
+        :param asset_id: Asset ID of the entry (required)
+        :type asset_id: str
+        :param knowledge_check_input: The check (required)
+        :type knowledge_check_input: KnowledgeCheckInput
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_knowledge_entry_checks_serialize(
+            asset_id=asset_id,
+            knowledge_check_input=knowledge_check_input,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "201": "KnowledgeCheck",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_knowledge_entry_checks_sync(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> KnowledgeCheck:
+        """Add a check to a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_checks`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_checks(
+                asset_id=asset_id,
+                knowledge_check_input=knowledge_check_input,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_checks_sync_with_http_info(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[KnowledgeCheck]:
+        """Add a check to a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_checks_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_checks_with_http_info(
+                asset_id=asset_id,
+                knowledge_check_input=knowledge_check_input,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_knowledge_entry_checks_sync_without_preload_content(
+        self,
+        asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
+        knowledge_check_input: Annotated[KnowledgeCheckInput, Field(description="The check")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Add a check to a knowledge entry (synchronous)
+
+        Synchronous variant of :meth:`post_knowledge_entry_checks_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_knowledge_entry_checks_without_preload_content(
+                asset_id=asset_id,
+                knowledge_check_input=knowledge_check_input,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_knowledge_entry_checks_serialize(
+        self,
+        asset_id,
+        knowledge_check_input,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if asset_id is not None:
+            _path_params["asset_id"] = asset_id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if knowledge_check_input is not None:
+            _body_params = knowledge_check_input
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/knowledge/entries/{asset_id}/checks",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def post_knowledge_entry_reviewed(
         self,
         asset_id: Annotated[StrictStr, Field(description="Asset ID of the entry")],
@@ -2484,6 +4108,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2549,6 +4174,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -2614,6 +4240,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3184,6 +4811,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3247,6 +4875,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -3310,6 +4939,7 @@ class KnowledgeApi:
         _response_types_map: dict[str, str | None] = {
             "200": "KnowledgeEntry",
             "400": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

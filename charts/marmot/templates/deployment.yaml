@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "marmot.fullname" . }}
+  name: {{ include "marmot.fullname" . | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
 spec:
@@ -12,11 +12,13 @@ spec:
   strategy:
     {{- toYaml .Values.strategy | nindent 4 }}
   {{- else if and (include "marmot.pluginsPersistence" .) (not (include "marmot.pluginsVolumeShared" .)) }}
-  # a ReadWriteOnce plugin volume attaches to one node at a time, so a rolling update could wait forever for it; the
-  # null clears the rollingUpdate block the API server filled in, which Recreate refuses, on upgrade
+  # a ReadWriteOnce plugin volume attaches to one node at a time, so the old pod has to go before the new one can start.
+  # Recreate would do it too, but Helm 4 cannot switch an existing Deployment to it
   strategy:
-    type: Recreate
-    rollingUpdate: null
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   {{- end }}
   selector:
     matchLabels:
@@ -39,7 +41,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "marmot.serviceAccountName" . }}
+      serviceAccountName: {{ include "marmot.serviceAccountName" . | quote }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -77,8 +79,8 @@ spec:
               {{- if .Values.config.server.encryptionKeySecretRef }}
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.server.encryptionKeySecretRef.name }}
-                  key: {{ .Values.config.server.encryptionKeySecretRef.key }}
+                  name: {{ .Values.config.server.encryptionKeySecretRef.name | quote }}
+                  key: {{ .Values.config.server.encryptionKeySecretRef.key | quote }}
               {{- else }}
               valueFrom:
                 secretKeyRef:
@@ -97,6 +99,11 @@ spec:
               {{- end }}
             - name: MARMOT_DATABASE_PORT
               value: "5432"
+            # the local runner's lock needs the database itself, whether or not the pooler is on
+            - name: MARMOT_DATABASE_DIRECT_HOST
+              value: {{ include "marmot.fullname" . }}-cnpg-rw
+            - name: MARMOT_DATABASE_DIRECT_PORT
+              value: "5432"
             - name: MARMOT_DATABASE_USER
               value: {{ .Values.cnpg.username | default "marmot" | quote }}
             - name: MARMOT_DATABASE_NAME
@@ -105,6 +112,10 @@ spec:
             - name: MARMOT_DATABASE_HOST
               value: {{ include "marmot.postgresqlName" . }}
             - name: MARMOT_DATABASE_PORT
+              value: "5432"
+            - name: MARMOT_DATABASE_DIRECT_HOST
+              value: {{ include "marmot.postgresqlName" . }}
+            - name: MARMOT_DATABASE_DIRECT_PORT
               value: "5432"
             - name: MARMOT_DATABASE_USER
               value: {{ .Values.postgresql.auth.username | quote }}
@@ -123,14 +134,14 @@ spec:
             - name: MARMOT_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "marmot.postgresqlSecretName" . }}
-                  key: {{ .Values.postgresql.auth.passwordKey }}
+                  name: {{ include "marmot.postgresqlSecretName" . | quote }}
+                  key: {{ .Values.postgresql.auth.passwordKey | quote }}
             {{- else if .Values.config.database.passwordSecretRef }}
             - name: MARMOT_DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.database.passwordSecretRef.name }}
-                  key: {{ .Values.config.database.passwordSecretRef.key }}
+                  name: {{ .Values.config.database.passwordSecretRef.name | quote }}
+                  key: {{ .Values.config.database.passwordSecretRef.key | quote }}
             {{- end }}
 
             # ---- Elasticsearch password (secret) ----
@@ -139,8 +150,8 @@ spec:
             - name: MARMOT_SEARCH_ELASTICSEARCH_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.config.search.elasticsearch.passwordSecretRef.name }}
-                  key: {{ .Values.config.search.elasticsearch.passwordSecretRef.key }}
+                  name: {{ .Values.config.search.elasticsearch.passwordSecretRef.name | quote }}
+                  key: {{ .Values.config.search.elasticsearch.passwordSecretRef.key | quote }}
             {{- end }}
             {{- end }}
 
@@ -152,8 +163,8 @@ spec:
             - name: MARMOT_AUTH_{{ $envName }}_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ $provider.clientSecretRef.name }}
-                  key: {{ $provider.clientSecretRef.key }}
+                  name: {{ $provider.clientSecretRef.name | quote }}
+                  key: {{ $provider.clientSecretRef.key | quote }}
             {{- end }}
             {{- end }}
 
@@ -169,8 +180,8 @@ spec:
             {{- end }}
             {{- end }}
 
-            {{- if and (include "marmot.serveEnabled" .) (not (hasKey (.Values.env | default dict) "MARMOT_QUERY_SERVE_REPLICA_ADDRESS")) }}
-            # ---- Address other replicas forward serving-plugin queries to ----
+            {{- if and (include "marmot.replicaAddress" .) (not (hasKey (.Values.env | default dict) "MARMOT_QUERY_SERVE_REPLICA_ADDRESS")) }}
+            # ---- Address other replicas forward tools and serving-plugin queries to ----
             - name: POD_IP
               valueFrom:
                 fieldRef:
@@ -181,7 +192,7 @@ spec:
 
             # ---- Additional environment variables ----
             {{- range $key, $value := .Values.env }}
-            - name: {{ $key }}
+            - name: {{ $key | quote }}
               value: {{ $value | quote }}
             {{- end }}
           volumeMounts:
@@ -197,6 +208,11 @@ spec:
             # plugin sockets and scratch space
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.config.auth.adminPasswordSecretRef }}
+            - name: admin-password
+              mountPath: /run/marmot
+              readOnly: true
+            {{- end }}
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -219,12 +235,22 @@ spec:
         - name: plugins
           {{- if include "marmot.pluginsPersistence" . }}
           persistentVolumeClaim:
-            claimName: {{ include "marmot.pluginsClaimName" . }}
+            claimName: {{ include "marmot.pluginsClaimName" . | quote }}
           {{- else }}
           emptyDir: {}
           {{- end }}
         - name: tmp
           emptyDir: {}
+        {{- with .Values.config.auth.adminPasswordSecretRef }}
+        - name: admin-password
+          secret:
+            secretName: {{ .name | quote }}
+            # Marmot reads it only while it still counts, and then says when it is missing, so a Secret deleted once admin has a password keeps no pod from starting
+            optional: true
+            items:
+              - key: {{ .key | quote }}
+                path: admin-password
+        {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

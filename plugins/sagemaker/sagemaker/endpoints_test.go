@@ -106,15 +106,13 @@ func TestDiscoverEndpoints_KeepsTheEndpointWhenItsConfigurationIsGone(t *testing
 	assert.NotContains(t, endpoint.Metadata, "variants")
 }
 
-func TestDiscoverEndpoints_SkipsAnEndpointItCannotDescribe(t *testing.T) {
+func TestDiscoverEndpoints_SendsTheNameOfAnEndpointItCannotDescribe(t *testing.T) {
 	fake := fullFake()
 	fake.endpoints = append(fake.endpoints, types.EndpointSummary{EndpointName: aws.String("ghost")})
 
 	result := discoverWith(t, fake, nil)
 
-	for _, a := range result.Assets {
-		assert.NotEqual(t, "ghost", *a.Name)
-	}
+	assert.Empty(t, assetNamed(t, result, "Endpoint", "ghost").Metadata)
 	assetNamed(t, result, "Endpoint", "churn-prod")
 }
 
@@ -133,6 +131,7 @@ func TestDiscoverEndpoints_FailureKeepsTheRestOfTheRun(t *testing.T) {
 	result := discoverWith(t, fake, nil)
 
 	assetNamed(t, result, "Model", "churn-xgb")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Endpoint", Reason: "The endpoints could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestVariantList_MarksAServerlessVariant(t *testing.T) {

@@ -9,6 +9,10 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 // TableFacts is what the catalog holds about a table outside the asset record: its owners' names and the columns people marked as personal data.
@@ -133,8 +137,19 @@ func columnFacts(columns []catalogColumn, marked []string, result []QueryColumn)
 		}
 	}
 	for _, name := range marked {
-		// A marker holds the field's dotted path; the top-level column is what a result returns.
+		if name == asset.WholeSchema {
+			for _, c := range columns {
+				add(c.name)
+			}
+			continue
+		}
+		// A marker holds the field's dotted path; the top-level column is what a result returns, and may have dots in its own name.
 		top, _, _ := strings.Cut(name, ".")
+		for _, c := range columns {
+			if len(c.name) > len(top) && (strings.EqualFold(c.name, name) || strings.HasPrefix(strings.ToLower(name), strings.ToLower(c.name)+".")) {
+				top = c.name
+			}
+		}
 		add(top)
 	}
 	slices.SortStableFunc(personal, func(a, b PersonalDataColumn) int {
@@ -149,6 +164,20 @@ func columnFacts(columns []catalogColumn, marked []string, result []QueryColumn)
 	return read, personal
 }
 
+// mergePersonalData adds the columns of more that are not in columns yet, and says a column was read when either does.
+func mergePersonalData(columns, more []PersonalDataColumn) []PersonalDataColumn {
+	out := slices.Clone(columns)
+	for _, c := range more {
+		i := slices.IndexFunc(out, func(o PersonalDataColumn) bool { return strings.EqualFold(o.Name, c.Name) })
+		if i < 0 {
+			out = append(out, c)
+		} else if c.Read {
+			out[i].Read = true
+		}
+	}
+	return out
+}
+
 func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) (map[string]TableFacts, error) {
 	out := map[string]TableFacts{}
 	if len(assetIDs) == 0 {
@@ -159,7 +188,7 @@ func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) 
 		FROM asset_owners ao
 		LEFT JOIN users u ON u.id = ao.user_id
 		LEFT JOIN teams t ON t.id = ao.team_id
-		WHERE ao.asset_id = ANY($1)
+		WHERE ao.asset_id = ANY($1) AND NOT `+ownership.ClosedSQL+`
 		ORDER BY ao.asset_id, (ao.team_id IS NULL), 2`, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("loading table owners: %w", err)
@@ -182,24 +211,20 @@ func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) 
 		return nil, err
 	}
 
-	rows, err = r.db.Query(ctx, `
-		SELECT asset_id, field_path FROM asset_field_annotations
-		WHERE asset_id = ANY($1) AND pii
-		ORDER BY asset_id, field_path`, assetIDs)
+	marked, err := assetdetail.NewStore(r.db).ListFieldAnnotationsOf(ctx, assetIDs)
 	if err != nil {
 		// Owners are still worth returning when the markers cannot be read.
 		log.Warn().Err(err).Msg("Failed to load personal data columns for query context")
 		return out, nil
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, path string
-		if err := rows.Scan(&id, &path); err != nil {
-			return nil, err
-		}
+	for id, marks := range marked {
 		f := out[id]
-		f.PersonalData = append(f.PersonalData, path)
+		for _, m := range marks {
+			if m.PII {
+				f.PersonalData = append(f.PersonalData, m.Path)
+			}
+		}
 		out[id] = f
 	}
-	return out, rows.Err()
+	return out, nil
 }

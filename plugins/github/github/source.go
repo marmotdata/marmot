@@ -17,6 +17,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. Whoever may open a repository reads all its texts, and a private one is only here when the pipeline chose it, so every text gets it.
+const openStatistic = "marmot.text.open"
+
 // tokenEnv is read when the config carries no token, so a runner can keep
 // the token in its environment and out of the pipeline file.
 const tokenEnv = "GITHUB_TOKEN"
@@ -68,7 +71,7 @@ type Config struct {
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private repositories" description:"Include private and internal repositories the token can read." default:"false"`
 	IncludeArchived bool     `json:"include_archived" group:"What to include" label:"Archived repositories" description:"Include archived repositories." default:"false" show_when:"connection:unset"`
 	IncludeReadme   bool     `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
-	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners to the owners of the catch-all * rule in its CODEOWNERS file." default:"false"`
+	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners to the owners of the catch-all * rule in its CODEOWNERS file." default:"true"`
 
 	IncludeBranches     bool   `json:"include_branches" group:"What to include" label:"Branches" description:"Discover the branches of each repository." default:"true"`
 	Branches            string `json:"branches,omitempty" group:"What to include" label:"Which branches" description:"Active covers the default branch, branches with an open pull request and branches with a recent commit. All covers every branch." default:"active" validate:"omitempty,oneof=active all" show_when:"include_branches:true"`
@@ -76,12 +79,15 @@ type Config struct {
 	IncludePullRequests bool   `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
 	IncludeIssues       bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
+	FindSources bool `json:"find_sources" group:"What to include" label:"Look for other sources in config files" description:"Read a short list of config files, such as Compose and Terraform files, to suggest other sources, keeping no passwords and no file text. Anyone who can see a repository in Marmot can see what was found in it." default:"true"`
+	// findSourcesSet says that the pipeline's config names find_sources. One from before the setting existed does not, and then only public repositories are read.
+	findSourcesSet bool
+
 	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Leave empty for github.com. For GitHub Enterprise Server, use https://<host>/api/v3."`
 
-	// Tools bounds what tools may change. A runner sets it in its own
-	// config, and tools never run from a pipeline, so the pipeline form
-	// does not show it; it stays in the spec so its fields are known.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the
+	// pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -260,11 +266,9 @@ func (c *Config) installation() bool {
 	return c.connected() || c.appMode()
 }
 
-// connected reports whether Marmot set the token from a Connect to GitHub
-// connection. The token then belongs to a GitHub App installation, which
-// someone granted exactly the repositories they want catalogued.
+// connected reports whether Marmot set the token from a Connect to GitHub connection. The token then belongs to a GitHub App installation, which someone granted exactly the repositories they want catalogued. Marmot deletes the connection when it sets the token, so what tells is an installation token together with the App it names.
 func (c *Config) connected() bool {
-	return c.Connection != ""
+	return c.AppSlug != "" && strings.HasPrefix(c.Token, installationTokenPrefix)
 }
 
 // installationToken reports whether token is a GitHub App installation's.
@@ -303,10 +307,7 @@ func (c *Config) inScope(r *repository) bool {
 	if len(c.Repositories) > 0 && !slices.Contains(c.Repositories, r.Name) {
 		return false
 	}
-	// A connected pipeline's installation holds only the repositories
-	// someone chose to grant it, private ones included, so choosing them
-	// again with include_private is not asked for.
-	if !r.isPublic() && !c.IncludePrivate && !c.connected() {
+	if c.leavesOutPrivate(r) {
 		return false
 	}
 	if r.Archived && !c.IncludeArchived {
@@ -319,6 +320,14 @@ func (c *Config) inScope(r *repository) bool {
 		return false
 	}
 	return c.filterAllows(c.Owner + "/" + r.Name)
+}
+
+// leavesOutPrivate reports whether a repository is left out for being private.
+// A connected pipeline's installation holds only the repositories someone
+// chose to grant it, private ones included, so choosing them again with
+// include_private is not asked for.
+func (c *Config) leavesOutPrivate(r *repository) bool {
+	return !r.isPublic() && !c.IncludePrivate && !c.connected()
 }
 
 // filterAllows applies the name filter Marmot itself applies to discovered
@@ -343,7 +352,7 @@ func (c *Config) filterAllows(name string) bool {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "github",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "GitHub",
 		Description:   "Discover repositories, branches, pull requests and issues from a GitHub organisation or user",
 		Icon:          "github",
@@ -381,7 +390,14 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
+	findSources := config.FindSources
 	pluginsdk.ApplyDefaults(config, rawConfig)
+	// The key is read in any case of letters, but the default only heeds the exact one, and a no must be heard however it is written.
+	for key, value := range rawConfig {
+		if strings.EqualFold(key, "find_sources") && value != nil {
+			config.FindSources, config.findSourcesSet = findSources, true
+		}
+	}
 	return config, nil
 }
 
@@ -433,15 +449,31 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	result := &pluginsdk.DiscoveryResult{}
+	for _, name := range config.Repositories {
+		if !slices.ContainsFunc(repos, func(r repository) bool { return strings.EqualFold(r.Name, name) }) {
+			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: config.AssetMRN(assetType, provider, config.Owner, name), Type: assetType, Reason: "Some repositories the pipeline names do not exist, or the token cannot see them. If one is gone, take it out of the pipeline."})
+		}
+	}
+	metadata := map[string]map[string]any{}
 	for _, r := range inScope {
 		d := details[r.Name]
 		asset, doc := describeRepository(ctx, c, config, r, d)
+		metadata[r.Name] = asset.Metadata
 		result.Assets = append(result.Assets, asset)
 		if doc != nil {
 			result.Documentation = append(result.Documentation, *doc)
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: doc.MRN, MetricName: openStatistic, Value: 1})
 		}
 		describeChildren(ctx, c, config, r, d, *asset.MRN, result)
 	}
+	addClues(ctx, c, config, inScope, details, metadata)
+	var private []string
+	for i := range repos {
+		if strings.EqualFold(repos[i].Owner.Login, config.Owner) && config.leavesOutPrivate(&repos[i]) {
+			private = append(private, config.AssetMRN(assetType, provider, config.Owner, repos[i].Name))
+		}
+	}
+	letGo(ctx, result, private)
 
 	log.Info().
 		Int("assets", len(result.Assets)).

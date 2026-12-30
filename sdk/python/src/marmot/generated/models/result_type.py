@@ -29,6 +29,7 @@ class ResultType(str, Enum):
     ResultTypeGlossary = "glossary"
     ResultTypeTeam = "team"
     ResultTypeDataProduct = "data_product"
+    ResultTypeTask = "task"
 
     @classmethod
     def from_json(cls, json_str: str) -> Self:

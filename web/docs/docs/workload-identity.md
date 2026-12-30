@@ -47,7 +47,7 @@ Marmot decides the audience, never the pipeline's settings. For a cloud it's the
 
 ## Ways a source uses it
 
-A plugin declares how its system takes the token, and the add source form offers **Marmot's identity** first wherever the plugin declares it:
+A plugin declares how its system takes the token, and the add source form offers **Marmot's identity** wherever the plugin declares it, for a database or a cloud service under **Other ways to sign in**:
 
 - **Your cloud swaps it for credentials.** Google Cloud, AWS and Azure exchange the token at their token service for a short-lived credential bound to the pipeline.
 - **Your cloud makes a database password with it.** On Amazon RDS, Cloud SQL and Azure, the cloud's credentials make a short-lived password for PostgreSQL, MySQL, MariaDB or SQL Server, sent over TLS.

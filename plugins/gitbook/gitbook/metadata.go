@@ -39,16 +39,17 @@ type SpaceFields struct {
 // PageFields represents GitBook page metadata fields
 // +marmot:metadata
 type PageFields struct {
-	PageID    string `json:"page_id" metadata:"page_id" description:"GitBook page ID, unique within its space"`
-	SpaceID   string `json:"space_id" metadata:"space_id" description:"ID of the space holding the page"`
-	Space     string `json:"space" metadata:"space" description:"Title of the space holding the page"`
-	Path      string `json:"path" metadata:"path" description:"Path of the page in its space"`
-	PageKind  string `json:"page_type" metadata:"page_type" description:"Kind of page: document, group (a heading that only holds pages) or computed (generated from a source)"`
-	ParentID  string `json:"parent_page_id" metadata:"parent_page_id" description:"ID of the page this one is nested under, if any"`
-	Hidden    bool   `json:"hidden" metadata:"hidden" description:"Whether the page is left out of the space's navigation"`
-	CreatedAt string `json:"created_at" metadata:"created_at" description:"When the page was first edited"`
-	UpdatedAt string `json:"updated_at" metadata:"updated_at" description:"When the page was last edited"`
-	URL       string `json:"url" metadata:"url" description:"Page URL in GitBook"`
+	PageID           string `json:"page_id" metadata:"page_id" description:"GitBook page ID, unique within its space"`
+	SpaceID          string `json:"space_id" metadata:"space_id" description:"ID of the space holding the page"`
+	Space            string `json:"space" metadata:"space" description:"Title of the space holding the page"`
+	Path             string `json:"path" metadata:"path" description:"Path of the page in its space"`
+	PageKind         string `json:"page_type" metadata:"page_type" description:"Kind of page: document, group (a heading that only holds pages) or computed (generated from a source)"`
+	ParentID         string `json:"parent_page_id" metadata:"parent_page_id" description:"ID of the page this one is nested under, if any"`
+	Hidden           bool   `json:"hidden" metadata:"hidden" description:"Whether the page is left out of the space's navigation"`
+	CreatedAt        string `json:"created_at" metadata:"created_at" description:"When the page was first edited"`
+	UpdatedAt        string `json:"updated_at" metadata:"updated_at" description:"When the page was last edited"`
+	URL              string `json:"url" metadata:"url" description:"Page URL in GitBook"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the page, and what opens it"`
 }
 
 // SiteFields represents GitBook site metadata fields

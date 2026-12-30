@@ -20,4 +20,4 @@ A destination cluster without an entry in `cluster_zones` carries its API server
 
 ## Limits
 
-A read that fails for any list fails the run, so a denied read never empties what the catalog holds. Redirects are not followed, so a token never leaves the configured server. A workflow the plugin submits carries the label `marmotdata.io/task-run`, and because Argo has nowhere to record who asked for a change, the task run and the person behind each write are written to the plugin's log.
+A read that fails for any list fails the run, so a denied read never empties what the catalog holds. Redirects are not followed, so a token never leaves the configured server. A workflow the plugin submits carries the label `marmotdata.io/task-run`, and because Argo has nowhere to record who asked for a change, the task run, chat turn or MCP call and the person behind each write are written to the plugin's log.

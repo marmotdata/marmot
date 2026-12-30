@@ -11,11 +11,12 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
-	// footerPrefix starts the line the plugin appends to every note it writes, naming the task run.
-	footerPrefix       = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// footerPrefix starts the line the plugin appends to every note it writes, naming what asked for it.
+	footerPrefix       = "\n\n[Posted by Marmot, "
 	defaultSearchLimit = 10
 	maxSnippetBytes    = 500
 )
@@ -51,6 +52,10 @@ type engine struct {
 	config *Config
 	acct   account
 	origin string
+	// open remembers whether what a folder holds may be read, by the folder's ID.
+	open map[int64]bool
+	// refused says whether Freshdesk did not let the key read one of those folders.
+	refused bool
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -60,11 +65,11 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 	}
 	// The SDK has already refused an origin that is not printable ASCII without spaces, so it cannot split the header.
 	c := s.newAPIClient(ctx, config, fmt.Sprintf("marmot-plugin-freshdesk/tools (origin %s)", origin))
-	return &engine{c: c, config: config, acct: acct, origin: origin}, nil
+	return &engine{c: c, config: config, acct: acct, origin: origin, open: map[int64]bool{}}, nil
 }
 
 func (e *engine) footer() string {
-	return footerPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return footerPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -159,7 +164,7 @@ func ticketPath(tid string) string { return "/api/v2/tickets/" + url.PathEscape(
 func (e *engine) scopedTicket(ctx context.Context, tid string) (ticket, error) {
 	var t ticket
 	if err := e.c.get(ctx, endpoint(e.acct.base, ticketPath(tid), nil), &t); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
 			return t, fmt.Errorf("ticket %s: %w", tid, ErrNotFound)
 		}
 		return t, err
@@ -263,6 +268,37 @@ type solution struct {
 
 func articlePath(aid string) string { return "/api/v2/solutions/articles/" + url.PathEscape(aid) }
 
+// mayRead reports whether what a folder holds may be read: tools.folders names the folder, or everyone may see it and those it is in up to a category or a named one.
+func (e *engine) mayRead(ctx context.Context, folderID int64) (bool, error) {
+	var below []int64
+	open := false
+	for next := folderID; len(below) < maxFolderDepth; {
+		known, ok := e.open[next]
+		if ok || e.config.Tools.allowedFolder(next) {
+			open = known || !ok
+			break
+		}
+		below = append(below, next)
+		var f folder
+		if err := e.c.get(ctx, endpoint(e.acct.base, "/api/v2/solutions/folders/"+id(next), nil), &f); statusOf(err) == http.StatusForbidden {
+			e.refused = true
+		} else if err != nil && statusOf(err) != http.StatusNotFound {
+			return false, fmt.Errorf("reading who may see a solution folder: %w", err)
+		}
+		if f.ID != next || !f.open() {
+			break
+		}
+		if next = derefID(f.ParentFolderID); next == 0 {
+			open = true
+			break
+		}
+	}
+	for _, f := range below {
+		e.open[f] = open
+	}
+	return open, nil
+}
+
 func (e *engine) updateArticle(ctx context.Context, req pluginsdk.ToolRequest) (*prepared, error) {
 	aid := req.StringParam("article_id")
 	var a solution
@@ -276,6 +312,11 @@ func (e *engine) updateArticle(ctx context.Context, req pluginsdk.ToolRequest) (
 		return nil, fmt.Errorf("article %s: %w", aid, ErrNotFound)
 	}
 	if !e.config.Tools.allowedFolder(a.FolderID) {
+		if open, err := e.mayRead(ctx, a.FolderID); err != nil {
+			return nil, err
+		} else if !open || a.Status != articlePublished {
+			return nil, fmt.Errorf("article %s: %w", aid, ErrNotFound)
+		}
 		return nil, fmt.Errorf("article %s is in a folder that is %w: allow it in tools.folders", aid, ErrOutOfScope)
 	}
 	if len(a.Description) > pluginsdk.MaxLongStringParamLength || len(oneLine(a.Title)) > maxTitle {
@@ -333,6 +374,11 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if r.Status != articlePublished || r.ID == 0 {
 			continue
 		}
+		if open, err := e.mayRead(ctx, r.FolderID); err != nil {
+			return nil, err
+		} else if !open {
+			continue
+		}
 		text := r.DescriptionText
 		if text == "" {
 			text = htmlToText(r.Description)
@@ -342,6 +388,10 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			"url": endpoint(e.acct.base, "/support/solutions/articles/"+id(r.ID), nil).String(), "tags": r.Tags,
 			"snippet": capText(oneLine(text), maxSnippetBytes), "updated_at": r.UpdatedAt,
 		})
+	}
+	if e.refused {
+		// The answer does not say so, since that would tell of a match in a folder the key may not read.
+		log.Warn().Msg("Freshdesk did not let the key read a solution folder, so a search left out what it found there. It needs the API key of an agent who may see the solution folders")
 	}
 	raw, err := json.Marshal(map[string]any{"query": req.StringParam("query"), "articles": list})
 	if err != nil {

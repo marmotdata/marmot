@@ -35,11 +35,13 @@ class TestFacets(unittest.TestCase):
             return Facets(
                 asset_types = [
                     marmot.generated.models.facet_value.FacetValue(
+                        at_least = True,
                         count = 56,
                         value = '', )
                     ],
                 owners = [
                     marmot.generated.models.owner_facet_value.OwnerFacetValue(
+                        at_least = True,
                         count = 56,
                         kind = '',
                         label = '',
@@ -47,17 +49,22 @@ class TestFacets(unittest.TestCase):
                     ],
                 providers = [
                     marmot.generated.models.facet_value.FacetValue(
+                        at_least = True,
                         count = 56,
                         value = '', )
                     ],
                 tags = [
                     marmot.generated.models.facet_value.FacetValue(
+                        at_least = True,
                         count = 56,
                         value = '', )
                     ],
                 types = {
                     'key' : 56
-                    }
+                    },
+                types_at_least = [
+                    'asset'
+                    ]
             )
         else:
             return Facets(

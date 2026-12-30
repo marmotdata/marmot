@@ -17,20 +17,28 @@ __version__ = "1.0.0"
 
 # Define package exports
 __all__ = [
+    "ActionsApi",
     "AdminApi",
     "AgentsApi",
+    "AnswersApi",
     "AssetRulesApi",
     "AssetsApi",
+    "AssistantApi",
     "AuthApi",
+    "ChatApi",
     "DocsApi",
     "GlossaryApi",
     "IngestionApi",
     "KnowledgeApi",
+    "LandApi",
     "LineageApi",
     "McpApi",
     "MetricsApi",
+    "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
+    "PagesApi",
+    "PipelineToolsApi",
     "PipelinesApi",
     "PluginsApi",
     "ProductsApi",
@@ -40,6 +48,7 @@ __all__ = [
     "SearchApi",
     "ServiceAccountsApi",
     "SsoApi",
+    "TasksApi",
     "TeamsApi",
     "UiApi",
     "UsersApi",
@@ -56,6 +65,25 @@ __all__ = [
     "APIKey",
     "AWSCredentialStatus",
     "AcceptInviteRequest",
+    "ActionsAccount",
+    "ActionsApproval",
+    "ActionsApproverRecord",
+    "ActionsApproverRef",
+    "ActionsAuthor",
+    "ActionsCard",
+    "ActionsCardAsset",
+    "ActionsDependents",
+    "ActionsEvent",
+    "ActionsEvidence",
+    "ActionsLogVerification",
+    "ActionsPlan",
+    "ActionsReason",
+    "ActionsResult",
+    "ActionsRunAs",
+    "ActionsSettings",
+    "ActionsStandingRule",
+    "ActionsTool",
+    "ActionsUndoCall",
     "ActivityResponse",
     "AddAssetOwnerRequest",
     "AddDataProductAssetsRequest",
@@ -64,15 +92,39 @@ __all__ = [
     "AddTermsRequest",
     "AgentRun",
     "AggregatedMetric",
+    "AllowedOption",
+    "Answer",
+    "AnswerCount",
+    "AnswerList",
+    "AnswerNext",
+    "AnswerNotFound",
+    "AnswerNotLooked",
+    "AnswerRun",
+    "AnswerSentence",
+    "AnswerSource",
+    "AnswerThing",
+    "AnswersQuestion",
     "ApproveCommunityPluginRequest",
+    "ApproveToolActionRequest",
     "Asset",
     "AssetContribution",
     "AssetContributionFields",
     "AssetCount",
+    "AssetDocumentation",
     "AssetExternalLink",
+    "AssetHeldBy",
     "AssetIdentityResponse",
+    "AssetLink",
+    "AssetLinkAnswer",
+    "AssetLinkDoubt",
+    "AssetLinkPipeline",
+    "AssetLinkPlace",
+    "AssetLinks",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
+    "AssetReplaced",
+    "AssetReplacedBy",
+    "AssetResponse",
     "AssetRule",
     "AssetRuleAsset",
     "AssetRuleAssetsResponse",
@@ -86,6 +138,7 @@ __all__ = [
     "AssetTermLink",
     "AssetTermLinkField",
     "AssetTermLinkGroup",
+    "AssetToolList",
     "AssetTypeSummary",
     "AssetWriterInfo",
     "AssetsByOwnerResponse",
@@ -94,6 +147,26 @@ __all__ = [
     "AssetsByTypeResponse",
     "AssetsOwnedResponse",
     "AssetsWithSchemasResponse",
+    "AssistantAction",
+    "AssistantChangeDisplay",
+    "AssistantChart",
+    "AssistantChartOther",
+    "AssistantClearResult",
+    "AssistantConversation",
+    "AssistantConversationDetail",
+    "AssistantConversationList",
+    "AssistantDecisionRequest",
+    "AssistantErrorResponse",
+    "AssistantFieldChange",
+    "AssistantHeldModel",
+    "AssistantMessage",
+    "AssistantPageContext",
+    "AssistantQueryCard",
+    "AssistantRenameRequest",
+    "AssistantSendRequest",
+    "AssistantSettings",
+    "AssistantStatus",
+    "AssistantUndoRequest",
     "AuthConfig",
     "AvailableFilters",
     "BannerResponse",
@@ -107,8 +180,34 @@ __all__ = [
     "BatchGetAssetsResponse",
     "BatchLineageResult",
     "Bucket",
+    "ChatAccountLink",
+    "ChatChannel",
+    "ChatChannels",
+    "ChatCheck",
+    "ChatConnection",
+    "ChatConnections",
+    "ChatDestinationDetails",
+    "ChatDestinationInput",
+    "ChatDestinations",
+    "ChatLinkCode",
+    "ChatLinkCodeRequest",
+    "ChatLinkURL",
+    "ChatLinkedUser",
+    "ChatLinkedUsers",
+    "ChatLinks",
+    "ChatPlatform",
+    "ChatPlatformStatus",
+    "ChatPlatforms",
+    "ChatSettings",
+    "ChatStatus",
+    "ChatTestRequest",
+    "ChatWorkspace",
+    "ChatWorkspaces",
+    "CheckPipelineToolsRequest",
     "CheckPluginVersionsResponse",
+    "CodedError",
     "ColumnEdge",
+    "ColumnFact",
     "CommunityAllowanceNeedsRequest",
     "CommunityAllowancesRequest",
     "CommunityPluginAllowance",
@@ -134,6 +233,7 @@ __all__ = [
     "CommunityRegistryResponse",
     "CommunityRegistryVersion",
     "CompleteRunRequest",
+    "ConnectChatRequest",
     "ConnectedApp",
     "ConnectedAppsResponse",
     "ConnectionTestResult",
@@ -155,6 +255,38 @@ __all__ = [
     "CreateTermRequest",
     "CreateUserInput",
     "CurrentUser",
+    "DataPage",
+    "DataPageBrand",
+    "DataPageBrandFound",
+    "DataPageBrandReadRequest",
+    "DataPageBrandSet",
+    "DataPageChangeRequest",
+    "DataPageEdit",
+    "DataPageError",
+    "DataPageLink",
+    "DataPageLinkRefusal",
+    "DataPageLinkRequest",
+    "DataPageLinksRequest",
+    "DataPageList",
+    "DataPageLogo",
+    "DataPageMade",
+    "DataPageMadeLink",
+    "DataPageMakeRequest",
+    "DataPageMissing",
+    "DataPageOpen",
+    "DataPageOpenPages",
+    "DataPageOutside",
+    "DataPagePart",
+    "DataPagePartEdit",
+    "DataPagePeople",
+    "DataPageShare",
+    "DataPageShareRequest",
+    "DataPageShared",
+    "DataPageSharing",
+    "DataPageSharingLink",
+    "DataPageSomeone",
+    "DataPageSummary",
+    "DataPageWas",
     "DataProduct",
     "DataProductAssetsResult",
     "DataProductFacets",
@@ -173,6 +305,7 @@ __all__ = [
     "DataProductTagFacet",
     "DataProductTypeCount",
     "Dataset",
+    "DenyToolActionRequest",
     "DestroyRunResponse",
     "DocsCreatePageRequest",
     "DocsEntityType",
@@ -189,6 +322,7 @@ __all__ = [
     "Documentation",
     "DocumentationCreateRequest",
     "DocumentationResult",
+    "EnrichedExternalLink",
     "Environment",
     "ErrorResponse",
     "FacetValue",
@@ -197,6 +331,10 @@ __all__ = [
     "FieldAnnotationInput",
     "FieldAnnotationTerm",
     "FieldAnnotationsResponse",
+    "FirstQuestion",
+    "FirstQuestionsResponse",
+    "FoundModel",
+    "FoundModels",
     "GetMetricsRequest",
     "GetMetricsResponse",
     "GetRuns200Response",
@@ -206,8 +344,15 @@ __all__ = [
     "GlossarySuggestedAsset",
     "GlossarySuggestedAssetsResponse",
     "GlossaryTerm",
+    "HealthReport",
+    "HealthSource",
+    "HealthStatement",
     "HistogramBucket",
     "HistogramResponse",
+    "HomeFailedJob",
+    "HomeNeed",
+    "HomeNeedCount",
+    "HomeNeeds",
     "HostIdentities",
     "HostIdentity",
     "IdentityPreviewRequest",
@@ -219,10 +364,17 @@ __all__ = [
     "JobRun",
     "KnowledgeAboutItem",
     "KnowledgeAboutPage",
+    "KnowledgeAnswerRequest",
     "KnowledgeAssetRef",
+    "KnowledgeCheck",
+    "KnowledgeCheckInput",
+    "KnowledgeConfirmation",
     "KnowledgeCounts",
+    "KnowledgeCreateRequest",
     "KnowledgeEntriesResponse",
     "KnowledgeEntry",
+    "KnowledgeEntryExistsResponse",
+    "KnowledgeEntryOwner",
     "KnowledgeField",
     "KnowledgeFieldType",
     "KnowledgeKind",
@@ -231,6 +383,7 @@ __all__ = [
     "KnowledgeLinkInput",
     "KnowledgeLinkPage",
     "KnowledgeOption",
+    "KnowledgeOrigin",
     "KnowledgeOwner",
     "KnowledgeRelation",
     "KnowledgeReviewedRequest",
@@ -243,13 +396,31 @@ __all__ = [
     "KnowledgeSummary",
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
+    "KnownJoin",
+    "LandMore",
+    "LandOverview",
+    "LandPlace",
+    "LandPlaceDetails",
+    "LandReads",
+    "LandThing",
+    "LandUnclear",
+    "LandWhere",
+    "LandWhereabouts",
+    "Learned",
+    "LearnedItem",
+    "LearnedJoins",
+    "LearnedNow",
+    "LessSafeSetting",
+    "LimitErrorResponse",
     "LineageEdge",
     "LineageNode",
     "LineageResponse",
     "LineageResult",
     "LineageRun",
+    "LinkedAsset",
     "ListJobRunsResponse",
     "ListMembersResponse",
+    "ListModelsResponse",
     "ListPluginsResponse",
     "ListRecentResponse",
     "ListSSOMappingsResponse",
@@ -258,22 +429,63 @@ __all__ = [
     "ListSchedulesResponse",
     "ListTeamsResponse",
     "ListUsersResponse",
+    "LocalRunnerState",
+    "LocalrunnerAuditFault",
+    "LocalrunnerProblem",
     "LoginRequest",
     "MRNParts",
+    "MeasuredValue",
     "MergeAssetRequest",
     "MessageResponse",
     "MetadataFieldSuggestion",
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "MissingAssets",
+    "MissingInside",
+    "MissingType",
+    "ModelAPIKeySource",
+    "ModelAgentUsage",
+    "ModelConnection",
+    "ModelConnectionInput",
+    "ModelConnectionUsage",
+    "ModelDefaultPrices",
+    "ModelDefaults",
+    "ModelDefaultsState",
+    "ModelLocationSuggestion",
+    "ModelLongPrompt",
+    "ModelProtocol",
+    "ModelSensitiveDataRequest",
+    "ModelSensitiveDataState",
+    "ModelSlotUsage",
+    "ModelTestResult",
+    "ModelUsageResponse",
+    "ModelUsageTotal",
+    "ModelUseUsage",
+    "ModelWorkloadIdentity",
+    "NotPeopleRequest",
+    "NotRead",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
+    "OfferedModel",
+    "OfferedModels",
+    "OfferedModelsRequest",
     "OwnerFacetValue",
     "OwnerRequest",
     "Permission",
+    "PersonalColumn",
     "PinPluginVersionRequest",
     "PipelineIdentity",
+    "PipelineTool",
+    "PipelineToolRepositories",
+    "PipelineToolRepositoriesRequest",
+    "PipelineToolRepository",
+    "PipelineToolRepositoryProblem",
+    "PipelineTools",
+    "PipelineToolsList",
+    "PipelineTrigger",
+    "PipelineTriggerSettings",
     "PluginAdvisory",
     "PluginIndexStatus",
     "PluginInfo",
@@ -286,17 +498,21 @@ __all__ = [
     "PluginsdkAssetSchema",
     "PluginsdkCapability",
     "PluginsdkConfigField",
+    "PluginsdkEvidence",
     "PluginsdkFederatedSignIn",
     "PluginsdkFieldOption",
     "PluginsdkFieldType",
     "PluginsdkFileAccess",
     "PluginsdkFileRule",
     "PluginsdkHostSignIn",
-    "PluginsdkIdentityScope",
+    "PluginsdkIdentifier",
+    "PluginsdkIdentifierKind",
     "PluginsdkNetworkRule",
     "PluginsdkParamType",
     "PluginsdkPermissionGrowth",
     "PluginsdkPermissions",
+    "PluginsdkPointer",
+    "PluginsdkRelation",
     "PluginsdkResources",
     "PluginsdkReversibility",
     "PluginsdkRiskTier",
@@ -314,6 +530,8 @@ __all__ = [
     "PluginserveServedTools",
     "PluginserveToolSummary",
     "PluginserveTriggerSummary",
+    "PointedFrom",
+    "PointingTable",
     "PreviewRequest",
     "ProductImageMeta",
     "ProfileRoleSource",
@@ -350,9 +568,17 @@ __all__ = [
     "RecordRunRequest",
     "ReindexAcceptedResponse",
     "ReindexStatusResponse",
+    "RejectToolActionRequest",
     "RelatedTermsResponse",
+    "RemoveMissingResponse",
     "RemoveTermRequest",
+    "RenameTaskRequest",
+    "RenewRunRequest",
     "ReorderDataProductRulesRequest",
+    "RepeatConfirmed",
+    "RepeatedNumber",
+    "RepeatedRows",
+    "ReplacedByRequest",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
     "ResolveMRNResponse",
@@ -382,17 +608,26 @@ __all__ = [
     "SandboxNeed",
     "SavedQuery",
     "SavedQueryInput",
+    "SayPlaceRequest",
     "Schedule",
+    "SearchMatchedPassage",
     "SearchOwnersResponse",
     "SearchResponse",
     "SearchResultOwner",
+    "SearchResultSpan",
     "ServeKeyGeneration",
     "ServeRotateKeysRequest",
     "ServiceAccount",
     "ServiceAccountAPIKey",
     "ServiceAccountAgentRef",
+    "SetPipelineToolsRequest",
     "SetPluginVersionRequest",
+    "SetupRequest",
     "SignInSettings",
+    "SourceSuggestion",
+    "SourceSuggestionSeen",
+    "SourceSuggestionsResponse",
+    "SourceUnavailableResponse",
     "StaleAsset",
     "StaleAssetList",
     "StartRunRequest",
@@ -405,25 +640,111 @@ __all__ = [
     "StepUpSSOResponse",
     "StepUpTOTPRequest",
     "StepUpTokenResponse",
+    "SuggestModelLocationRequest",
     "SysinfoBuild",
     "SysinfoDatabase",
     "SystemResponse",
     "SystemSearchIndex",
+    "TableFactTurnedOff",
+    "TableFacts",
+    "TableFactsResponse",
+    "TablePeople",
+    "TableReference",
+    "TableUncounted",
     "TagRequest",
+    "TaskActionBinding",
+    "TaskActionParamNarrowing",
+    "TaskActionSpec",
+    "TaskAlertLabelMatcher",
+    "TaskAlertSource",
+    "TaskAlertSourceInput",
+    "TaskAlertSourceList",
+    "TaskAlertSourceSecret",
+    "TaskApprover",
+    "TaskCapabilitiesWithOptions",
+    "TaskCapabilityOptions",
+    "TaskDraft",
+    "TaskDraftAction",
+    "TaskDraftCurrent",
+    "TaskDraftInput",
+    "TaskDraftModel",
+    "TaskDraftQuestion",
+    "TaskEventCondition",
+    "TaskEventFilter",
+    "TaskEventFilters",
+    "TaskEventSource",
+    "TaskEventSourceInstance",
+    "TaskEventSources",
+    "TaskEventSpec",
+    "TaskEventTrigger",
+    "TaskInput",
+    "TaskKnowledgeUsed",
+    "TaskLimitUsage",
+    "TaskLimits",
+    "TaskList",
+    "TaskMonth",
+    "TaskOptions",
+    "TaskOverview",
+    "TaskOverviewNext",
+    "TaskOverviewRun",
+    "TaskOverviewWaiting",
+    "TaskOwner",
+    "TaskPausedFor",
+    "TaskProposalList",
+    "TaskReach",
+    "TaskReasonRequest",
+    "TaskRefusal",
+    "TaskReportsTo",
+    "TaskResult",
+    "TaskResultFigure",
+    "TaskResultQuery",
+    "TaskResultTable",
+    "TaskRun",
+    "TaskRunAs",
+    "TaskRunCounts",
+    "TaskRunList",
+    "TaskRunOptions",
+    "TaskRunStep",
+    "TaskRunWithOptions",
+    "TaskServedActions",
+    "TaskSourceActions",
+    "TaskSwitchOn",
+    "TaskSystem",
+    "TaskTakeover",
+    "TaskTrigger",
+    "TaskTriggerSpec",
+    "TaskUnknownChange",
+    "TaskUsage",
+    "TaskWebhookAccepted",
+    "TaskWithOptions",
     "Team",
     "TeamMemberWithUser",
     "TeamOwner",
     "TeamSummary",
     "TestConnectionRequest",
     "TestConnectionResponse",
+    "TestModelRequest",
+    "TestedKey",
     "TokenExchangeResponse",
     "TokenResponse",
+    "ToolAction",
+    "ToolActionEventList",
+    "ToolActionList",
+    "ToolActionLogPage",
+    "ToolActionOptions",
+    "ToolActionRuleList",
+    "ToolActionSettingsRequest",
     "ToolCall",
     "ToolCallPayload",
     "TotalAssetsResponse",
+    "TrustedCertificate",
     "UIConfigResponse",
+    "UntrustedCertificate",
     "UpdateAssetRequest",
     "UpdateAssetRuleRequest",
+    "UpdateChatConnectionRequest",
+    "UpdateChatDestinationRequest",
+    "UpdateChatSettingsRequest",
     "UpdateCommunityPluginRequest",
     "UpdateDataProductRequest",
     "UpdateMemberRoleRequest",
@@ -452,6 +773,7 @@ __all__ = [
     "ValidateRoleResponse",
     "ValidationErrorDetail",
     "ValidationErrorResponse",
+    "VerifyChatRequest",
     "WorkloadIdentity",
     "WorkloadIdentityKey",
     "WorkloadIdentityRotateRequest",
@@ -465,20 +787,28 @@ import typing as _typing
 
 if _typing.TYPE_CHECKING:
     # import apis into sdk package
+    from marmot.generated.api.actions_api import ActionsApi as ActionsApi
     from marmot.generated.api.admin_api import AdminApi as AdminApi
     from marmot.generated.api.agents_api import AgentsApi as AgentsApi
+    from marmot.generated.api.answers_api import AnswersApi as AnswersApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi as AssetRulesApi
     from marmot.generated.api.assets_api import AssetsApi as AssetsApi
+    from marmot.generated.api.assistant_api import AssistantApi as AssistantApi
     from marmot.generated.api.auth_api import AuthApi as AuthApi
+    from marmot.generated.api.chat_api import ChatApi as ChatApi
     from marmot.generated.api.docs_api import DocsApi as DocsApi
     from marmot.generated.api.glossary_api import GlossaryApi as GlossaryApi
     from marmot.generated.api.ingestion_api import IngestionApi as IngestionApi
     from marmot.generated.api.knowledge_api import KnowledgeApi as KnowledgeApi
+    from marmot.generated.api.land_api import LandApi as LandApi
     from marmot.generated.api.lineage_api import LineageApi as LineageApi
     from marmot.generated.api.mcp_api import McpApi as McpApi
     from marmot.generated.api.metrics_api import MetricsApi as MetricsApi
+    from marmot.generated.api.models_api import ModelsApi as ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi as NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi as OwnersApi
+    from marmot.generated.api.pages_api import PagesApi as PagesApi
+    from marmot.generated.api.pipeline_tools_api import PipelineToolsApi as PipelineToolsApi
     from marmot.generated.api.pipelines_api import PipelinesApi as PipelinesApi
     from marmot.generated.api.plugins_api import PluginsApi as PluginsApi
     from marmot.generated.api.products_api import ProductsApi as ProductsApi
@@ -488,6 +818,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.search_api import SearchApi as SearchApi
     from marmot.generated.api.service_accounts_api import ServiceAccountsApi as ServiceAccountsApi
     from marmot.generated.api.sso_api import SsoApi as SsoApi
+    from marmot.generated.api.tasks_api import TasksApi as TasksApi
     from marmot.generated.api.teams_api import TeamsApi as TeamsApi
     from marmot.generated.api.ui_api import UiApi as UiApi
     from marmot.generated.api.users_api import UsersApi as UsersApi
@@ -514,6 +845,33 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.accept_invite_request import (
         AcceptInviteRequest as AcceptInviteRequest,
     )
+    from marmot.generated.models.actions_account import ActionsAccount as ActionsAccount
+    from marmot.generated.models.actions_approval import ActionsApproval as ActionsApproval
+    from marmot.generated.models.actions_approver_record import (
+        ActionsApproverRecord as ActionsApproverRecord,
+    )
+    from marmot.generated.models.actions_approver_ref import (
+        ActionsApproverRef as ActionsApproverRef,
+    )
+    from marmot.generated.models.actions_author import ActionsAuthor as ActionsAuthor
+    from marmot.generated.models.actions_card import ActionsCard as ActionsCard
+    from marmot.generated.models.actions_card_asset import ActionsCardAsset as ActionsCardAsset
+    from marmot.generated.models.actions_dependents import ActionsDependents as ActionsDependents
+    from marmot.generated.models.actions_event import ActionsEvent as ActionsEvent
+    from marmot.generated.models.actions_evidence import ActionsEvidence as ActionsEvidence
+    from marmot.generated.models.actions_log_verification import (
+        ActionsLogVerification as ActionsLogVerification,
+    )
+    from marmot.generated.models.actions_plan import ActionsPlan as ActionsPlan
+    from marmot.generated.models.actions_reason import ActionsReason as ActionsReason
+    from marmot.generated.models.actions_result import ActionsResult as ActionsResult
+    from marmot.generated.models.actions_run_as import ActionsRunAs as ActionsRunAs
+    from marmot.generated.models.actions_settings import ActionsSettings as ActionsSettings
+    from marmot.generated.models.actions_standing_rule import (
+        ActionsStandingRule as ActionsStandingRule,
+    )
+    from marmot.generated.models.actions_tool import ActionsTool as ActionsTool
+    from marmot.generated.models.actions_undo_call import ActionsUndoCall as ActionsUndoCall
     from marmot.generated.models.activity_response import ActivityResponse as ActivityResponse
     from marmot.generated.models.add_asset_owner_request import (
         AddAssetOwnerRequest as AddAssetOwnerRequest,
@@ -528,8 +886,23 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.add_terms_request import AddTermsRequest as AddTermsRequest
     from marmot.generated.models.agent_run import AgentRun as AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric as AggregatedMetric
+    from marmot.generated.models.allowed_option import AllowedOption as AllowedOption
+    from marmot.generated.models.answer import Answer as Answer
+    from marmot.generated.models.answer_count import AnswerCount as AnswerCount
+    from marmot.generated.models.answer_list import AnswerList as AnswerList
+    from marmot.generated.models.answer_next import AnswerNext as AnswerNext
+    from marmot.generated.models.answer_not_found import AnswerNotFound as AnswerNotFound
+    from marmot.generated.models.answer_not_looked import AnswerNotLooked as AnswerNotLooked
+    from marmot.generated.models.answer_run import AnswerRun as AnswerRun
+    from marmot.generated.models.answer_sentence import AnswerSentence as AnswerSentence
+    from marmot.generated.models.answer_source import AnswerSource as AnswerSource
+    from marmot.generated.models.answer_thing import AnswerThing as AnswerThing
+    from marmot.generated.models.answers_question import AnswersQuestion as AnswersQuestion
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest as ApproveCommunityPluginRequest,
+    )
+    from marmot.generated.models.approve_tool_action_request import (
+        ApproveToolActionRequest as ApproveToolActionRequest,
     )
     from marmot.generated.models.asset import Asset as Asset
     from marmot.generated.models.asset_contribution import AssetContribution as AssetContribution
@@ -537,16 +910,27 @@ if _typing.TYPE_CHECKING:
         AssetContributionFields as AssetContributionFields,
     )
     from marmot.generated.models.asset_count import AssetCount as AssetCount
+    from marmot.generated.models.asset_documentation import AssetDocumentation as AssetDocumentation
     from marmot.generated.models.asset_external_link import AssetExternalLink as AssetExternalLink
+    from marmot.generated.models.asset_held_by import AssetHeldBy as AssetHeldBy
     from marmot.generated.models.asset_identity_response import (
         AssetIdentityResponse as AssetIdentityResponse,
     )
+    from marmot.generated.models.asset_link import AssetLink as AssetLink
+    from marmot.generated.models.asset_link_answer import AssetLinkAnswer as AssetLinkAnswer
+    from marmot.generated.models.asset_link_doubt import AssetLinkDoubt as AssetLinkDoubt
+    from marmot.generated.models.asset_link_pipeline import AssetLinkPipeline as AssetLinkPipeline
+    from marmot.generated.models.asset_link_place import AssetLinkPlace as AssetLinkPlace
+    from marmot.generated.models.asset_links import AssetLinks as AssetLinks
     from marmot.generated.models.asset_owner_message_response import (
         AssetOwnerMessageResponse as AssetOwnerMessageResponse,
     )
     from marmot.generated.models.asset_owners_response import (
         AssetOwnersResponse as AssetOwnersResponse,
     )
+    from marmot.generated.models.asset_replaced import AssetReplaced as AssetReplaced
+    from marmot.generated.models.asset_replaced_by import AssetReplacedBy as AssetReplacedBy
+    from marmot.generated.models.asset_response import AssetResponse as AssetResponse
     from marmot.generated.models.asset_rule import AssetRule as AssetRule
     from marmot.generated.models.asset_rule_asset import AssetRuleAsset as AssetRuleAsset
     from marmot.generated.models.asset_rule_assets_response import (
@@ -574,6 +958,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_term_link_group import (
         AssetTermLinkGroup as AssetTermLinkGroup,
     )
+    from marmot.generated.models.asset_tool_list import AssetToolList as AssetToolList
     from marmot.generated.models.asset_type_summary import AssetTypeSummary as AssetTypeSummary
     from marmot.generated.models.asset_writer_info import AssetWriterInfo as AssetWriterInfo
     from marmot.generated.models.assets_by_owner_response import (
@@ -593,6 +978,56 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.assets_with_schemas_response import (
         AssetsWithSchemasResponse as AssetsWithSchemasResponse,
+    )
+    from marmot.generated.models.assistant_action import AssistantAction as AssistantAction
+    from marmot.generated.models.assistant_change_display import (
+        AssistantChangeDisplay as AssistantChangeDisplay,
+    )
+    from marmot.generated.models.assistant_chart import AssistantChart as AssistantChart
+    from marmot.generated.models.assistant_chart_other import (
+        AssistantChartOther as AssistantChartOther,
+    )
+    from marmot.generated.models.assistant_clear_result import (
+        AssistantClearResult as AssistantClearResult,
+    )
+    from marmot.generated.models.assistant_conversation import (
+        AssistantConversation as AssistantConversation,
+    )
+    from marmot.generated.models.assistant_conversation_detail import (
+        AssistantConversationDetail as AssistantConversationDetail,
+    )
+    from marmot.generated.models.assistant_conversation_list import (
+        AssistantConversationList as AssistantConversationList,
+    )
+    from marmot.generated.models.assistant_decision_request import (
+        AssistantDecisionRequest as AssistantDecisionRequest,
+    )
+    from marmot.generated.models.assistant_error_response import (
+        AssistantErrorResponse as AssistantErrorResponse,
+    )
+    from marmot.generated.models.assistant_field_change import (
+        AssistantFieldChange as AssistantFieldChange,
+    )
+    from marmot.generated.models.assistant_held_model import (
+        AssistantHeldModel as AssistantHeldModel,
+    )
+    from marmot.generated.models.assistant_message import AssistantMessage as AssistantMessage
+    from marmot.generated.models.assistant_page_context import (
+        AssistantPageContext as AssistantPageContext,
+    )
+    from marmot.generated.models.assistant_query_card import (
+        AssistantQueryCard as AssistantQueryCard,
+    )
+    from marmot.generated.models.assistant_rename_request import (
+        AssistantRenameRequest as AssistantRenameRequest,
+    )
+    from marmot.generated.models.assistant_send_request import (
+        AssistantSendRequest as AssistantSendRequest,
+    )
+    from marmot.generated.models.assistant_settings import AssistantSettings as AssistantSettings
+    from marmot.generated.models.assistant_status import AssistantStatus as AssistantStatus
+    from marmot.generated.models.assistant_undo_request import (
+        AssistantUndoRequest as AssistantUndoRequest,
     )
     from marmot.generated.models.auth_config import AuthConfig as AuthConfig
     from marmot.generated.models.available_filters import AvailableFilters as AvailableFilters
@@ -623,10 +1058,46 @@ if _typing.TYPE_CHECKING:
         BatchLineageResult as BatchLineageResult,
     )
     from marmot.generated.models.bucket import Bucket as Bucket
+    from marmot.generated.models.chat_account_link import ChatAccountLink as ChatAccountLink
+    from marmot.generated.models.chat_channel import ChatChannel as ChatChannel
+    from marmot.generated.models.chat_channels import ChatChannels as ChatChannels
+    from marmot.generated.models.chat_check import ChatCheck as ChatCheck
+    from marmot.generated.models.chat_connection import ChatConnection as ChatConnection
+    from marmot.generated.models.chat_connections import ChatConnections as ChatConnections
+    from marmot.generated.models.chat_destination_details import (
+        ChatDestinationDetails as ChatDestinationDetails,
+    )
+    from marmot.generated.models.chat_destination_input import (
+        ChatDestinationInput as ChatDestinationInput,
+    )
+    from marmot.generated.models.chat_destinations import ChatDestinations as ChatDestinations
+    from marmot.generated.models.chat_link_code import ChatLinkCode as ChatLinkCode
+    from marmot.generated.models.chat_link_code_request import (
+        ChatLinkCodeRequest as ChatLinkCodeRequest,
+    )
+    from marmot.generated.models.chat_link_url import ChatLinkURL as ChatLinkURL
+    from marmot.generated.models.chat_linked_user import ChatLinkedUser as ChatLinkedUser
+    from marmot.generated.models.chat_linked_users import ChatLinkedUsers as ChatLinkedUsers
+    from marmot.generated.models.chat_links import ChatLinks as ChatLinks
+    from marmot.generated.models.chat_platform import ChatPlatform as ChatPlatform
+    from marmot.generated.models.chat_platform_status import (
+        ChatPlatformStatus as ChatPlatformStatus,
+    )
+    from marmot.generated.models.chat_platforms import ChatPlatforms as ChatPlatforms
+    from marmot.generated.models.chat_settings import ChatSettings as ChatSettings
+    from marmot.generated.models.chat_status import ChatStatus as ChatStatus
+    from marmot.generated.models.chat_test_request import ChatTestRequest as ChatTestRequest
+    from marmot.generated.models.chat_workspace import ChatWorkspace as ChatWorkspace
+    from marmot.generated.models.chat_workspaces import ChatWorkspaces as ChatWorkspaces
+    from marmot.generated.models.check_pipeline_tools_request import (
+        CheckPipelineToolsRequest as CheckPipelineToolsRequest,
+    )
     from marmot.generated.models.check_plugin_versions_response import (
         CheckPluginVersionsResponse as CheckPluginVersionsResponse,
     )
+    from marmot.generated.models.coded_error import CodedError as CodedError
     from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
+    from marmot.generated.models.column_fact import ColumnFact as ColumnFact
     from marmot.generated.models.community_allowance_needs_request import (
         CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest,
     )
@@ -702,6 +1173,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.complete_run_request import (
         CompleteRunRequest as CompleteRunRequest,
     )
+    from marmot.generated.models.connect_chat_request import (
+        ConnectChatRequest as ConnectChatRequest,
+    )
     from marmot.generated.models.connected_app import ConnectedApp as ConnectedApp
     from marmot.generated.models.connected_apps_response import (
         ConnectedAppsResponse as ConnectedAppsResponse,
@@ -749,6 +1223,56 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.create_term_request import CreateTermRequest as CreateTermRequest
     from marmot.generated.models.create_user_input import CreateUserInput as CreateUserInput
     from marmot.generated.models.current_user import CurrentUser as CurrentUser
+    from marmot.generated.models.data_page import DataPage as DataPage
+    from marmot.generated.models.data_page_brand import DataPageBrand as DataPageBrand
+    from marmot.generated.models.data_page_brand_found import (
+        DataPageBrandFound as DataPageBrandFound,
+    )
+    from marmot.generated.models.data_page_brand_read_request import (
+        DataPageBrandReadRequest as DataPageBrandReadRequest,
+    )
+    from marmot.generated.models.data_page_brand_set import DataPageBrandSet as DataPageBrandSet
+    from marmot.generated.models.data_page_change_request import (
+        DataPageChangeRequest as DataPageChangeRequest,
+    )
+    from marmot.generated.models.data_page_edit import DataPageEdit as DataPageEdit
+    from marmot.generated.models.data_page_error import DataPageError as DataPageError
+    from marmot.generated.models.data_page_link import DataPageLink as DataPageLink
+    from marmot.generated.models.data_page_link_refusal import (
+        DataPageLinkRefusal as DataPageLinkRefusal,
+    )
+    from marmot.generated.models.data_page_link_request import (
+        DataPageLinkRequest as DataPageLinkRequest,
+    )
+    from marmot.generated.models.data_page_links_request import (
+        DataPageLinksRequest as DataPageLinksRequest,
+    )
+    from marmot.generated.models.data_page_list import DataPageList as DataPageList
+    from marmot.generated.models.data_page_logo import DataPageLogo as DataPageLogo
+    from marmot.generated.models.data_page_made import DataPageMade as DataPageMade
+    from marmot.generated.models.data_page_made_link import DataPageMadeLink as DataPageMadeLink
+    from marmot.generated.models.data_page_make_request import (
+        DataPageMakeRequest as DataPageMakeRequest,
+    )
+    from marmot.generated.models.data_page_missing import DataPageMissing as DataPageMissing
+    from marmot.generated.models.data_page_open import DataPageOpen as DataPageOpen
+    from marmot.generated.models.data_page_open_pages import DataPageOpenPages as DataPageOpenPages
+    from marmot.generated.models.data_page_outside import DataPageOutside as DataPageOutside
+    from marmot.generated.models.data_page_part import DataPagePart as DataPagePart
+    from marmot.generated.models.data_page_part_edit import DataPagePartEdit as DataPagePartEdit
+    from marmot.generated.models.data_page_people import DataPagePeople as DataPagePeople
+    from marmot.generated.models.data_page_share import DataPageShare as DataPageShare
+    from marmot.generated.models.data_page_share_request import (
+        DataPageShareRequest as DataPageShareRequest,
+    )
+    from marmot.generated.models.data_page_shared import DataPageShared as DataPageShared
+    from marmot.generated.models.data_page_sharing import DataPageSharing as DataPageSharing
+    from marmot.generated.models.data_page_sharing_link import (
+        DataPageSharingLink as DataPageSharingLink,
+    )
+    from marmot.generated.models.data_page_someone import DataPageSomeone as DataPageSomeone
+    from marmot.generated.models.data_page_summary import DataPageSummary as DataPageSummary
+    from marmot.generated.models.data_page_was import DataPageWas as DataPageWas
     from marmot.generated.models.data_product import DataProduct as DataProduct
     from marmot.generated.models.data_product_assets_result import (
         DataProductAssetsResult as DataProductAssetsResult,
@@ -791,6 +1315,9 @@ if _typing.TYPE_CHECKING:
         DataProductTypeCount as DataProductTypeCount,
     )
     from marmot.generated.models.dataset import Dataset as Dataset
+    from marmot.generated.models.deny_tool_action_request import (
+        DenyToolActionRequest as DenyToolActionRequest,
+    )
     from marmot.generated.models.destroy_run_response import (
         DestroyRunResponse as DestroyRunResponse,
     )
@@ -827,6 +1354,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.documentation_result import (
         DocumentationResult as DocumentationResult,
     )
+    from marmot.generated.models.enriched_external_link import (
+        EnrichedExternalLink as EnrichedExternalLink,
+    )
     from marmot.generated.models.environment import Environment as Environment
     from marmot.generated.models.error_response import ErrorResponse as ErrorResponse
     from marmot.generated.models.facet_value import FacetValue as FacetValue
@@ -841,6 +1371,12 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.field_annotations_response import (
         FieldAnnotationsResponse as FieldAnnotationsResponse,
     )
+    from marmot.generated.models.first_question import FirstQuestion as FirstQuestion
+    from marmot.generated.models.first_questions_response import (
+        FirstQuestionsResponse as FirstQuestionsResponse,
+    )
+    from marmot.generated.models.found_model import FoundModel as FoundModel
+    from marmot.generated.models.found_models import FoundModels as FoundModels
     from marmot.generated.models.get_metrics_request import GetMetricsRequest as GetMetricsRequest
     from marmot.generated.models.get_metrics_response import (
         GetMetricsResponse as GetMetricsResponse,
@@ -862,8 +1398,15 @@ if _typing.TYPE_CHECKING:
         GlossarySuggestedAssetsResponse as GlossarySuggestedAssetsResponse,
     )
     from marmot.generated.models.glossary_term import GlossaryTerm as GlossaryTerm
+    from marmot.generated.models.health_report import HealthReport as HealthReport
+    from marmot.generated.models.health_source import HealthSource as HealthSource
+    from marmot.generated.models.health_statement import HealthStatement as HealthStatement
     from marmot.generated.models.histogram_bucket import HistogramBucket as HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse as HistogramResponse
+    from marmot.generated.models.home_failed_job import HomeFailedJob as HomeFailedJob
+    from marmot.generated.models.home_need import HomeNeed as HomeNeed
+    from marmot.generated.models.home_need_count import HomeNeedCount as HomeNeedCount
+    from marmot.generated.models.home_needs import HomeNeeds as HomeNeeds
     from marmot.generated.models.host_identities import HostIdentities as HostIdentities
     from marmot.generated.models.host_identity import HostIdentity as HostIdentity
     from marmot.generated.models.identity_preview_request import (
@@ -881,12 +1424,31 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_about_page import (
         KnowledgeAboutPage as KnowledgeAboutPage,
     )
+    from marmot.generated.models.knowledge_answer_request import (
+        KnowledgeAnswerRequest as KnowledgeAnswerRequest,
+    )
     from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef as KnowledgeAssetRef
+    from marmot.generated.models.knowledge_check import KnowledgeCheck as KnowledgeCheck
+    from marmot.generated.models.knowledge_check_input import (
+        KnowledgeCheckInput as KnowledgeCheckInput,
+    )
+    from marmot.generated.models.knowledge_confirmation import (
+        KnowledgeConfirmation as KnowledgeConfirmation,
+    )
     from marmot.generated.models.knowledge_counts import KnowledgeCounts as KnowledgeCounts
+    from marmot.generated.models.knowledge_create_request import (
+        KnowledgeCreateRequest as KnowledgeCreateRequest,
+    )
     from marmot.generated.models.knowledge_entries_response import (
         KnowledgeEntriesResponse as KnowledgeEntriesResponse,
     )
     from marmot.generated.models.knowledge_entry import KnowledgeEntry as KnowledgeEntry
+    from marmot.generated.models.knowledge_entry_exists_response import (
+        KnowledgeEntryExistsResponse as KnowledgeEntryExistsResponse,
+    )
+    from marmot.generated.models.knowledge_entry_owner import (
+        KnowledgeEntryOwner as KnowledgeEntryOwner,
+    )
     from marmot.generated.models.knowledge_field import KnowledgeField as KnowledgeField
     from marmot.generated.models.knowledge_field_type import (
         KnowledgeFieldType as KnowledgeFieldType,
@@ -901,6 +1463,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.knowledge_link_page import KnowledgeLinkPage as KnowledgeLinkPage
     from marmot.generated.models.knowledge_option import KnowledgeOption as KnowledgeOption
+    from marmot.generated.models.knowledge_origin import KnowledgeOrigin as KnowledgeOrigin
     from marmot.generated.models.knowledge_owner import KnowledgeOwner as KnowledgeOwner
     from marmot.generated.models.knowledge_relation import KnowledgeRelation as KnowledgeRelation
     from marmot.generated.models.knowledge_reviewed_request import (
@@ -925,16 +1488,38 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_transition_input import (
         KnowledgeTransitionInput as KnowledgeTransitionInput,
     )
+    from marmot.generated.models.known_join import KnownJoin as KnownJoin
+    from marmot.generated.models.land_more import LandMore as LandMore
+    from marmot.generated.models.land_overview import LandOverview as LandOverview
+    from marmot.generated.models.land_place import LandPlace as LandPlace
+    from marmot.generated.models.land_place_details import LandPlaceDetails as LandPlaceDetails
+    from marmot.generated.models.land_reads import LandReads as LandReads
+    from marmot.generated.models.land_thing import LandThing as LandThing
+    from marmot.generated.models.land_unclear import LandUnclear as LandUnclear
+    from marmot.generated.models.land_where import LandWhere as LandWhere
+    from marmot.generated.models.land_whereabouts import LandWhereabouts as LandWhereabouts
+    from marmot.generated.models.learned import Learned as Learned
+    from marmot.generated.models.learned_item import LearnedItem as LearnedItem
+    from marmot.generated.models.learned_joins import LearnedJoins as LearnedJoins
+    from marmot.generated.models.learned_now import LearnedNow as LearnedNow
+    from marmot.generated.models.less_safe_setting import LessSafeSetting as LessSafeSetting
+    from marmot.generated.models.limit_error_response import (
+        LimitErrorResponse as LimitErrorResponse,
+    )
     from marmot.generated.models.lineage_edge import LineageEdge as LineageEdge
     from marmot.generated.models.lineage_node import LineageNode as LineageNode
     from marmot.generated.models.lineage_response import LineageResponse as LineageResponse
     from marmot.generated.models.lineage_result import LineageResult as LineageResult
     from marmot.generated.models.lineage_run import LineageRun as LineageRun
+    from marmot.generated.models.linked_asset import LinkedAsset as LinkedAsset
     from marmot.generated.models.list_job_runs_response import (
         ListJobRunsResponse as ListJobRunsResponse,
     )
     from marmot.generated.models.list_members_response import (
         ListMembersResponse as ListMembersResponse,
+    )
+    from marmot.generated.models.list_models_response import (
+        ListModelsResponse as ListModelsResponse,
     )
     from marmot.generated.models.list_plugins_response import (
         ListPluginsResponse as ListPluginsResponse,
@@ -956,8 +1541,14 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.list_teams_response import ListTeamsResponse as ListTeamsResponse
     from marmot.generated.models.list_users_response import ListUsersResponse as ListUsersResponse
+    from marmot.generated.models.local_runner_state import LocalRunnerState as LocalRunnerState
+    from marmot.generated.models.localrunner_audit_fault import (
+        LocalrunnerAuditFault as LocalrunnerAuditFault,
+    )
+    from marmot.generated.models.localrunner_problem import LocalrunnerProblem as LocalrunnerProblem
     from marmot.generated.models.login_request import LoginRequest as LoginRequest
     from marmot.generated.models.mrn_parts import MRNParts as MRNParts
+    from marmot.generated.models.measured_value import MeasuredValue as MeasuredValue
     from marmot.generated.models.merge_asset_request import MergeAssetRequest as MergeAssetRequest
     from marmot.generated.models.message_response import MessageResponse as MessageResponse
     from marmot.generated.models.metadata_field_suggestion import (
@@ -968,6 +1559,48 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
+    from marmot.generated.models.missing_assets import MissingAssets as MissingAssets
+    from marmot.generated.models.missing_inside import MissingInside as MissingInside
+    from marmot.generated.models.missing_type import MissingType as MissingType
+    from marmot.generated.models.model_api_key_source import ModelAPIKeySource as ModelAPIKeySource
+    from marmot.generated.models.model_agent_usage import ModelAgentUsage as ModelAgentUsage
+    from marmot.generated.models.model_connection import ModelConnection as ModelConnection
+    from marmot.generated.models.model_connection_input import (
+        ModelConnectionInput as ModelConnectionInput,
+    )
+    from marmot.generated.models.model_connection_usage import (
+        ModelConnectionUsage as ModelConnectionUsage,
+    )
+    from marmot.generated.models.model_default_prices import (
+        ModelDefaultPrices as ModelDefaultPrices,
+    )
+    from marmot.generated.models.model_defaults import ModelDefaults as ModelDefaults
+    from marmot.generated.models.model_defaults_state import (
+        ModelDefaultsState as ModelDefaultsState,
+    )
+    from marmot.generated.models.model_location_suggestion import (
+        ModelLocationSuggestion as ModelLocationSuggestion,
+    )
+    from marmot.generated.models.model_long_prompt import ModelLongPrompt as ModelLongPrompt
+    from marmot.generated.models.model_protocol import ModelProtocol as ModelProtocol
+    from marmot.generated.models.model_sensitive_data_request import (
+        ModelSensitiveDataRequest as ModelSensitiveDataRequest,
+    )
+    from marmot.generated.models.model_sensitive_data_state import (
+        ModelSensitiveDataState as ModelSensitiveDataState,
+    )
+    from marmot.generated.models.model_slot_usage import ModelSlotUsage as ModelSlotUsage
+    from marmot.generated.models.model_test_result import ModelTestResult as ModelTestResult
+    from marmot.generated.models.model_usage_response import (
+        ModelUsageResponse as ModelUsageResponse,
+    )
+    from marmot.generated.models.model_usage_total import ModelUsageTotal as ModelUsageTotal
+    from marmot.generated.models.model_use_usage import ModelUseUsage as ModelUseUsage
+    from marmot.generated.models.model_workload_identity import (
+        ModelWorkloadIdentity as ModelWorkloadIdentity,
+    )
+    from marmot.generated.models.not_people_request import NotPeopleRequest as NotPeopleRequest
+    from marmot.generated.models.not_read import NotRead as NotRead
     from marmot.generated.models.o_auth_error_response import (
         OAuthErrorResponse as OAuthErrorResponse,
     )
@@ -975,13 +1608,38 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.o_auth_scope_description import (
         OAuthScopeDescription as OAuthScopeDescription,
     )
+    from marmot.generated.models.offered_model import OfferedModel as OfferedModel
+    from marmot.generated.models.offered_models import OfferedModels as OfferedModels
+    from marmot.generated.models.offered_models_request import (
+        OfferedModelsRequest as OfferedModelsRequest,
+    )
     from marmot.generated.models.owner_facet_value import OwnerFacetValue as OwnerFacetValue
     from marmot.generated.models.owner_request import OwnerRequest as OwnerRequest
     from marmot.generated.models.permission import Permission as Permission
+    from marmot.generated.models.personal_column import PersonalColumn as PersonalColumn
     from marmot.generated.models.pin_plugin_version_request import (
         PinPluginVersionRequest as PinPluginVersionRequest,
     )
     from marmot.generated.models.pipeline_identity import PipelineIdentity as PipelineIdentity
+    from marmot.generated.models.pipeline_tool import PipelineTool as PipelineTool
+    from marmot.generated.models.pipeline_tool_repositories import (
+        PipelineToolRepositories as PipelineToolRepositories,
+    )
+    from marmot.generated.models.pipeline_tool_repositories_request import (
+        PipelineToolRepositoriesRequest as PipelineToolRepositoriesRequest,
+    )
+    from marmot.generated.models.pipeline_tool_repository import (
+        PipelineToolRepository as PipelineToolRepository,
+    )
+    from marmot.generated.models.pipeline_tool_repository_problem import (
+        PipelineToolRepositoryProblem as PipelineToolRepositoryProblem,
+    )
+    from marmot.generated.models.pipeline_tools import PipelineTools as PipelineTools
+    from marmot.generated.models.pipeline_tools_list import PipelineToolsList as PipelineToolsList
+    from marmot.generated.models.pipeline_trigger import PipelineTrigger as PipelineTrigger
+    from marmot.generated.models.pipeline_trigger_settings import (
+        PipelineTriggerSettings as PipelineTriggerSettings,
+    )
     from marmot.generated.models.plugin_advisory import PluginAdvisory as PluginAdvisory
     from marmot.generated.models.plugin_index_status import PluginIndexStatus as PluginIndexStatus
     from marmot.generated.models.plugin_info import PluginInfo as PluginInfo
@@ -1010,6 +1668,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_config_field import (
         PluginsdkConfigField as PluginsdkConfigField,
     )
+    from marmot.generated.models.pluginsdk_evidence import PluginsdkEvidence as PluginsdkEvidence
     from marmot.generated.models.pluginsdk_federated_sign_in import (
         PluginsdkFederatedSignIn as PluginsdkFederatedSignIn,
     )
@@ -1026,8 +1685,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_host_sign_in import (
         PluginsdkHostSignIn as PluginsdkHostSignIn,
     )
-    from marmot.generated.models.pluginsdk_identity_scope import (
-        PluginsdkIdentityScope as PluginsdkIdentityScope,
+    from marmot.generated.models.pluginsdk_identifier import (
+        PluginsdkIdentifier as PluginsdkIdentifier,
+    )
+    from marmot.generated.models.pluginsdk_identifier_kind import (
+        PluginsdkIdentifierKind as PluginsdkIdentifierKind,
     )
     from marmot.generated.models.pluginsdk_network_rule import (
         PluginsdkNetworkRule as PluginsdkNetworkRule,
@@ -1041,6 +1703,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_permissions import (
         PluginsdkPermissions as PluginsdkPermissions,
     )
+    from marmot.generated.models.pluginsdk_pointer import PluginsdkPointer as PluginsdkPointer
+    from marmot.generated.models.pluginsdk_relation import PluginsdkRelation as PluginsdkRelation
     from marmot.generated.models.pluginsdk_resources import PluginsdkResources as PluginsdkResources
     from marmot.generated.models.pluginsdk_reversibility import (
         PluginsdkReversibility as PluginsdkReversibility,
@@ -1084,6 +1748,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginserve_trigger_summary import (
         PluginserveTriggerSummary as PluginserveTriggerSummary,
     )
+    from marmot.generated.models.pointed_from import PointedFrom as PointedFrom
+    from marmot.generated.models.pointing_table import PointingTable as PointingTable
     from marmot.generated.models.preview_request import PreviewRequest as PreviewRequest
     from marmot.generated.models.product_image_meta import ProductImageMeta as ProductImageMeta
     from marmot.generated.models.profile_role_source import ProfileRoleSource as ProfileRoleSource
@@ -1146,13 +1812,25 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reindex_status_response import (
         ReindexStatusResponse as ReindexStatusResponse,
     )
+    from marmot.generated.models.reject_tool_action_request import (
+        RejectToolActionRequest as RejectToolActionRequest,
+    )
     from marmot.generated.models.related_terms_response import (
         RelatedTermsResponse as RelatedTermsResponse,
     )
+    from marmot.generated.models.remove_missing_response import (
+        RemoveMissingResponse as RemoveMissingResponse,
+    )
     from marmot.generated.models.remove_term_request import RemoveTermRequest as RemoveTermRequest
+    from marmot.generated.models.rename_task_request import RenameTaskRequest as RenameTaskRequest
+    from marmot.generated.models.renew_run_request import RenewRunRequest as RenewRunRequest
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest as ReorderDataProductRulesRequest,
     )
+    from marmot.generated.models.repeat_confirmed import RepeatConfirmed as RepeatConfirmed
+    from marmot.generated.models.repeated_number import RepeatedNumber as RepeatedNumber
+    from marmot.generated.models.repeated_rows import RepeatedRows as RepeatedRows
+    from marmot.generated.models.replaced_by_request import ReplacedByRequest as ReplacedByRequest
     from marmot.generated.models.resolve_community_plugin_request import (
         ResolveCommunityPluginRequest as ResolveCommunityPluginRequest,
     )
@@ -1200,12 +1878,17 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.sandbox_need import SandboxNeed as SandboxNeed
     from marmot.generated.models.saved_query import SavedQuery as SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
+    from marmot.generated.models.say_place_request import SayPlaceRequest as SayPlaceRequest
     from marmot.generated.models.schedule import Schedule as Schedule
+    from marmot.generated.models.search_matched_passage import (
+        SearchMatchedPassage as SearchMatchedPassage,
+    )
     from marmot.generated.models.search_owners_response import (
         SearchOwnersResponse as SearchOwnersResponse,
     )
     from marmot.generated.models.search_response import SearchResponse as SearchResponse
     from marmot.generated.models.search_result_owner import SearchResultOwner as SearchResultOwner
+    from marmot.generated.models.search_result_span import SearchResultSpan as SearchResultSpan
     from marmot.generated.models.serve_key_generation import (
         ServeKeyGeneration as ServeKeyGeneration,
     )
@@ -1219,10 +1902,24 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.service_account_agent_ref import (
         ServiceAccountAgentRef as ServiceAccountAgentRef,
     )
+    from marmot.generated.models.set_pipeline_tools_request import (
+        SetPipelineToolsRequest as SetPipelineToolsRequest,
+    )
     from marmot.generated.models.set_plugin_version_request import (
         SetPluginVersionRequest as SetPluginVersionRequest,
     )
+    from marmot.generated.models.setup_request import SetupRequest as SetupRequest
     from marmot.generated.models.sign_in_settings import SignInSettings as SignInSettings
+    from marmot.generated.models.source_suggestion import SourceSuggestion as SourceSuggestion
+    from marmot.generated.models.source_suggestion_seen import (
+        SourceSuggestionSeen as SourceSuggestionSeen,
+    )
+    from marmot.generated.models.source_suggestions_response import (
+        SourceSuggestionsResponse as SourceSuggestionsResponse,
+    )
+    from marmot.generated.models.source_unavailable_response import (
+        SourceUnavailableResponse as SourceUnavailableResponse,
+    )
     from marmot.generated.models.stale_asset import StaleAsset as StaleAsset
     from marmot.generated.models.stale_asset_list import StaleAssetList as StaleAssetList
     from marmot.generated.models.start_run_request import StartRunRequest as StartRunRequest
@@ -1243,11 +1940,113 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.step_up_token_response import (
         StepUpTokenResponse as StepUpTokenResponse,
     )
+    from marmot.generated.models.suggest_model_location_request import (
+        SuggestModelLocationRequest as SuggestModelLocationRequest,
+    )
     from marmot.generated.models.sysinfo_build import SysinfoBuild as SysinfoBuild
     from marmot.generated.models.sysinfo_database import SysinfoDatabase as SysinfoDatabase
     from marmot.generated.models.system_response import SystemResponse as SystemResponse
     from marmot.generated.models.system_search_index import SystemSearchIndex as SystemSearchIndex
+    from marmot.generated.models.table_fact_turned_off import (
+        TableFactTurnedOff as TableFactTurnedOff,
+    )
+    from marmot.generated.models.table_facts import TableFacts as TableFacts
+    from marmot.generated.models.table_facts_response import (
+        TableFactsResponse as TableFactsResponse,
+    )
+    from marmot.generated.models.table_people import TablePeople as TablePeople
+    from marmot.generated.models.table_reference import TableReference as TableReference
+    from marmot.generated.models.table_uncounted import TableUncounted as TableUncounted
     from marmot.generated.models.tag_request import TagRequest as TagRequest
+    from marmot.generated.models.task_action_binding import TaskActionBinding as TaskActionBinding
+    from marmot.generated.models.task_action_param_narrowing import (
+        TaskActionParamNarrowing as TaskActionParamNarrowing,
+    )
+    from marmot.generated.models.task_action_spec import TaskActionSpec as TaskActionSpec
+    from marmot.generated.models.task_alert_label_matcher import (
+        TaskAlertLabelMatcher as TaskAlertLabelMatcher,
+    )
+    from marmot.generated.models.task_alert_source import TaskAlertSource as TaskAlertSource
+    from marmot.generated.models.task_alert_source_input import (
+        TaskAlertSourceInput as TaskAlertSourceInput,
+    )
+    from marmot.generated.models.task_alert_source_list import (
+        TaskAlertSourceList as TaskAlertSourceList,
+    )
+    from marmot.generated.models.task_alert_source_secret import (
+        TaskAlertSourceSecret as TaskAlertSourceSecret,
+    )
+    from marmot.generated.models.task_approver import TaskApprover as TaskApprover
+    from marmot.generated.models.task_capabilities_with_options import (
+        TaskCapabilitiesWithOptions as TaskCapabilitiesWithOptions,
+    )
+    from marmot.generated.models.task_capability_options import (
+        TaskCapabilityOptions as TaskCapabilityOptions,
+    )
+    from marmot.generated.models.task_draft import TaskDraft as TaskDraft
+    from marmot.generated.models.task_draft_action import TaskDraftAction as TaskDraftAction
+    from marmot.generated.models.task_draft_current import TaskDraftCurrent as TaskDraftCurrent
+    from marmot.generated.models.task_draft_input import TaskDraftInput as TaskDraftInput
+    from marmot.generated.models.task_draft_model import TaskDraftModel as TaskDraftModel
+    from marmot.generated.models.task_draft_question import TaskDraftQuestion as TaskDraftQuestion
+    from marmot.generated.models.task_event_condition import (
+        TaskEventCondition as TaskEventCondition,
+    )
+    from marmot.generated.models.task_event_filter import TaskEventFilter as TaskEventFilter
+    from marmot.generated.models.task_event_filters import TaskEventFilters as TaskEventFilters
+    from marmot.generated.models.task_event_source import TaskEventSource as TaskEventSource
+    from marmot.generated.models.task_event_source_instance import (
+        TaskEventSourceInstance as TaskEventSourceInstance,
+    )
+    from marmot.generated.models.task_event_sources import TaskEventSources as TaskEventSources
+    from marmot.generated.models.task_event_spec import TaskEventSpec as TaskEventSpec
+    from marmot.generated.models.task_event_trigger import TaskEventTrigger as TaskEventTrigger
+    from marmot.generated.models.task_input import TaskInput as TaskInput
+    from marmot.generated.models.task_knowledge_used import TaskKnowledgeUsed as TaskKnowledgeUsed
+    from marmot.generated.models.task_limit_usage import TaskLimitUsage as TaskLimitUsage
+    from marmot.generated.models.task_limits import TaskLimits as TaskLimits
+    from marmot.generated.models.task_list import TaskList as TaskList
+    from marmot.generated.models.task_month import TaskMonth as TaskMonth
+    from marmot.generated.models.task_options import TaskOptions as TaskOptions
+    from marmot.generated.models.task_overview import TaskOverview as TaskOverview
+    from marmot.generated.models.task_overview_next import TaskOverviewNext as TaskOverviewNext
+    from marmot.generated.models.task_overview_run import TaskOverviewRun as TaskOverviewRun
+    from marmot.generated.models.task_overview_waiting import (
+        TaskOverviewWaiting as TaskOverviewWaiting,
+    )
+    from marmot.generated.models.task_owner import TaskOwner as TaskOwner
+    from marmot.generated.models.task_paused_for import TaskPausedFor as TaskPausedFor
+    from marmot.generated.models.task_proposal_list import TaskProposalList as TaskProposalList
+    from marmot.generated.models.task_reach import TaskReach as TaskReach
+    from marmot.generated.models.task_reason_request import TaskReasonRequest as TaskReasonRequest
+    from marmot.generated.models.task_refusal import TaskRefusal as TaskRefusal
+    from marmot.generated.models.task_reports_to import TaskReportsTo as TaskReportsTo
+    from marmot.generated.models.task_result import TaskResult as TaskResult
+    from marmot.generated.models.task_result_figure import TaskResultFigure as TaskResultFigure
+    from marmot.generated.models.task_result_query import TaskResultQuery as TaskResultQuery
+    from marmot.generated.models.task_result_table import TaskResultTable as TaskResultTable
+    from marmot.generated.models.task_run import TaskRun as TaskRun
+    from marmot.generated.models.task_run_as import TaskRunAs as TaskRunAs
+    from marmot.generated.models.task_run_counts import TaskRunCounts as TaskRunCounts
+    from marmot.generated.models.task_run_list import TaskRunList as TaskRunList
+    from marmot.generated.models.task_run_options import TaskRunOptions as TaskRunOptions
+    from marmot.generated.models.task_run_step import TaskRunStep as TaskRunStep
+    from marmot.generated.models.task_run_with_options import (
+        TaskRunWithOptions as TaskRunWithOptions,
+    )
+    from marmot.generated.models.task_served_actions import TaskServedActions as TaskServedActions
+    from marmot.generated.models.task_source_actions import TaskSourceActions as TaskSourceActions
+    from marmot.generated.models.task_switch_on import TaskSwitchOn as TaskSwitchOn
+    from marmot.generated.models.task_system import TaskSystem as TaskSystem
+    from marmot.generated.models.task_takeover import TaskTakeover as TaskTakeover
+    from marmot.generated.models.task_trigger import TaskTrigger as TaskTrigger
+    from marmot.generated.models.task_trigger_spec import TaskTriggerSpec as TaskTriggerSpec
+    from marmot.generated.models.task_unknown_change import TaskUnknownChange as TaskUnknownChange
+    from marmot.generated.models.task_usage import TaskUsage as TaskUsage
+    from marmot.generated.models.task_webhook_accepted import (
+        TaskWebhookAccepted as TaskWebhookAccepted,
+    )
+    from marmot.generated.models.task_with_options import TaskWithOptions as TaskWithOptions
     from marmot.generated.models.team import Team as Team
     from marmot.generated.models.team_member_with_user import (
         TeamMemberWithUser as TeamMemberWithUser,
@@ -1260,21 +2059,49 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.test_connection_response import (
         TestConnectionResponse as TestConnectionResponse,
     )
+    from marmot.generated.models.test_model_request import TestModelRequest as TestModelRequest
+    from marmot.generated.models.tested_key import TestedKey as TestedKey
     from marmot.generated.models.token_exchange_response import (
         TokenExchangeResponse as TokenExchangeResponse,
     )
     from marmot.generated.models.token_response import TokenResponse as TokenResponse
+    from marmot.generated.models.tool_action import ToolAction as ToolAction
+    from marmot.generated.models.tool_action_event_list import (
+        ToolActionEventList as ToolActionEventList,
+    )
+    from marmot.generated.models.tool_action_list import ToolActionList as ToolActionList
+    from marmot.generated.models.tool_action_log_page import ToolActionLogPage as ToolActionLogPage
+    from marmot.generated.models.tool_action_options import ToolActionOptions as ToolActionOptions
+    from marmot.generated.models.tool_action_rule_list import (
+        ToolActionRuleList as ToolActionRuleList,
+    )
+    from marmot.generated.models.tool_action_settings_request import (
+        ToolActionSettingsRequest as ToolActionSettingsRequest,
+    )
     from marmot.generated.models.tool_call import ToolCall as ToolCall
     from marmot.generated.models.tool_call_payload import ToolCallPayload as ToolCallPayload
     from marmot.generated.models.total_assets_response import (
         TotalAssetsResponse as TotalAssetsResponse,
     )
+    from marmot.generated.models.trusted_certificate import TrustedCertificate as TrustedCertificate
     from marmot.generated.models.ui_config_response import UIConfigResponse as UIConfigResponse
+    from marmot.generated.models.untrusted_certificate import (
+        UntrustedCertificate as UntrustedCertificate,
+    )
     from marmot.generated.models.update_asset_request import (
         UpdateAssetRequest as UpdateAssetRequest,
     )
     from marmot.generated.models.update_asset_rule_request import (
         UpdateAssetRuleRequest as UpdateAssetRuleRequest,
+    )
+    from marmot.generated.models.update_chat_connection_request import (
+        UpdateChatConnectionRequest as UpdateChatConnectionRequest,
+    )
+    from marmot.generated.models.update_chat_destination_request import (
+        UpdateChatDestinationRequest as UpdateChatDestinationRequest,
+    )
+    from marmot.generated.models.update_chat_settings_request import (
+        UpdateChatSettingsRequest as UpdateChatSettingsRequest,
     )
     from marmot.generated.models.update_community_plugin_request import (
         UpdateCommunityPluginRequest as UpdateCommunityPluginRequest,
@@ -1348,6 +2175,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.validation_error_response import (
         ValidationErrorResponse as ValidationErrorResponse,
     )
+    from marmot.generated.models.verify_chat_request import VerifyChatRequest as VerifyChatRequest
     from marmot.generated.models.workload_identity import WorkloadIdentity as WorkloadIdentity
     from marmot.generated.models.workload_identity_key import (
         WorkloadIdentityKey as WorkloadIdentityKey,
@@ -1370,20 +2198,28 @@ else:
     from importlib import import_module
 
     _exports = {
+        "ActionsApi": ".api.actions_api",
         "AdminApi": ".api.admin_api",
         "AgentsApi": ".api.agents_api",
+        "AnswersApi": ".api.answers_api",
         "AssetRulesApi": ".api.asset_rules_api",
         "AssetsApi": ".api.assets_api",
+        "AssistantApi": ".api.assistant_api",
         "AuthApi": ".api.auth_api",
+        "ChatApi": ".api.chat_api",
         "DocsApi": ".api.docs_api",
         "GlossaryApi": ".api.glossary_api",
         "IngestionApi": ".api.ingestion_api",
         "KnowledgeApi": ".api.knowledge_api",
+        "LandApi": ".api.land_api",
         "LineageApi": ".api.lineage_api",
         "McpApi": ".api.mcp_api",
         "MetricsApi": ".api.metrics_api",
+        "ModelsApi": ".api.models_api",
         "NotificationsApi": ".api.notifications_api",
         "OwnersApi": ".api.owners_api",
+        "PagesApi": ".api.pages_api",
+        "PipelineToolsApi": ".api.pipeline_tools_api",
         "PipelinesApi": ".api.pipelines_api",
         "PluginsApi": ".api.plugins_api",
         "ProductsApi": ".api.products_api",
@@ -1393,6 +2229,7 @@ else:
         "SearchApi": ".api.search_api",
         "ServiceAccountsApi": ".api.service_accounts_api",
         "SsoApi": ".api.sso_api",
+        "TasksApi": ".api.tasks_api",
         "TeamsApi": ".api.teams_api",
         "UiApi": ".api.ui_api",
         "UsersApi": ".api.users_api",
@@ -1409,6 +2246,25 @@ else:
         "APIKey": ".models.api_key",
         "AWSCredentialStatus": ".models.aws_credential_status",
         "AcceptInviteRequest": ".models.accept_invite_request",
+        "ActionsAccount": ".models.actions_account",
+        "ActionsApproval": ".models.actions_approval",
+        "ActionsApproverRecord": ".models.actions_approver_record",
+        "ActionsApproverRef": ".models.actions_approver_ref",
+        "ActionsAuthor": ".models.actions_author",
+        "ActionsCard": ".models.actions_card",
+        "ActionsCardAsset": ".models.actions_card_asset",
+        "ActionsDependents": ".models.actions_dependents",
+        "ActionsEvent": ".models.actions_event",
+        "ActionsEvidence": ".models.actions_evidence",
+        "ActionsLogVerification": ".models.actions_log_verification",
+        "ActionsPlan": ".models.actions_plan",
+        "ActionsReason": ".models.actions_reason",
+        "ActionsResult": ".models.actions_result",
+        "ActionsRunAs": ".models.actions_run_as",
+        "ActionsSettings": ".models.actions_settings",
+        "ActionsStandingRule": ".models.actions_standing_rule",
+        "ActionsTool": ".models.actions_tool",
+        "ActionsUndoCall": ".models.actions_undo_call",
         "ActivityResponse": ".models.activity_response",
         "AddAssetOwnerRequest": ".models.add_asset_owner_request",
         "AddDataProductAssetsRequest": ".models.add_data_product_assets_request",
@@ -1417,15 +2273,39 @@ else:
         "AddTermsRequest": ".models.add_terms_request",
         "AgentRun": ".models.agent_run",
         "AggregatedMetric": ".models.aggregated_metric",
+        "AllowedOption": ".models.allowed_option",
+        "Answer": ".models.answer",
+        "AnswerCount": ".models.answer_count",
+        "AnswerList": ".models.answer_list",
+        "AnswerNext": ".models.answer_next",
+        "AnswerNotFound": ".models.answer_not_found",
+        "AnswerNotLooked": ".models.answer_not_looked",
+        "AnswerRun": ".models.answer_run",
+        "AnswerSentence": ".models.answer_sentence",
+        "AnswerSource": ".models.answer_source",
+        "AnswerThing": ".models.answer_thing",
+        "AnswersQuestion": ".models.answers_question",
         "ApproveCommunityPluginRequest": ".models.approve_community_plugin_request",
+        "ApproveToolActionRequest": ".models.approve_tool_action_request",
         "Asset": ".models.asset",
         "AssetContribution": ".models.asset_contribution",
         "AssetContributionFields": ".models.asset_contribution_fields",
         "AssetCount": ".models.asset_count",
+        "AssetDocumentation": ".models.asset_documentation",
         "AssetExternalLink": ".models.asset_external_link",
+        "AssetHeldBy": ".models.asset_held_by",
         "AssetIdentityResponse": ".models.asset_identity_response",
+        "AssetLink": ".models.asset_link",
+        "AssetLinkAnswer": ".models.asset_link_answer",
+        "AssetLinkDoubt": ".models.asset_link_doubt",
+        "AssetLinkPipeline": ".models.asset_link_pipeline",
+        "AssetLinkPlace": ".models.asset_link_place",
+        "AssetLinks": ".models.asset_links",
         "AssetOwnerMessageResponse": ".models.asset_owner_message_response",
         "AssetOwnersResponse": ".models.asset_owners_response",
+        "AssetReplaced": ".models.asset_replaced",
+        "AssetReplacedBy": ".models.asset_replaced_by",
+        "AssetResponse": ".models.asset_response",
         "AssetRule": ".models.asset_rule",
         "AssetRuleAsset": ".models.asset_rule_asset",
         "AssetRuleAssetsResponse": ".models.asset_rule_assets_response",
@@ -1439,6 +2319,7 @@ else:
         "AssetTermLink": ".models.asset_term_link",
         "AssetTermLinkField": ".models.asset_term_link_field",
         "AssetTermLinkGroup": ".models.asset_term_link_group",
+        "AssetToolList": ".models.asset_tool_list",
         "AssetTypeSummary": ".models.asset_type_summary",
         "AssetWriterInfo": ".models.asset_writer_info",
         "AssetsByOwnerResponse": ".models.assets_by_owner_response",
@@ -1447,6 +2328,26 @@ else:
         "AssetsByTypeResponse": ".models.assets_by_type_response",
         "AssetsOwnedResponse": ".models.assets_owned_response",
         "AssetsWithSchemasResponse": ".models.assets_with_schemas_response",
+        "AssistantAction": ".models.assistant_action",
+        "AssistantChangeDisplay": ".models.assistant_change_display",
+        "AssistantChart": ".models.assistant_chart",
+        "AssistantChartOther": ".models.assistant_chart_other",
+        "AssistantClearResult": ".models.assistant_clear_result",
+        "AssistantConversation": ".models.assistant_conversation",
+        "AssistantConversationDetail": ".models.assistant_conversation_detail",
+        "AssistantConversationList": ".models.assistant_conversation_list",
+        "AssistantDecisionRequest": ".models.assistant_decision_request",
+        "AssistantErrorResponse": ".models.assistant_error_response",
+        "AssistantFieldChange": ".models.assistant_field_change",
+        "AssistantHeldModel": ".models.assistant_held_model",
+        "AssistantMessage": ".models.assistant_message",
+        "AssistantPageContext": ".models.assistant_page_context",
+        "AssistantQueryCard": ".models.assistant_query_card",
+        "AssistantRenameRequest": ".models.assistant_rename_request",
+        "AssistantSendRequest": ".models.assistant_send_request",
+        "AssistantSettings": ".models.assistant_settings",
+        "AssistantStatus": ".models.assistant_status",
+        "AssistantUndoRequest": ".models.assistant_undo_request",
         "AuthConfig": ".models.auth_config",
         "AvailableFilters": ".models.available_filters",
         "BannerResponse": ".models.banner_response",
@@ -1460,8 +2361,34 @@ else:
         "BatchGetAssetsResponse": ".models.batch_get_assets_response",
         "BatchLineageResult": ".models.batch_lineage_result",
         "Bucket": ".models.bucket",
+        "ChatAccountLink": ".models.chat_account_link",
+        "ChatChannel": ".models.chat_channel",
+        "ChatChannels": ".models.chat_channels",
+        "ChatCheck": ".models.chat_check",
+        "ChatConnection": ".models.chat_connection",
+        "ChatConnections": ".models.chat_connections",
+        "ChatDestinationDetails": ".models.chat_destination_details",
+        "ChatDestinationInput": ".models.chat_destination_input",
+        "ChatDestinations": ".models.chat_destinations",
+        "ChatLinkCode": ".models.chat_link_code",
+        "ChatLinkCodeRequest": ".models.chat_link_code_request",
+        "ChatLinkURL": ".models.chat_link_url",
+        "ChatLinkedUser": ".models.chat_linked_user",
+        "ChatLinkedUsers": ".models.chat_linked_users",
+        "ChatLinks": ".models.chat_links",
+        "ChatPlatform": ".models.chat_platform",
+        "ChatPlatformStatus": ".models.chat_platform_status",
+        "ChatPlatforms": ".models.chat_platforms",
+        "ChatSettings": ".models.chat_settings",
+        "ChatStatus": ".models.chat_status",
+        "ChatTestRequest": ".models.chat_test_request",
+        "ChatWorkspace": ".models.chat_workspace",
+        "ChatWorkspaces": ".models.chat_workspaces",
+        "CheckPipelineToolsRequest": ".models.check_pipeline_tools_request",
         "CheckPluginVersionsResponse": ".models.check_plugin_versions_response",
+        "CodedError": ".models.coded_error",
         "ColumnEdge": ".models.column_edge",
+        "ColumnFact": ".models.column_fact",
         "CommunityAllowanceNeedsRequest": ".models.community_allowance_needs_request",
         "CommunityAllowancesRequest": ".models.community_allowances_request",
         "CommunityPluginAllowance": ".models.community_plugin_allowance",
@@ -1487,6 +2414,7 @@ else:
         "CommunityRegistryResponse": ".models.community_registry_response",
         "CommunityRegistryVersion": ".models.community_registry_version",
         "CompleteRunRequest": ".models.complete_run_request",
+        "ConnectChatRequest": ".models.connect_chat_request",
         "ConnectedApp": ".models.connected_app",
         "ConnectedAppsResponse": ".models.connected_apps_response",
         "ConnectionTestResult": ".models.connection_test_result",
@@ -1508,6 +2436,38 @@ else:
         "CreateTermRequest": ".models.create_term_request",
         "CreateUserInput": ".models.create_user_input",
         "CurrentUser": ".models.current_user",
+        "DataPage": ".models.data_page",
+        "DataPageBrand": ".models.data_page_brand",
+        "DataPageBrandFound": ".models.data_page_brand_found",
+        "DataPageBrandReadRequest": ".models.data_page_brand_read_request",
+        "DataPageBrandSet": ".models.data_page_brand_set",
+        "DataPageChangeRequest": ".models.data_page_change_request",
+        "DataPageEdit": ".models.data_page_edit",
+        "DataPageError": ".models.data_page_error",
+        "DataPageLink": ".models.data_page_link",
+        "DataPageLinkRefusal": ".models.data_page_link_refusal",
+        "DataPageLinkRequest": ".models.data_page_link_request",
+        "DataPageLinksRequest": ".models.data_page_links_request",
+        "DataPageList": ".models.data_page_list",
+        "DataPageLogo": ".models.data_page_logo",
+        "DataPageMade": ".models.data_page_made",
+        "DataPageMadeLink": ".models.data_page_made_link",
+        "DataPageMakeRequest": ".models.data_page_make_request",
+        "DataPageMissing": ".models.data_page_missing",
+        "DataPageOpen": ".models.data_page_open",
+        "DataPageOpenPages": ".models.data_page_open_pages",
+        "DataPageOutside": ".models.data_page_outside",
+        "DataPagePart": ".models.data_page_part",
+        "DataPagePartEdit": ".models.data_page_part_edit",
+        "DataPagePeople": ".models.data_page_people",
+        "DataPageShare": ".models.data_page_share",
+        "DataPageShareRequest": ".models.data_page_share_request",
+        "DataPageShared": ".models.data_page_shared",
+        "DataPageSharing": ".models.data_page_sharing",
+        "DataPageSharingLink": ".models.data_page_sharing_link",
+        "DataPageSomeone": ".models.data_page_someone",
+        "DataPageSummary": ".models.data_page_summary",
+        "DataPageWas": ".models.data_page_was",
         "DataProduct": ".models.data_product",
         "DataProductAssetsResult": ".models.data_product_assets_result",
         "DataProductFacets": ".models.data_product_facets",
@@ -1526,6 +2486,7 @@ else:
         "DataProductTagFacet": ".models.data_product_tag_facet",
         "DataProductTypeCount": ".models.data_product_type_count",
         "Dataset": ".models.dataset",
+        "DenyToolActionRequest": ".models.deny_tool_action_request",
         "DestroyRunResponse": ".models.destroy_run_response",
         "DocsCreatePageRequest": ".models.docs_create_page_request",
         "DocsEntityType": ".models.docs_entity_type",
@@ -1542,6 +2503,7 @@ else:
         "Documentation": ".models.documentation",
         "DocumentationCreateRequest": ".models.documentation_create_request",
         "DocumentationResult": ".models.documentation_result",
+        "EnrichedExternalLink": ".models.enriched_external_link",
         "Environment": ".models.environment",
         "ErrorResponse": ".models.error_response",
         "FacetValue": ".models.facet_value",
@@ -1550,6 +2512,10 @@ else:
         "FieldAnnotationInput": ".models.field_annotation_input",
         "FieldAnnotationTerm": ".models.field_annotation_term",
         "FieldAnnotationsResponse": ".models.field_annotations_response",
+        "FirstQuestion": ".models.first_question",
+        "FirstQuestionsResponse": ".models.first_questions_response",
+        "FoundModel": ".models.found_model",
+        "FoundModels": ".models.found_models",
         "GetMetricsRequest": ".models.get_metrics_request",
         "GetMetricsResponse": ".models.get_metrics_response",
         "GetRuns200Response": ".models.get_runs200_response",
@@ -1559,8 +2525,15 @@ else:
         "GlossarySuggestedAsset": ".models.glossary_suggested_asset",
         "GlossarySuggestedAssetsResponse": ".models.glossary_suggested_assets_response",
         "GlossaryTerm": ".models.glossary_term",
+        "HealthReport": ".models.health_report",
+        "HealthSource": ".models.health_source",
+        "HealthStatement": ".models.health_statement",
         "HistogramBucket": ".models.histogram_bucket",
         "HistogramResponse": ".models.histogram_response",
+        "HomeFailedJob": ".models.home_failed_job",
+        "HomeNeed": ".models.home_need",
+        "HomeNeedCount": ".models.home_need_count",
+        "HomeNeeds": ".models.home_needs",
         "HostIdentities": ".models.host_identities",
         "HostIdentity": ".models.host_identity",
         "IdentityPreviewRequest": ".models.identity_preview_request",
@@ -1572,10 +2545,17 @@ else:
         "JobRun": ".models.job_run",
         "KnowledgeAboutItem": ".models.knowledge_about_item",
         "KnowledgeAboutPage": ".models.knowledge_about_page",
+        "KnowledgeAnswerRequest": ".models.knowledge_answer_request",
         "KnowledgeAssetRef": ".models.knowledge_asset_ref",
+        "KnowledgeCheck": ".models.knowledge_check",
+        "KnowledgeCheckInput": ".models.knowledge_check_input",
+        "KnowledgeConfirmation": ".models.knowledge_confirmation",
         "KnowledgeCounts": ".models.knowledge_counts",
+        "KnowledgeCreateRequest": ".models.knowledge_create_request",
         "KnowledgeEntriesResponse": ".models.knowledge_entries_response",
         "KnowledgeEntry": ".models.knowledge_entry",
+        "KnowledgeEntryExistsResponse": ".models.knowledge_entry_exists_response",
+        "KnowledgeEntryOwner": ".models.knowledge_entry_owner",
         "KnowledgeField": ".models.knowledge_field",
         "KnowledgeFieldType": ".models.knowledge_field_type",
         "KnowledgeKind": ".models.knowledge_kind",
@@ -1584,6 +2564,7 @@ else:
         "KnowledgeLinkInput": ".models.knowledge_link_input",
         "KnowledgeLinkPage": ".models.knowledge_link_page",
         "KnowledgeOption": ".models.knowledge_option",
+        "KnowledgeOrigin": ".models.knowledge_origin",
         "KnowledgeOwner": ".models.knowledge_owner",
         "KnowledgeRelation": ".models.knowledge_relation",
         "KnowledgeReviewedRequest": ".models.knowledge_reviewed_request",
@@ -1596,13 +2577,31 @@ else:
         "KnowledgeSummary": ".models.knowledge_summary",
         "KnowledgeTeamCount": ".models.knowledge_team_count",
         "KnowledgeTransitionInput": ".models.knowledge_transition_input",
+        "KnownJoin": ".models.known_join",
+        "LandMore": ".models.land_more",
+        "LandOverview": ".models.land_overview",
+        "LandPlace": ".models.land_place",
+        "LandPlaceDetails": ".models.land_place_details",
+        "LandReads": ".models.land_reads",
+        "LandThing": ".models.land_thing",
+        "LandUnclear": ".models.land_unclear",
+        "LandWhere": ".models.land_where",
+        "LandWhereabouts": ".models.land_whereabouts",
+        "Learned": ".models.learned",
+        "LearnedItem": ".models.learned_item",
+        "LearnedJoins": ".models.learned_joins",
+        "LearnedNow": ".models.learned_now",
+        "LessSafeSetting": ".models.less_safe_setting",
+        "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",
         "LineageNode": ".models.lineage_node",
         "LineageResponse": ".models.lineage_response",
         "LineageResult": ".models.lineage_result",
         "LineageRun": ".models.lineage_run",
+        "LinkedAsset": ".models.linked_asset",
         "ListJobRunsResponse": ".models.list_job_runs_response",
         "ListMembersResponse": ".models.list_members_response",
+        "ListModelsResponse": ".models.list_models_response",
         "ListPluginsResponse": ".models.list_plugins_response",
         "ListRecentResponse": ".models.list_recent_response",
         "ListSSOMappingsResponse": ".models.list_sso_mappings_response",
@@ -1611,22 +2610,63 @@ else:
         "ListSchedulesResponse": ".models.list_schedules_response",
         "ListTeamsResponse": ".models.list_teams_response",
         "ListUsersResponse": ".models.list_users_response",
+        "LocalRunnerState": ".models.local_runner_state",
+        "LocalrunnerAuditFault": ".models.localrunner_audit_fault",
+        "LocalrunnerProblem": ".models.localrunner_problem",
         "LoginRequest": ".models.login_request",
         "MRNParts": ".models.mrn_parts",
+        "MeasuredValue": ".models.measured_value",
         "MergeAssetRequest": ".models.merge_asset_request",
         "MessageResponse": ".models.message_response",
         "MetadataFieldSuggestion": ".models.metadata_field_suggestion",
         "MetadataValueSuggestion": ".models.metadata_value_suggestion",
         "MfaSetupResult": ".models.mfa_setup_result",
         "MfaStatus": ".models.mfa_status",
+        "MissingAssets": ".models.missing_assets",
+        "MissingInside": ".models.missing_inside",
+        "MissingType": ".models.missing_type",
+        "ModelAPIKeySource": ".models.model_api_key_source",
+        "ModelAgentUsage": ".models.model_agent_usage",
+        "ModelConnection": ".models.model_connection",
+        "ModelConnectionInput": ".models.model_connection_input",
+        "ModelConnectionUsage": ".models.model_connection_usage",
+        "ModelDefaultPrices": ".models.model_default_prices",
+        "ModelDefaults": ".models.model_defaults",
+        "ModelDefaultsState": ".models.model_defaults_state",
+        "ModelLocationSuggestion": ".models.model_location_suggestion",
+        "ModelLongPrompt": ".models.model_long_prompt",
+        "ModelProtocol": ".models.model_protocol",
+        "ModelSensitiveDataRequest": ".models.model_sensitive_data_request",
+        "ModelSensitiveDataState": ".models.model_sensitive_data_state",
+        "ModelSlotUsage": ".models.model_slot_usage",
+        "ModelTestResult": ".models.model_test_result",
+        "ModelUsageResponse": ".models.model_usage_response",
+        "ModelUsageTotal": ".models.model_usage_total",
+        "ModelUseUsage": ".models.model_use_usage",
+        "ModelWorkloadIdentity": ".models.model_workload_identity",
+        "NotPeopleRequest": ".models.not_people_request",
+        "NotRead": ".models.not_read",
         "OAuthErrorResponse": ".models.o_auth_error_response",
         "OAuthLinkRequest": ".models.o_auth_link_request",
         "OAuthScopeDescription": ".models.o_auth_scope_description",
+        "OfferedModel": ".models.offered_model",
+        "OfferedModels": ".models.offered_models",
+        "OfferedModelsRequest": ".models.offered_models_request",
         "OwnerFacetValue": ".models.owner_facet_value",
         "OwnerRequest": ".models.owner_request",
         "Permission": ".models.permission",
+        "PersonalColumn": ".models.personal_column",
         "PinPluginVersionRequest": ".models.pin_plugin_version_request",
         "PipelineIdentity": ".models.pipeline_identity",
+        "PipelineTool": ".models.pipeline_tool",
+        "PipelineToolRepositories": ".models.pipeline_tool_repositories",
+        "PipelineToolRepositoriesRequest": ".models.pipeline_tool_repositories_request",
+        "PipelineToolRepository": ".models.pipeline_tool_repository",
+        "PipelineToolRepositoryProblem": ".models.pipeline_tool_repository_problem",
+        "PipelineTools": ".models.pipeline_tools",
+        "PipelineToolsList": ".models.pipeline_tools_list",
+        "PipelineTrigger": ".models.pipeline_trigger",
+        "PipelineTriggerSettings": ".models.pipeline_trigger_settings",
         "PluginAdvisory": ".models.plugin_advisory",
         "PluginIndexStatus": ".models.plugin_index_status",
         "PluginInfo": ".models.plugin_info",
@@ -1639,17 +2679,21 @@ else:
         "PluginsdkAssetSchema": ".models.pluginsdk_asset_schema",
         "PluginsdkCapability": ".models.pluginsdk_capability",
         "PluginsdkConfigField": ".models.pluginsdk_config_field",
+        "PluginsdkEvidence": ".models.pluginsdk_evidence",
         "PluginsdkFederatedSignIn": ".models.pluginsdk_federated_sign_in",
         "PluginsdkFieldOption": ".models.pluginsdk_field_option",
         "PluginsdkFieldType": ".models.pluginsdk_field_type",
         "PluginsdkFileAccess": ".models.pluginsdk_file_access",
         "PluginsdkFileRule": ".models.pluginsdk_file_rule",
         "PluginsdkHostSignIn": ".models.pluginsdk_host_sign_in",
-        "PluginsdkIdentityScope": ".models.pluginsdk_identity_scope",
+        "PluginsdkIdentifier": ".models.pluginsdk_identifier",
+        "PluginsdkIdentifierKind": ".models.pluginsdk_identifier_kind",
         "PluginsdkNetworkRule": ".models.pluginsdk_network_rule",
         "PluginsdkParamType": ".models.pluginsdk_param_type",
         "PluginsdkPermissionGrowth": ".models.pluginsdk_permission_growth",
         "PluginsdkPermissions": ".models.pluginsdk_permissions",
+        "PluginsdkPointer": ".models.pluginsdk_pointer",
+        "PluginsdkRelation": ".models.pluginsdk_relation",
         "PluginsdkResources": ".models.pluginsdk_resources",
         "PluginsdkReversibility": ".models.pluginsdk_reversibility",
         "PluginsdkRiskTier": ".models.pluginsdk_risk_tier",
@@ -1667,6 +2711,8 @@ else:
         "PluginserveServedTools": ".models.pluginserve_served_tools",
         "PluginserveToolSummary": ".models.pluginserve_tool_summary",
         "PluginserveTriggerSummary": ".models.pluginserve_trigger_summary",
+        "PointedFrom": ".models.pointed_from",
+        "PointingTable": ".models.pointing_table",
         "PreviewRequest": ".models.preview_request",
         "ProductImageMeta": ".models.product_image_meta",
         "ProfileRoleSource": ".models.profile_role_source",
@@ -1703,9 +2749,17 @@ else:
         "RecordRunRequest": ".models.record_run_request",
         "ReindexAcceptedResponse": ".models.reindex_accepted_response",
         "ReindexStatusResponse": ".models.reindex_status_response",
+        "RejectToolActionRequest": ".models.reject_tool_action_request",
         "RelatedTermsResponse": ".models.related_terms_response",
+        "RemoveMissingResponse": ".models.remove_missing_response",
         "RemoveTermRequest": ".models.remove_term_request",
+        "RenameTaskRequest": ".models.rename_task_request",
+        "RenewRunRequest": ".models.renew_run_request",
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
+        "RepeatConfirmed": ".models.repeat_confirmed",
+        "RepeatedNumber": ".models.repeated_number",
+        "RepeatedRows": ".models.repeated_rows",
+        "ReplacedByRequest": ".models.replaced_by_request",
         "ResolveCommunityPluginRequest": ".models.resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".models.resolve_community_update_request",
         "ResolveMRNResponse": ".models.resolve_mrn_response",
@@ -1735,17 +2789,26 @@ else:
         "SandboxNeed": ".models.sandbox_need",
         "SavedQuery": ".models.saved_query",
         "SavedQueryInput": ".models.saved_query_input",
+        "SayPlaceRequest": ".models.say_place_request",
         "Schedule": ".models.schedule",
+        "SearchMatchedPassage": ".models.search_matched_passage",
         "SearchOwnersResponse": ".models.search_owners_response",
         "SearchResponse": ".models.search_response",
         "SearchResultOwner": ".models.search_result_owner",
+        "SearchResultSpan": ".models.search_result_span",
         "ServeKeyGeneration": ".models.serve_key_generation",
         "ServeRotateKeysRequest": ".models.serve_rotate_keys_request",
         "ServiceAccount": ".models.service_account",
         "ServiceAccountAPIKey": ".models.service_account_api_key",
         "ServiceAccountAgentRef": ".models.service_account_agent_ref",
+        "SetPipelineToolsRequest": ".models.set_pipeline_tools_request",
         "SetPluginVersionRequest": ".models.set_plugin_version_request",
+        "SetupRequest": ".models.setup_request",
         "SignInSettings": ".models.sign_in_settings",
+        "SourceSuggestion": ".models.source_suggestion",
+        "SourceSuggestionSeen": ".models.source_suggestion_seen",
+        "SourceSuggestionsResponse": ".models.source_suggestions_response",
+        "SourceUnavailableResponse": ".models.source_unavailable_response",
         "StaleAsset": ".models.stale_asset",
         "StaleAssetList": ".models.stale_asset_list",
         "StartRunRequest": ".models.start_run_request",
@@ -1758,25 +2821,111 @@ else:
         "StepUpSSOResponse": ".models.step_up_sso_response",
         "StepUpTOTPRequest": ".models.step_up_totp_request",
         "StepUpTokenResponse": ".models.step_up_token_response",
+        "SuggestModelLocationRequest": ".models.suggest_model_location_request",
         "SysinfoBuild": ".models.sysinfo_build",
         "SysinfoDatabase": ".models.sysinfo_database",
         "SystemResponse": ".models.system_response",
         "SystemSearchIndex": ".models.system_search_index",
+        "TableFactTurnedOff": ".models.table_fact_turned_off",
+        "TableFacts": ".models.table_facts",
+        "TableFactsResponse": ".models.table_facts_response",
+        "TablePeople": ".models.table_people",
+        "TableReference": ".models.table_reference",
+        "TableUncounted": ".models.table_uncounted",
         "TagRequest": ".models.tag_request",
+        "TaskActionBinding": ".models.task_action_binding",
+        "TaskActionParamNarrowing": ".models.task_action_param_narrowing",
+        "TaskActionSpec": ".models.task_action_spec",
+        "TaskAlertLabelMatcher": ".models.task_alert_label_matcher",
+        "TaskAlertSource": ".models.task_alert_source",
+        "TaskAlertSourceInput": ".models.task_alert_source_input",
+        "TaskAlertSourceList": ".models.task_alert_source_list",
+        "TaskAlertSourceSecret": ".models.task_alert_source_secret",
+        "TaskApprover": ".models.task_approver",
+        "TaskCapabilitiesWithOptions": ".models.task_capabilities_with_options",
+        "TaskCapabilityOptions": ".models.task_capability_options",
+        "TaskDraft": ".models.task_draft",
+        "TaskDraftAction": ".models.task_draft_action",
+        "TaskDraftCurrent": ".models.task_draft_current",
+        "TaskDraftInput": ".models.task_draft_input",
+        "TaskDraftModel": ".models.task_draft_model",
+        "TaskDraftQuestion": ".models.task_draft_question",
+        "TaskEventCondition": ".models.task_event_condition",
+        "TaskEventFilter": ".models.task_event_filter",
+        "TaskEventFilters": ".models.task_event_filters",
+        "TaskEventSource": ".models.task_event_source",
+        "TaskEventSourceInstance": ".models.task_event_source_instance",
+        "TaskEventSources": ".models.task_event_sources",
+        "TaskEventSpec": ".models.task_event_spec",
+        "TaskEventTrigger": ".models.task_event_trigger",
+        "TaskInput": ".models.task_input",
+        "TaskKnowledgeUsed": ".models.task_knowledge_used",
+        "TaskLimitUsage": ".models.task_limit_usage",
+        "TaskLimits": ".models.task_limits",
+        "TaskList": ".models.task_list",
+        "TaskMonth": ".models.task_month",
+        "TaskOptions": ".models.task_options",
+        "TaskOverview": ".models.task_overview",
+        "TaskOverviewNext": ".models.task_overview_next",
+        "TaskOverviewRun": ".models.task_overview_run",
+        "TaskOverviewWaiting": ".models.task_overview_waiting",
+        "TaskOwner": ".models.task_owner",
+        "TaskPausedFor": ".models.task_paused_for",
+        "TaskProposalList": ".models.task_proposal_list",
+        "TaskReach": ".models.task_reach",
+        "TaskReasonRequest": ".models.task_reason_request",
+        "TaskRefusal": ".models.task_refusal",
+        "TaskReportsTo": ".models.task_reports_to",
+        "TaskResult": ".models.task_result",
+        "TaskResultFigure": ".models.task_result_figure",
+        "TaskResultQuery": ".models.task_result_query",
+        "TaskResultTable": ".models.task_result_table",
+        "TaskRun": ".models.task_run",
+        "TaskRunAs": ".models.task_run_as",
+        "TaskRunCounts": ".models.task_run_counts",
+        "TaskRunList": ".models.task_run_list",
+        "TaskRunOptions": ".models.task_run_options",
+        "TaskRunStep": ".models.task_run_step",
+        "TaskRunWithOptions": ".models.task_run_with_options",
+        "TaskServedActions": ".models.task_served_actions",
+        "TaskSourceActions": ".models.task_source_actions",
+        "TaskSwitchOn": ".models.task_switch_on",
+        "TaskSystem": ".models.task_system",
+        "TaskTakeover": ".models.task_takeover",
+        "TaskTrigger": ".models.task_trigger",
+        "TaskTriggerSpec": ".models.task_trigger_spec",
+        "TaskUnknownChange": ".models.task_unknown_change",
+        "TaskUsage": ".models.task_usage",
+        "TaskWebhookAccepted": ".models.task_webhook_accepted",
+        "TaskWithOptions": ".models.task_with_options",
         "Team": ".models.team",
         "TeamMemberWithUser": ".models.team_member_with_user",
         "TeamOwner": ".models.team_owner",
         "TeamSummary": ".models.team_summary",
         "TestConnectionRequest": ".models.test_connection_request",
         "TestConnectionResponse": ".models.test_connection_response",
+        "TestModelRequest": ".models.test_model_request",
+        "TestedKey": ".models.tested_key",
         "TokenExchangeResponse": ".models.token_exchange_response",
         "TokenResponse": ".models.token_response",
+        "ToolAction": ".models.tool_action",
+        "ToolActionEventList": ".models.tool_action_event_list",
+        "ToolActionList": ".models.tool_action_list",
+        "ToolActionLogPage": ".models.tool_action_log_page",
+        "ToolActionOptions": ".models.tool_action_options",
+        "ToolActionRuleList": ".models.tool_action_rule_list",
+        "ToolActionSettingsRequest": ".models.tool_action_settings_request",
         "ToolCall": ".models.tool_call",
         "ToolCallPayload": ".models.tool_call_payload",
         "TotalAssetsResponse": ".models.total_assets_response",
+        "TrustedCertificate": ".models.trusted_certificate",
         "UIConfigResponse": ".models.ui_config_response",
+        "UntrustedCertificate": ".models.untrusted_certificate",
         "UpdateAssetRequest": ".models.update_asset_request",
         "UpdateAssetRuleRequest": ".models.update_asset_rule_request",
+        "UpdateChatConnectionRequest": ".models.update_chat_connection_request",
+        "UpdateChatDestinationRequest": ".models.update_chat_destination_request",
+        "UpdateChatSettingsRequest": ".models.update_chat_settings_request",
         "UpdateCommunityPluginRequest": ".models.update_community_plugin_request",
         "UpdateDataProductRequest": ".models.update_data_product_request",
         "UpdateMemberRoleRequest": ".models.update_member_role_request",
@@ -1805,6 +2954,7 @@ else:
         "ValidateRoleResponse": ".models.validate_role_response",
         "ValidationErrorDetail": ".models.validation_error_detail",
         "ValidationErrorResponse": ".models.validation_error_response",
+        "VerifyChatRequest": ".models.verify_chat_request",
         "WorkloadIdentity": ".models.workload_identity",
         "WorkloadIdentityKey": ".models.workload_identity_key",
         "WorkloadIdentityRotateRequest": ".models.workload_identity_rotate_request",

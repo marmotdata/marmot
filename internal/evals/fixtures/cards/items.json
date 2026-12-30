@@ -1,0 +1,118 @@
+{
+	"case": "cards-items",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Who looks after the plants table?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 15,
+					"role": "items",
+					"body": {
+						"items": [
+							{
+								"kind": "team",
+								"name": "Growers",
+								"href": "/settings/teams/719ea23a-61b9-5034-a02c-c11a72e824c3"
+							}
+						]
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What needs me today?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 16,
+					"role": "items",
+					"body": {
+						"items": [
+							{
+								"kind": "pipeline",
+								"name": "Nursery nightly",
+								"provider": "postgresql",
+								"state": "failed",
+								"at": "2026-03-12T03:00:00Z",
+								"href": "/pipelines/3709ea1f-7e9e-5764-b8d3-b3ad428bbd77"
+							},
+							{
+								"kind": "knowledge",
+								"name": "Frost policy",
+								"type": "Policy",
+								"state": "review-due",
+								"at": "2025-09-01T10:00:00Z",
+								"href": "/knowledge/c93d8075-5fe4-522a-be64-34cc1d5d2596"
+							},
+							{
+								"kind": "agent_run",
+								"name": "Morning watering report",
+								"state": "running",
+								"at": "2026-03-12T09:29:30Z",
+								"href": "/agents/4f3f2898-69e3-5a0d-820a-c4e87987dbce/runs/26f2cbc5-90e4-5d5e-9d5c-930d14805910"
+							},
+							{
+								"kind": "change",
+								"name": "Pause the nightly stock export until the glasshouse sensors are back",
+								"detail": "Stock keeper",
+								"state": "proposed",
+								"at": "2026-03-11T16:12:00Z",
+								"href": "/actions/b72f1bcd-e229-57e2-bb24-d01077785f16"
+							},
+							{
+								"kind": "asset",
+								"name": "plants",
+								"type": "Table",
+								"provider": "postgresql",
+								"href": "/discover/table/postgresql/nursery.public.plants"
+							}
+						]
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What do we know about frost?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 17,
+					"role": "items",
+					"body": {
+						"items": [
+							{
+								"kind": "glossary_term",
+								"name": "Hardiness zone",
+								"href": "/glossary/7f2912ae-8839-56d9-8964-72ce313e806f"
+							},
+							{
+								"kind": "data_product",
+								"name": "Everything about the plants that are kept outside in winter, with their readings, their photographs and who last checked…",
+								"detail": "Kept by the growers and read by the shop, the café and the people who run the spring courses in the old potting shed at…",
+								"href": "/products/95d46420-03c2-5289-8d90-cd5fb2f7378c"
+							},
+							{
+								"kind": "asset",
+								"name": "frost_readings",
+								"type": "Table",
+								"href": ""
+							}
+						]
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

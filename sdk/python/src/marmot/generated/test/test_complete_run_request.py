@@ -44,13 +44,51 @@ class TestCompleteRunRequest(unittest.TestCase):
                     documentation_added = 56,
                     duration_seconds = 56,
                     errors_count = 56,
+                    found_nothing = True,
                     glossary_terms_created = 56,
                     glossary_terms_removed = 56,
                     glossary_terms_updated = 56,
                     lineage_created = 56,
                     lineage_deleted = 56,
                     lineage_updated = 56,
-                    total_entities = 56, )
+                    missing = marmot.generated.models.missing_assets.MissingAssets(
+                        count = 56,
+                        inside = [
+                            marmot.generated.models.missing_inside.MissingInside(
+                                mrn = '',
+                                name = '',
+                                type = '', )
+                            ],
+                        inside_count = 56,
+                        none_of = [
+                            marmot.generated.models.missing_type.MissingType(
+                                count = 56,
+                                type = '', )
+                            ],
+                        nothing = True,
+                        others = 56,
+                        put_away = 56,
+                        reasons = [
+                            ''
+                            ],
+                        removed = 56,
+                        removed_at = '',
+                        removed_by = '',
+                        removing = True,
+                        removing_at = '',
+                        still_described = 56,
+                        types = [
+                            marmot.generated.models.missing_type.MissingType(
+                                count = 56,
+                                type = '', )
+                            ],
+                        warnings = [
+                            ''
+                            ], ),
+                    total_entities = 56,
+                    warnings = [
+                        ''
+                        ], )
             )
         else:
             return CompleteRunRequest(

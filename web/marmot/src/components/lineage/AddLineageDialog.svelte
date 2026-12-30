@@ -96,7 +96,6 @@
 			label={m.lineage_search_label()}
 			placeholder={m.lineage_search_placeholder()}
 			value={query}
-			disabled={adding}
 			autofocus
 			onmm-input={onInput}
 			onmm-search={(e: CustomEvent<{ value: string }>) => {

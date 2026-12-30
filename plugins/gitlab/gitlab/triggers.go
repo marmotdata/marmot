@@ -361,14 +361,14 @@ func username(u *user) string {
 
 func (w *watch) pollIssues(ctx context.Context, p *project, from time.Time) error {
 	var issues []issue
-	query := url.Values{"created_after": {from.Format(time.RFC3339)}, "order_by": {"created_at"}, "sort": {"desc"}, "per_page": {strconv.Itoa(watchPageSize)}}
+	query := url.Values{"confidential": {"false"}, "created_after": {from.Format(time.RFC3339)}, "order_by": {"created_at"}, "sort": {"desc"}, "per_page": {strconv.Itoa(watchPageSize)}}
 	if err := w.c.do(ctx, http.MethodGet, projectPath(p)+"/issues", query, nil, &issues); err != nil {
 		return fmt.Errorf("listing the issues of %s: %w", p.PathWithNamespace, err)
 	}
 	for i := range issues {
 		is := &issues[i]
 		created := parseTime(is.CreatedAt)
-		if is.IID <= 0 || created.IsZero() || created.Before(from) || !w.labelled(is.Labels) {
+		if is.IID <= 0 || confidential(is.Confidential) || created.IsZero() || created.Before(from) || !w.labelled(is.Labels) {
 			continue
 		}
 		iid := strconv.Itoa(is.IID)

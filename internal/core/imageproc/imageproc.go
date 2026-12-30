@@ -79,11 +79,37 @@ func decodeWithinLimits(data []byte, decodeConfig func(io.Reader) (image.Config,
 	if err := checkDimensions(cfg.Width, cfg.Height); err != nil {
 		return nil, err
 	}
+	if err := checkScans(data); err != nil {
+		return nil, err
+	}
 	img, err := decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrDecodeFailed, err)
 	}
 	return img, nil
+}
+
+// maxScans is how many times a JPEG may go through the whole picture. A progressive photo does so about ten times, and a file of a few hundred KB can ask for thousands.
+const maxScans = 64
+
+// checkScans refuses a JPEG of too many scans. It counts whatever a decoder could take for the start of one, wherever it stands, so it can only count too many: the marker, the length and the number of components that length is for.
+func checkScans(data []byte) error {
+	if !bytes.HasPrefix(data, []byte{0xFF, 0xD8}) {
+		return nil
+	}
+	scans := 0
+	for marker := []byte{0xFF, 0xDA, 0}; ; {
+		at := bytes.Index(data, marker)
+		if at < 0 || at+5 > len(data) {
+			return nil
+		}
+		if n := data[at+4]; n >= 1 && n <= 4 && data[at+3] == 6+2*n {
+			if scans++; scans > maxScans {
+				return fmt.Errorf("%w: it has more than %d scans", ErrDecodeFailed, maxScans)
+			}
+		}
+		data = data[at+2:]
+	}
 }
 
 func sanitizeJPEG(data []byte) (*SanitizeResult, error) {

@@ -1,6 +1,6 @@
 ---
 title: Connect an AI client
-description: Add Marmot's MCP server to Claude Code, Claude Desktop, claude.ai, Cursor, VS Code, Codex, Cline or LibreChat, sign in or use a service account's API key, and check that the client can read your catalog.
+description: Add Marmot's MCP server to Claude, Claude Code, Cursor, VS Code, Codex, goose, Kiro, LM Studio, Cline or LibreChat, sign in or use a service account's API key, and check that the client can read your catalog.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -14,15 +14,32 @@ Add Marmot to an AI client so it can search your catalog, trace lineage and look
 ## Before you start
 
 - Marmot is served over HTTPS at the address people use, such as `https://marmot.example.com`.
-- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in.
+- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in. A client on the machine Marmot runs on needs neither: connect it to `http://127.0.0.1:8080/api/v1/mcp`.
 - Your role has `assets:view`, `glossary:view` and `teams:view`. The built-in `user` role has all three.
 
-The MCP endpoint is your Marmot address followed by `/api/v1/mcp`. On **Home**, select **Connect to Marmot** and open the **Agent** tab to copy it, with the command for Claude Code:
+The MCP endpoint is your Marmot address followed by `/api/v1/mcp`.
+
+## Add Marmot from Home
+
+1. On **Home**, select **Connect to Marmot** and open the **Agent** tab.
+2. Choose your client and select its button, such as **Add to Cursor**. Claude Code has a command to run instead.
+3. Confirm the server in the client, then sign in to Marmot when it asks and select **Allow access**.
+
+| Client | Button | Where |
+| --- | --- | --- |
+| Claude, on the web, desktop and mobile | **Add to Claude** | **Claude**, once an admin [allows claude.ai](#allow-a-hosted-client) and Marmot has a public `https` address |
+| Cursor | **Add to Cursor** | **Cursor** |
+| VS Code | **Add to VS Code** | **VS Code** |
+| goose, Kiro, LM Studio and VS Code Insiders | **Add to** and the client's name | **Other clients** |
+
+A button hands the client Marmot's name and MCP address, never a key. If nothing opens, the client may not be installed on this machine. Open **If it doesn't work** under the button for the address or configuration to add yourself.
+
+This is the **Agent** tab with **Cursor** chosen:
 
 <ThemedImg
-  lightSrc="/img/connect-client-agent-light.png"
-  darkSrc="/img/connect-client-agent-dark.png"
-  alt="Connect to Marmot on the Agent tab, with the Claude Code command claude mcp add --transport http marmot https://marmot.example.com/api/v1/mcp, the MCP endpoint and the Streamable HTTP transport"
+  lightSrc="/img/connect-client-cursor-light.png"
+  darkSrc="/img/connect-client-cursor-dark.png"
+  alt="Connect to Marmot on the Agent tab with Cursor chosen: an Add to Cursor button, a line saying to sign in to Marmot when asked, the closed folds If it doesn't work and Other clients, the MCP endpoint and the Streamable HTTP transport"
   size="dialog"
 />
 
@@ -38,7 +55,7 @@ A client can sign in as you or use an API key:
 
 Marmot reads an API key from the `X-API-Key` header, or from `Authorization: Bearer <api-key>` for clients that can only send a bearer token.
 
-## Add Marmot to your client
+## Configure a client yourself
 
 Every example uses `https://marmot.example.com`; replace it with your Marmot address. Where a key is needed, `<api-key>` is a service account or personal API key, and the examples read it from `MARMOT_API_KEY` where the client supports that.
 
@@ -101,26 +118,31 @@ For a server on plain HTTP, such as a local one, add `--allow-http` to `args`.
 
 claude.ai connects from Anthropic's cloud, so Marmot must be reachable from the internet over HTTPS on port 443. An admin first [allows claude.ai](#allow-a-hosted-client) as a sign-in redirect.
 
-1. In claude.ai, add a custom connector, following [Claude's guide to custom connectors](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). On Team and Enterprise plans, an owner adds it for the organisation and members connect to it.
-2. Paste the MCP endpoint, `https://marmot.example.com/api/v1/mcp`.
+1. On **Home**, select **Connect to Marmot**, **Claude** and **Add to Claude**, then confirm the name and address. Or add a custom connector in claude.ai yourself, following [Claude's guide to custom connectors](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). On Team and Enterprise plans, an owner adds it for the organisation and members connect to it.
+2. If you add it yourself, paste the MCP endpoint, `https://marmot.example.com/api/v1/mcp`.
 3. Choose OAuth with automatic registration (DCR). Marmot doesn't accept client metadata documents.
 4. Sign in to Marmot when asked and select **Allow access**.
 
 To use an API key instead, choose API key sign-in and send it as the custom header `X-API-Key`, or as `Authorization: Bearer`.
 
-The **Connect to Marmot** dialog shows the same steps with your endpoint:
-
-<ThemedImg
-  lightSrc="/img/connect-client-claude-ai-light.png"
-  darkSrc="/img/connect-client-claude-ai-dark.png"
-  alt="Connect to Marmot on the Agent tab with Claude.ai selected: add a custom connector, paste the MCP server URL https://marmot.example.com/api/v1/mcp and sign in, with a note that an admin must allow claude.ai as a sign-in redirect first"
-  size="dialog"
-/>
-
 </TabItem>
 <TabItem value="cursor" label="Cursor">
 
 Add this to `~/.cursor/mcp.json` for every project, or to `.cursor/mcp.json` in a project's root for that project only:
+
+```json
+{
+  "mcpServers": {
+    "marmot": {
+      "url": "https://marmot.example.com/api/v1/mcp"
+    }
+  }
+}
+```
+
+Cursor then asks you to sign in to Marmot. It can return through its own website instead of your machine; if Marmot refuses that sign-in, an admin [allows `www.cursor.com`](#allow-a-hosted-client).
+
+To use an API key instead of signing in, send it as a header:
 
 ```json
 {
@@ -202,7 +224,9 @@ Each person sees the clients they've signed in under **Account → Connected app
 
 ## Allow a hosted client
 
-A client on your machine signs in through a plain loopback address such as `http://127.0.0.1:33418/callback`, with no user name or fragment, which Marmot accepts without setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
+A client on your machine signs in through a plain loopback address such as `http://127.0.0.1:33418/callback`, with no user name or fragment, which Marmot accepts without setup. Cursor and VS Code also list addresses on their own websites, and Cursor one that opens its app. Marmot registers these clients with their loopback address and leaves the others out, so it never sends a sign-in code there.
+
+A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
 
 ```yaml
 auth:
@@ -250,11 +274,12 @@ It should call Marmot's `search` tool and answer with real assets from your cata
 | `401` with `Authentication required`, and the client never opens a sign-in | Set `server.root_url` to Marmot's address, or give the client an API key. |
 | `401` with `User account is inactive` | The account the key or sign-in belongs to is deactivated. Ask an admin to reactivate it, or use a service account. |
 | `403` with `Permission denied` | The identity lacks `assets:view`, `glossary:view` or `teams:view`. Grant a role that has all three; see [users, roles and access](../Configure/access-control.md). |
-| `invalid_redirect_uri` with `redirect_uris must be loopback http URLs ... or https URLs on a host listed in auth.dcr.allowed_redirect_hosts` | The client returns to a host Marmot doesn't allow. For a hosted client, [allow its host](#allow-a-hosted-client); otherwise use an API key. |
+| `invalid_redirect_uri` with `redirect_uris must be loopback http URLs ... or https URLs on a host listed in auth.dcr.allowed_redirect_hosts` | The client returns to a host Marmot doesn't allow. For a hosted client, or Cursor returning through its website, [allow its host](#allow-a-hosted-client); otherwise use an API key. |
 | The client connects without asking you to sign in, and sees less than you do | [Anonymous access](../Configure/anonymous-access.md) is on, so a client that sends no credentials gets the anonymous role. Sign in or send an API key. |
 | `create_knowledge`, `update_entity` or the other tools that change the catalog are missing | They're listed only for identities with `assets:manage`. |
 | `get_runs` or `get_catalog_metrics` is missing | They need `ingestion:view` and `metrics:view`. |
 | claude.ai can't reach Marmot | Marmot must be served on the internet over HTTPS on port 443. Otherwise use a client on your own machine. |
+| **Claude** shows no button | Marmot isn't at a public `https` address, or an admin hasn't [allowed claude.ai](#allow-a-hosted-client). |
 
 ## Next steps
 

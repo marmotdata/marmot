@@ -43,7 +43,7 @@ Restart Marmot and its button appears on the sign-in page.
 
 ### Custom display name
 
-By default the sign-in button reads "Sign in with SSO". You can change this with the `name` field:
+By default the sign-in button reads "Continue with single sign-on". Set `name` and it reads "Continue with Corporate Login":
 
 ```bash
 export MARMOT_AUTH_GENERIC_OIDC_NAME="Corporate Login"

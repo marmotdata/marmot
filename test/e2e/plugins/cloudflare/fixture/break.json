@@ -1,0 +1,25 @@
+{
+  "/zones": [
+    {
+      "id": "z1",
+      "name": "example.com",
+      "status": "active",
+      "type": "full",
+      "paused": false,
+      "plan": {
+        "name": "Pro Website"
+      },
+      "permissions": [
+        "#zone:read"
+      ],
+      "account": {
+        "id": "699d98642c564d2e855e9661899b7252",
+        "name": "MARMOT_CANARY"
+      },
+      "owner": {
+        "name": "MARMOT_CANARY"
+      },
+      "verification_key": "MARMOT_CANARY"
+    }
+  ]
+}

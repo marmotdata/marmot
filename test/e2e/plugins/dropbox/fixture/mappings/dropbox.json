@@ -924,7 +924,7 @@
                 "group_name": "Everyone at Acme",
                 "group_id": "g:e2etrapall",
                 "group_management_type": {
-                  ".tag": "company_managed"
+                  ".tag": "system_managed"
                 },
                 "group_type": {
                   ".tag": "team"

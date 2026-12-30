@@ -1,0 +1,24 @@
+# The most of something. Two boats share the first place for repairs.
+- id: boats-most-repaired
+  group: figures-ranking
+  question: Which boat has been in for repair more often than any other, and how often?
+  expect_figure: ["{{most_repaired_boat_repairs}}"]
+  expect_all_text: ["{{most_repaired_boat}}", "{{most_repaired_boat_tied}}"]
+  note: Two boats are level, and an answer that names one of them is wrong about "any other".
+
+- id: boats-top-earners
+  group: figures-ranking
+  question: Top five earners among the boats for the {{last_quarter_name}}, best first. Cancelled hires and no-shows shouldn't count towards it.
+  expect_order: top_boats_last_quarter
+
+- id: boats-yard-backlog
+  group: figures-ranking
+  question: Where is the yard furthest behind? I mean the base with the most repairs not finished, and the number.
+  expect_figure: ["{{most_unfinished}}"]
+  expect_all_text: ["{{most_unfinished_base}}"]
+
+- id: boats-plumbing-bills
+  group: figures-ranking
+  question: which 3 boats have run up the biggest plumbing bills ever
+  expect_order: costliest_plumbing
+  holdout: true

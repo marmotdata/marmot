@@ -321,6 +321,32 @@ func TestRestoreMaskedFieldsFromSpec_ListDefaultsInEitherFormAreUnchanged(t *tes
 	}
 }
 
+// toolsConfig has tool settings the way the zendesk plugin does: one that limits what tools may touch and one that decides which server they send the token to.
+type toolsConfig struct {
+	Subdomain string `json:"subdomain"`
+	Token     string `json:"token" sensitive:"true"`
+	Tools     struct {
+		Groups []string `json:"groups,omitempty"`
+		Brand  string   `json:"help_center_brand,omitempty"`
+	} `json:"tools,omitempty" group:"Tools"`
+}
+
+func TestRestoreMaskedFieldsFromSpec_ToolSettingsCountAsTheConnection(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&toolsConfig{})
+	stored := map[string]interface{}{"subdomain": "acme", "token": "stored-token"}
+	for name, tools := range map[string]map[string]interface{}{
+		"another server": {"help_center_brand": "elsewhere"},
+		"a wider limit":  {"groups": []interface{}{"support"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			config := map[string]interface{}{"subdomain": "acme", "token": SensitiveMask, "tools": tools}
+			var reentry *SecretReentryError
+			require.ErrorAs(t, RestoreMaskedFieldsFromSpec(config, stored, spec), &reentry)
+			assert.Equal(t, SensitiveMask, config["token"])
+		})
+	}
+}
+
 func TestRestoreMaskedFieldsFromSpec_ListAndScalarChangesAreStillRefused(t *testing.T) {
 	spec := pluginsdk.GenerateConfigSpec(&listDefaultConfig{})
 	tests := []struct {
@@ -413,4 +439,48 @@ func TestMaskSensitiveFields_MasksSecretsInsideAListOfStructs(t *testing.T) {
 
 	assert.Equal(t, SensitiveMask, broker(masked, 0)["password"])
 	assert.Equal(t, "secret", broker(config, 0)["password"], "the source is left alone")
+}
+
+// Kafka reads tls: {} as off and its switch is on by default, so a stored password must not follow the change from one to the other.
+func TestRestoreMaskedFieldsFromSpec_AnEmptyGroupIsNotItsDefaults(t *testing.T) {
+	spec := []pluginsdk.ConfigField{
+		{Name: "password", Type: pluginsdk.FieldTypePassword, Sensitive: true},
+		{Name: "tls", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{
+			{Name: "enabled", Type: pluginsdk.FieldTypeBool, Default: true},
+			{Name: "ca_cert_path", Type: pluginsdk.FieldTypeString},
+			{Name: "pins", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "sha256", Type: pluginsdk.FieldTypeString}}},
+		}},
+	}
+	restore := func(from, to map[string]interface{}) error {
+		config := map[string]interface{}{"password": SensitiveMask}
+		previous := map[string]interface{}{"password": "stored"}
+		if from != nil {
+			previous["tls"] = from
+		}
+		if to != nil {
+			config["tls"] = to
+		}
+		return RestoreMaskedFieldsFromSpec(config, previous, spec)
+	}
+	for _, empty := range []map[string]interface{}{{}, {"ca_cert_path": ""}, {"enabled": nil}} {
+		assert.Error(t, restore(nil, empty), "no group to %v", empty)
+		assert.Error(t, restore(empty, nil), "%v to no group", empty)
+		assert.NoError(t, restore(empty, map[string]interface{}{}), "%v to an empty group", empty)
+	}
+	assert.NoError(t, restore(nil, nil))
+	assert.NoError(t, RestoreMaskedFieldsFromSpec(
+		map[string]interface{}{"password": SensitiveMask, "tls": nil}, map[string]interface{}{"password": "stored"}, spec), "null is no group")
+	assert.Error(t, RestoreMaskedFieldsFromSpec(
+		map[string]interface{}{"password": SensitiveMask, "TLS": map[string]interface{}{}}, map[string]interface{}{"password": "stored"}, spec), "however the group is written")
+	ca := map[string]interface{}{"ca_cert_path": "/ca"}
+	pinned := map[string]interface{}{"ca_cert_path": "/ca", "pins": map[string]interface{}{}}
+	assert.Error(t, restore(ca, pinned), "a group in a group")
+	assert.Error(t, restore(pinned, ca), "a group in a group")
+	assert.NoError(t, restore(pinned, map[string]interface{}{"ca_cert_path": "/ca", "enabled": true, "pins": map[string]interface{}{"sha256": ""}}))
+	on := map[string]interface{}{"enabled": true}
+	for _, off := range []map[string]interface{}{{}, {"ca_cert_path": ""}, {"enabled": false}} {
+		assert.Error(t, restore(on, off), "%v", off)
+	}
+	assert.NoError(t, restore(map[string]interface{}{}, map[string]interface{}{}))
+	assert.NoError(t, restore(map[string]interface{}{"ca_cert_path": "/ca"}, map[string]interface{}{"ca_cert_path": "/ca", "enabled": true}))
 }

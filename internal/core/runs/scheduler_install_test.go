@@ -24,6 +24,7 @@ func (f *failingInstalls) EnsureCurrent(context.Context, string) error { return 
 
 // A run installs its core plugin before anything else, and a plugin that cannot be installed fails the run saying so.
 func TestWorker_InstallsThePluginBeforeRunning(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	pluginID := "notinstalled" + uuid.NewString()[:8]

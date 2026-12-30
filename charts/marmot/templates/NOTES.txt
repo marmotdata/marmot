@@ -16,11 +16,63 @@ To access Marmot:
   export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "marmot.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
   echo http://$SERVICE_IP:{{ .Values.service.port }}
 {{- else if contains "ClusterIP" .Values.service.type }}
-  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "marmot.fullname" . }} 8080:{{ .Values.service.port }}
-  echo http://127.0.0.1:8080
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "marmot.fullname" . }} {{ .Values.config.server.port }}:{{ .Values.service.port }}
+  echo http://127.0.0.1:{{ .Values.config.server.port }}
 {{- end }}
 
-Default credentials: admin / admin
+{{- /* Only after an install, as a Marmot in use has its password. */}}
+{{- if .Release.IsInstall }}
+{{- /* Marmot up to 0.16 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
+{{- $version := toString (.Values.image.tag | default .Chart.AppVersion) }}
+{{- $early := regexMatch "^v?0\\.(([0-9]|1[0-6])([^0-9]|$))" $version }}
+{{- $secret := .Values.config.auth.adminPasswordSecretRef }}
+{{- if or $early (and (not $secret) (eq (toString .Values.config.auth.setup_link) "false")) }}
+
+A new Marmot starts with the user admin and the password admin, which you change
+when you first sign in.
+{{- else if $secret }}
+
+A new Marmot starts with the user admin and the password in the Secret
+{{ $secret.name }}, under the key {{ $secret.key }}.
+{{- else }}
+
+{{ if eq (toString .Values.config.auth.first_visitor_setup) "false" -}}
+As long as admin has no password, this prints a link to choose one:
+{{- else -}}
+In its first 30 minutes a new Marmot lets whoever opens it first choose the
+password of its user admin, so don't put it on the internet before that is done.
+To set the password beforehand, name a Secret in
+config.auth.adminPasswordSecretRef. After the 30 minutes choosing it takes a
+link, which this prints as long as there is no password:
+{{- end }}
+
+  {{ include "marmot.setupLinkCommand" . }}
+{{- if and (not .Values.config.server.root_url) (or .Values.ingress.enabled (ne .Values.service.type "ClusterIP")) }}
+
+The link starts with http://127.0.0.1:{{ .Values.config.server.port }}. Put the address above in its place, or
+set config.server.root_url to that address. Until you set it, Marmot asks for
+the link from the start at a public name without TLS.
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- if and .Values.serviceAccount.create (include "marmot.serviceAccountFromHook" .) }}
+{{- $name := include "marmot.serviceAccountName" . }}
+{{- $live := lookup "v1" "ServiceAccount" .Release.Namespace $name }}
+{{- $differs := ne (toString (dig "automountServiceAccountToken" true $live)) (toString .Values.serviceAccount.automount) }}
+{{- range $key, $value := .Values.serviceAccount.annotations }}
+{{- if ne (toString (get ($live.metadata.annotations | default dict) $key)) (toString $value) }}{{ $differs = true }}{{ end }}
+{{- end }}
+{{- if $differs }}
+
+WARNING: your serviceAccount values were not applied. ServiceAccount {{ $name }}
+was created by an earlier chart in a way that Helm cannot change. Hand it to
+this release, then run your helm upgrade again. Running pods keep their access:
+
+  kubectl annotate serviceaccount {{ $name }} -n {{ .Release.Namespace }} --overwrite \
+    meta.helm.sh/release-name={{ .Release.Name }} meta.helm.sh/release-namespace={{ .Release.Namespace }}
+{{- end }}
+{{- end }}
 
 {{- if and (not .Values.config.server.encryptionKeySecretRef) .Values.config.server.autoGenerateEncryptionKey }}
 

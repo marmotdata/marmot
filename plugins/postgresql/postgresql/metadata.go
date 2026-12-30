@@ -11,6 +11,7 @@ type PostgresFields struct {
 	ObjectType       string `json:"object_type" metadata:"object_type" description:"Object type (table, view, materialized_view)"`
 	Owner            string `json:"owner" metadata:"owner" description:"Object owner"`
 	RowCount         int64  `json:"row_count" metadata:"row_count" description:"Approximate row count"`
+	PartitionKey     string `json:"partition_key" metadata:"partition_key" description:"How a partitioned table is divided, such as RANGE (day)"`
 	Comment          string `json:"comment" metadata:"comment" description:"Object comment/description"`
 	Encoding         string `json:"encoding" metadata:"encoding" description:"Database encoding"`
 	Collate          string `json:"collate" metadata:"collate" description:"Database collation"`
@@ -31,14 +32,11 @@ type PostgresColumnFields struct {
 	Comment       string `json:"comment" metadata:"comment" description:"Column comment/description"`
 }
 
-// PostgresForeignKeyFields represents PostgreSQL foreign key relationship fields
+// PostgresForeignKeyFields describes one entry of a table's foreign_keys metadata.
 // +marmot:metadata
 type PostgresForeignKeyFields struct {
-	ConstraintName string `json:"constraint_name" metadata:"constraint_name" description:"Foreign key constraint name"`
-	SourceSchema   string `json:"source_schema" metadata:"source_schema" description:"Schema of the referencing table"`
-	SourceTable    string `json:"source_table" metadata:"source_table" description:"Name of the referencing table"`
-	SourceColumn   string `json:"source_column" metadata:"source_column" description:"Column in the referencing table"`
-	TargetSchema   string `json:"target_schema" metadata:"target_schema" description:"Schema of the referenced table"`
-	TargetTable    string `json:"target_table" metadata:"target_table" description:"Name of the referenced table"`
-	TargetColumn   string `json:"target_column" metadata:"target_column" description:"Column in the referenced table"`
+	Name              string   `json:"name" metadata:"name" description:"Constraint name"`
+	Columns           []string `json:"columns" metadata:"columns" description:"Referencing columns"`
+	ReferencedTable   string   `json:"referenced_table" metadata:"referenced_table" description:"Table the key references, with its schema"`
+	ReferencedColumns []string `json:"referenced_columns" metadata:"referenced_columns" description:"Referenced columns, in the same order"`
 }

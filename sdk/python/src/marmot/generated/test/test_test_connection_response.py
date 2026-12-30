@@ -43,12 +43,18 @@ class TestTestConnectionResponse(unittest.TestCase):
                         'key' : 56
                         },
                     assets = 56,
+                    certificate = null,
                     duration_ms = 56,
                     error = '',
+                    identity_refused = True,
+                    less_safe = null,
                     lineage = 56,
                     succeeded = True,
                     tables = 56,
-                    timed_out = True, ),
+                    timed_out = True,
+                    warnings = [
+                        ''
+                        ], ),
                 valid = True
             )
         else:

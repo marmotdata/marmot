@@ -9,9 +9,13 @@ Create a connected app, or an external client app, in **Setup > App Manager** wi
 - **JWT bearer**: tick **Use digital signatures** and upload the certificate of the key you give the plugin. Under **Manage > Policies**, set **Permitted Users** to admin-approved users and add a profile or permission set that includes the integration user.
 - **Client credentials**: tick **Enable Client Credentials Flow** and set a **Run As** user under **Manage > Policies**. Set `login_url` to the org's My Domain address.
 
-The integration user needs **API Enabled** and **View Setup and Configuration**, with read access to the objects to catalogue. Knowledge articles need **Knowledge User**, and reports and dashboards need access to their folders. Field-level security decides which fields the plugin sees.
+The integration user needs **API Enabled** and **View Setup and Configuration**, with read access to the objects to catalogue. Knowledge articles need **Knowledge User**, and reports and dashboards need access to their folders. Field-level security decides which fields the plugin sees. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a report or dashboard, so use an account that sees only what everyone may.
 
 On a Marmot with a Salesforce connection, select **Connect to Salesforce** instead and sign in to the org.
+
+## Who may see the texts
+
+An article that is visible in the public knowledge base is for everyone, so search and assistants read its text. Salesforce does not say who may see any other article, as sharing rules and data categories decide that. Those are catalogued too, but search and assistants do not read their texts, and the article's `text_closed_reason` says what opens them. An asset with a closed text gets no description made from it. Use an account that sees only what everyone may, then turn on `include_limited`. If field-level security hides **Visible In Public Knowledge Base** from the user, no article counts as public. The body comes from the field in `knowledge_body_field`, or the first custom rich text field, so if that one is for internal notes, name another.
 
 ## Naming
 

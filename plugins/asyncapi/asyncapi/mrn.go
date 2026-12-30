@@ -91,7 +91,7 @@ func hasProtocol(protocols []string, protocol string) bool {
 
 // normaliseHost lowercases a server host, adds the default port when none is given and rejects hosts that hold variables or a list of brokers.
 func normaliseHost(host, defaultPort string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.ToLower(cleanAddress(host, true))
 	if host == "" || strings.ContainsAny(host, "{},/ ") {
 		return ""
 	}

@@ -8,6 +8,10 @@ Jobs contain their ops, ops depend on the ops feeding their inputs, assets feed 
 
 An asset with `dagster/column_lineage` metadata carries its column lineage on the edges from its upstream assets. The lineage recorded by the latest materialisation is used when there is one, since integrations such as dagster-dbt only record it there; otherwise the asset definition's is.
 
+## Run errors
+
+Each job's newest three failed runs carry the error of the first step that failed, read from the run's event log.
+
 ## Required permissions
 
 Discovery, the read tools and the trigger only read: open source Dagster lets anyone who can reach the webserver do that, and on Dagster+ the Viewer role covers it. Tools that change Dagster act only on the jobs listed under `tools.jobs`, which is empty unless you set it, and on those jobs' runs, schedules and sensors. On Dagster+ the token then needs the Launcher role or higher for those code locations.

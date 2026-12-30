@@ -139,9 +139,17 @@ func tableMRN(t warehouseTable, zone string) string {
 	return m.String()
 }
 
+// plainHost is a host as its source writes it, cleaned only when it holds more than that.
+func plainHost(host string) string {
+	if strings.ContainsAny(host, "@?;") {
+		return cleanAddress(host, false)
+	}
+	return host
+}
+
 // hostPort is the lowercase host and port a connection points at, with the dialect's default port when it has none, or "" without a host.
 func hostPort(conn dbConnection, defaultPort string) string {
-	host := strings.ToLower(strings.TrimSpace(conn.Host))
+	host := strings.ToLower(plainHost(strings.TrimSpace(conn.Host)))
 	if host == "" {
 		return ""
 	}

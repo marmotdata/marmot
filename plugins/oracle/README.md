@@ -2,6 +2,8 @@ The Oracle plugin catalogues the schemas of an Oracle database with their tables
 
 Oracle users treat a schema as the database, so each schema becomes a `Database` asset named after the schema (`HR`). Objects are named after themselves (`EMPLOYEES`), and their MRN is rooted in the service name or SID and the schema, for example `mrn://asset/table/oracle/freepdb1.hr.employees`. Names keep the case Oracle stores them in, while the MRN is lowercase. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs to read the data dictionary and the objects it should catalogue:

@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/go-sql-driver/mysql"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
@@ -185,6 +184,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	assets := []pluginsdk.Asset{dbAsset}
 
 	log.Debug().Str("database", s.config.Database).Msg("Starting table, view and sequence discovery")
+	var notRead []pluginsdk.NotRead
 	objects, objectStats, err := s.discoverObjects(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables: %w", err)
@@ -209,9 +209,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		viewLineages, err := s.attachViewDefinitions(ctx, objects)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to get view definitions")
+			notRead = append(notRead, linksNotRead(objects, "View", "views of the database "+s.config.Database)...)
 		} else {
 			attachViewColumnLineage(ctx, s.config.Database, objects, viewLineages)
 			lineages = append(lineages, viewLineages...)
+			notRead = append(notRead, viewsWithoutSQL(ctx, objects)...)
 			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view dependencies")
 		}
 	}
@@ -222,10 +224,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Str("database", s.config.Database).Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(objects, "Table", "foreign keys of the database "+s.config.Database)...)
 		} else {
+			keys.attach(objects)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -248,6 +252,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -262,7 +267,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	db, err := s.config.open(ctx, buildDSN(s.config, database))
+	db, err := s.config.open(ctx, database)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
@@ -285,22 +290,6 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 
 	s.db = db
 	return nil
-}
-
-// buildDSN builds the driver connection string with the driver's own
-// formatter, so a database name containing characters that mean something
-// in a DSN is escaped the way the driver's parser expects.
-func buildDSN(config *Config, database string) string {
-	c := mysql.NewConfig()
-	c.User = config.User
-	c.Passwd = config.Password
-	c.Net = "tcp"
-	c.Addr = net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	c.DBName = database
-	c.TLSConfig = config.TLS
-	c.ParseTime = true
-	c.Timeout = 15 * time.Second
-	return c.FormatDSN()
 }
 
 func (s *Source) closeConnection() {
@@ -842,7 +831,6 @@ func (s *Source) attachViewDefinitions(ctx context.Context, assets []pluginsdk.A
 
 		// VIEW_DEFINITION is empty when the user lacks SHOW VIEW.
 		if !v.definition.Valid || v.definition.String == "" {
-			log.Warn().Str("view", *assets[i].Name).Msg("View definition is empty, grant SHOW VIEW to read it")
 			continue
 		}
 
@@ -967,12 +955,14 @@ func (s *Source) readSequence(ctx context.Context, name string) (map[string]inte
 }
 
 // discoverForeignKeys emits an edge from each referencing table to the
-// table it references. Keys into another database are skipped, since this
-// run only creates assets for the configured one.
-func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, error) {
+// table it references, and returns each table's keys. Keys into another
+// database make no edge, since this run only creates assets for the
+// configured one.
+func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// Names that differ only in an accent or case are equal to information_schema, so BINARY keeps each key's columns together.
 	query := `
 		SELECT
 			kcu.TABLE_NAME AS source_table,
@@ -982,21 +972,19 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			kcu.REFERENCED_COLUMN_NAME AS target_column,
 			kcu.CONSTRAINT_NAME AS constraint_name
 		FROM information_schema.KEY_COLUMN_USAGE kcu
-		JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
-			ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
-			AND kcu.TABLE_SCHEMA = rc.CONSTRAINT_SCHEMA
 		WHERE kcu.TABLE_SCHEMA = ?
 			AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-		LIMIT 1000
+		ORDER BY kcu.TABLE_NAME, BINARY kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
 	`
 
 	rows, err := s.db.QueryContext(queryCtx, query, s.config.Database)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
@@ -1024,6 +1012,13 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			Str("constraint", constraintName).
 			Msg("Found foreign key relationship")
 
+		referenced := targetTable.String
+		if targetSchema.String != s.config.Database {
+			referenced = targetSchema.String + "." + referenced
+		}
+		sourceMRN := assetMRN(s.config, "Table", s.config.Database, sourceTable)
+		keys.add(sourceMRN, constraintName, sourceColumn, referenced, targetColumn.String)
+
 		if targetSchema.String != s.config.Database {
 			log.Debug().
 				Str("constraint", constraintName).
@@ -1032,7 +1027,6 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 			continue
 		}
 
-		sourceMRN := assetMRN(s.config, "Table", s.config.Database, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", s.config.Database, targetTable.String)
 
 		if sourceMRN == targetMRN {
@@ -1053,10 +1047,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // columnCountStatistics emits a column count for every table and view. It

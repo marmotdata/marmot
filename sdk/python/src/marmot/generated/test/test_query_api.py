@@ -59,6 +59,18 @@ class TestQueryApi(unittest.IsolatedAsyncioTestCase):
         Query stats for one asset
         """
 
+    async def test_api_v1_query_first_questions_get(self) -> None:
+        """Test case for api_v1_query_first_questions_get
+
+        First questions to ask
+        """
+
+    def test_api_v1_query_first_questions_get_sync(self) -> None:
+        """Test case for api_v1_query_first_questions_get (synchronous)
+
+        First questions to ask
+        """
+
     async def test_api_v1_query_history_export_get(self) -> None:
         """Test case for api_v1_query_history_export_get
 

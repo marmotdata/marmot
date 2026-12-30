@@ -206,9 +206,26 @@ func TestDiscoverFilters(t *testing.T) {
 	result = discover(t, f, map[string]any{"filter": map[string]any{"exclude": []string{"^acme/web"}}})
 	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result))
 
-	result = discover(t, f, map[string]any{"include_readme": false})
+	result = discover(t, f, map[string]any{"include_readme": false, "include_codeowners": false})
 	assert.Empty(t, result.Documentation)
-	assert.False(t, f.requested("GET /repos/acme/pipelines/contents"), "CODEOWNERS is opt in")
+	assert.False(t, f.requested("GET /repos/acme/pipelines/contents"), "CODEOWNERS can be left out")
+}
+
+func TestOwnersAreReadUnlessSwitchedOffWithNoCallMore(t *testing.T) {
+	read := func(extra map[string]any) (owners any, calls int) {
+		f := orgFixture(t)
+		for _, a := range discover(t, f, extra).Assets {
+			if *a.Name == "acme/pipelines" {
+				owners = a.Metadata["owners"]
+			}
+		}
+		return owners, len(f.requests)
+	}
+	on, calls := read(nil)
+	assert.Equal(t, []string{"@acme/data", "@alice"}, on)
+	off, without := read(map[string]any{"include_codeowners": false})
+	assert.Nil(t, off)
+	assert.Equal(t, without, calls)
 }
 
 func TestDiscoverFollowsPagesOnTheAPIHostOnly(t *testing.T) {
@@ -434,11 +451,18 @@ func installationFixture(t *testing.T) *fakeGitHub {
 	return f
 }
 
+// handedOver is a connected pipeline's config as the plugin gets it: before every run Marmot swaps the connection for a fresh installation token, deletes the connection and names the App (internal/integrations/githubconnect/inject.go).
+func handedOver(config map[string]any) map[string]any {
+	config["token"] = testInstallationToken
+	config["app_slug"] = "marmot-data"
+	return config
+}
+
 // A connected pipeline catalogues the repositories the installation was
 // granted, private ones included, and never the owner's other public ones.
 func TestDiscoverConnectedListsTheInstallation(t *testing.T) {
 	f := installationFixture(t)
-	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+	connected := handedOver(map[string]any{"include_private": false})
 
 	result := discover(t, f, connected)
 	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result),
@@ -489,7 +513,7 @@ func TestDiscoverInstallationToken(t *testing.T) {
 // can read any public repository.
 func TestReadsStayInTheInstallation(t *testing.T) {
 	f := installationFixture(t)
-	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+	connected := handedOver(map[string]any{"include_private": false})
 	e := testEngine(t, f, connected)
 
 	_, err := e.Execute(context.Background(), request(toolReadFile, map[string]any{"repo": "website", "path": "index.html"}))
@@ -523,7 +547,7 @@ func TestConfigSpecForm(t *testing.T) {
 	for _, name := range []string{"zone", "base_url", "tags", "filter", "external_links"} {
 		assert.Equal(t, "Advanced", field(name).Group, name)
 	}
-	assert.True(t, field("tools").Hidden, "runners set tools, not the pipeline form")
+	assert.False(t, field("tools").Hidden, "the pipeline form sets what tools may change")
 	// A GitHub App's private key lives where the pipeline runs, so the App
 	// fields are for runners and the CLI; in the form, Connect to GitHub is
 	// how the App signs in.

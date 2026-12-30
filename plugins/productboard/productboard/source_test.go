@@ -3,6 +3,7 @@ package productboard
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,10 +54,10 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, "Product", product.Type)
 	assert.Equal(t, map[string]any{
 		"entity_id": idPayments, "archived": false, "url": "https://acme.productboard.com/detail/" + idPayments,
-		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "teams": []string{"Payments team"},
+		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "teams": []string{"Payments team"}, "text_closed_reason": closedReason,
 		"custom_fields": []string{"Business unit (product)", "Effort (feature, subfeature)"},
 	}, product.Metadata)
-	assert.Equal(t, "Everything about taking money.", *product.Description)
+	assert.Nil(t, product.Description, "Productboard does not say who may read it")
 	assert.Equal(t, []string{"pb"}, product.Tags)
 
 	oneClick := assets[mrnOf("feature", idOneClick)]
@@ -65,7 +66,7 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"entity_id": idOneClick, "archived": false, "url": "https://acme.productboard.com/detail/" + idOneClick,
 		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z",
-		"feature_type": "feature", "status": "In progress",
+		"feature_type": "feature", "status": "In progress", "text_closed_reason": closedReason,
 		"timeframe_start": "2027-01-01", "timeframe_end": "2027-03-31", "timeframe_granularity": "quarter",
 		"teams": []string{"Payments team"}, "product": "Payments", "product_id": idPayments,
 		"component": "Checkout", "component_id": idCheckout, "jira_issues": []string{"PAY-12"},
@@ -115,7 +116,7 @@ func TestDiscover(t *testing.T) {
 	}
 	assert.Len(t, docs, 2)
 	assert.Equal(t, "## Why\n\nReturning buyers drop off at the card form. Ask Ada or write to [email removed].\n\n- Saved cards\n- See [the spec](https://example.com/spec)", docs[mrnOf("feature", idOneClick)])
-	assert.Equal(t, "Why Returning buyers drop off at the card form. Ask Ada or write to [email removed]. - Saved cards - See [the spec](https://example.com/spec)", *oneClick.Description)
+	assert.Nil(t, oneClick.Description)
 
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
@@ -159,6 +160,67 @@ func TestDiscoverOptions(t *testing.T) {
 	for _, e := range edges(res) {
 		assert.NotContains(t, e, "REFERENCES", "links only to catalogued entities")
 	}
+}
+
+func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
+	assert.Contains(t, Meta().Features, "Unread Parts")
+	f := newFake(t)
+	cfg := pluginsdk.RawConfig{"token": testToken}
+	// The only feature of a component is deleted: the component is sent empty, and nothing counts as unread.
+	f.order = slices.DeleteFunc(f.order, func(id string) bool { return id == idVelocity })
+	delete(f.entities, idVelocity)
+	res, err := f.source().Discover(context.Background(), cfg)
+	require.NoError(t, err)
+	assert.Contains(t, byMRN(res), mrnOf("component", idFraud))
+	assert.NotContains(t, byMRN(res), mrnOf("feature", idVelocity))
+	assert.Empty(t, res.NotRead)
+
+	for name, c := range map[string]struct{ notOffered, unread []string }{
+		"objectives":  {[]string{"objective", "keyResult"}, []string{objectiveType, keyResultType}},
+		"feature":     {[]string{"feature"}, []string{featureType}},
+		"subfeatures": {[]string{"subfeature"}, nil},
+		"features":    {[]string{"feature", "subfeature"}, []string{featureType}},
+	} {
+		res, err := newFakeWithout(t, c.notOffered...).source().Discover(context.Background(), cfg)
+		require.NoError(t, err, name)
+		var unread []string
+		for _, p := range res.NotRead {
+			unread = append(unread, p.Type)
+		}
+		assert.Equal(t, c.unread, unread, name)
+	}
+	res, err = newFakeWithout(t, "objective").source().Discover(context.Background(), pluginsdk.RawConfig{"token": testToken, "include_objectives": false})
+	require.NoError(t, err)
+	assert.Empty(t, res.NotRead, "what the pipeline doesn't ask for is not unread")
+}
+
+// What only may be there is left to the server, which keeps a type that is missing whole when it had several.
+func TestAnEmptyListCountsAsUnreadWhereOthersShowThatThereIsMore(t *testing.T) {
+	for name, c := range map[string]struct{ gone, unread []string }{
+		"no feature":              {[]string{"feature"}, []string{featureType}},
+		"no feature or below":     {[]string{"feature", "subfeature"}, nil},
+		"no subfeature":           {[]string{"subfeature"}, nil},
+		"no product":              {[]string{"product"}, []string{productType}},
+		"no component of several": {[]string{"component"}, []string{componentType}},
+		"nothing below a product": {[]string{"component", "feature", "subfeature"}, nil},
+	} {
+		f := newFake(t)
+		f.order = slices.DeleteFunc(f.order, func(id string) bool { return slices.Contains(c.gone, f.entities[id]["type"].(string)) })
+		res, err := f.source().Discover(context.Background(), pluginsdk.RawConfig{"token": testToken})
+		require.NoError(t, err, name)
+		assert.Contains(t, byMRN(res), mrnOf("objective", idConversion), name)
+		var unread []string
+		for _, p := range res.NotRead {
+			unread = append(unread, p.Type)
+		}
+		assert.Equal(t, c.unread, unread, name)
+	}
+}
+
+func newFakeWithout(t *testing.T, types ...string) *fake {
+	f := newFake(t)
+	f.notOffered = types
+	return f
 }
 
 func TestDiscoverProductFilter(t *testing.T) {

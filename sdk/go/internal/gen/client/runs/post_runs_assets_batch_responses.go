@@ -28,6 +28,30 @@ func (o *PostRunsAssetsBatchReader) ReadResponse(response runtime.ClientResponse
 			return nil, err
 		}
 		return result, nil
+	case 403:
+		result := NewPostRunsAssetsBatchForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 404:
+		result := NewPostRunsAssetsBatchNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 409:
+		result := NewPostRunsAssetsBatchConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 503:
+		result := NewPostRunsAssetsBatchServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/runs/assets/batch] postRunsAssetsBatch", response, response.Code())
 	}
@@ -92,6 +116,278 @@ func (o *PostRunsAssetsBatchOK) GetPayload() *models.BatchCreateResponse {
 func (o *PostRunsAssetsBatchOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.BatchCreateResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsAssetsBatchForbidden creates a PostRunsAssetsBatchForbidden with default headers values
+func NewPostRunsAssetsBatchForbidden() *PostRunsAssetsBatchForbidden {
+	return &PostRunsAssetsBatchForbidden{}
+}
+
+// PostRunsAssetsBatchForbidden describes a response with status code 403, with default header values.
+//
+// Somebody else started the run
+type PostRunsAssetsBatchForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs assets batch forbidden response has a 2xx status code
+func (o *PostRunsAssetsBatchForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs assets batch forbidden response has a 3xx status code
+func (o *PostRunsAssetsBatchForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs assets batch forbidden response has a 4xx status code
+func (o *PostRunsAssetsBatchForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs assets batch forbidden response has a 5xx status code
+func (o *PostRunsAssetsBatchForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs assets batch forbidden response a status code equal to that given
+func (o *PostRunsAssetsBatchForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post runs assets batch forbidden response
+func (o *PostRunsAssetsBatchForbidden) Code() int {
+	return 403
+}
+
+func (o *PostRunsAssetsBatchForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchForbidden %s", 403, payload)
+}
+
+func (o *PostRunsAssetsBatchForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchForbidden %s", 403, payload)
+}
+
+func (o *PostRunsAssetsBatchForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsAssetsBatchForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsAssetsBatchNotFound creates a PostRunsAssetsBatchNotFound with default headers values
+func NewPostRunsAssetsBatchNotFound() *PostRunsAssetsBatchNotFound {
+	return &PostRunsAssetsBatchNotFound{}
+}
+
+// PostRunsAssetsBatchNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type PostRunsAssetsBatchNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs assets batch not found response has a 2xx status code
+func (o *PostRunsAssetsBatchNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs assets batch not found response has a 3xx status code
+func (o *PostRunsAssetsBatchNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs assets batch not found response has a 4xx status code
+func (o *PostRunsAssetsBatchNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs assets batch not found response has a 5xx status code
+func (o *PostRunsAssetsBatchNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs assets batch not found response a status code equal to that given
+func (o *PostRunsAssetsBatchNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the post runs assets batch not found response
+func (o *PostRunsAssetsBatchNotFound) Code() int {
+	return 404
+}
+
+func (o *PostRunsAssetsBatchNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchNotFound %s", 404, payload)
+}
+
+func (o *PostRunsAssetsBatchNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchNotFound %s", 404, payload)
+}
+
+func (o *PostRunsAssetsBatchNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsAssetsBatchNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsAssetsBatchConflict creates a PostRunsAssetsBatchConflict with default headers values
+func NewPostRunsAssetsBatchConflict() *PostRunsAssetsBatchConflict {
+	return &PostRunsAssetsBatchConflict{}
+}
+
+// PostRunsAssetsBatchConflict describes a response with status code 409, with default header values.
+//
+// The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended
+type PostRunsAssetsBatchConflict struct {
+	Payload *models.CodedError
+}
+
+// IsSuccess returns true when this post runs assets batch conflict response has a 2xx status code
+func (o *PostRunsAssetsBatchConflict) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs assets batch conflict response has a 3xx status code
+func (o *PostRunsAssetsBatchConflict) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs assets batch conflict response has a 4xx status code
+func (o *PostRunsAssetsBatchConflict) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs assets batch conflict response has a 5xx status code
+func (o *PostRunsAssetsBatchConflict) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs assets batch conflict response a status code equal to that given
+func (o *PostRunsAssetsBatchConflict) IsCode(code int) bool {
+	return code == 409
+}
+
+// Code gets the status code for the post runs assets batch conflict response
+func (o *PostRunsAssetsBatchConflict) Code() int {
+	return 409
+}
+
+func (o *PostRunsAssetsBatchConflict) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchConflict %s", 409, payload)
+}
+
+func (o *PostRunsAssetsBatchConflict) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchConflict %s", 409, payload)
+}
+
+func (o *PostRunsAssetsBatchConflict) GetPayload() *models.CodedError {
+	return o.Payload
+}
+
+func (o *PostRunsAssetsBatchConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.CodedError)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsAssetsBatchServiceUnavailable creates a PostRunsAssetsBatchServiceUnavailable with default headers values
+func NewPostRunsAssetsBatchServiceUnavailable() *PostRunsAssetsBatchServiceUnavailable {
+	return &PostRunsAssetsBatchServiceUnavailable{}
+}
+
+// PostRunsAssetsBatchServiceUnavailable describes a response with status code 503, with default header values.
+//
+// The code is wait while what an earlier run did not find is being removed. Nothing was taken in, so send the same batch again after a moment
+type PostRunsAssetsBatchServiceUnavailable struct {
+	Payload *models.CodedError
+}
+
+// IsSuccess returns true when this post runs assets batch service unavailable response has a 2xx status code
+func (o *PostRunsAssetsBatchServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs assets batch service unavailable response has a 3xx status code
+func (o *PostRunsAssetsBatchServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs assets batch service unavailable response has a 4xx status code
+func (o *PostRunsAssetsBatchServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this post runs assets batch service unavailable response has a 5xx status code
+func (o *PostRunsAssetsBatchServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this post runs assets batch service unavailable response a status code equal to that given
+func (o *PostRunsAssetsBatchServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the post runs assets batch service unavailable response
+func (o *PostRunsAssetsBatchServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *PostRunsAssetsBatchServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchServiceUnavailable %s", 503, payload)
+}
+
+func (o *PostRunsAssetsBatchServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchServiceUnavailable %s", 503, payload)
+}
+
+func (o *PostRunsAssetsBatchServiceUnavailable) GetPayload() *models.CodedError {
+	return o.Payload
+}
+
+func (o *PostRunsAssetsBatchServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.CodedError)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

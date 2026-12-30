@@ -51,7 +51,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "dropbox",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A run lists every named folder and downloads the text of each Markdown, text and Paper document.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -97,13 +97,14 @@ type Config struct {
 	IncludeFiles         bool `json:"include_files" group:"Discovery" label:"Documents" description:"Catalog the documents in each folder, not only the folders." default:"true"`
 	IncludeMembers       bool `json:"include_members" group:"Discovery" label:"Shared folder members" description:"Record the display names of the people and the names of the groups a shared folder is shared with. Email addresses are never read into the catalog." default:"false"`
 	IncludeText          bool `json:"include_text" group:"Discovery" label:"Document text as documentation" description:"Attach the text of each Markdown, plain text and Paper document to it as documentation, up to 128 KiB per document." default:"true" show_when:"include_files:true"`
+	IncludeLimited       bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants although Dropbox does not say who may see them. Turn it on when the account sees only what everyone may." default:"false" show_when:"include_text:true"`
 
 	Extensions []string `json:"extensions,omitempty" group:"Discovery" label:"Document types" description:"File extensions of the documents to catalog, such as pdf or md. Leave empty for md, txt, docx, pdf and paper." show_when:"include_files:true"`
 
 	MaxItems int `json:"max_items,omitempty" group:"Advanced" label:"Most items" description:"Stop cataloguing folders and documents after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may read. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may read, on top of what the signed-in account may read. It is the runner's own config, so a caller choosing a tool cannot widen it.
@@ -242,6 +243,20 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	if d.truncated {
+		nameCutShort(ctx, result, cutShort, []string{folderType}, folderType, fileType)
+	}
+	if d.truncated && pluginsdk.AcceptsNotRead(ctx) {
+		for _, mrn := range d.openInside {
+			if !slices.ContainsFunc(result.Assets, func(a pluginsdk.Asset) bool { return *a.MRN == mrn }) {
+				result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: cutShort})
+			}
+		}
+	}
+	for _, mrn := range d.unplaced {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: "Dropbox listed no shared folder at all, so who may see some of the folders is not known. The account may have lost its access to its shared folders."})
+	}
+	letGo(ctx, result, d.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Dropbox discovery completed")
 	return result, nil
 }

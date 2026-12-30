@@ -54,6 +54,13 @@ func (c *tokenCache) put(key string, t *InstallationToken, now time.Time) {
 	c.byID[key] = *t
 }
 
+// drop forgets one token, which GitHub no longer takes.
+func (c *tokenCache) drop(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byID, key)
+}
+
 // clear drops every cached token, for when the App is changed or removed.
 func (c *tokenCache) clear() {
 	c.mu.Lock()

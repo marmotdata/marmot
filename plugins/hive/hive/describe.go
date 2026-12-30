@@ -51,6 +51,8 @@ type foreignKey struct {
 	Column       string
 	ParentTable  string // db.table
 	ParentColumn string
+	// Position is the column's place in the key.
+	Position int
 }
 
 func parseDescribeFormatted(rows [][]string) *tableInfo {
@@ -193,12 +195,15 @@ func parseDescribeFormatted(rows [][]string) *tableInfo {
 				// One row per key column: "Parent Column Name:db.table.col",
 				// "Column Name:col", "Key Sequence:n".
 				_, column, _ := keyValue(typ, "")
+				_, sequence, _ := keyValue(comment, "")
+				position, _ := strconv.Atoi(sequence)
 				parentTable, parentColumn := splitParentColumn(value)
 				info.ForeignKeys = append(info.ForeignKeys, foreignKey{
 					Name:         fk.Name,
 					Column:       column,
 					ParentTable:  parentTable,
 					ParentColumn: parentColumn,
+					Position:     position,
 				})
 			}
 

@@ -50,7 +50,7 @@ func TestListMembers(t *testing.T) {
 		{ID: uAda, Email: "ada@contoso.com", DisplayName: "Ada Lovelace"},
 		{ID: uGrace, Email: "grace@contoso.onmicrosoft.com", DisplayName: "Grace Hopper"},
 	}, out.Members)
-	for _, trap := range []string{"7700", "Principal Engineer", "EMP-4711", "manager"} {
+	for _, trap := range []string{"770000770077", "Principal Engineer", "EMP-4711", "manager"} {
 		assert.NotContains(t, string(res.Output), trap)
 	}
 

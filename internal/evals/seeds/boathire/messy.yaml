@@ -1,0 +1,61 @@
+# Cases in the words of people who write in a hurry, carelessly, or in a language that is not their own or aloud to a machine. Each asks for the same as its case. Run them with make evals STYLES=1.
+- of: boats-fleet-today
+  lazy: "fleet size today, boats with leaving date but not left yet still count"
+  careless: "How big the fleet today? A boat that has a leavng date but hasnt left yet still conts"
+  second: "How many boats we have in the fleet today? If a boat has already a leaving date but is not gone yet, it counts also."
+- of: boats-out-now
+  lazy: "how many hires out on water now"
+  careless: "Numbr of hires out on teh water rigth now"
+  second: "how many hires have we got out on the water like right this minute"
+- of: boats-premier-engines
+  lazy: "total spent engines premier boats"
+  careless: "Engines on the Premeir boats are eating mony. What have we spent on them total?"
+  second: "The engines of the Premier boats, they are eating money. How much in total we have spent for them?"
+- of: boats-oxford-canal
+  lazy: "hires starting oxford canal {{last_month_name}} count, incl cancelled + no-shows"
+  careless: "How many hires set of on the Oxfrod Canal in {{last_month_name}}? Count cancelled ones and no-shows aswell"
+  second: "okay how many hires set off on the oxford canal in {{last_month_name}} and count the cancelled ones and the no shows as well"
+- of: boats-most-repaired
+  lazy: "boat w most repairs + how many"
+  careless: "Which boat has been in for repiar more oftn than any other, and how oftn"
+  second: "Which boat was the most times in repair, more than all the others, and how many times?"
+- of: boats-cancelled-count
+  lazy: "{{last_month_name}} start hires cancelled how many"
+  careless: "How many hires that shoud have started {{last_month_name}} were canceled?"
+  second: "um how many of the hires that should have started in {{last_month_name}} got cancelled"
+- of: boats-skipton-states
+  lazy: "skipton hires count by state"
+  careless: "just Skiptons hires please, countd by staet"
+  second: "Please only the hires of Skipton, and count them for each state"
+- of: boats-kingfisher-1
+  lazy: "how many hires kingfisher 1 gone out since 1 {{month_before_name}}, no cancelled/no-shows/future"
+  careless: "how many hires has Kingfsher 1 realy gone out on since 1st of {{month_before_name}}? no cancelations, no no-shows and nothing thats still to come"
+  second: "how many hires has kingfisher one actually gone out on since the first of {{month_before_name}} and I don't want cancellations or no shows or anything that's still to come"
+- of: boats-repairs-dashboard
+  lazy: "renaming column in repairs which dashboard breaks"
+  careless: "We migth rename a colum in repiars. Which dashbord would that break"
+  second: "We want maybe to rename one column in repairs. Which dashboard will be broken from this?"
+- of: boats-tag-two-words
+  lazy: "tag bases table winter moorings"
+  careless: "Tag the bsaes table with winter moorings"
+  second: "can you put the tag winter moorings that's two words on the bases table"
+- of: boats-bases-count
+  lazy: "no of bases"
+  careless: "how mnay baess do we run"
+  second: "How much bases we are running?"
+- of: boats-yard-backlog
+  lazy: "base w most unfinished repairs + number"
+  careless: "Where is yard furthest behnd? I mean the base with the most repiars not finishd, and the numbr"
+  second: "where's the yard furthest behind so I mean the base with the most repairs that aren't finished and what's the number"
+- of: boats-draft-engines
+  lazy: "weekdays 5pm engine repairs reported over 30 days ago not done, w boat name"
+  careless: "Weekdays at five in the afternon: engne repairs reported over 30 days ago and stil not done, with boats name"
+  second: "From Monday to Friday at 17:00: the engine repairs which are reported more than 30 days ago and are still not done, with the name of the boat"
+- of: boats-run-unfinished
+  lazy: "count + list unfinished repairs reported over 3 weeks ago w boat, base"
+  careless: "Count the repiars that are not finishd and were reportd more than three weeks ago, and list them with boat and its base."
+  second: "count the repairs that aren't finished and got reported more than three weeks ago and then list them with the boat and um its base"
+- of: boats-run-engine-cost
+  lazy: "avg cost engine repair, only ones with a cost"
+  careless: "Give the averge cost of an engine repiar, of those that have cost"
+  second: "Give me please the average cost for one engine repair, only from these which have a cost."

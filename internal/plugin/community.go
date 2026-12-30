@@ -126,6 +126,16 @@ func (s *CommunitySource) Meta() pluginsdk.Meta {
 	return s.meta
 }
 
+// OfferedSignIn returns the ways to sign in that work with what the plugin was approved for: Marmot's identity is refused to a plugin without the capability.
+func (s *CommunitySource) OfferedSignIn() []pluginsdk.SignInMethod {
+	if s.opts.Permissions.HasCapability(pluginsdk.CapabilityWorkloadIdentity) {
+		return s.meta.SignIn
+	}
+	return slices.DeleteFunc(slices.Clone(s.meta.SignIn), func(m pluginsdk.SignInMethod) bool {
+		return m.Identity == pluginsdk.SignInIdentityMarmot
+	})
+}
+
 // CheckBinary hashes the plugin binary on disk again and refuses one that is no longer the binary approved, so a run is refused before anything starts rather than trusting a file something else could change. Every launch checks it once more as it copies the binary into memory.
 func (s *CommunitySource) CheckBinary() error {
 	f, err := os.Open(s.binary.Path)
@@ -257,7 +267,8 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 
 // ValidateContext checks a config in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances, as for Discover. It returns config itself with only the defaults community.TrustedConfig keeps, never the plugin's rewrite of it.
 func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginConfig) (RawPluginConfig, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	p, err := s.open(ctx, sandbox.RunFrom(ctx), config, nil)
@@ -278,7 +289,8 @@ func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginC
 //
 // What comes back is held to the approved capabilities and the output limits: a result past any cap fails the run as a whole, its text is cleaned of characters a reader cannot see, and only zone bindings for hosts the plugin reached in this run are kept.
 func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, err
 	}
 	limits := s.opts.Output.WithDefaults()
@@ -324,6 +336,7 @@ func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) 
 		}
 		log.Warn().Str("plugin", s.meta.ID).Strs("hosts", hosts).Msg("Dropped zone bindings for hosts the community plugin did not connect to in this run")
 	}
+	community.KeepReachedAnswers(sdkResult, run.ReachedHosts())
 	return convertDiscoveryResult(sdkResult)
 }
 
@@ -384,7 +397,8 @@ func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Cap
 	if err := s.allows(use); err != nil {
 		return nil, nil, err
 	}
-	if err := checkFiles(s.meta, config); err != nil {
+	config, err := settle(s.meta, config)
+	if err != nil {
 		return nil, nil, err
 	}
 	p, err := s.open(context.Background(), sandbox.NewRun(""), RawPluginConfig(config), nil)

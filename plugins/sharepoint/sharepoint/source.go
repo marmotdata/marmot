@@ -54,7 +54,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "sharepoint",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each site page's content and each list's columns is a request of its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -96,7 +96,7 @@ type Config struct {
 
 	Sites  []string `json:"sites,omitempty" label:"Sites" description:"SharePoint sites to catalog, by URL such as https://contoso.sharepoint.com/sites/Finance or by site ID."`
 	Teams  []string `json:"teams,omitempty" label:"Teams" description:"IDs of the Microsoft Teams teams to catalog, with their channels."`
-	Drives []string `json:"drives,omitempty" group:"Discovery" label:"Other drives" description:"IDs of other drives to catalog, such as a person's OneDrive."`
+	Drives []string `json:"drives,omitempty" group:"Discovery" label:"Other drives" description:"IDs of other document libraries to catalog. A OneDrive is its owner's alone, so it needs include_limited."`
 
 	IncludeFiles       bool `json:"include_files" group:"Discovery" label:"Folders and files" description:"Catalog the folders and files in each document library." default:"true"`
 	IncludeLists       bool `json:"include_lists" group:"Discovery" label:"Lists" description:"Catalog each site's lists, with their columns." default:"true"`
@@ -105,16 +105,18 @@ type Config struct {
 	IncludeTeamSites   bool `json:"include_team_sites" group:"Discovery" label:"Team sites" description:"Catalog the SharePoint site of each team, where its channel files are kept." default:"true"`
 	IncludeOwners      bool `json:"include_owners" group:"Discovery" label:"Owners" description:"Set the owners of teams and group sites from the Microsoft 365 group's owners, and of files, pages and lists from their author." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalog the libraries, folders, files, lists and pages that only some of a site's people may see, and OneDrives. Everyone who can view assets in Marmot then sees them, and the tools read them. Private and shared channels and unpublished pages stay out."`
+
 	MaxFiles int `json:"max_files,omitempty" group:"Advanced" label:"Most files" description:"Stop listing folders and files after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the app registration or the signed-in person may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Teams     []string `json:"teams,omitempty" description:"IDs of the teams in whose channels tools may post. Empty allows none"`
-	Libraries []string `json:"libraries,omitempty" description:"IDs of the drives in which tools may write Markdown files. Empty allows none; reads need no entry here"`
+	Teams     []string `json:"teams,omitempty" description:"IDs of the teams in whose channels tools may read and post. Empty allows no posts, and reads only in the teams the pipeline catalogs"`
+	Libraries []string `json:"libraries,omitempty" label:"Document libraries" description:"IDs of the drives in which tools may read files and write Markdown files. Empty allows no writes, and reads only in the drives the pipeline catalogs"`
 }
 
 // Example configuration for the plugin
@@ -300,6 +302,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	if d.truncated {
+		nameCutShort(ctx, result, "The pipeline's max_files was reached before every folder was listed. Raise it to read the rest.", []string{libraryType, folderType}, folderType, fileType)
+	}
+	letGo(ctx, result, d.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Microsoft 365 discovery completed")
 	return result, nil
 }

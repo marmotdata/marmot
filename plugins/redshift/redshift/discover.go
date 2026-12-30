@@ -3,7 +3,9 @@ package redshift
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -14,6 +16,7 @@ import (
 	awsredshift "github.com/aws/aws-sdk-go-v2/service/redshift"
 	"github.com/aws/aws-sdk-go-v2/service/redshiftserverless"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 // systemSchemas are Redshift's own schemas, never catalogued.
@@ -39,10 +42,26 @@ var (
 	sqlRelations = `/* marmot:relations */ SELECT c.oid, n.nspname, c.relname, c.releffectivediststyle FROM pg_class_info c JOIN pg_namespace n ON n.oid = c.relnamespace` +
 		` WHERE c.relkind = 'r' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname`
 
+	// The catalogue tables are the leader node's and any user may read them. conkey and confkey pair a key's columns by position, and Redshift cannot unnest them there.
+	sqlForeignKeys = `/* marmot:foreign_keys */ SELECT n.nspname, c.relname, con.conname, a.attname, fn.nspname, fc.relname, fa.attname, con.oid FROM pg_catalog.pg_constraint con` +
+		` JOIN pg_catalog.pg_class c ON c.oid = con.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace` +
+		` JOIN pg_catalog.pg_class fc ON fc.oid = con.confrelid JOIN pg_catalog.pg_namespace fn ON fn.oid = fc.relnamespace` +
+		` CROSS JOIN pg_catalog.generate_series(1, 32) AS pos(n)` +
+		` JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[pos.n]` +
+		` JOIN pg_catalog.pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = con.confkey[pos.n]` +
+		` WHERE con.contype = 'f' AND n.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY n.nspname, c.relname, con.conname, con.oid, pos.n`
+
 	sqlMaterializedViews = `/* marmot:materialized_views */ SELECT "schema", name, autorefresh, autorewrite FROM stv_mv_info WHERE db_name = current_database() ORDER BY "schema", name`
 
 	sqlViewDefinitions = `/* marmot:view_definitions */ SELECT schemaname, viewname, definition FROM pg_views` +
 		` WHERE schemaname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY schemaname, viewname`
+
+	// The dependencies Redshift records for a view, whose definition leaves out the schemas on the login's search path. A late-binding view has none.
+	sqlViewReads = `/* marmot:view_reads */ SELECT DISTINCT vn.nspname, v.relname, rn.nspname, r.relname FROM pg_catalog.pg_rewrite w` +
+		` JOIN pg_catalog.pg_class v ON v.oid = w.ev_class JOIN pg_catalog.pg_namespace vn ON vn.oid = v.relnamespace` +
+		` JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass` +
+		` JOIN pg_catalog.pg_class r ON r.oid = d.refobjid JOIN pg_catalog.pg_namespace rn ON rn.oid = r.relnamespace` +
+		` WHERE r.oid <> v.oid AND vn.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY 1, 2, 3, 4`
 
 	sqlLateBindingColumns = `/* marmot:late_binding_columns */ SELECT view_schema, view_name, col_name, col_type, col_num` +
 		` FROM pg_get_late_binding_view_cols() cols(view_schema name, view_name name, col_name name, col_type varchar, col_num int)` +
@@ -76,6 +95,10 @@ type discovery struct {
 	lineage  []pluginsdk.LineageEdge
 	bindings []pluginsdk.ZoneBinding
 	seenEdge map[string]bool
+	// keysErr is the first database whose foreign keys could not be read.
+	keysErr error
+	// notRead are the views whose SQL took too long to read.
+	notRead []pluginsdk.NotRead
 }
 
 type objectKey struct{ database, schema, name string }
@@ -89,9 +112,11 @@ type object struct {
 	metadata  map[string]any
 	columns   []map[string]any
 	comment   string
-	// definition is a view's SQL, for lineage.
+	// definition is a view's SQL.
 	definition string
-	mrn        string
+	// reads are the tables Redshift recorded that a view reads, or none if it recorded nothing.
+	reads []objectKey
+	mrn   string
 	// tableID is the table's oid in its database, which query history names tables by.
 	tableID int64
 }
@@ -103,7 +128,7 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 		return nil, err
 	}
 
-	dbs, err := d.run.query(ctx, d.config.Database, sqlDatabases, nil, 0)
+	dbs, err := d.read(ctx, d.config.Database, sqlDatabases)
 	if err != nil {
 		return nil, fmt.Errorf("listing databases: %w", err)
 	}
@@ -130,7 +155,7 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 	}
 
 	// Tables and columns of every database come from views that span them all, so datashare databases, which the Data API cannot connect to, are read too.
-	tables, err := d.run.query(ctx, d.config.Database, sqlTables, nil, 0)
+	tables, err := d.read(ctx, d.config.Database, sqlTables)
 	if err != nil {
 		return nil, fmt.Errorf("listing tables: %w", err)
 	}
@@ -157,7 +182,7 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 	}
 
 	if d.config.IncludeColumns {
-		cols, err := d.run.query(ctx, d.config.Database, sqlColumns, nil, 0)
+		cols, err := d.read(ctx, d.config.Database, sqlColumns)
 		if err != nil {
 			return nil, fmt.Errorf("reading columns: %w", err)
 		}
@@ -192,11 +217,17 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 	}
 
 	external := map[objectKey]*externalTable{}
+	gone := map[string]bool{}
 	for _, b := range databases {
 		if b.kind != "local" {
 			continue
 		}
 		ext, err := d.discoverLocal(ctx, b.name, objects)
+		if err != nil && d.isGone(ctx, b.name) {
+			d.leaveOut(b.name, objects)
+			gone[b.name] = true
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("database %s: %w", b.name, err)
 		}
@@ -207,6 +238,10 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 			external[e.object.key] = e
 			objects[e.object.key] = e.object
 		}
+	}
+
+	if d.keysErr != nil {
+		log.Warn().Err(d.keysErr).Msg("Some foreign keys could not be read, so their tables are catalogued without them")
 	}
 
 	order := make([]objectKey, 0, len(objects))
@@ -233,6 +268,12 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 			schema["columns"] = string(raw)
 		}
 		d.addAsset(k.name, o.mrn, o.assetType, description, o.metadata, schema)
+		if definition := strings.TrimSpace(o.definition); showsSecret(definition) {
+			log.Info().Str("view", k.String()).Msg("The view's SQL is left out, as it shows a password or a key")
+		} else if definition != "" {
+			a, language := &d.assets[len(d.assets)-1], "sql"
+			a.Query, a.QueryLanguage = &definition, &language
+		}
 		d.addEdge(d.config.assetMRN(databaseType, k.database), o.mrn, "CONTAINS", nil)
 	}
 
@@ -246,16 +287,41 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 	}
 	if d.config.TableLineage {
 		for _, b := range databases {
-			if b.kind != "local" {
+			if b.kind != "local" || gone[b.name] {
 				continue
 			}
-			if err := d.tableLineage(ctx, b.name, objects); err != nil {
+			if err := d.tableLineage(ctx, b.name, objects); err != nil && !d.isGone(ctx, b.name) {
 				return nil, fmt.Errorf("database %s: reading query history for table lineage: %w", b.name, err)
 			}
 		}
 	}
 
-	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, ZoneBindings: d.bindings}, nil
+	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, NotRead: d.notRead, ZoneBindings: d.bindings}, nil
+}
+
+// read runs one of discovery's statements, again when it failed because a relation it had listed was dropped before Redshift looked at it. The next one no longer lists it.
+func (d *discovery) read(ctx context.Context, database, sql string) (*result, error) {
+	for tries := 1; ; tries++ {
+		res, err := d.run.query(ctx, database, sql, nil, 0)
+		if tries == 3 || !errors.Is(err, errStatement) || !strings.Contains(err.Error(), "could not open relation with OID") {
+			return res, err
+		}
+	}
+}
+
+// isGone reports whether a database that could not be read is no longer in Redshift's list, read again. Where the list can't be read it isn't, so the run still fails.
+func (d *discovery) isGone(ctx context.Context, database string) bool {
+	res, err := d.read(ctx, d.config.Database, sqlDatabases)
+	return err == nil && !slices.ContainsFunc(res.rows, func(r []any) bool { return row(r).str(0) == database })
+}
+
+// leaveOut takes a database that was dropped during the run out of what was found so far.
+func (d *discovery) leaveOut(database string, objects map[objectKey]*object) {
+	log.Info().Str("database", database).Msg("Database was dropped during the run")
+	m := d.config.assetMRN(databaseType, database)
+	d.assets = slices.DeleteFunc(d.assets, func(a pluginsdk.Asset) bool { return *a.MRN == m })
+	d.lineage = slices.DeleteFunc(d.lineage, func(e pluginsdk.LineageEdge) bool { return e.Target == m })
+	maps.DeleteFunc(objects, func(k objectKey, _ *object) bool { return k.database == database })
 }
 
 // setSortKeys records a table's sort key columns in order, and whether the key is compound or interleaved, which Redshift marks with negative positions.
@@ -296,7 +362,7 @@ var distStyles = map[int64]string{0: "EVEN", 1: "KEY", 8: "ALL", 10: "AUTO(ALL)"
 
 // discoverLocal reads what only a connection to the database itself shows: distribution styles, materialised views, view definitions, late-binding view columns and Spectrum external tables.
 func (d *discovery) discoverLocal(ctx context.Context, database string, objects map[objectKey]*object) ([]*externalTable, error) {
-	rels, err := d.run.query(ctx, database, sqlRelations, nil, 0)
+	rels, err := d.read(ctx, database, sqlRelations)
 	if err != nil {
 		return nil, fmt.Errorf("reading distribution styles: %w", err)
 	}
@@ -310,7 +376,9 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 		}
 	}
 
-	mvs, err := d.run.query(ctx, database, sqlMaterializedViews, nil, 0)
+	d.foreignKeys(ctx, database, objects)
+
+	mvs, err := d.read(ctx, database, sqlMaterializedViews)
 	if err != nil {
 		return nil, fmt.Errorf("reading materialised views: %w", err)
 	}
@@ -325,7 +393,7 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 	}
 
 	if d.config.DiscoverViewLineage {
-		defs, err := d.run.query(ctx, database, sqlViewDefinitions, nil, 0)
+		defs, err := d.read(ctx, database, sqlViewDefinitions)
 		if err != nil {
 			return nil, fmt.Errorf("reading view definitions: %w", err)
 		}
@@ -338,11 +406,14 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 				}
 			}
 		}
+		if err := d.viewReads(ctx, database, objects); err != nil {
+			return nil, err
+		}
 	}
 
 	if d.config.IncludeColumns {
 		// A late-binding view's columns are resolved only when it is queried, so Redshift lists them through a function rather than with other columns.
-		lbc, err := d.run.query(ctx, database, sqlLateBindingColumns, nil, 0)
+		lbc, err := d.read(ctx, database, sqlLateBindingColumns)
 		if err != nil {
 			return nil, fmt.Errorf("reading late-binding view columns: %w", err)
 		}
@@ -377,7 +448,7 @@ type externalTable struct {
 }
 
 func (d *discovery) discoverExternal(ctx context.Context, database string, objects map[objectKey]*object) ([]*externalTable, error) {
-	schemas, err := d.run.query(ctx, database, sqlExternalSchemas, nil, 0)
+	schemas, err := d.read(ctx, database, sqlExternalSchemas)
 	if err != nil {
 		return nil, fmt.Errorf("reading external schemas: %w", err)
 	}
@@ -400,7 +471,7 @@ func (d *discovery) discoverExternal(ctx context.Context, database string, objec
 		}
 	}
 
-	tables, err := d.run.query(ctx, database, sqlExternalTables, nil, 0)
+	tables, err := d.read(ctx, database, sqlExternalTables)
 	if err != nil {
 		return nil, fmt.Errorf("reading external tables: %w", err)
 	}
@@ -433,7 +504,7 @@ func (d *discovery) discoverExternal(ctx context.Context, database string, objec
 	}
 
 	if d.config.IncludeColumns && len(out) > 0 {
-		cols, err := d.run.query(ctx, database, sqlExternalColumns, nil, 0)
+		cols, err := d.read(ctx, database, sqlExternalColumns)
 		if err != nil {
 			return nil, fmt.Errorf("reading external columns: %w", err)
 		}

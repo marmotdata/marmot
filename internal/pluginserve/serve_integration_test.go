@@ -64,29 +64,35 @@ func newHarness(t *testing.T) *harness {
 	}
 }
 
-func registerServeTestPlugin(t *testing.T) {
-	t.Helper()
-	if _, err := plugin.GetRegistry().Get("servetest"); err == nil {
-		return
-	}
-	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
+var registerServeTest = sync.OnceValue(func() error {
+	return plugin.GetRegistry().Register(pluginsdk.Meta{
 		ID:            "servetest",
 		SupportsQuery: true,
 		ConfigSpec: []pluginsdk.ConfigField{
 			{Name: "host"},
 			{Name: "password", Sensitive: true},
 		},
-	}, nil))
+	}, nil)
+})
+
+func registerServeTestPlugin(t *testing.T) {
+	t.Helper()
+	require.NoError(t, registerServeTest())
 }
 
 type fakeChecker struct {
 	mu     sync.Mutex
 	denied map[string]bool
+	// breaks is a principal that nobody can ask about.
+	breaks string
 }
 
 func (c *fakeChecker) MayServe(_ context.Context, e *Enrolment) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if e.PrincipalID == c.breaks {
+		panic("the row of Ada")
+	}
 	return !c.denied[e.PrincipalID], nil
 }
 
@@ -94,6 +100,12 @@ func (c *fakeChecker) deny(principalID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.denied[principalID] = true
+}
+
+func (c *fakeChecker) allow(principalID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.denied, principalID)
 }
 
 func (h *harness) owners(ctx context.Context, source string) (Owner, error) {
@@ -137,8 +149,8 @@ func (h *harness) serve(hub *Hub, principal auth.Principal, source string, queri
 	h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, querier)
 }
 
-// serveWith runs a serving process like serve, with configure applied to its options.
-func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Principal, credential auth.Credential, source string, querier Querier, configure ...func(*ServeOptions)) {
+// serveWith runs a serving process like serve, with configure applied to its options. What it returns asks the process to stop, and the channel is closed once it has.
+func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Principal, credential auth.Credential, source string, querier Querier, configure ...func(*ServeOptions)) (stop func(), stopped <-chan struct{}) {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(h.ctx)
 	done := make(chan struct{})
@@ -154,6 +166,7 @@ func (h *harness) serveWith(enroller *Enroller, hub *Hub, principal auth.Princip
 
 	owner := Owner{Type: string(principal.Type()), ID: principal.ID()}
 	require.Eventually(h.t, func() bool { return hub.localSession(source, owner) != nil }, 5*time.Second, 20*time.Millisecond)
+	return cancel, done
 }
 
 func (h *harness) serveOptions(enroller *Enroller, principal auth.Principal, credential auth.Credential, source string, querier Querier) ServeOptions {
@@ -234,6 +247,7 @@ func collect(t *testing.T, stream pluginsdk.QueryStream) int {
 }
 
 func TestServeEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -261,6 +275,7 @@ func TestServeEndToEnd(t *testing.T) {
 }
 
 func TestServeEnforcesSignedRowLimit(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -272,6 +287,7 @@ func TestServeEnforcesSignedRowLimit(t *testing.T) {
 }
 
 func TestServeForwardsBetweenReplicas(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	source := newSourceName()
@@ -287,6 +303,7 @@ func TestServeForwardsBetweenReplicas(t *testing.T) {
 }
 
 func TestServeQueryWithNoConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -302,6 +319,7 @@ func TestServeQueryWithNoConnection(t *testing.T) {
 
 // A connection serving one source is never used for another, even one its own principal owns.
 func TestServeRoutesOnlyEnrolledSources(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -315,6 +333,7 @@ func TestServeRoutesOnlyEnrolledSources(t *testing.T) {
 }
 
 func TestServeStopsWhenSourceDeleted(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -329,6 +348,7 @@ func TestServeStopsWhenSourceDeleted(t *testing.T) {
 }
 
 func TestSweepClosesSessionsOfPrincipalsThatMayNoLongerServe(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -345,6 +365,7 @@ func TestSweepClosesSessionsOfPrincipalsThatMayNoLongerServe(t *testing.T) {
 }
 
 func TestEnrolOwnership(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	enroller := h.enroller(hub)
@@ -368,6 +389,7 @@ func TestEnrolOwnership(t *testing.T) {
 }
 
 func TestEnrolValidatesInput(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	enroller := h.enroller(h.startHub())
 	principal := servePrincipal()
@@ -439,6 +461,7 @@ func (h *harness) enrolledCert(hub *Hub, principal auth.Principal) (*tls.Config,
 }
 
 func TestHubRefusesUnauthenticatedConnections(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -517,6 +540,7 @@ func TestHubRefusesUnauthenticatedConnections(t *testing.T) {
 }
 
 func TestServingProcessRejectsAnImpostorMarmot(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -540,6 +564,7 @@ func replicaClientWith(t *testing.T, hub *Hub, cfg *tls.Config) pb.ReplicaClient
 
 // A serving process replaces its certificate at half-life with a fresh key and enrolment, and keeps answering across the switch.
 func TestServeRenewsCertificateBeforeExpiry(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -582,6 +607,7 @@ func (h *harness) generationIDs() []string {
 
 // A graceful rotation moves a running serving process to the new keys without a restart: it learns them while the old ones are still in use, keeps answering once Marmot signs with the new key, and reconnects under the new CA when the old one is retired.
 func TestGracefulRotationKeepsServing(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -627,6 +653,7 @@ func TestGracefulRotationKeepsServing(t *testing.T) {
 
 // An immediate rotation is for a compromise: Marmot drops every connection made under the old keys at once, and a running serving process refuses the new identity it has no overlap with until it is restarted.
 func TestImmediateRotationCutsOffServingProcesses(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -667,8 +694,29 @@ func (h *harness) serviceAccountKey(withLookup bool) (auth.Principal, auth.Crede
 	return principal, auth.Credential{Type: auth.CredentialServiceAccountAPIKey, Lookup: lookup}, keyID
 }
 
+// A session that breaks when it is checked is closed, and the others are checked all the same.
+func TestACheckOfOneSessionThatPanicsLeavesTheOthersTheirs(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	hub := h.startHub()
+	broken, gone, stays := servePrincipal(), servePrincipal(), servePrincipal()
+	source := newSourceName()
+	for _, principal := range []auth.Principal{broken, gone, stays} {
+		h.serve(hub, principal, source+principal.ID()[:4], &fakeQuerier{rows: 1})
+	}
+	h.checker.deny(gone.ID())
+	h.checker.mu.Lock()
+	h.checker.breaks = broken.ID()
+	h.checker.mu.Unlock()
+	hub.sweep()
+	assert.Nil(t, h.sessionFor(hub, broken, source+broken.ID()[:4]))
+	assert.Nil(t, h.sessionFor(hub, gone, source+gone.ID()[:4]))
+	assert.NotNil(t, h.sessionFor(hub, stays, source+stays.ID()[:4]))
+}
+
 // Deleting the API key a serving process enrolled with cuts it off within one sweep, not when its certificate expires.
 func TestDeletingTheAPIKeyClosesTheConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, keyID := h.serviceAccountKey(true)
@@ -687,6 +735,7 @@ func TestDeletingTheAPIKeyClosesTheConnection(t *testing.T) {
 }
 
 func TestExpiredAPIKeyClosesTheConnection(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, keyID := h.serviceAccountKey(true)
@@ -701,6 +750,7 @@ func TestExpiredAPIKeyClosesTheConnection(t *testing.T) {
 
 // A key issued before keys had lookups could not be watched for revocation, so it cannot serve.
 func TestUntrackableAPIKeyCannotEnrol(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal, credential, _ := h.serviceAccountKey(false)
@@ -710,27 +760,34 @@ func TestUntrackableAPIKeyCannotEnrol(t *testing.T) {
 }
 
 func TestEnrolRefusesUnknownCredential(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	_, err := h.enroller(h.startHub()).Enrol(h.ctx, servePrincipal(), auth.Credential{}, enrolInput(t, nil, newSourceName()))
 	assert.ErrorIs(t, err, ErrForbidden)
 }
 func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	enroller := h.enroller(h.startHub())
 	if _, err := plugin.GetRegistry().Get("servetest-actions"); err != nil {
 		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "servetest-actions", SupportsTools: true}, nil))
 	}
 	actions := &ServedTools{Policy: PolicySummary{ToolsAllowed: true}}
+	yes, no := true, false
 
 	for name, tc := range map[string]struct {
 		source    EnrolSource
 		queryable bool
 	}{
-		"a plugin that answers queries":                     {EnrolSource{PluginID: "servetest"}, true},
-		"a plugin with actions and no queries":              {EnrolSource{PluginID: "servetest-actions", Tools: actions}, false},
-		"an unknown plugin served for its actions":          {EnrolSource{PluginID: "elsewhere", Tools: actions}, false},
-		"an unknown plugin served without actions":          {EnrolSource{PluginID: "elsewhere"}, true},
-		"a plugin that answers queries and reports actions": {EnrolSource{PluginID: "servetest", Tools: actions}, true},
+		"a plugin that answers queries":                            {EnrolSource{PluginID: "servetest"}, true},
+		"a plugin with actions and no queries":                     {EnrolSource{PluginID: "servetest-actions", Tools: actions}, false},
+		"an unknown plugin served for its actions":                 {EnrolSource{PluginID: "elsewhere", Tools: actions}, false},
+		"an unknown plugin served without actions":                 {EnrolSource{PluginID: "elsewhere"}, true},
+		"an unknown plugin that says it answers queries":           {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &yes}, true},
+		"an unknown plugin that says it answers none":              {EnrolSource{PluginID: "elsewhere", Queries: &no}, false},
+		"an unknown plugin with actions that says it answers none": {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &no}, false},
+		"a known plugin, whatever the process says":                {EnrolSource{PluginID: "servetest-actions", Queries: &yes}, false},
+		"a plugin that answers queries and reports actions":        {EnrolSource{PluginID: "servetest", Tools: actions}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := enrolInput(t, nil, newSourceName())
@@ -742,9 +799,37 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 			got, err := h.schedules.GetScheduleByName(h.ctx, tc.source.Name)
 			require.NoError(t, err)
 			assert.Equal(t, tc.queryable, got.Queryable)
+			assert.Equal(t, tc.source.Queries != nil && !*tc.source.Queries, got.PluginAnswersNone, "only what the process said")
 			listed, _, err := h.schedules.ListQueryableSchedules(h.ctx, tc.source.Name, 10, 0)
 			require.NoError(t, err)
 			assert.Equal(t, tc.queryable, len(listed) == 1)
 		})
+	}
+}
+
+// A process that says it is connected can be reached at once, from the first moment.
+func TestConnectedMeansMarmotHasTheSession(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	hub := h.startHub()
+	for range 20 {
+		principal, source := servePrincipal(), newSourceName()
+		reached := make(chan bool, 1)
+		h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, &fakeQuerier{}, func(o *ServeOptions) {
+			o.OnConnection = func(connected bool) {
+				if connected {
+					select {
+					case reached <- hub.localSession(source, Owner{Type: string(principal.Type()), ID: principal.ID()}) != nil:
+					default:
+					}
+				}
+			}
+		})
+		select {
+		case ok := <-reached:
+			require.True(t, ok, "it said so before Marmot knew the session")
+		case <-time.After(10 * time.Second):
+			t.Fatal("it never said it was connected")
+		}
 	}
 }

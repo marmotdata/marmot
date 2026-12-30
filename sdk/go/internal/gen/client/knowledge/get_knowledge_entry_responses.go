@@ -28,6 +28,12 @@ func (o *GetKnowledgeEntryReader) ReadResponse(response runtime.ClientResponse, 
 			return nil, err
 		}
 		return result, nil
+	case 403:
+		result := NewGetKnowledgeEntryForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewGetKnowledgeEntryNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -98,6 +104,74 @@ func (o *GetKnowledgeEntryOK) GetPayload() *models.KnowledgeEntry {
 func (o *GetKnowledgeEntryOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.KnowledgeEntry)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetKnowledgeEntryForbidden creates a GetKnowledgeEntryForbidden with default headers values
+func NewGetKnowledgeEntryForbidden() *GetKnowledgeEntryForbidden {
+	return &GetKnowledgeEntryForbidden{}
+}
+
+// GetKnowledgeEntryForbidden describes a response with status code 403, with default header values.
+//
+// Forbidden
+type GetKnowledgeEntryForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get knowledge entry forbidden response has a 2xx status code
+func (o *GetKnowledgeEntryForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get knowledge entry forbidden response has a 3xx status code
+func (o *GetKnowledgeEntryForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get knowledge entry forbidden response has a 4xx status code
+func (o *GetKnowledgeEntryForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this get knowledge entry forbidden response has a 5xx status code
+func (o *GetKnowledgeEntryForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get knowledge entry forbidden response a status code equal to that given
+func (o *GetKnowledgeEntryForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the get knowledge entry forbidden response
+func (o *GetKnowledgeEntryForbidden) Code() int {
+	return 403
+}
+
+func (o *GetKnowledgeEntryForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/knowledge/entries/{asset_id}][%d] getKnowledgeEntryForbidden %s", 403, payload)
+}
+
+func (o *GetKnowledgeEntryForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/knowledge/entries/{asset_id}][%d] getKnowledgeEntryForbidden %s", 403, payload)
+}
+
+func (o *GetKnowledgeEntryForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetKnowledgeEntryForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

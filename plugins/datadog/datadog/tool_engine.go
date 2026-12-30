@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	// footerPrefix starts the line the plugin appends to every downtime message and event it writes, naming the task run. The unmute and cancel tools refuse downtimes without it.
-	footerPrefix = "\n\n[Set by Marmot, " + pluginsdk.TaskRunOrigin
+	// footerPrefix starts the line the plugin appends to every downtime message and event it writes, naming what asked for it. The unmute and cancel tools refuse downtimes without it.
+	footerPrefix = "\n\n[Set by Marmot, "
 	// endLayout is how a downtime's end is sent: Datadog asks for a UTC offset of zero.
 	endLayout        = "2006-01-02T15:04:05+00:00"
 	defaultHours     = 24
@@ -55,13 +55,16 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return footerPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return footerPrefix + e.origin + "]"
 }
 
 // ownText returns a message without the plugin's footer, and whether the message carries the footer at all.
 func ownText(message string) (string, bool) {
 	i := strings.LastIndex(message, footerPrefix)
-	if i < 0 || !strings.HasSuffix(message, "]") || strings.Contains(message[i+len(footerPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(message, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(message[i+len(footerPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return message[:i], true

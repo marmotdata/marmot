@@ -36,10 +36,32 @@ Forward the port to your machine:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`. Marmot asks you to choose a new password straight away.
+Then open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. After that you need a link, which this prints:
+
+```bash
+kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
+```
+
+After the install, `helm status marmot` shows both commands with the names of your own release. After an upgrade it shows only the first.
 
   </Step>
 </Steps>
+
+### Choose the password beforehand
+
+If you install with an ingress or a load balancer, or from Terraform or a GitOps repository, set the password before Marmot starts. Name a Secret that holds the password for `admin`:
+
+```yaml
+config:
+  auth:
+    adminPasswordSecretRef:
+      name: marmot-admin
+      key: password
+```
+
+Nobody can then choose it in the browser. Once `admin` has a password, changing the Secret doesn't change it.
 
 ## Database
 
@@ -279,7 +301,7 @@ plugins:
     enabled: true
 ```
 
-The Deployment then uses the `Recreate` strategy, so the old pod releases the volume before the new one attaches it. A `strategy` set in values takes precedence.
+An update then stops the old pod before it starts the new one, because only one of them can use the volume. A `strategy` set in values takes precedence.
 
 With autoscaling or more than one replica, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
 
@@ -294,6 +316,24 @@ plugins:
 The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To mount a claim you created yourself, set `plugins.persistence.enabled: true` and `plugins.persistence.existingClaim`, and set `accessModes` to match the claim.
 
 The pod runs as user and group `65534`, and `podSecurityContext.fsGroup` gives that group write access to the volume. Keep `fsGroup` and `securityContext.runAsGroup` the same if you change either, because Marmot refuses plugin files that another group can write.
+
+## Plugin tools
+
+[Plugin tools](../plugin-tools.md) work without any setting. [Run plugin tools on your server](../Configure/plugin-tools.md) explains the runner behind them. In the chart:
+
+- **Storage.** Turn on [plugin storage](#plugin-storage) before you rely on the policy file or the audit log. Both live on that volume.
+- **Connection pooler.** The chart handles its own CloudNativePG pooler. With a pooler of your own, set `config.database.direct_host` to the database itself.
+- **Several replicas.** The chart gives each pod its own address. If you use network policies, let Marmot's pods reach each other on port 8443.
+- **Kubernetes tools.** Marmot's service account has no access for them until you grant it. See [Use the runner that comes with Marmot](../Populating/kubernetes-tools.md#use-the-runner-that-comes-with-marmot).
+
+To run tools only on runners of your own:
+
+```yaml
+config:
+  plugins:
+    local_runner:
+      enabled: false
+```
 
 ## Serving plugins
 
@@ -312,12 +352,23 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ## Upgrades
 
-The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica before a new one starts, then remove the setting:
+Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.0 installs Marmot 0.11.0; later charts install a newer release.
+
+Before you upgrade from Marmot 0.12 or earlier, back up the database. Those releases don't start on an upgraded database, so `helm rollback` works only after you restore the backup. See [Upgrade to 0.13](upgrade-0.13.md) for what changes in the catalog. To stay on the release you have, set `image.tag` to it.
+
+Marmot 0.16.3 downloads about 2 GB of plugins into each new pod before the pod takes traffic. That can take longer than the five minutes `helm upgrade --wait` allows, so add `--timeout 20m` when you use `--wait` or `--atomic`.
+
+The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica at once, then remove the setting:
 
 ```yaml
 strategy:
-  type: Recreate
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 100%
 ```
+
+Don't use `type: Recreate` for this: Helm 4 can't switch an existing install to it.
 
 ## Chart values
 

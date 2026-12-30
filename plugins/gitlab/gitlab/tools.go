@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -27,10 +28,16 @@ type ToolsConfig struct {
 	Projects []string `json:"projects,omitempty" description:"Projects, by full path such as acme/data/pipelines, that tools may change. Empty allows none; reads need no entry here"`
 	// PipelineRefs bounds the pipeline tools on top of projects, since a
 	// pipeline can deploy with the project's CI/CD variables.
-	PipelineRefs []string `json:"pipeline_refs,omitempty" description:"Branches or tags, such as main, on which trigger_pipeline may start a pipeline and whose pipelines cancel_pipeline may cancel, in the projects of projects. Empty allows none"`
+	PipelineRefs []string `json:"pipeline_refs,omitempty" label:"Pipeline branches and tags" description:"Branches or tags, such as main, on which trigger_pipeline may start a pipeline and whose pipelines cancel_pipeline may cancel, in the projects listed. Empty allows none"`
 	// PipelineVariables bounds the variables trigger_pipeline may set,
 	// since a pipeline variable overrides the CI/CD variable of that name.
-	PipelineVariables []string `json:"pipeline_variables,omitempty" description:"Names of the CI/CD variables trigger_pipeline may set, such as DEPLOY_ENV. Empty allows none"`
+	PipelineVariables []string `json:"pipeline_variables,omitempty" label:"Pipeline variables" description:"Names of the CI/CD variables trigger_pipeline may set, such as DEPLOY_ENV. Empty allows none"`
+
+	BranchPrefix   string `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only merge requests from such a branch can be undone" default:"marmot/"`
+	MaxEdits       int    `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_merge_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int    `json:"max_files,omitempty" label:"Most files" description:"Most files one open_merge_request may change, from 1 to 10. The same as the most edits when empty"`
+	MaxFileBytes   int    `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a merge request may edit, up to 1 MiB" default:"524288"`
+	AllowCIChanges bool   `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow merge requests that change .gitlab-ci.yml, the files it includes or files under .gitlab. A pipeline on the new branch runs such a change before anyone reviews it, with the project's CI/CD variables"`
 }
 
 var refPattern = regexp.MustCompile(`^` + refChars + `$`)
@@ -53,8 +60,29 @@ func (c *ToolsConfig) validate() error {
 			return fmt.Errorf("tools.pipeline_variables: %q is not a CI/CD variable name", v)
 		}
 	}
+	if c.BranchPrefix != "" && (!branchPrefixPattern.MatchString(c.BranchPrefix) || checkRef(c.BranchPrefix+"x") != nil) {
+		return fmt.Errorf("tools.branch_prefix %q must be lower case, at most 31 characters, and end in a slash, such as marmot/", c.BranchPrefix)
+	}
+	if c.MaxEdits < 0 || c.MaxEdits > maxEdits {
+		return fmt.Errorf("tools.max_edits must be between 1 and %d", maxEdits)
+	}
+	if c.MaxFiles < 0 || c.MaxFiles > maxEdits {
+		return fmt.Errorf("tools.max_files must be between 1 and %d", maxEdits)
+	}
+	if c.MaxFileBytes < 0 || c.MaxFileBytes > maxFileBytesCeiling {
+		return fmt.Errorf("tools.max_file_bytes must be between 1 and %d", maxFileBytesCeiling)
+	}
 	return nil
 }
+
+// The nested tools section gets no defaults from the SDK, so zero means the default here.
+func (c *ToolsConfig) branchPrefix() string { return cmp.Or(c.BranchPrefix, defaultBranchPrefix) }
+
+func (c *ToolsConfig) maxEdits() int { return cmp.Or(c.MaxEdits, maxEdits) }
+
+func (c *ToolsConfig) maxFiles() int { return cmp.Or(c.MaxFiles, c.maxEdits()) }
+
+func (c *ToolsConfig) maxFileBytes() int64 { return int64(cmp.Or(c.MaxFileBytes, defaultMaxFileBytes)) }
 
 func (c *ToolsConfig) writable(project string) bool {
 	return slices.ContainsFunc(c.Projects, func(p string) bool { return strings.EqualFold(p, project) })
@@ -71,6 +99,8 @@ const (
 	kindIssue        pluginsdk.TargetKind = "gitlab/issue"
 	kindMergeRequest pluginsdk.TargetKind = "gitlab/mergerequest"
 	kindPipeline     pluginsdk.TargetKind = "gitlab/pipeline"
+	kindFile         pluginsdk.TargetKind = "gitlab/file"
+	kindProject      pluginsdk.TargetKind = "gitlab/project"
 )
 
 // Tool names, as the GitHub plugin names the same tools.
@@ -83,12 +113,19 @@ const (
 	toolTriggerPipe    = "trigger_pipeline"
 	toolCancelPipeline = "cancel_pipeline"
 	toolGetPipeline    = "get_pipeline"
+	toolReadFile       = "read_file"
+	toolListFiles      = "list_files"
+	toolOpenMR         = "open_merge_request"
+	toolReadMR         = "read_merge_request"
+	toolUndoMR         = "undo_merge_request"
 )
 
 const (
 	// refChars bounds a branch or tag to characters that need no quoting
 	// anywhere it is shown; checkRef refuses the rest of what git does.
 	refChars = `[A-Za-z0-9._/-]+`
+	// pathChars is the same for a file path; traversal and .git are refused in code.
+	pathChars = `[A-Za-z0-9._@+/-]+`
 	// receiptHexLen is the length of an issue receipt.
 	receiptHexLen = 32
 	// maxTitle caps a name read from GitLab in a tool's output.
@@ -122,9 +159,13 @@ var (
 // ToolSpecs is the plugin's tool manifest. The writes open issues and
 // close or reopen only the ones they opened, comment on issues and merge
 // requests, and start and cancel pipelines on the refs the runner allows.
-// None touches code, branches, settings or anyone else's issue. The read,
-// last, returns one pipeline and changes nothing.
+// None touches settings or anyone else's issue, and code changes only on
+// branches the merge request tools create and never merge.
 func ToolSpecs() []pluginsdk.ToolSpec {
+	return slices.Concat(issueAndPipelineSpecs(), mergeRequestWriteSpecs(), repositoryReadSpecs())
+}
+
+func issueAndPipelineSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenIssue,
@@ -190,7 +231,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolTriggerPipe,
 			Version: 1,
 			Title:   "Start a pipeline",
-			Description: "Starts a pipeline on a branch or tag the runner's tools.pipeline_refs lists, setting only the CI/CD variables tools.pipeline_variables lists. " +
+			Description: "Starts a pipeline on a branch or tag tools.pipeline_refs lists, setting only the CI/CD variables tools.pipeline_variables lists. " +
 				"The pipeline runs with the project's CI/CD variables, so whatever it deploys cannot be undone.",
 			Targets: []pluginsdk.TargetKind{kindPipeline},
 			Params: []pluginsdk.ToolParam{
@@ -205,7 +246,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolCancelPipeline,
 			Version: 1,
 			Title:   "Cancel a pipeline",
-			Description: "Cancels a pipeline that has not finished, on a branch or tag the runner's tools.pipeline_refs lists. " +
+			Description: "Cancels a pipeline that has not finished, on a branch or tag tools.pipeline_refs lists. " +
 				"A cancelled pipeline cannot be resumed, and jobs already done stay done; retrying it runs its jobs again.",
 			Targets:       []pluginsdk.TargetKind{kindPipeline},
 			Params:        []pluginsdk.ToolParam{projectParam, pipelineIDParam},
@@ -259,6 +300,13 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotOurs is returned for an issue the tools did not open.
 	ErrNotOurs = errors.New("not opened by this plugin")
+	// ErrNotFound is returned for an issue or project GitLab does not return and for one that only some may see alike.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in GitLab, the connection may lack a permission: it needs a token with api, or read_api to read, and in a private project a role that may read it. Marmot also leaves out what only some people may see")
+	// ErrCIPath refuses an edit to the project's CI definitions.
+	ErrCIPath = errors.New("a CI definition")
+	// ErrBadPath refuses a path that could leave the repository's tree or
+	// reach into .git.
+	ErrBadPath = errors.New("not a plain path inside the repository")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it,
@@ -273,8 +321,12 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale):
 		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
+	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs), errors.Is(err, ErrCIPath):
 		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, ErrBadPath):
+		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	var ae *apiError
 	if errors.As(err, &ae) && ae.Status == http.StatusForbidden && strings.Contains(ae.Message, "insufficient_scope") {
@@ -433,6 +485,10 @@ func (e *engine) toolProject(ctx context.Context, path string, write bool) (*pro
 	if err := e.client.do(ctx, http.MethodGet, "/projects/"+escapeID(path), nil, nil, &p); err != nil {
 		return nil, fmt.Errorf("reading project %s: %w", path, err)
 	}
+	// GitLab follows a moved project's old path, and takes a number as an ID.
+	if !strings.EqualFold(p.PathWithNamespace, path) {
+		return nil, fmt.Errorf("project %s is %w: GitLab answers with another project", path, ErrOutOfScope)
+	}
 	if write && p.Archived {
 		return nil, fmt.Errorf("project %s is archived and read-only", p.PathWithNamespace)
 	}
@@ -459,30 +515,70 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.triggerPipeline(ctx, p, req)
 	case toolCancelPipeline:
 		return e.cancelPipeline(ctx, p, req)
+	case toolOpenMR:
+		return e.openMergeRequest(ctx, p, req)
+	case toolUndoMR:
+		return e.undoMergeRequest(ctx, p, req)
 	}
 	return nil, fmt.Errorf("unknown tool %q", req.Tool)
 }
 
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	p, err := e.toolProject(ctx, req.StringParam("project"), false)
+	if refused(err) {
+		return nil, fmt.Errorf("project %s: %w", req.StringParam("project"), ErrNotFound)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if req.Tool != toolGetPipeline {
-		return nil, fmt.Errorf("unknown tool %q", req.Tool)
+	if err := e.readable(ctx, p, req.Tool); err != nil {
+		return nil, err
 	}
-	out, err := e.getPipelineDetail(ctx, p, req)
+	var (
+		target  string
+		kind    pluginsdk.TargetKind
+		summary string
+		out     any
+	)
+	switch req.Tool {
+	case toolGetPipeline:
+		var d *pipelineDetail
+		if d, err = e.getPipelineDetail(ctx, p, req); err == nil {
+			target, kind, out = fmt.Sprintf("%s pipeline %d", p.PathWithNamespace, d.ID), kindPipeline, d
+			summary = fmt.Sprintf("Pipeline %d of %s: %s", d.ID, p.PathWithNamespace, d.Status)
+		}
+	case toolReadFile:
+		var f *fileRead
+		if f, err = e.readFile(ctx, p, req); err == nil {
+			target, kind, out = p.PathWithNamespace+"/"+f.Path+"@"+f.Ref, kindFile, f
+			summary = fmt.Sprintf("%d of %d bytes of %s", len(f.Content), f.Size, target)
+			if f.Binary {
+				summary = fmt.Sprintf("%s is binary; its %d bytes are not returned", target, f.Size)
+			}
+		}
+	case toolListFiles:
+		var l *fileList
+		if l, err = e.listFiles(ctx, p, req); err == nil {
+			target, kind, out = p.PathWithNamespace+"@"+l.Ref, kindProject, l
+			summary = fmt.Sprintf("%d files under %q in %s", len(l.Files), l.Path, target)
+		}
+	case toolReadMR:
+		var d *mergeRequestDetail
+		if d, err = e.readMergeRequest(ctx, p, req); err == nil {
+			target, kind, out = fmt.Sprintf("%s!%d", p.PathWithNamespace, d.IID), kindMergeRequest, d
+			summary = fmt.Sprintf("%s, %s, %d files, pipeline %s", target, d.State, len(d.Files), d.PipelineStatus)
+		}
+	default:
+		err = fmt.Errorf("unknown tool %q", req.Tool)
+	}
 	if err != nil {
 		return nil, err
 	}
-	data, err := json.Marshal(out)
+	data, err := encode(out)
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{
-		Target: fmt.Sprintf("%s pipeline %d", p.PathWithNamespace, out.ID), TargetKind: kindPipeline,
-		Summary: fmt.Sprintf("Pipeline %d of %s: %s", out.ID, p.PathWithNamespace, out.Status), Output: data, Untrusted: true,
-	}, nil
+	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: summary, Output: data, Untrusted: true}, nil
 }
 
 // receipt proves an issue was opened by open_issue with this connection or
@@ -528,11 +624,24 @@ func footer(root, origin string) string {
 	return footerRule + "<sub>" + text + "</sub>\n" + commentMarker
 }
 
-// noMentions breaks every @-mention, so nothing the plugin posts can
-// notify a person, a group or everyone: a word joiner after each @ stops
-// GitLab reading a name there, and reads the same.
-func noMentions(s string) string {
-	return strings.ReplaceAll(s, "@", "@\u2060")
+var (
+	// quickAction is a line GitLab could read as a command, such as /merge in a comment or /tag in a commit message.
+	quickAction = regexp.MustCompile(`(?m)^([\s>*+-]*/)`)
+	// skipCI is what makes GitLab skip the pipelines of a commit.
+	skipCI = regexp.MustCompile(`(?i)\[(ci[ _-]skip|skip[ _-]ci)`)
+	// closing is a word that closes the issue named after it once the text is merged, in GitLab or in a linked Jira.
+	closing = regexp.MustCompile(`(?i)\b((?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?):?\s+)((?:issues?\s+)?(?:\S*#[0-9]|https?://|\[|(?-i:[A-Z][A-Z0-9_]+-[0-9])))`)
+)
+
+// inert keeps what the plugin posts from doing anything: a word joiner,
+// which cannot be seen, breaks every @-mention, so nobody is notified,
+// every quick action, so /merge does not merge, every request to skip CI
+// and every "Closes #1", so merging closes no issue.
+func inert(s string) string {
+	s = strings.ReplaceAll(s, "@", "@\u2060")
+	s = quickAction.ReplaceAllString(s, "${1}\u2060")
+	s = closing.ReplaceAllString(s, "${1}\u2060${2}")
+	return skipCI.ReplaceAllString(s, "[\u2060$1")
 }
 
 // hostPattern is a DNS name or address, with an optional port: nothing

@@ -21,6 +21,54 @@ function makeClient(fetchImpl: typeof fetch, credential?: Credential): Client {
 }
 
 describe("resource modules", () => {
+  test("actions list joins statuses and leaves out what was not asked for", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string) => {
+      const u = new URL(url.toString());
+      expect(u.pathname).toBe("/api/v1/actions");
+      expect(u.searchParams.get("status")).toBe("pending,approving");
+      expect(u.searchParams.get("waiting")).toBe("true");
+      expect(u.searchParams.has("statuses")).toBe(false);
+      expect(u.searchParams.has("pipeline")).toBe(false);
+      return new Response(JSON.stringify({ actions: [], total: 0 }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.actions.list({ statuses: ["pending", "approving"], waiting: true });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  test("pipelineTools set always sends both tools and triggers", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      expect(new URL(url.toString()).pathname).toBe("/api/v1/pipeline-tools/p1");
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(init?.body as string)).toEqual({ tools: ["restart"], triggers: {} });
+      return new Response(JSON.stringify({ pipeline_id: "p1" }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.pipelineTools.set("p1", { tools: ["restart"] });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  test("an error carries the server's code, and none when the server gave none", async () => {
+    const answers = [
+      new Response(JSON.stringify({ error: "Plugins are still loading", code: "starting" }), {
+        status: 503,
+      }),
+      new Response(JSON.stringify({ error: "It runs elsewhere", code: "not_eligible" }), {
+        status: 409,
+      }),
+      new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+      new Response("<html>", { status: 502 }),
+    ];
+    const client = makeClient(vi.fn(async () => answers.shift()) as unknown as typeof fetch);
+    const failure = () => client.pipelineTools.get("p1").catch((err: unknown) => err);
+    const starting = await failure();
+    expect(starting).toBeInstanceOf(ServerError);
+    expect(starting).toMatchObject({ code: "starting", message: "Plugins are still loading" });
+    expect(await failure()).toMatchObject({ code: "not_eligible", statusCode: 409 });
+    expect(await failure()).toMatchObject({ code: undefined, message: "Unauthorized" });
+    expect(await failure()).toMatchObject({ code: undefined, message: "HTTP 502" });
+  });
+
   test("search sends query and filters", async () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       expect(url.toString()).toContain("/api/v1/search");
@@ -290,6 +338,18 @@ describe("resource modules", () => {
       description: "Sensitive data",
     });
     expect(term.id).toBe("term-1");
+  });
+
+  test("glossary.update sends empty text and leaves out what was not given", async () => {
+    const sent: unknown[] = [];
+    const fetchImpl = vi.fn(async (_url: URL | string, init?: RequestInit) => {
+      sent.push(JSON.parse(init?.body as string));
+      return new Response(JSON.stringify({ id: "t1" }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.glossary.update("t1", { description: "", parentTermId: "" });
+    await client.glossary.update("t1", { name: "Refund", description: undefined });
+    expect(sent).toEqual([{ description: "", parent_term_id: "" }, { name: "Refund" }]);
   });
 
   test("glossary.list passes pagination", async () => {

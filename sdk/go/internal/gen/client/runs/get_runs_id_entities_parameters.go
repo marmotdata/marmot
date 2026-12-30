@@ -87,7 +87,7 @@ type GetRunsIDEntitiesParams struct {
 
 	// Status.
 	//
-	// Filter by status (created, updated, deleted, failed)
+	// Filter by status (created, updated, unchanged, kept, deleted, failed)
 	Status *string
 
 	HTTPClient *http.Client

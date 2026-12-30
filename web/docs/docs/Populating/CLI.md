@@ -114,3 +114,5 @@ jobs:
 ```
 
 Caching `~/.marmot/plugins/cache` is optional; without it the CLI re-downloads the plugins on each run.
+
+A job that is cancelled or killed on the way does no lasting harm: run it again. See [what its run then says](runs.md#open-a-pipeline).

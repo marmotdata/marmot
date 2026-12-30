@@ -3,6 +3,7 @@ package asana
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,15 +12,18 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
-	// createdFooterPrefix starts the line the plugin appends to the notes of every task it creates, naming the task run. delete_task refuses tasks without it.
-	createdFooterPrefix = "\n\n[Created by Marmot, " + pluginsdk.TaskRunOrigin
+	// createdFooterPrefix starts the line the plugin appends to the notes of every task it creates, naming what asked for it. delete_task refuses tasks without it.
+	createdFooterPrefix = "\n\n[Created by Marmot, "
 	// commentFooterPrefix starts the line the plugin appends to every comment it posts.
-	commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
-	toolTaskFields      = "name,notes,completed,resource_subtype,due_on,permalink_url,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
+	commentFooterPrefix = "\n\n[Posted by Marmot, "
+	toolTaskFields      = "name,notes,completed,resource_subtype,due_on,permalink_url,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name,parent.name"
 	listTaskFields      = "name,completed,due_on,modified_at,assignee.name"
+	// maxTaskDepth is how many tasks above a subtask are read to find its project; Asana nests them five deep.
+	maxTaskDepth = 5
 )
 
 // engine plans and executes the plugin's tools.
@@ -27,6 +31,9 @@ type engine struct {
 	c      *client
 	config *Config
 	origin string
+	// open remembers which projects may be read, and refused which Asana did not let the token look up.
+	open    map[string]bool
+	refused int
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -39,11 +46,11 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 	if err != nil {
 		return nil, err
 	}
-	return &engine{c: c, config: config, origin: origin}, nil
+	return &engine{c: c, config: config, origin: origin, open: map[string]bool{}}, nil
 }
 
 func (e *engine) footer(prefix string) string {
-	return prefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return prefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -64,6 +71,7 @@ func (e *engine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if _, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, false); err != nil {
 		return nil, err
 	}
+	defer e.warnRefused()
 	p, err := e.prepare(ctx, req)
 	if err != nil {
 		return nil, err
@@ -89,6 +97,7 @@ func (e *engine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	if err != nil {
 		return nil, err
 	}
+	defer e.warnRefused()
 	if spec.ReadOnly() {
 		return e.read(ctx, req)
 	}
@@ -149,14 +158,127 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 	return nil, fmt.Errorf("unknown tool %q", req.Tool)
 }
 
+// mayRead reports whether a project's tasks may be read: one that discovery may read, or that the tools' own settings name. One the token cannot see may not.
+func (e *engine) mayRead(ctx context.Context, projectID string) (bool, error) {
+	if e.config.Tools.writable(projectID) {
+		return true, nil
+	}
+	if open, ok := e.open[projectID]; ok {
+		return open, nil
+	}
+	open, err := e.openProject(ctx, projectID)
+	if absent(err) {
+		if statusOf(err) == http.StatusForbidden {
+			e.refused++
+		}
+		open, err = false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading who may see an Asana project: %w", err)
+	}
+	e.open[projectID] = open
+	return open, nil
+}
+
+// warnRefused logs that Asana refused to say who may see any of the projects asked about, which a missing scope does to all of them.
+func (e *engine) warnRefused() {
+	if e.refused > 0 && e.refused == len(e.open) {
+		log.Warn().Int("projects", e.refused).Msg("Asana did not let the token read who may see any project a tool asked about, so nothing in them is read. The token needs projects:read and teams:read, and full permissions for private projects")
+	}
+}
+
+// absent reports whether Asana did not give something: it is not there, or the token may not read it.
+func absent(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
+func (e *engine) openProject(ctx context.Context, id string) (bool, error) {
+	var p struct {
+		project
+		Workspace *named `json:"workspace"`
+	}
+	if err := e.c.get(ctx, "/projects/"+url.PathEscape(id), url.Values{"opt_fields": {"privacy_setting,team.name,workspace.name"}}, &p); err != nil {
+		return false, err
+	}
+	if len(e.config.Workspaces) > 0 && (p.Workspace == nil || !slices.Contains(e.config.Workspaces, p.Workspace.GID)) {
+		return false, nil
+	}
+	if p.Team == nil && len(e.config.Teams) > 0 {
+		return false, nil
+	}
+	if p.Team != nil {
+		t := team{GID: p.Team.GID, Name: p.Team.Name}
+		err := e.c.get(ctx, "/teams/"+url.PathEscape(p.Team.GID), url.Values{"opt_fields": {teamFields}}, &t)
+		if (err == nil || absent(err)) && len(e.config.Teams) > 0 && !e.config.names(t) {
+			return false, nil
+		}
+		if absent(err) && p.PrivacySetting == "public_to_workspace" {
+			// The whole workspace may see the project, whatever its team, so a team the token may not read is not needed to tell.
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if !e.config.openTeam(t) {
+			return false, nil
+		}
+		p.forTeam, p.teamGID = e.config.openToTeam(t), t.GID
+	}
+	return mayCatalogue(ctx, e.c, &p.project)
+}
+
+func notFound(kind, id string) error { return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound) }
+
+// task reads a task without the projects that may not be read. A task in none that may be is not found, unless it is a subtask of one that is in such a project.
 func (e *engine) task(ctx context.Context, id string) (*task, error) {
+	t, err := e.readTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	above := t
+	for range maxTaskDepth {
+		if len(above.Memberships) > 0 || above.Parent == nil {
+			break
+		}
+		if above, err = e.readTask(ctx, above.Parent.GID); err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+			return nil, notFound("task", id)
+		}
+	}
+	if len(above.Memberships) == 0 {
+		return nil, notFound("task", id)
+	}
+	return t, nil
+}
+
+func (e *engine) readTask(ctx context.Context, id string) (*task, error) {
 	var t task
-	if err := e.c.get(ctx, "/tasks/"+url.PathEscape(id), url.Values{"opt_fields": {toolTaskFields}}, &t); err != nil {
+	if err := e.c.get(ctx, "/tasks/"+url.PathEscape(id), url.Values{"opt_fields": {toolTaskFields}}, &t); err != nil && !absent(err) {
 		return nil, err
 	}
 	if t.GID == "" {
-		return nil, fmt.Errorf("Asana returned no task %s", id)
+		return nil, notFound("task", id)
 	}
+	var open []membership
+	for _, m := range t.Memberships {
+		if m.Project == nil {
+			continue
+		}
+		ok, err := e.mayRead(ctx, m.Project.GID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			open = append(open, m)
+		}
+	}
+	if len(t.Memberships) > 0 && len(open) == 0 {
+		return nil, notFound("task", id)
+	}
+	t.Memberships = open
 	return &t, nil
 }
 
@@ -195,13 +317,21 @@ type sectionState struct {
 	Project *named `json:"project"`
 }
 
+// section reads a section and its project. One in a project that may not be read is not found.
 func (e *engine) section(ctx context.Context, id string) (*sectionState, error) {
 	var s sectionState
-	if err := e.c.get(ctx, "/sections/"+url.PathEscape(id), url.Values{"opt_fields": {"name,project.name"}}, &s); err != nil {
+	if err := e.c.get(ctx, "/sections/"+url.PathEscape(id), url.Values{"opt_fields": {"name,project.name"}}, &s); err != nil && !absent(err) {
 		return nil, err
 	}
 	if s.GID == "" || s.Project == nil {
-		return nil, fmt.Errorf("Asana returned no section %s with its project", id)
+		return nil, notFound("section", id)
+	}
+	open, err := e.mayRead(ctx, s.Project.GID)
+	if err != nil {
+		return nil, err
+	}
+	if !open {
+		return nil, notFound("section", id)
 	}
 	return &s, nil
 }
@@ -265,7 +395,10 @@ func ownNotes(notes string) (string, bool) {
 		// Created without notes: the footer is all there is.
 		i, notes = 0, "\n\n"+notes
 	}
-	if i < 0 || !strings.HasSuffix(notes, "]") || strings.Contains(notes[i+len(createdFooterPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(notes, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(notes[i+len(createdFooterPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return notes[:i], true
@@ -467,6 +600,9 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		limit, ok := req.IntParam("limit")
 		if !ok {
 			limit = defaultListLimit
+		}
+		if _, err := e.section(ctx, sectionID); err != nil {
+			return nil, err
 		}
 		q := url.Values{"opt_fields": {listTaskFields}, "limit": {strconv.FormatInt(limit, 10)}}
 		if !req.BoolParam("include_completed") {

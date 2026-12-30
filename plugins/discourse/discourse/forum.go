@@ -13,6 +13,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	// maxSearchPages bounds one search, at 50 results a page.
 	maxSearchPages = 200
@@ -22,7 +25,7 @@ const (
 	maxGroupPages = 1000
 )
 
-var groupVisibility = map[int]string{0: "public", 1: "logged_on_users", 2: "members", 3: "staff", 4: "owners"}
+var groupVisibility = map[int]string{0: "public", 1: "logged_on_users"}
 
 // forum holds what one run read.
 type forum struct {
@@ -33,14 +36,23 @@ type forum struct {
 	categories []category
 	byID       map[int64]*category
 	tags       []tag
-	tagGroups  []tagGroup
-	groups     []group
-	members    map[string][]string
-	topics     []*topic
+	hiddenTags map[string]bool
+	// whispers says that the account may see replies only staff may.
+	whispers bool
+	// tagsRefused says whether the account may not read which tags are hidden.
+	tagsRefused bool
+	tagGroups   []tagGroup
+	groups      []group
+	members     map[string][]string
+	topics      []*topic
+	// left names the topics and tag groups left out because only some of the forum may see them. A hidden tag isn't in it, since its MRN holds its name.
+	left []leftOut
+	// leftOut counts what only some of the forum may see.
+	leftOut int
 }
 
 func newForum(config *Config, c *client) *forum {
-	return &forum{config: config, c: c, base: c.base, members: map[string][]string{}}
+	return &forum{config: config, c: c, base: c.base, members: map[string][]string{}, hiddenTags: map[string]bool{}}
 }
 
 // host is the forum's host as the config names it, the first part of every MRN.
@@ -56,6 +68,12 @@ func (f *forum) read(ctx context.Context) error {
 		if err := f.readTags(ctx); err != nil {
 			return err
 		}
+	} else {
+		// Topics still carry their tags, so which are hidden is asked for all the same.
+		if err := f.readTagGroups(ctx); err != nil && !refusedRead(err) {
+			return err
+		}
+		f.tagGroups = nil
 	}
 	if f.config.IncludeGroups {
 		if err := f.readGroups(ctx); err != nil {
@@ -71,11 +89,34 @@ func (f *forum) readCategories(ctx context.Context) error {
 		return fmt.Errorf("reading the categories: %w", err)
 	}
 	f.categories = site.Categories
+	f.whispers = site.WhisperGroups != nil
 	f.byID = map[int64]*category{}
 	for i := range f.categories {
 		f.byID[f.categories[i].ID] = &f.categories[i]
 	}
+	for i := range f.categories {
+		if c := &f.categories[i]; !f.catalogued(c) {
+			f.leftOut++
+		}
+	}
 	return nil
+}
+
+// catalogued reports whether a category is kept: everyone may read it and what holds it, or the pipeline asks for restricted ones.
+func (f *forum) catalogued(c *category) bool {
+	if f.config.RestrictedTopics {
+		return true
+	}
+	for depth := 0; c != nil && depth < len(f.categories); depth++ {
+		if c.restricted() {
+			return false
+		}
+		if c.ParentID == 0 {
+			return true
+		}
+		c = f.byID[c.ParentID]
+	}
+	return false
 }
 
 // ref is how a pipeline names a category: its slug, and its parent's slug before it for a subcategory.
@@ -122,12 +163,23 @@ func (f *forum) readTags(ctx context.Context) error {
 		}
 		return fmt.Errorf("reading the tags: %w", err)
 	}
+	if err := f.readTagGroups(ctx); err != nil {
+		return err
+	}
 	for _, t := range list.Tags {
+		if f.hiddenTags[strings.ToLower(t.name())] {
+			continue
+		}
 		// A tag used only on private messages would say what those messages are about.
 		if !t.PMOnly && t.name() != "" {
 			f.tags = append(f.tags, t)
 		}
 	}
+	return nil
+}
+
+// readTagGroups reads the tag groups, and from them which tags only some may see.
+func (f *forum) readTagGroups(ctx context.Context) error {
 	var groups struct {
 		TagGroups []tagGroup `json:"tag_groups"`
 	}
@@ -137,8 +189,56 @@ func (f *forum) readTags(ctx context.Context) error {
 		}
 		return fmt.Errorf("reading the tag groups: %w", err)
 	}
-	f.tagGroups = groups.TagGroups
+	// A tag is hidden when every group it is in is.
+	hidden, shown := map[string]bool{}, map[string]bool{}
+	for _, g := range groups.TagGroups {
+		if g.open() {
+			f.tagGroups = append(f.tagGroups, g)
+		} else {
+			f.leftOut++
+			if f.config.IncludeTags {
+				f.left = append(f.left, leftOut{f.mrn(tagGroupType, strconv.FormatInt(g.ID, 10)), tagGroupType})
+			}
+		}
+		for _, t := range g.tags() {
+			if g.open() {
+				shown[strings.ToLower(t)] = true
+			} else {
+				hidden[strings.ToLower(t)] = true
+			}
+		}
+	}
+	// The list of tags may leave out those in groups, while topics still carry them.
+	for name := range hidden {
+		if !shown[name] {
+			f.leftOut++
+			f.hiddenTags[name] = true
+		}
+	}
 	return nil
+}
+
+// readableTags returns what drops the tags only some may see from a topic's. An account that may not read the tag groups cannot tell which those are, so then every tag is dropped, or none with include_tags off.
+func (f *forum) readableTags(ctx context.Context) (func([]string) []string, error) {
+	err := f.readTagGroups(ctx)
+	if refusedRead(err) {
+		if !f.config.IncludeTags {
+			return f.shownTags, nil
+		}
+		f.tagsRefused = true
+		return func([]string) []string { return nil }, nil
+	}
+	return f.shownTags, err
+}
+
+func refusedRead(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusForbidden || s == http.StatusNotFound
+}
+
+// shownTags are the tags without those only some may see.
+func (f *forum) shownTags(tags []string) []string {
+	return slices.DeleteFunc(slices.Clone(tags), func(tag string) bool { return f.hiddenTags[strings.ToLower(tag)] })
 }
 
 func (f *forum) readGroups(ctx context.Context) error {
@@ -151,6 +251,9 @@ func (f *forum) readGroups(ctx context.Context) error {
 			break
 		}
 		for _, g := range p.Groups {
+			if !open(g.VisibilityLevel) {
+				continue
+			}
 			if !g.Automatic && !slices.ContainsFunc(f.groups, func(o group) bool { return o.ID == g.ID }) {
 				f.groups = append(f.groups, g)
 			}
@@ -163,7 +266,7 @@ func (f *forum) readGroups(ctx context.Context) error {
 		return nil
 	}
 	for _, g := range f.groups {
-		if !g.CanSeeMembers {
+		if !g.CanSeeMembers || !open(g.MembersLevel) {
 			continue
 		}
 		names, err := f.readMembers(ctx, g.Name)
@@ -264,7 +367,9 @@ func (f *forum) keep(t *topic, inListed map[int64]bool) bool {
 	if !t.public() || c == nil {
 		return false
 	}
-	if c.ReadRestricted && !f.config.RestrictedTopics {
+	if !f.catalogued(c) {
+		f.leftOut++
+		f.left = append(f.left, leftOut{f.mrn(topicType, strconv.FormatInt(t.ID, 10)), topicType})
 		return false
 	}
 	first := t.firstPost()
@@ -386,11 +491,17 @@ func (f *forum) build() *pluginsdk.DiscoveryResult {
 
 	catMRN := map[int64]string{}
 	for i := range f.categories {
+		if !f.catalogued(&f.categories[i]) {
+			continue
+		}
 		catMRN[f.categories[i].ID] = f.mrn(categoryType, strconv.FormatInt(f.categories[i].ID, 10))
 	}
 	for i := range f.categories {
 		c := &f.categories[i]
 		mrn := catMRN[c.ID]
+		if mrn == "" {
+			continue
+		}
 		result.Assets = append(result.Assets, f.categoryAsset(c, mrn))
 		result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: "topic_count", Value: float64(c.TopicCount)})
 		if c.ParentID != 0 {
@@ -413,7 +524,7 @@ func (f *forum) build() *pluginsdk.DiscoveryResult {
 	for _, g := range f.tagGroups {
 		mrn := f.mrn(tagGroupType, strconv.FormatInt(g.ID, 10))
 		metadata := map[string]any{"tag_group_id": g.ID, "one_per_topic": g.OnePerTopic}
-		if p := g.parent(); p != "" {
+		if p := g.parent(); p != "" && !f.hiddenTags[strings.ToLower(p)] {
 			metadata["parent_tag"] = p
 		}
 		result.Assets = append(result.Assets, f.asset(tagGroupType, oneLine(g.Name), mrn, "", "", metadata))
@@ -426,7 +537,7 @@ func (f *forum) build() *pluginsdk.DiscoveryResult {
 		mrn := f.mrn(groupType, strings.ToLower(g.Name))
 		link := f.link("/g/" + url.PathEscape(g.Name))
 		metadata := map[string]any{"group_id": g.ID, "group": g.Name, "url": link}
-		if v, ok := groupVisibility[g.VisibilityLevel]; ok {
+		if v, ok := groupVisibility[*g.VisibilityLevel]; ok {
 			metadata["visibility"] = v
 		}
 		if g.FullName != nil && strings.TrimSpace(*g.FullName) != "" {
@@ -471,6 +582,7 @@ func (f *forum) build() *pluginsdk.DiscoveryResult {
 		if f.config.IncludeContent {
 			if md := body.markdown(); md != "" {
 				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
+				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 			}
 		}
 	}
@@ -482,7 +594,7 @@ func (f *forum) categoryAsset(c *category, mrn string) pluginsdk.Asset {
 	metadata := map[string]any{
 		"category_id":     c.ID,
 		"slug":            c.Slug,
-		"read_restricted": c.ReadRestricted,
+		"read_restricted": c.restricted(),
 		"url":             link,
 	}
 	if p := f.byID[c.ParentID]; c.ParentID != 0 && p != nil {
@@ -511,8 +623,8 @@ func (f *forum) topicAsset(t *topic, first *topicPost, body cooked, mrn string) 
 	if c := f.byID[t.CategoryID]; c != nil {
 		metadata["category"] = oneLine(c.Name)
 	}
-	if len(t.Tags) > 0 {
-		tags := slices.Clone([]string(t.Tags))
+	tags := f.shownTags(t.Tags)
+	if len(tags) > 0 {
 		slices.Sort(tags)
 		metadata["tags"] = tags
 	}

@@ -46,12 +46,14 @@ type fake struct {
 	bodies   map[string]string
 	headers  map[string]http.Header
 	tokens   int
+	// token is what a sign-in gives.
+	token string
 	// handle, when set, answers before the routes; it returns false to fall through.
 	handle func(w http.ResponseWriter, r *http.Request, body string) bool
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, routes: map[string]route{}, bodies: map[string]string{}, headers: map[string]http.Header{}}
+	f := &fake{t: t, token: testToken, routes: map[string]route{}, bodies: map[string]string{}, headers: map[string]http.Header{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -93,7 +95,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 401, `{"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided. secret=`+r.PostForm.Get("client_secret")+`"}`)
 			return
 		}
-		writeJSON(w, 200, `{"token_type":"Bearer","expires_in":3599,"access_token":"`+testToken+`"}`)
+		writeJSON(w, 200, `{"token_type":"Bearer","expires_in":3599,"access_token":"`+f.token+`"}`)
 		return
 	}
 	key := r.Method + " " + strings.TrimPrefix(r.URL.EscapedPath(), "/v1.0")
@@ -105,7 +107,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	f.bodies[key] = string(raw)
 	f.headers[key] = r.Header.Clone()
-	if r.Header.Get("Authorization") != "Bearer "+testToken {
+	if r.Header.Get("Authorization") != "Bearer "+f.token {
 		writeJSON(w, 401, `{"error":{"code":"InvalidAuthenticationToken","message":"Access token is empty."}}`)
 		return
 	}
@@ -125,7 +127,53 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, rt.status, rt.body)
 		return
 	}
+	if body := f.permissions(key); body != "" {
+		writeJSON(w, 200, body)
+		return
+	}
 	writeJSON(w, 404, `{"error":{"code":"itemNotFound","message":"The resource could not be found."}}`)
+}
+
+const (
+	testPagesList = "11111111-2222-4333-8444-0000000000aa"
+	pagesDrive    = "b!Pages"
+	itemPerms     = "/permissions"
+	deltaQuery    = "/root/delta?$select=id,name,parentReference,root,shared,deleted"
+	driveQuery    = "?$select=id,driveType,sharepointIds"
+	ownersGrant   = `{"id":"o","roles":["owner"],"grantedToV2":{"siteGroup":{"id":"3","displayName":"Finance Owners"}}}`
+	membersGrant  = `{"id":"m","roles":["write"],"grantedToV2":{"siteGroup":{"id":"5","displayName":"Finance Members"}}}`
+	visitorsGrant = `{"id":"v","roles":["read"],"grantedToV2":{"siteGroup":{"id":"4","displayName":"Finance Visitors"}}}`
+	everyoneGrant = `{"id":"e","roles":["read"],"grantedToV2":{"siteUser":{"id":"7","displayName":"Everyone except external users","loginName":"c:0-.f|rolemanager|spo-grid-all-users/0b1c2d3e-0000-4000-8000-000000000001"}}}`
+	paulaGrant    = `{"id":"p","roles":["write"],"grantedToV2":{"user":{"id":"u9","displayName":"Paula"},"siteUser":{"id":"19","loginName":"paula"}}}`
+	appGrant      = `{"id":"a","roles":["owner"],"grantedToIdentitiesV2":[{"application":{"id":"app","displayName":"Marmot"}}]}`
+	orgLink       = `{"id":"l","roles":["read"],"link":{"scope":"organization","type":"view"}}`
+)
+
+// value is a collection of the given elements.
+func value(elements ...string) string { return `{"value":[` + strings.Join(elements, ",") + `]}` }
+
+// permissions answers what the plugin asks to learn who may see something, for whatever a test does not set: a site whose libraries, lists and pages are open to its owners, members and visitors.
+func (f *fake) permissions(key string) string {
+	path, get := strings.CutPrefix(key, "GET ")
+	switch {
+	case !get:
+		return ""
+	case strings.HasSuffix(path, itemPerms):
+		return value(ownersGrant, membersGrant, visitorsGrant)
+	case strings.HasSuffix(path, deltaQuery):
+		return `{"value":[{"id":"01ROOT","name":"root","root":{},"shared":{}}],"@odata.deltaLink":"` + f.srv.URL + `/v1.0/drives/x/root/delta?token=d"}`
+	case strings.HasSuffix(path, "/lists?$select=id,webUrl,system"):
+		return value(`{"id":"` + testPagesList + `","webUrl":"https://contoso.sharepoint.com/sites/Finance/SitePages"}`)
+	case strings.HasSuffix(path, "/lists/"+testPagesList+"/drive"):
+		return `{"id":"` + pagesDrive + `"}`
+	case strings.HasPrefix(path, "/drives/"+pagesDrive+"/root:/"):
+		return `{"id":"01PAGEFILE01"}`
+	case strings.HasPrefix(path, "/drives/") && strings.HasSuffix(path, driveQuery):
+		return `{"driveType":"documentLibrary","sharepointIds":{"siteId":"7a1b2c3d-0000-4000-8000-000000000001","webId":"7a1b2c3d-0000-4000-8000-000000000002","siteUrl":"https://contoso.sharepoint.com/sites/Finance"}}`
+	case path == "/sites/"+testSite+"/drives":
+		return value(`{"id":"` + testDrive + `","driveType":"documentLibrary"}`)
+	}
+	return ""
 }
 
 func (f *fake) saw(req string) bool {
@@ -183,11 +231,11 @@ func (f *fake) tenant() {
 		{"name": "ContentType", "displayName": "Content Type", "hidden": true, "lookup": {}}]}`)
 	f.on("GET /sites/"+testSite+"/pages/microsoft.graph.sitePage", 200, `{"value": [
 		{"id": "`+testPage+`", "name": "Data-glossary.aspx", "title": "Data glossary", "description": "Terms we use",
-		 "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "pageLayout": "article",
+		 "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "pageLayout": "article", "publishingState": {"level": "published", "versionId": "2.0"},
 		 "createdBy": {"user": {"displayName": "Ana Lopez"}}, "lastModifiedBy": {"user": {"displayName": "Ben Ode"}}}]}`)
 	f.on("GET /sites/"+testSite+"/pages/"+testPage+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, `{
 		"id": "`+testPage+`", "title": "Data glossary", "description": "Terms we use",
-		"webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx",
+		"webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "publishingState": {"level": "published", "versionId": "2.0"},
 		"canvasLayout": {"horizontalSections": [{"columns": [{"webparts": [
 			{"@odata.type": "#microsoft.graph.textWebPart", "innerHtml": "<h2>Revenue</h2><p>Money from <strong>orders</strong>, see <a href=\"https://contoso.example/rev\">the model</a>.</p>"},
 			{"@odata.type": "#microsoft.graph.standardWebPart", "webPartType": "image"}]}]}],

@@ -28,7 +28,7 @@ func TestBinaryOverTheWire(t *testing.T) {
 	f := newFake(t)
 	result, err := bin.Discover(ctx, f.config(nil))
 	require.NoError(t, err)
-	assert.Len(t, result.Assets, 11) // three categories, two tags, a tag group, two groups and the wiki, pinned and banner topics
+	assert.Len(t, result.Assets, 9) // two categories, two tags, a tag group, a group and the wiki, pinned and banner topics
 
 	search, err := bin.ExecuteTool(ctx, f.toolConfig(), toolReq(toolSearchTopics, map[string]any{"query": "orders"}))
 	require.NoError(t, err)

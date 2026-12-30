@@ -4,10 +4,10 @@ import (
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
-	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 type Handler struct {
@@ -43,6 +43,15 @@ func (h *Handler) Routes() []common.Route {
 			Path:    "/api/v1/runs/complete",
 			Method:  http.MethodPost,
 			Handler: h.completeRun,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "ingestion", "manage"),
+			},
+		},
+		{
+			Path:    "/api/v1/runs/renew",
+			Method:  http.MethodPost,
+			Handler: h.renewRun,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "ingestion", "manage"),
@@ -95,6 +104,25 @@ func (h *Handler) Routes() []common.Route {
 			},
 		},
 		{
+			Path:    "/api/v1/runs/{id}/cancel",
+			Method:  http.MethodPost,
+			Handler: h.cancelRun,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "ingestion", "manage"),
+			},
+		},
+		{
+			Path:    "/api/v1/runs/{id}/remove-missing",
+			Method:  http.MethodPost,
+			Handler: h.removeMissing,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "ingestion", "manage"),
+				common.RequirePermission(h.userService, "assets", "manage"),
+			},
+		},
+		{
 			Path:    "/api/v1/runs/{id}/entities",
 			Method:  http.MethodGet,
 			Handler: h.getRunEntities,
@@ -106,4 +134,3 @@ func (h *Handler) Routes() []common.Route {
 		},
 	}
 }
-

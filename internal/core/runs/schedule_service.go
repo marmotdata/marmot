@@ -7,18 +7,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/robfig/cron/v3"
-)
+	"github.com/rs/zerolog/log"
 
-// parseCronExpression parses a cron expression and returns the schedule
-func parseCronExpression(cronExpr string) (cron.Schedule, error) {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	return parser.Parse(cronExpr)
-}
+	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
 
 type ScheduleService struct {
 	repo        ScheduleRepository
 	broadcaster EventBroadcaster
+	finished    FinishObserver
 }
 
 func NewScheduleService(repo ScheduleRepository) *ScheduleService {
@@ -33,6 +32,17 @@ func (s *ScheduleService) SetBroadcaster(broadcaster EventBroadcaster) {
 	s.broadcaster = broadcaster
 }
 
+// broadcast tells open pages of a run. What goes wrong there changes nothing about the run.
+func (s *ScheduleService) broadcast(tell func(*JobRun), run *JobRun) {
+	defer fault.Caught(fault.About{"run_id": run.ID}, "Telling open pages of a run failed")
+	tell(run)
+}
+
+// SetFinishObserver registers what hears of a scheduled run that failed before it could start, such as on a plugin that could not be installed. Service tells of all the others. Call it before any run can end.
+func (s *ScheduleService) SetFinishObserver(observer FinishObserver) {
+	s.finished = observer
+}
+
 // Schedule operations
 
 // ScheduleDetails are the descriptive fields of a pipeline. A nil field is left as it is on update; an empty Description or OwnerType clears it.
@@ -40,6 +50,14 @@ type ScheduleDetails struct {
 	Description *string
 	OwnerType   *string
 	OwnerID     *string
+	// ChangedBy is what people call whoever writes, kept when they trust a certificate.
+	ChangedBy string
+	// CheckedCertificate is the certificate setting an update was allowed on; an update is refused when another one is stored by then.
+	CheckedCertificate *string
+	// KeepQueryable and KeepIngestOnQuery leave a query setting as it is stored by then, whatever value the update was called with.
+	KeepQueryable, KeepIngestOnQuery bool
+	// CheckTables switches the checks of the source's tables on or off (see Schedule.ChecksTables).
+	CheckTables *bool
 }
 
 // apply copies the set fields onto a schedule, rejecting an owner that is half given or of an unknown type.
@@ -47,6 +65,9 @@ func (d ScheduleDetails) apply(schedule *Schedule) error {
 	if d.Description != nil {
 		description := *d.Description
 		schedule.Description = &description
+	}
+	if d.CheckTables != nil {
+		schedule.CheckTables, schedule.SetCheckTables = d.CheckTables, d.CheckTables
 	}
 	if d.OwnerType == nil && d.OwnerID == nil {
 		return nil
@@ -89,9 +110,11 @@ func (s *ScheduleService) CreateScheduleWithDetails(ctx context.Context, name, p
 		return nil, err
 	}
 
+	written := stampCertificate(schedule, nil, details.ChangedBy)
 	if err := s.repo.CreateSchedule(ctx, schedule); err != nil {
 		return nil, err
 	}
+	written()
 
 	// Read back so the response carries the owner's name like every other read.
 	if created, err := s.repo.GetSchedule(ctx, schedule.ID); err == nil {
@@ -130,17 +153,29 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 		return nil, err
 	}
 
+	before := existing.Config
+	setting := CertificateSetting(before)
+	if details.CheckedCertificate != nil && *details.CheckedCertificate != setting {
+		return nil, ErrCertificateChanged
+	}
+	existing.certificateBefore = &setting
 	existing.Name = name
 	existing.PluginID = pluginID
 	existing.Config = config
 	existing.CronExpression = cronExpression
 	existing.Enabled = enabled
-	existing.Queryable = queryable
-	existing.IngestOnQuery = ingestOnQuery
+	if !details.KeepQueryable {
+		existing.Queryable = queryable
+	}
+	if !details.KeepIngestOnQuery {
+		existing.IngestOnQuery = ingestOnQuery
+	}
 
+	written := stampCertificate(existing, before, details.ChangedBy)
 	if err := s.repo.UpdateSchedule(ctx, existing); err != nil {
 		return nil, err
 	}
+	written()
 
 	if updated, err := s.repo.GetSchedule(ctx, id); err == nil {
 		return updated, nil
@@ -193,7 +228,7 @@ func (s *ScheduleService) BeginJobRunWrite(ctx context.Context, id string) error
 		return err
 	}
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 	return nil
 }
@@ -256,7 +291,7 @@ func (s *ScheduleService) ListQueryableSchedules(ctx context.Context, search str
 
 // CalculateNextRun calculates the next run time for a schedule
 func (s *ScheduleService) CalculateNextRun(cronExpression string, fromTime time.Time) (time.Time, error) {
-	cronSchedule, err := parseCronExpression(cronExpression)
+	cronSchedule, err := assetsignal.ParseCron(cronExpression)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid cron expression: %w", err)
 	}
@@ -283,10 +318,20 @@ func (s *ScheduleService) SyncSchedule(ctx context.Context, name, pluginID strin
 		Enabled:        true,
 		ManagedBy:      &managedBy,
 	}
+	var before map[string]interface{}
+	existing, err := s.repo.GetScheduleByName(ctx, name)
+	switch {
+	case err == nil:
+		schedule.Certificate, before = existing.Certificate, existing.Config
+	case !errors.Is(err, ErrScheduleNotFound):
+		return nil, err
+	}
+	written := stampCertificate(schedule, before, managedBy)
 
 	if err := s.repo.UpsertSchedule(ctx, schedule); err != nil {
 		return nil, err
 	}
+	written()
 
 	return schedule, nil
 }
@@ -305,7 +350,7 @@ func (s *ScheduleService) CreateJobRun(ctx context.Context, scheduleID *string, 
 	}
 
 	// Broadcast event
-	s.broadcaster.BroadcastJobRunCreated(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunCreated, run)
 
 	return run, nil
 }
@@ -325,7 +370,7 @@ func (s *ScheduleService) ClaimJobRun(ctx context.Context, id, workerID string) 
 	}
 
 	// Broadcast event
-	s.broadcaster.BroadcastJobRunClaimed(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunClaimed, run)
 
 	return run, nil
 }
@@ -338,7 +383,7 @@ func (s *ScheduleService) StartJobRun(ctx context.Context, id string) error {
 
 	// Broadcast event
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunStarted(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunStarted, run)
 	}
 
 	return nil
@@ -352,7 +397,7 @@ func (s *ScheduleService) UpdateJobRunProgress(ctx context.Context, id string, a
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 
 	return nil
@@ -367,14 +412,40 @@ func (s *ScheduleService) CompleteJobRun(ctx context.Context, id string, success
 	if err := s.repo.CompleteJobRun(ctx, id, status, errorMessage, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded); err != nil {
 		return err
 	}
+	s.tellOfEnd(ctx, id, success)
+	return nil
+}
 
+// SucceedJobRun ends a job run that went well together with the summary of what it did and could not read, and then tells open pages.
+func (s *ScheduleService) SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error {
+	if err := s.repo.SucceedJobRun(ctx, id, summary); err != nil {
+		return err
+	}
+	s.tellOfEnd(ctx, id, true)
+	return nil
+}
+
+func (s *ScheduleService) tellOfEnd(ctx context.Context, id string, success bool) {
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunCompleted(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunCompleted, run)
+		if !success && run.PluginRunID == nil && s.finished != nil {
+			s.finished.IngestionFinished(ctx, failedBeforeStart(run))
+		}
 	}
+}
 
-	return nil
+// failedBeforeStart is a job run that failed with no plugin run to its name, as the plugin run it would have been.
+func failedBeforeStart(job *JobRun) *plugin.Run {
+	run := &plugin.Run{
+		PipelineName: job.PipelineName, SourceName: job.SourceName, Status: plugin.StatusFailed,
+		CompletedAt: job.FinishedAt, Config: job.Config, CreatedBy: job.CreatedBy,
+	}
+	if job.ErrorMessage != nil {
+		run.ErrorMessage = *job.ErrorMessage
+	}
+	return run
 }
 
 func (s *ScheduleService) CancelJobRun(ctx context.Context, id string) error {
@@ -385,7 +456,7 @@ func (s *ScheduleService) CancelJobRun(ctx context.Context, id string) error {
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunCancelled(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunCancelled, run)
 	}
 
 	return nil
@@ -397,13 +468,59 @@ func (s *ScheduleService) MarkJobRunPhase(ctx context.Context, id, phase string)
 		return err
 	}
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 	return nil
 }
 
 func (s *ScheduleService) ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error) {
 	return s.repo.ReleaseExpiredClaims(ctx, expiry)
+}
+
+func (s *ScheduleService) RenewJobRun(ctx context.Context, id string) error {
+	return s.repo.RenewJobRun(ctx, id)
+}
+
+// RenewIngest says that whoever does a run from outside, such as marmot ingest, is still there. It returns ErrJobRunNotActive when the run has ended.
+func (s *ScheduleService) RenewIngest(ctx context.Context, runID string) error {
+	return s.repo.RenewIngest(ctx, runID, true)
+}
+
+// KeepIngest keeps a run from outside going while this server writes what it sent, whether or not its CLI gives signs, until stop is called.
+func (s *ScheduleService) KeepIngest(ctx context.Context, runID string) (stop func()) {
+	ctx, stop = context.WithCancel(ctx)
+	renew := func() {
+		defer fault.Caught(fault.About{"run_id": runID}, "Failed to renew a run from outside")
+		if err := s.repo.RenewIngest(ctx, runID, false); err != nil && ctx.Err() == nil && !errors.Is(err, ErrJobRunNotFound) && !errors.Is(err, ErrJobRunNotActive) {
+			log.Warn().Err(err).Str("run_id", runID).Msg("Failed to renew a run from outside")
+		}
+	}
+	renew()
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				renew()
+			}
+		}
+	}()
+	return stop
+}
+
+func (s *ScheduleService) ForgetRemovedAssets(ctx context.Context) error {
+	return s.repo.ForgetRemovedAssets(ctx)
+}
+
+func (s *ScheduleService) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
+	return s.repo.AbandonedJobRuns(ctx, expiry)
+}
+
+func (s *ScheduleService) EndOldJobRun(ctx context.Context, id, reason string) (bool, error) {
+	return s.repo.EndOldJobRun(ctx, id, reason)
 }
 
 // GetJobRunPluginRunID gets the plugin run ID for a job run
@@ -437,8 +554,8 @@ func (s *ScheduleService) CreateCLIJobRun(ctx context.Context, pipelineName, sou
 		return nil, err
 	}
 
-	s.broadcaster.BroadcastJobRunCreated(run)
-	s.broadcaster.BroadcastJobRunStarted(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunCreated, run)
+	s.broadcast(s.broadcaster.BroadcastJobRunStarted, run)
 
 	return run, nil
 }

@@ -74,6 +74,9 @@ var queryTablesCmd = &cobra.Command{
 			return err
 		}
 		return printOr(tables, func(t *output.Table) {
+			if len(tables) > 0 && tables[0].Alike {
+				fmt.Fprintln(cmd.OutOrStdout(), "Nothing matches. Alike:")
+			}
 			for _, tb := range tables {
 				t.AddRow(tb.Name, tb.Type, tb.Schema, strconv.FormatInt(tb.Queries, 10), truncate(tb.Description, 60))
 			}

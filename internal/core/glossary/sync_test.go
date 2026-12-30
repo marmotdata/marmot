@@ -146,6 +146,25 @@ func TestSyncTerms_CreatesTermsKeyedByName(t *testing.T) {
 	assert.Equal(t, "Someone who buys.", repo.byName(t, "BusinessTerms.Customer").Definition)
 }
 
+// deafIndex breaks at every term it is told of.
+type deafIndex struct{ SearchObserver }
+
+func (deafIndex) OnEntityChanged(context.Context, string, string) { panic("the row of Ada") }
+func (deafIndex) OnEntityDeleted(context.Context, string, string) { panic("the row of Ada") }
+
+func TestAnObserverThatPanicsTakesNothingFromATerm(t *testing.T) {
+	repo := newFakeRepo()
+	svc := NewService(repo)
+	svc.SetSearchObserver(deafIndex{})
+	for _, definition := range []string{"Someone who buys.", "Someone who bought."} {
+		result, err := svc.SyncTerms(t.Context(), testSource, []TermInput{{Name: "Customer", Definition: definition}, {Name: "Order", Definition: definition}})
+		require.NoError(t, err)
+		assert.Len(t, result.IDsByName, 2)
+		assert.Equal(t, definition, repo.byName(t, "Order").Definition)
+	}
+	require.NoError(t, svc.Delete(t.Context(), repo.byName(t, "Customer").ID))
+}
+
 func TestSyncTerms_ResolvesAParentThatArrivesLater(t *testing.T) {
 	// The child comes first, so the hierarchy can only resolve if parents
 	// are settled after every term exists.

@@ -37,10 +37,11 @@ type Config struct {
 	IncludeClosed bool     `json:"include_closed" group:"Discovery" label:"Include closed boards" description:"Also catalog boards that are closed, Trello's archived state." default:"false"`
 	// IncludeMembers adds board members' display names. Usernames, email addresses and avatars are never kept.
 	IncludeMembers bool `json:"include_members" group:"Discovery" label:"Include board members" description:"Keep the display names of each board's members as metadata. Email addresses and usernames are never read." default:"false"`
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the descriptions of workspaces and boards to search and assistants although Trello does not say that everyone may see them. Turn it on when the account sees only what everyone may." default:"false"`
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Card preview" description:"Let people preview ten open cards of a board, with their list, labels, due date and custom fields. Discovery never reads cards either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -64,7 +65,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "trello",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(WorkspaceFields{}, workspaceType, "Trello workspace metadata fields"),

@@ -34,7 +34,7 @@ Requires Python 3.10+. Package name is `marmot-sdk`, import name is `marmot`.
 go get github.com/marmotdata/marmot/sdk/go
 ```
 
-Requires Go 1.24+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
+Requires Go 1.27+. Import path is `github.com/marmotdata/marmot/sdk/go`, package name is `marmot`.
 
 </TabPanel>
 
@@ -429,6 +429,23 @@ const summary = await client.assets.summary();
 
 </Tabs>
 
+### Places
+
+Marmot sorts what your sources list into places: data products, containers such as schemas and namespaces, and words that names begin with. A place has at least three assets, and each asset says which rule put it there. In Python, the generated land API reads them:
+
+```python
+from marmot import AuthenticatedApiClient, LandApi
+
+land = LandApi(AuthenticatedApiClient.connect())
+
+overview = land.get_land_sync()  # the largest places and how many assets are in none
+sales = land.get_land_place_sync(overview.places[0].id)
+for asset in sales.members:
+    print(asset.name, asset.rule)
+```
+
+For Go and TypeScript, call `GET /api/v1/land` and `GET /api/v1/land/{id}` in the [REST API](/api). `GET /api/v1/land/where?ids=` returns the places of up to 100 assets. Marmot updates places after each pipeline run. It sorts the whole catalog again only while the catalog is new and growing fast, or when a new source comes and one place then holds more than half of everything.
+
 ### Create, update, delete
 
 <Tabs items={[
@@ -478,11 +495,19 @@ if err != nil {
     return err
 }
 
-_, err = client.Assets.Update(ctx, *created.ID, marmot.UpdateAssetInput{
+_, err = client.Assets.Update(ctx, created.ID, marmot.UpdateAssetInput{
     Description: "Customer orders",
 })
-err = client.Assets.Delete(ctx, *created.ID)
+
+// Patch writes every field that isn't nil, so it can also clear one.
+_, err = client.Assets.Patch(ctx, created.ID, marmot.AssetPatch{
+    Tags:            []string{},
+    UserDescription: new(""),
+})
+err = client.Assets.Delete(ctx, created.ID)
 ```
+
+`Update` skips empty text, so it can't clear a description, and it skips `Active: false` on a service account. Use `Patch` for both. Data products, glossary terms, teams, users and service accounts have the same two methods.
 
 </TabPanel>
 
@@ -559,6 +584,34 @@ await client.assets.removeTag(assetId, "pii");
 
 </Tabs>
 
+### See what is wrong now
+
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. If a Kubernetes pipeline has **List what is unhealthy** switched on, Marmot knows which workloads are crash looping, can't pull an image, ran out of memory, find no node, lack a config map, secret or volume, have a stuck rollout or a failed job. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+
+```python
+from marmot import AssetsApi, AuthenticatedApiClient
+
+assets = AssetsApi(AuthenticatedApiClient.connect())
+
+report = assets.list_health_statements_sync(asset_id="0a1b2c3d")
+print(report.state)
+for statement in report.statements or []:
+    print(statement.name, statement.since, statement.read_at)
+```
+
+| State | Meaning |
+|---|---|
+| `wrong` | An alert is firing, or Kubernetes says that something is wrong |
+| `nothing_reported` | Every source was read and none reports anything. Something can still be wrong |
+| `not_known` | A source couldn't be read in the last 3 minutes or had more to say than one read returns, or an alert rule had no data or failed |
+| `not_read` | No source is read |
+
+`since` is the time the source gives. When `since_known` is false the source gives none, and `since` is when Marmot first read it.
+
+An alert only counts for an asset if its labels name exactly that asset, and what Kubernetes says only for assets of the same pipeline. Names and texts are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+
+Marmot reads at most 20 Grafana and 20 Kubernetes pipelines. If more have the tool switched on, the state is `not_known` unless something is wrong.
+
 ## Lineage
 
 Lineage edges identify endpoints by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/analytics.public.orders`. Read the graph from any node; write one edge or many at a time.
@@ -623,6 +676,28 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 </TabPanel>
 
 </Tabs>
+
+### Ask what depends on an asset
+
+`GET /api/v1/answers` counts across the graph for you. Ask one of five questions about an asset, by its ID, MRN or name:
+
+| Question | Answers |
+|---|---|
+| `stops` | What stops working when the asset does |
+| `what` | What the asset is part of, needs and is needed by |
+| `where_changed` | Where the asset is changed, such as the release that installs it |
+| `waits` | What is installed after it |
+| `why` | What failed or stopped in its last run on the way to the asset, with when and the source's own error |
+
+```bash
+curl -G https://marmot.example.com/api/v1/answers \
+  -H "X-API-Key: $MARMOT_API_KEY" \
+  -d question=stops -d about=analytics.public.orders
+```
+
+A `why` answer that finds nothing wrong says so, and `not_looked_at` names the sources that send no results of their runs. `ids` lists every asset the answer names, with the cause first.
+
+Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know, a source it hasn't read lately or what the source doesn't tell it, like which dashboards watch a service. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
 
 ### Write edges
 
@@ -783,10 +858,10 @@ term, err := client.Glossary.Create(ctx, marmot.CreateTermInput{
     Description: "Data that can identify an individual.",
 })
 
-_, err = client.Glossary.Update(ctx, *term.ID, marmot.UpdateTermInput{
+_, err = client.Glossary.Update(ctx, term.ID, marmot.UpdateTermInput{
     Name: "Personally Identifiable Information",
 })
-err = client.Glossary.Delete(ctx, *term.ID)
+err = client.Glossary.Delete(ctx, term.ID)
 ```
 
 </TabPanel>
@@ -930,7 +1005,7 @@ created, err := client.APIKeys.Create(ctx, marmot.CreateAPIKeyInput{
     ExpiresInDays: 30,
 })
 fmt.Println(created.Key) // only readable here
-err = client.APIKeys.Delete(ctx, *created.ID)
+err = client.APIKeys.Delete(ctx, created.ID)
 ```
 
 </TabPanel>
@@ -1233,6 +1308,93 @@ console.log(status.running, status.es_configured);
 </TabPanel>
 
 </Tabs>
+
+## Handle errors
+
+A failed call returns an error whose type follows the HTTP status, such as not found or rate limited. Many errors also carry a `code` that names what went wrong, such as `not_eligible`. The code never changes, while the message is written for people and may. Compare the code, and show or log the message.
+
+This switches on a tool for a pipeline and acts on two of the codes it can be refused with:
+
+<Tabs items={[
+{ label: "Python", value: "py", icon: "mdi:language-python" },
+{ label: "Go", value: "go", icon: "mdi:language-go" },
+{ label: "TypeScript", value: "ts", icon: "mdi:language-typescript" }
+]} groupId="lang">
+
+<TabPanel value="py">
+
+```python
+from marmot import AuthenticatedApiClient, MarmotError, PipelineToolsApi
+from marmot.generated.models import SetPipelineToolsRequest
+
+pipeline_tools = PipelineToolsApi(AuthenticatedApiClient.connect())
+
+try:
+    pipeline_tools.set_pipeline_tools_sync(
+        pipeline="01HX...",
+        set_pipeline_tools_request=SetPipelineToolsRequest(
+            tools=["restart_connector"], triggers={}
+        ),
+    )
+except MarmotError as err:
+    if err.code == "starting":
+        print("Marmot is still loading its plugins, try again shortly")
+    elif err.code == "not_eligible":
+        print("This pipeline can't have tools")
+    else:
+        raise
+```
+
+</TabPanel>
+
+<TabPanel value="go">
+
+```go
+import (
+    "fmt"
+
+    marmot "github.com/marmotdata/marmot/sdk/go"
+)
+
+_, err := client.PipelineTools.Set(ctx, "01HX...", []string{"restart_connector"}, nil)
+switch marmot.ErrorCode(err) {
+case "starting":
+    fmt.Println("Marmot is still loading its plugins, try again shortly")
+case "not_eligible":
+    fmt.Println("This pipeline can't have tools:", err)
+default:
+    return err
+}
+```
+
+</TabPanel>
+
+<TabPanel value="ts">
+
+```ts
+import { connect, MarmotError } from "@marmotdata/sdk";
+
+const client = await connect();
+
+try {
+  await client.pipelineTools.set("01HX...", { tools: ["restart_connector"] });
+} catch (err) {
+  if (!(err instanceof MarmotError)) throw err;
+  if (err.code === "starting") {
+    console.log("Marmot is still loading its plugins, try again shortly");
+  } else if (err.code === "not_eligible") {
+    console.log("This pipeline can't have tools:", err.message);
+  } else {
+    throw err;
+  }
+}
+```
+
+</TabPanel>
+
+</Tabs>
+
+An error without a code leaves it empty: `None` in Python, `""` in Go and `undefined` in TypeScript. Handle those by their type or HTTP status.
 
 ## Next steps
 

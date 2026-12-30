@@ -78,7 +78,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetAlertState,
 			Version:       1,
 			Title:         "Get an alert rule's state",
-			Description:   "Returns the state and health of a Grafana-managed alert rule in a folder the runner allows, when it was last evaluated, the alerts it is firing with their labels and annotations, and the silences that mute it. Annotations are written by rule authors and filled in from labels, so the result is marked untrusted.",
+			Description:   "Returns the state and health of a Grafana-managed alert rule in a folder listed in tools.folders, when it was last evaluated, the alerts it is firing with their labels and annotations, and the silences that mute it. Annotations are written by rule authors and filled in from labels, so the result is marked untrusted.",
 			Targets:       []pluginsdk.TargetKind{kindAlertRule},
 			Params:        []pluginsdk.ToolParam{ruleParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -88,7 +88,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSilenceAlert,
 			Version: 1,
 			Title:   "Silence an alert rule",
-			Description: "Creates a silence in Grafana's Alertmanager that mutes every alert of one alert rule, in a folder the runner allows, for up to a week, matching only the rule's own uid. The rule keeps being evaluated; only its notifications stop. " +
+			Description: "Creates a silence in Grafana's Alertmanager that mutes every alert of one alert rule, in a folder listed in tools.folders, for up to a week, matching only the rule's own uid. The rule keeps being evaluated; only its notifications stop. " +
 				"Undone by expiring the silence.",
 			Targets: []pluginsdk.TargetKind{kindSilence},
 			Params: []pluginsdk.ToolParam{
@@ -104,7 +104,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolExpireSilence,
 			Version: 1,
 			Title:   "Expire a silence",
-			Description: "Ends a silence of one alert rule in a folder the runner allows, such as one silence_alert created, so the rule's alerts notify again. Only a silence that matches a single rule by its uid can be expired. " +
+			Description: "Ends a silence of one alert rule in a folder listed in tools.folders, such as one silence_alert created, so the rule's alerts notify again. Only a silence that matches a single rule by its uid can be expired. " +
 				"Undone by silencing the rule again for the time the silence had left.",
 			Targets: []pluginsdk.TargetKind{kindSilence},
 			Params: []pluginsdk.ToolParam{
@@ -118,7 +118,7 @@ func alertingToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolAnnotateDashboard,
 			Version: 1,
 			Title:   "Annotate a dashboard",
-			Description: "Adds an annotation at the current time to a dashboard in a folder the runner allows, or to one of its panels, tagged marmot and ending with a line naming the task run, such as a note on what a task found. " +
+			Description: "Adds an annotation at the current time to a dashboard in a folder listed in tools.folders, or to one of its panels, tagged marmot and ending with a line naming the task run, such as a note on what a task found. " +
 				"Undone by deleting the annotation, though people may already have seen it.",
 			Targets: []pluginsdk.TargetKind{kindAnnotation},
 			Params: []pluginsdk.ToolParam{
@@ -305,22 +305,36 @@ type ruleState struct {
 	} `json:"alerts"`
 }
 
-// ruleStateOf reads a rule's evaluation state, matched by uid, or by
-// folder, group and title on a Grafana that leaves the uid out.
-func (r *reader) ruleStateOf(ctx context.Context, rule *foundRule) (*ruleState, error) {
+type evaluatedGroup struct {
+	Name  string      `json:"name"`
+	File  string      `json:"file"`
+	Rules []ruleState `json:"rules"`
+}
+
+// ruleGroups reads the state of every rule Grafana evaluates.
+func (r *reader) ruleGroups(ctx context.Context) ([]evaluatedGroup, error) {
 	var resp struct {
 		Data struct {
-			Groups []struct {
-				Name  string      `json:"name"`
-				File  string      `json:"file"`
-				Rules []ruleState `json:"rules"`
-			} `json:"groups"`
+			Groups []evaluatedGroup `json:"groups"`
 		} `json:"data"`
 	}
 	if _, err := r.client.getLimited(ctx, "/api/prometheus/grafana/api/v1/rules", nil, maxQueryBytes, &resp); err != nil {
 		return nil, fmt.Errorf("reading rule states: %w", err)
 	}
-	for _, g := range resp.Data.Groups {
+	if resp.Data.Groups == nil {
+		return nil, fmt.Errorf("reading rule states: %w", errNoList)
+	}
+	return resp.Data.Groups, nil
+}
+
+// ruleStateOf reads a rule's evaluation state, matched by uid, or by
+// folder, group and title on a Grafana that leaves the uid out.
+func (r *reader) ruleStateOf(ctx context.Context, rule *foundRule) (*ruleState, error) {
+	groups, err := r.ruleGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
 		for i := range g.Rules {
 			rs := &g.Rules[i]
 			if rs.UID == rule.UID || (rs.UID == "" && g.File == rule.Folder && g.Name == rule.Group && rs.Name == rule.Title) {
@@ -612,7 +626,7 @@ func (r *reader) receiptKey() (string, error) {
 	if r.config.Tools.ReceiptKey != "" {
 		return r.config.Tools.ReceiptKey, nil
 	}
-	return "", fmt.Errorf("%w: annotations need a key for their receipts: set tools.receipt_key in the runner's config, or sign in with a service account token", ErrOutOfScope)
+	return "", fmt.Errorf("%w: annotations need a key for their receipts: set tools.receipt_key in the pipeline's settings, or sign in with a service account token", ErrOutOfScope)
 }
 
 // annotationReceipt proves an annotation was added by these tools with this
@@ -627,21 +641,31 @@ func annotationReceipt(key, host, dashboardUID string, id int64) string {
 	return hex.EncodeToString(m.Sum(nil))[:receiptHexLen]
 }
 
-const annotationFooterPrefix = "\n\nAdded by a Marmot task (run "
-
 // annotationFooter is the line every annotation the tools add ends with.
 func annotationFooter(origin string) string {
-	return annotationFooterPrefix + capText(stripControl(strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)), 64) + ")"
+	by, _ := pluginsdk.ParseOrigin(origin) // an origin that can't be read is worded as Marmot alone
+	return "\n\nAdded by " + by.Label()
 }
 
 // withoutFooter recovers the text annotate_dashboard was given from an
-// annotation it added, whichever task run added it.
+// annotation it added, whatever asked for it.
 func withoutFooter(text string) (string, bool) {
-	i := strings.LastIndex(text, annotationFooterPrefix)
-	if i < 0 || !strings.HasSuffix(text, ")") || strings.Contains(text[i+len(annotationFooterPrefix):], "\n") {
+	i := -1
+	for _, by := range []string{"a Marmot task (run ", "Ask Marmot (turn ", "a Marmot MCP client (call "} {
+		i = max(i, strings.LastIndex(text, "\n\nAdded by "+by))
+	}
+	if i < 0 || !strings.HasSuffix(text, ")") || strings.Contains(text[i+2:], "\n") {
 		return "", false
 	}
 	return text[:i], strings.TrimSpace(text[:i]) != ""
+}
+
+// silencedBy is who a silence says made it.
+func silencedBy(origin string) string {
+	if run, ok := strings.CutPrefix(origin, pluginsdk.TaskRunOrigin); ok {
+		return "Marmot task run " + capText(run, 64)
+	}
+	return "Marmot " + capText(origin, 64)
 }
 
 // executeWrite makes the change a plan described.
@@ -651,16 +675,16 @@ func (r *reader) executeWrite(ctx context.Context, st *writeState, origin string
 		minutes, _ := st.req.IntParam("duration_minutes")
 		comment := strings.TrimSpace(stripControl(st.req.StringParam("comment")))
 		if comment == "" {
-			comment = "Silenced by a Marmot task"
+			comment = "Silenced by Marmot"
 		}
-		run := strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)
+		by := silencedBy(origin)
 		yes := true
 		body := map[string]any{
 			"matchers":  []matcher{{Name: ruleUIDLabel, Value: st.rule.UID, IsEqual: &yes}},
 			"startsAt":  r.now.Format(time.RFC3339),
 			"endsAt":    r.now.Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339),
-			"createdBy": "Marmot task run " + capText(run, 64),
-			"comment":   comment + " (Marmot task run " + capText(run, 64) + ")",
+			"createdBy": by,
+			"comment":   comment + " (" + by + ")",
 		}
 		var made struct {
 			SilenceID string `json:"silenceID"`

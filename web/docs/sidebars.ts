@@ -46,7 +46,7 @@ const sidebars: SidebarsConfig = {
         doc('Cloud/single-sign-on'),
         doc('Cloud/pipelines'),
         doc('Cloud/identity'),
-        doc('Cloud/ask-marmot', 'Ask Marmot'),
+        doc('Cloud/ask-marmot', 'Ask Marmot on Cloud'),
         {
           type: 'category',
           label: 'Tasks',
@@ -110,6 +110,10 @@ const sidebars: SidebarsConfig = {
             doc('Configure/install-community-plugins', 'Community plugins'),
             doc('Configure/workload-identity', 'Workload identity'),
             doc('Configure/github-app', 'GitHub App'),
+            doc('Configure/models', 'Language models'),
+            doc('Configure/ask-marmot', 'Set up Ask Marmot'),
+            doc('Configure/chat', 'Chat bots'),
+            doc('Configure/agents', 'Run agents'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],
@@ -147,9 +151,16 @@ const sidebars: SidebarsConfig = {
           link: {type: 'doc', id: 'Configure/serving-plugins'},
           items: [
             doc('Populating/serve-queries', 'Serve queries from your network'),
+            doc('Configure/plugin-tools', 'Run plugin tools on your server'),
             doc('Populating/kubernetes-tools', 'Act on a Kubernetes cluster'),
             doc('Configure/serving-reference', 'Runner reference'),
           ],
+        },
+        {
+          type: 'category',
+          label: 'Docker',
+          link: {type: 'doc', id: 'Populating/docker'},
+          items: [doc('Populating/docker-tools', 'Act on Docker containers')],
         },
         doc('Plugins/index', 'Plugins'),
         doc('Plugins/community-plugins', 'Community plugins'),
@@ -165,6 +176,31 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Use the catalog',
       items: [
+        doc('ask-marmot', 'Ask Marmot'),
+        doc('pages', 'Pages'),
+        {
+          type: 'category',
+          label: 'Slack, Discord and Telegram',
+          link: {type: 'doc', id: 'Chat/index'},
+          items: [
+            doc('Chat/slack', 'Slack'),
+            doc('Chat/discord', 'Discord'),
+            doc('Chat/telegram', 'Telegram'),
+            doc('Chat/approvals-in-chat', 'Approve changes in chat'),
+          ],
+        },
+        doc('plugin-tools', 'Change your systems'),
+        doc('approve-changes', 'Approving changes'),
+        {
+          type: 'category',
+          label: 'Agents',
+          link: {type: 'doc', id: 'create-an-agent'},
+          items: [
+            doc('agent-triggers', 'What starts an agent'),
+            doc('agent-access', 'What an agent may do'),
+          ],
+        },
+        doc('what-marmot-works-out', 'What Marmot works out'),
         doc('assets', 'Assets'),
         doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),
@@ -240,7 +276,11 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Contribute',
-      items: [doc('Develop/local-development', 'Local development'), doc('Develop/translations', 'Translations')],
+      items: [
+        doc('Develop/local-development', 'Local development'),
+        doc('Develop/translations', 'Translations'),
+        doc('Develop/add-a-chat-platform', 'Add a chat platform'),
+      ],
     },
     {
       type: 'category',

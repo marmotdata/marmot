@@ -68,11 +68,29 @@ type ClientService interface {
 	// DeleteAssetsIDContext delete an asset.
 	DeleteAssetsIDContext(ctx context.Context, params *DeleteAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsIDNoContent, error)
 
+	// DeleteAssetsNotAboutPeopleID take back that a table isnt about people.
+	DeleteAssetsNotAboutPeopleID(params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error)
+
+	// DeleteAssetsNotAboutPeopleIDContext take back that a table isnt about people.
+	DeleteAssetsNotAboutPeopleIDContext(ctx context.Context, params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error)
+
 	// DeleteAssetsOwners remove an owner from an asset.
 	DeleteAssetsOwners(params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
 
 	// DeleteAssetsOwnersContext remove an owner from an asset.
 	DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
+
+	// DeleteAssetsReplacedByID take back that a table is replaced.
+	DeleteAssetsReplacedByID(params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error)
+
+	// DeleteAssetsReplacedByIDContext take back that a table is replaced.
+	DeleteAssetsReplacedByIDContext(ctx context.Context, params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error)
+
+	// DeleteAssetsTableFactsIDLine turn off what marmot counted.
+	DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error)
+
+	// DeleteAssetsTableFactsIDLineContext turn off what marmot counted.
+	DeleteAssetsTableFactsIDLineContext(ctx context.Context, params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error)
 
 	// DeleteAssetsTagsID remove tag from asset.
 	DeleteAssetsTagsID(params *DeleteAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTagsIDOK, error)
@@ -145,6 +163,12 @@ type ClientService interface {
 
 	// GetAssetsIdentityIDContext get an assets identity.
 	GetAssetsIdentityIDContext(ctx context.Context, params *GetAssetsIdentityIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIdentityIDOK, error)
+
+	// GetAssetsLinksID get links of an asset.
+	GetAssetsLinksID(params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error)
+
+	// GetAssetsLinksIDContext get links of an asset.
+	GetAssetsLinksIDContext(ctx context.Context, params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error)
 
 	// GetAssetsLookup lookup asset by type service and name query.
 	GetAssetsLookup(params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error)
@@ -230,6 +254,12 @@ type ClientService interface {
 	// GetAssetsTermsIDContext get assets glossary terms.
 	GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsTermsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsTermsIDOK, error)
 
+	// GetHomeLearned say what marmot has worked out by itself.
+	GetHomeLearned(params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error)
+
+	// GetHomeLearnedContext say what marmot has worked out by itself.
+	GetHomeLearnedContext(ctx context.Context, params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error)
+
 	// GetMRNResolve resolve an mrn.
 	GetMRNResolve(params *GetMRNResolveParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetMRNResolveOK, error)
 
@@ -241,6 +271,12 @@ type ClientService interface {
 
 	// GetZoneBindingsContext list zone bindings.
 	GetZoneBindingsContext(ctx context.Context, params *GetZoneBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetZoneBindingsOK, error)
+
+	// ListHealthStatements list what is wrong now.
+	ListHealthStatements(params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error)
+
+	// ListHealthStatementsContext list what is wrong now.
+	ListHealthStatementsContext(ctx context.Context, params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error)
 
 	// PostAssets create a new asset.
 	PostAssets(params *PostAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsCreated, error)
@@ -307,6 +343,36 @@ type ClientService interface {
 
 	// PutAssetsIDContext update an asset.
 	PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error)
+
+	// PutAssetsLinksIDPlace say where a source runs.
+	PutAssetsLinksIDPlace(params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error)
+
+	// PutAssetsLinksIDPlaceContext say where a source runs.
+	PutAssetsLinksIDPlaceContext(ctx context.Context, params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error)
+
+	// PutAssetsNotAboutPeopleID say that a table isnt about people.
+	PutAssetsNotAboutPeopleID(params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
+
+	// PutAssetsNotAboutPeopleIDContext say that a table isnt about people.
+	PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
+
+	// PutAssetsReplacedByID say which table replaces this one.
+	PutAssetsReplacedByID(params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error)
+
+	// PutAssetsReplacedByIDContext say which table replaces this one.
+	PutAssetsReplacedByIDContext(ctx context.Context, params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error)
+
+	// PutAssetsTableFactsIDLine turn on again what marmot counted.
+	PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
+
+	// PutAssetsTableFactsIDLineContext turn on again what marmot counted.
+	PutAssetsTableFactsIDLineContext(ctx context.Context, params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
+
+	// PutAssetsTableFactsIDLineRight say that a guess is right.
+	PutAssetsTableFactsIDLineRight(params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error)
+
+	// PutAssetsTableFactsIDLineRightContext say that a guess is right.
+	PutAssetsTableFactsIDLineRightContext(ctx context.Context, params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error)
 
 	// PutZoneBindings pin a zone binding.
 	PutZoneBindings(params *PutZoneBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutZoneBindingsOK, error)
@@ -451,6 +517,73 @@ func (a *Client) DeleteAssetsIDContext(ctx context.Context, params *DeleteAssets
 	panic(msg)
 }
 
+// DeleteAssetsNotAboutPeopleID takes back that a table isnt about people.
+//
+// Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsNotAboutPeopleIDContext] instead.
+func (a *Client) DeleteAssetsNotAboutPeopleID(params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsNotAboutPeopleIDContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsNotAboutPeopleIDContext takes back that a table isnt about people.
+//
+// Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// Do not use the deprecated [DeleteAssetsNotAboutPeopleIDParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsNotAboutPeopleIDContext(ctx context.Context, params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsNotAboutPeopleIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsNotAboutPeopleID",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/not-about-people/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsNotAboutPeopleIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsNotAboutPeopleIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsNotAboutPeopleID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // DeleteAssetsOwners removes an owner from an asset.
 //
 // Removes a user or team from the asset's owners..
@@ -518,9 +651,143 @@ func (a *Client) DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAs
 	panic(msg)
 }
 
+// DeleteAssetsReplacedByID takes back that a table is replaced.
+//
+// Forgets which table replaces this one, at once and wherever it was told. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsReplacedByIDContext] instead.
+func (a *Client) DeleteAssetsReplacedByID(params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsReplacedByIDContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsReplacedByIDContext takes back that a table is replaced.
+//
+// Forgets which table replaces this one, at once and wherever it was told. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// Do not use the deprecated [DeleteAssetsReplacedByIDParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsReplacedByIDContext(ctx context.Context, params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsReplacedByIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsReplacedByID",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/replaced-by/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsReplacedByIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsReplacedByIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsReplacedByID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteAssetsTableFactsIDLine turns off what marmot counted.
+//
+// Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins, tested_keys or table_facts.references entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsTableFactsIDLineContext] instead.
+func (a *Client) DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsTableFactsIDLineContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsTableFactsIDLineContext turns off what marmot counted.
+//
+// Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins, tested_keys or table_facts.references entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+//
+// Do not use the deprecated [DeleteAssetsTableFactsIDLineParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsTableFactsIDLineContext(ctx context.Context, params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsTableFactsIDLineParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsTableFactsIDLine",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsTableFactsIDLineReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsTableFactsIDLineOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsTableFactsIDLine: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // DeleteAssetsTagsID removes tag from asset.
 //
-// Remove a tag from an existing asset.
+// Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -539,7 +806,7 @@ func (a *Client) DeleteAssetsTagsID(params *DeleteAssetsTagsIDParams, authInfo r
 
 // DeleteAssetsTagsIDContext removes tag from asset.
 //
-// Remove a tag from an existing asset.
+// Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page..
 //
 // Do not use the deprecated [DeleteAssetsTagsIDParams.Context] with this method: it would be ignored.
 func (a *Client) DeleteAssetsTagsIDContext(ctx context.Context, params *DeleteAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTagsIDOK, error) {
@@ -851,7 +1118,7 @@ func (a *Client) GetAssetsCountsIDContext(ctx context.Context, params *GetAssets
 
 // GetAssetsDocumentation gets plugin sourced asset documentation query.
 //
-// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -870,7 +1137,7 @@ func (a *Client) GetAssetsDocumentation(params *GetAssetsDocumentationParams, au
 
 // GetAssetsDocumentationContext gets plugin sourced asset documentation query.
 //
-// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion..
 //
 // Do not use the deprecated [GetAssetsDocumentationParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error) {
@@ -918,7 +1185,7 @@ func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetA
 
 // GetAssetsDocumentationMrn gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -937,7 +1204,7 @@ func (a *Client) GetAssetsDocumentationMrn(params *GetAssetsDocumentationMrnPara
 
 // GetAssetsDocumentationMrnContext gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetAssetsDocumentationMrnParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsDocumentationMrnContext(ctx context.Context, params *GetAssetsDocumentationMrnParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationMrnOK, error) {
@@ -985,7 +1252,7 @@ func (a *Client) GetAssetsDocumentationMrnContext(ctx context.Context, params *G
 
 // GetAssetsFieldAnnotationsID lists field annotations.
 //
-// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations..
+// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1004,7 +1271,7 @@ func (a *Client) GetAssetsFieldAnnotationsID(params *GetAssetsFieldAnnotationsID
 
 // GetAssetsFieldAnnotationsIDContext lists field annotations.
 //
-// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations..
+// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations..
 //
 // Do not use the deprecated [GetAssetsFieldAnnotationsIDParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsFieldAnnotationsIDContext(ctx context.Context, params *GetAssetsFieldAnnotationsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsFieldAnnotationsIDOK, error) {
@@ -1315,6 +1582,73 @@ func (a *Client) GetAssetsIdentityIDContext(ctx context.Context, params *GetAsse
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getAssetsIdentityID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetAssetsLinksID gets links of an asset.
+//
+// Get the assets of other sources this one is linked to: one of the two names the other by an exact address or identifier that only the other answers to. A link shows only to somebody who may view both assets. For people who manage pipelines, the answer also has the identifiers that more than one asset answers to, and where the source of the asset may run..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsLinksIDContext] instead.
+func (a *Client) GetAssetsLinksID(params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsLinksIDContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsLinksIDContext gets links of an asset.
+//
+// Get the assets of other sources this one is linked to: one of the two names the other by an exact address or identifier that only the other answers to. A link shows only to somebody who may view both assets. For people who manage pipelines, the answer also has the identifiers that more than one asset answers to, and where the source of the asset may run..
+//
+// Do not use the deprecated [GetAssetsLinksIDParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsLinksIDContext(ctx context.Context, params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsLinksIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsLinksID",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/links/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsLinksIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsLinksIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsLinksID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -1789,7 +2123,7 @@ func (a *Client) GetAssetsQualifiedNameQualifiedNameContext(ctx context.Context,
 
 // GetAssetsSearch searches assets.
 //
-// Search for assets using query string and filters.
+// Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1808,7 +2142,7 @@ func (a *Client) GetAssetsSearch(params *GetAssetsSearchParams, authInfo runtime
 
 // GetAssetsSearchContext searches assets.
 //
-// Search for assets using query string and filters.
+// Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted..
 //
 // Do not use the deprecated [GetAssetsSearchParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsSearchContext(ctx context.Context, params *GetAssetsSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsSearchOK, error) {
@@ -2256,6 +2590,73 @@ func (a *Client) GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsT
 	panic(msg)
 }
 
+// GetHomeLearned says what marmot has worked out by itself.
+//
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetHomeLearnedContext] instead.
+func (a *Client) GetHomeLearned(params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetHomeLearnedContext(ctx, params, authInfo, opts...)
+}
+
+// GetHomeLearnedContext says what marmot has worked out by itself.
+//
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+//
+// Do not use the deprecated [GetHomeLearnedParams.Context] with this method: it would be ignored.
+func (a *Client) GetHomeLearnedContext(ctx context.Context, params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetHomeLearnedParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getHomeLearned",
+		Method:             "GET",
+		PathPattern:        "/api/v1/home/learned",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetHomeLearnedReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetHomeLearnedOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getHomeLearned: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetMRNResolve resolves an mrn.
 //
 // Says what an MRN of any kind names: an asset, glossary term, data product, team, user, pipeline or source. Legacy asset MRNs and MRNs a thing used to have resolve too..
@@ -2387,6 +2788,73 @@ func (a *Client) GetZoneBindingsContext(ctx context.Context, params *GetZoneBind
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getZoneBindings: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListHealthStatements lists what is wrong now.
+//
+// List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListHealthStatementsContext] instead.
+func (a *Client) ListHealthStatements(params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListHealthStatementsContext(ctx, params, authInfo, opts...)
+}
+
+// ListHealthStatementsContext lists what is wrong now.
+//
+// List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+//
+// Do not use the deprecated [ListHealthStatementsParams.Context] with this method: it would be ignored.
+func (a *Client) ListHealthStatementsContext(ctx context.Context, params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListHealthStatementsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listHealthStatements",
+		Method:             "GET",
+		PathPattern:        "/api/v1/health-statements",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListHealthStatementsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListHealthStatementsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listHealthStatements: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -2928,7 +3396,7 @@ func (a *Client) PostAssetsTermsIDContext(ctx context.Context, params *PostAsset
 
 // PutAssetsByMRN creates or update an asset by mrn.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2947,7 +3415,7 @@ func (a *Client) PutAssetsByMRN(params *PutAssetsByMRNParams, authInfo runtime.C
 
 // PutAssetsByMRNContext creates or update an asset by mrn.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote..
 //
 // Do not use the deprecated [PutAssetsByMRNParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsByMRNContext(ctx context.Context, params *PutAssetsByMRNParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsByMRNOK, *PutAssetsByMRNCreated, error) {
@@ -3062,7 +3530,7 @@ func (a *Client) PutAssetsFieldAnnotationsIDContext(ctx context.Context, params 
 
 // PutAssetsID updates an asset.
 //
-// Update an existing asset's information.
+// Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again. Tags a pipeline sends stay on when tags leaves them out, as the list may be an old one: take one off with DELETE /assets/tags/{id}..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -3081,7 +3549,7 @@ func (a *Client) PutAssetsID(params *PutAssetsIDParams, authInfo runtime.ClientA
 
 // PutAssetsIDContext updates an asset.
 //
-// Update an existing asset's information.
+// Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again. Tags a pipeline sends stay on when tags leaves them out, as the list may be an old one: take one off with DELETE /assets/tags/{id}..
 //
 // Do not use the deprecated [PutAssetsIDParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error) {
@@ -3124,6 +3592,341 @@ func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDPara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsLinksIDPlace says where a source runs.
+//
+// Say which place the source of an asset runs in, such as the cluster its Grafana is in, when nothing shows it. Names and addresses that only mean something in that place are then linked. It holds for everything the same pipeline finds, until it is taken back with an empty scope..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsLinksIDPlaceContext] instead.
+func (a *Client) PutAssetsLinksIDPlace(params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsLinksIDPlaceContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsLinksIDPlaceContext says where a source runs.
+//
+// Say which place the source of an asset runs in, such as the cluster its Grafana is in, when nothing shows it. Names and addresses that only mean something in that place are then linked. It holds for everything the same pipeline finds, until it is taken back with an empty scope..
+//
+// Do not use the deprecated [PutAssetsLinksIDPlaceParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsLinksIDPlaceContext(ctx context.Context, params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsLinksIDPlaceParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsLinksIDPlace",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/links/{id}/place",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsLinksIDPlaceReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsLinksIDPlaceOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsLinksIDPlace: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsNotAboutPeopleID says that a table isnt about people.
+//
+// Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsNotAboutPeopleIDContext] instead.
+func (a *Client) PutAssetsNotAboutPeopleID(params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsNotAboutPeopleIDContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsNotAboutPeopleIDContext says that a table isnt about people.
+//
+// Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsNotAboutPeopleIDParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsNotAboutPeopleIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsNotAboutPeopleID",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/not-about-people/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsNotAboutPeopleIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsNotAboutPeopleIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsNotAboutPeopleID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsReplacedByID says which table replaces this one.
+//
+// Says that another table replaces this one. People, Ask Marmot, agents and MCP clients that may view the other are told so wherever they come across this one, with who said it and when. Once an owner of this table has said it, or a second person where it has no owner, lists and searches put the other table before it. Whoever says what somebody else said already confirms it. Its owners are told when somebody else says it. Takes a person's own sign-in: no API key, app or agent may do it. Refused with 409 where people said the opposite. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsReplacedByIDContext] instead.
+func (a *Client) PutAssetsReplacedByID(params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsReplacedByIDContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsReplacedByIDContext says which table replaces this one.
+//
+// Says that another table replaces this one. People, Ask Marmot, agents and MCP clients that may view the other are told so wherever they come across this one, with who said it and when. Once an owner of this table has said it, or a second person where it has no owner, lists and searches put the other table before it. Whoever says what somebody else said already confirms it. Its owners are told when somebody else says it. Takes a person's own sign-in: no API key, app or agent may do it. Refused with 409 where people said the opposite. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsReplacedByIDParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsReplacedByIDContext(ctx context.Context, params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsReplacedByIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsReplacedByID",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/replaced-by/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsReplacedByIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsReplacedByIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsReplacedByID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsTableFactsIDLine turns on again what marmot counted.
+//
+// Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsTableFactsIDLineContext] instead.
+func (a *Client) PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsTableFactsIDLineContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsTableFactsIDLineContext turns on again what marmot counted.
+//
+// Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now..
+//
+// Do not use the deprecated [PutAssetsTableFactsIDLineParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsTableFactsIDLineContext(ctx context.Context, params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsTableFactsIDLineParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsTableFactsIDLine",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsTableFactsIDLineReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsTableFactsIDLineOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsTableFactsIDLine: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsTableFactsIDLineRight says that a guess is right.
+//
+// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsTableFactsIDLineRightContext] instead.
+func (a *Client) PutAssetsTableFactsIDLineRight(params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsTableFactsIDLineRightContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsTableFactsIDLineRightContext says that a guess is right.
+//
+// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsTableFactsIDLineRightParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsTableFactsIDLineRightContext(ctx context.Context, params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsTableFactsIDLineRightParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsTableFactsIDLineRight",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}/right",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsTableFactsIDLineRightReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsTableFactsIDLineRightOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsTableFactsIDLineRight: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

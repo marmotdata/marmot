@@ -1,0 +1,12 @@
+{
+  "description": "A TrueNAS app, which TrueNAS runs as a compose project of its own",
+  "source": "github.com/truenas/middleware, src/middlewared/middlewared/plugins/apps/ix_apps/utils.py (PROJECT_PREFIX)",
+  "labels": {
+    "com.docker.compose.project": "ix-jellyfin",
+    "com.docker.compose.service": "jellyfin"
+  },
+  "watchtower_runs": false,
+  "managed_by": [
+    {"manager": "truenas", "name": "jellyfin", "evidence": "compose project name starts with ix-"}
+  ]
+}

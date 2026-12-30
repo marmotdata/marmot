@@ -100,7 +100,7 @@ func actionsWriteSpecs() []pluginsdk.ToolSpec {
 			Name:    toolRerunFailedJobs,
 			Version: 1,
 			Title:   "Rerun a workflow run's failed jobs",
-			Description: "Starts a new attempt of a completed workflow run that failed, timed out or was cancelled, rerunning only its failed and cancelled jobs and the jobs that depend on them. The workflow file must be in the runner's tools.workflows. " +
+			Description: "Starts a new attempt of a completed workflow run that failed, timed out or was cancelled, rerunning only its failed and cancelled jobs and the jobs that depend on them. The workflow file must be listed in tools.workflows. " +
 				"The jobs run again with the repository's secrets, so whatever they deploy is deployed again; it cannot be undone.",
 			Targets:       []pluginsdk.TargetKind{kindWorkflowRun},
 			Params:        []pluginsdk.ToolParam{repoParam, runIDParam},
@@ -111,7 +111,7 @@ func actionsWriteSpecs() []pluginsdk.ToolSpec {
 			Name:    toolCancelWorkflowRun,
 			Version: 1,
 			Title:   "Cancel a workflow run",
-			Description: "Cancels a queued, waiting or in-progress workflow run. The workflow file must be in the runner's tools.workflows. " +
+			Description: "Cancels a queued, waiting or in-progress workflow run. The workflow file must be listed in tools.workflows. " +
 				"A cancelled run cannot be resumed, and steps already done stay done; rerunning it starts its jobs again from the beginning.",
 			Targets:       []pluginsdk.TargetKind{kindWorkflowRun},
 			Params:        []pluginsdk.ToolParam{repoParam, runIDParam},
@@ -123,7 +123,7 @@ func actionsWriteSpecs() []pluginsdk.ToolSpec {
 			Version: 1,
 			Title:   "Start a workflow",
 			Description: "Starts a workflow that declares workflow_dispatch on a branch, with inputs checked against the inputs the workflow file declares on that branch: undeclared inputs, missing required ones, a choice not in its options and booleans or numbers that are not one are refused. " +
-				"The workflow file must be in the runner's tools.workflows. The run has the repository's secrets, so whatever it deploys cannot be undone.",
+				"The workflow file must be listed in tools.workflows. The run has the repository's secrets, so whatever it deploys cannot be undone.",
 			Targets: []pluginsdk.TargetKind{kindWorkflow},
 			Params: []pluginsdk.ToolParam{
 				repoParam,

@@ -12,7 +12,9 @@
     "addFeed (include_feeds): metadata organization, feed_id, upstream_enabled, project for project feeds, upstream_sources names; CONTAINS from the project only for a project feed",
     "addWiki/addPage: wiki metadata organization, project, wiki_id, wiki_type, url remoteUrl; no versionDescriptor for a projectWiki; pages depth first from the tree (path=/ recursionLevel=full), page named by its last path segment, metadata organization, project, wiki, page_id, path, url remoteUrl, CONTAINS from the parent page or wiki; content read with includeContent=true as documentation",
     "addPullRequest: active pull requests (searchCriteria.status=active, listSkip with a top of 100); metadata organization, project, repository, number, draft, source_branch, target_branch, url <core>/<org>/<project>/_git/<repo>/pullrequest/<id>, author, created_at, labels (active only: data), reviewers; mergeStatus left out as drifting; active labels added to tags; CONTAINS from the repository",
-    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "limited.go readLimits: one request for each project, GET _apis/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87?token=repoV2/<project id>&recurse=true; the payroll repository denies GenericRead (2) to Readers, so it is left out and nothing in it is read (the fake has no mapping for its items); orders-service has a list of its own that only gives Contributors more, so it stays",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "limited.go everybody: both projects are private, so the READMEs of orders-service and pipeline-templates, both wiki pages and the pull request's body are stored closed: each gets closedReason as text_closed_reason, and the pull request no description"
   ],
   "assets": [
     {
@@ -84,6 +86,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited.",
         "organization": "marmot-e2e",
         "project": "Platform",
         "repository": "pipeline-templates",
@@ -93,7 +96,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates"
       }
     },
     {
@@ -108,6 +111,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited.",
         "organization": "marmot-e2e",
         "project": "Retail",
         "repository": "orders-service",
@@ -117,7 +121,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service"
       }
     },
     {
@@ -141,7 +145,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/dbt-models"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models"
       }
     },
     {
@@ -314,6 +318,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited.",
         "organization": "marmot-e2e",
         "project": "Retail",
         "wiki": "Retail.wiki",
@@ -334,6 +339,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited.",
         "organization": "marmot-e2e",
         "project": "Retail",
         "wiki": "Retail.wiki",
@@ -349,12 +355,13 @@
       "providers": [
         "Azure DevOps"
       ],
-      "description": "Adds refunds so finance can reconcile.",
+      "description": null,
       "tags": [
         "e2e",
         "data"
       ],
       "metadata": {
+        "text_closed_reason": "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited.",
         "organization": "marmot-e2e",
         "project": "Retail",
         "repository": "orders-service",

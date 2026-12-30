@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -44,6 +45,8 @@ type TeamMemberWithUser struct {
 	Name           string  `json:"name"`
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether their account is closed.
+	Closed bool `json:"-"`
 } // @name TeamMemberWithUser
 
 type SSOTeamMapping struct {
@@ -87,6 +90,20 @@ type TeamSummary struct {
 	SSOGroups    []SSOGroupRef `json:"sso_groups"`
 } // @name TeamSummary
 
+// MarshalJSON writes the team's fields and the counts beside each other. Without it the team's own MarshalJSON stands in for the whole summary and leaves the counts out.
+func (v TeamSummary) MarshalJSON() ([]byte, error) {
+	type plain Team
+	p := plain(v.Team)
+	p.MRN = mrn.Team(v.Name).String()
+	return json.Marshal(struct {
+		plain
+		MemberCount  int           `json:"member_count"`
+		AssetCount   int           `json:"asset_count"`
+		WebhookCount int           `json:"webhook_count"`
+		SSOGroups    []SSOGroupRef `json:"sso_groups"`
+	}{p, v.MemberCount, v.AssetCount, v.WebhookCount, v.SSOGroups})
+}
+
 type AssetOwner struct {
 	AssetID   string    `json:"asset_id"`
 	UserID    *string   `json:"user_id,omitempty"`
@@ -101,6 +118,8 @@ type Owner struct {
 	Username       *string `json:"username,omitempty"`
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether the account of a person who owns something is closed.
+	Closed bool `json:"-"`
 } // @name TeamOwner
 
 const (
@@ -129,6 +148,7 @@ type Service struct {
 	repo               Repository
 	membershipNotifier MembershipNotifier
 	searchObserver     SearchObserver
+	ownersChanged      func(ctx context.Context, assetID string)
 }
 
 func NewService(repo Repository) *Service {
@@ -143,6 +163,11 @@ func (s *Service) SetMembershipNotifier(notifier MembershipNotifier) {
 // SetSearchObserver registers an observer for search index sync.
 func (s *Service) SetSearchObserver(observer SearchObserver) {
 	s.searchObserver = observer
+}
+
+// OnAssetOwnersChanged registers what is told of an asset that gained or lost an owner, once that is saved. Call it before anything can change one.
+func (s *Service) OnAssetOwnersChanged(tell func(ctx context.Context, assetID string)) {
+	s.ownersChanged = tell
 }
 
 func (s *Service) CreateTeam(ctx context.Context, name, description string, createdBy *string) (*Team, error) {
@@ -172,6 +197,14 @@ func (s *Service) GetTeamByName(ctx context.Context, name string) (*Team, error)
 	return s.repo.GetTeamByName(ctx, name)
 }
 
+func (s *Service) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	return s.repo.TeamsNamed(ctx, name)
+}
+
+func (s *Service) ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error) {
+	return s.repo.ClosedAddresses(ctx, addresses)
+}
+
 func (s *Service) FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error) {
 	return s.repo.FindSimilarTeamNames(ctx, searchTerm, limit)
 }
@@ -187,7 +220,7 @@ func (s *Service) UpdateTeam(ctx context.Context, id, name, description string) 
 }
 
 func (s *Service) UpdateTeamFields(ctx context.Context, id string, name, description *string, metadata map[string]interface{}, tags []string) error {
-	if err := s.repo.UpdateTeamFields(ctx, id, name, description, metadata, tags); err != nil {
+	if err := s.repo.UpdateTeamFields(ctx, id, name, description, metadata, taglist.Clean(tags)); err != nil {
 		return err
 	}
 	if s.searchObserver != nil {
@@ -604,11 +637,19 @@ func (s *Service) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID
 		}
 	}
 
-	return s.repo.AddAssetOwner(ctx, assetID, ownerType, ownerID)
+	added, err := s.repo.AddAssetOwner(ctx, assetID, ownerType, ownerID)
+	if err == nil && added && s.ownersChanged != nil {
+		s.ownersChanged(ctx, assetID)
+	}
+	return err
 }
 
 func (s *Service) RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
-	return s.repo.RemoveAssetOwner(ctx, assetID, ownerType, ownerID)
+	err := s.repo.RemoveAssetOwner(ctx, assetID, ownerType, ownerID)
+	if err == nil && s.ownersChanged != nil {
+		s.ownersChanged(ctx, assetID)
+	}
+	return err
 }
 
 func (s *Service) ListAssetOwners(ctx context.Context, assetID string) ([]*Owner, error) {

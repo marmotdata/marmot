@@ -49,10 +49,13 @@ export function providerLogo(provider: string | null | undefined): string {
 	return provider;
 }
 
+// Plugins whose mark the design system has under another key
+const MARK_KEYS: Record<string, string> = { azuredatafactory: 'azure-data-factory' };
+
 /** The provider key that draws a plugin: the icon its metadata names when the design system has that mark, otherwise the plugin's own id, with the generic mark when that has none either. */
 export function pluginLogo(id: string | null | undefined, icon?: string | null): string {
 	if (icon && hasProviderMark(icon)) return icon;
-	return providerLogo(id);
+	return providerLogo(MARK_KEYS[id ?? ''] ?? id);
 }
 
 /** The dialect to give mm-sql-editor for a plugin's source. The editor reads a core plugin's id as its dialect and treats every name it does not know as PostgreSQL, so a plugin published under its author's name, whose id says nothing reliable about its SQL, gets standard SQL instead. */

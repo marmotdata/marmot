@@ -82,7 +82,7 @@ func (f *fakeFirehose) DescribeDeliveryStream(_ context.Context, in *firehose.De
 
 	stream, ok := f.streams[name]
 	if !ok {
-		return nil, fmt.Errorf("stream %s not found", name)
+		return nil, &types.ResourceNotFoundException{}
 	}
 
 	page := *stream

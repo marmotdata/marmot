@@ -32,6 +32,9 @@ type PluginRun struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
+	// KeepsNotRead is set on a run just started through the API: this server keeps the parts a batch says it could not read. A server that predates them leaves it out, and would remove those parts instead.
+	KeepsNotRead bool `json:"keeps_not_read,omitempty"`
+
 	// Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.
 	Owner string `json:"owner,omitempty"`
 

@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // ConnectionTestResult connection test result
@@ -20,11 +22,24 @@ type ConnectionTestResult struct {
 	// assets
 	Assets int64 `json:"assets,omitempty"`
 
+	// Certificate is set when the test stopped at a certificate that is not trusted.
+	Certificate struct {
+		UntrustedCertificate
+	} `json:"certificate,omitempty"`
+
 	// duration ms
 	DurationMs int64 `json:"duration_ms,omitempty"`
 
 	// error
 	Error string `json:"error,omitempty"`
+
+	// IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
+
+	// LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.
+	LessSafe struct {
+		LessSafeSetting
+	} `json:"less_safe,omitempty"`
 
 	// lineage
 	Lineage int64 `json:"lineage,omitempty"`
@@ -37,15 +52,70 @@ type ConnectionTestResult struct {
 
 	// timed out
 	TimedOut bool `json:"timed_out,omitempty"`
+
+	// Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this connection test result
-func (m *ConnectionTestResult) Validate(_ strfmt.Registry) error {
+func (m *ConnectionTestResult) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateCertificate(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateLessSafe(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this connection test result based on context it is used
-func (m *ConnectionTestResult) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *ConnectionTestResult) validateCertificate(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Certificate) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+func (m *ConnectionTestResult) validateLessSafe(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LessSafe) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this connection test result based on the context it is used
+func (m *ConnectionTestResult) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateCertificate(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateLessSafe(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *ConnectionTestResult) contextValidateCertificate(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *ConnectionTestResult) contextValidateLessSafe(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

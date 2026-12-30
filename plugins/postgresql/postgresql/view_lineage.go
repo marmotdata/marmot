@@ -3,7 +3,11 @@ package postgresql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -12,12 +16,21 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
+// databaseViews is what the views of one database read, asked of it before their SQL is read, which needs no database.
+type databaseViews struct {
+	database string
+	reads    *viewReads
+	// mrns are the MRNs of the views among the assets.
+	mrns map[schemaTable]string
+}
+
+// readViews gives each view its SQL and asks the database what they read. It gives nil for a database without views.
+func (s *Source) readViews(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset) (*databaseViews, error) {
 	if len(dbAssets) == 0 {
 		return nil, nil
 	}
 
-	viewDefs, err := s.fetchViewDefinitions(ctx)
+	viewDefs, err := readAgain(func() (map[schemaTable]string, error) { return s.fetchViewDefinitions(ctx) })
 	if err != nil {
 		return nil, fmt.Errorf("fetching view definitions: %w", err)
 	}
@@ -37,50 +50,92 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		}
 		assetIdx[st] = a
 	}
+	addViewSQL(assetIdx, viewDefs)
 
-	sources := buildExtractSources(assetIdx, dbName)
-	if len(sources) == 0 {
-		return nil, nil
+	reads, err := readAgain(func() (*viewReads, error) { return fetchViewReads(ctx, s.pool, s.config.ExcludeSystemSchemas) })
+	if err != nil {
+		return nil, fmt.Errorf("fetching what the views read: %w", err)
+	}
+	sources := make(map[schemaTable]sqllineage.ExtractSource, len(assetIdx))
+	for st, a := range assetIdx {
+		if a.MRN != nil {
+			sources[st] = sqllineage.ExtractSource{MRN: *a.MRN, Columns: decodeColumns(a.Schema["columns"])}
+		}
+	}
+	if err := reads.describe(ctx, s.pool, dbName, sources); err != nil {
+		return nil, err
 	}
 
-	var extractor sqllineage.Extractor
-	var edges []pluginsdk.LineageEdge
+	views := &databaseViews{database: dbName, reads: reads, mrns: map[schemaTable]string{}}
+	for _, v := range reads.views {
+		if view, ok := sources[v.name]; ok {
+			views.mrns[v.name] = view.MRN
+		}
+	}
+	return views, nil
+}
 
-	for st, sql := range viewDefs {
-		viewAsset, ok := assetIdx[st]
+// lineage links every view to what it reads, and names the views whose SQL could not be read in time. A view whose SQL is not read is linked to the tables PostgreSQL records for it, without columns.
+func (d *databaseViews) lineage(ctx context.Context) ([]pluginsdk.LineageEdge, []unreadView) {
+	var edges []pluginsdk.LineageEdge
+	var unread []unreadView
+	for _, v := range d.reads.views {
+		view, ok := d.mrns[v.name]
 		if !ok {
 			continue
 		}
-		result, err := extractor.Extract(ctx, sqllineage.ExtractRequest{
-			SQL:             sql,
-			Dialect:         "postgres",
-			DefaultDatabase: dbName,
-			DefaultSchema:   st.schema,
-			Sources:         sources,
+		result, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+			return d.reads.lineage(ctx, d.database, v)
 		})
-		if err != nil {
-			log.Info().Err(err).Str("view", st.String()).Msg("view lineage extract failed; falling back to table-only")
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			unread = append(unread, unreadView{view, d.database + "." + v.name.String()})
+			edges = append(edges, d.tableLinks(v, view)...)
 			continue
 		}
-		for sourceMRN, colEdges := range result {
-			if sourceMRN == *viewAsset.MRN {
+		if err != nil {
+			log.Info().Err(err).Str("view", v.name.String()).Msg("The view's SQL could not be read, so its links name no columns")
+			edges = append(edges, d.tableLinks(v, view)...)
+			continue
+		}
+		for source, columns := range result {
+			if source == view {
 				continue
 			}
-			edges = append(edges, pluginsdk.LineageEdge{
-				Source:        sourceMRN,
-				Target:        *viewAsset.MRN,
-				Type:          "DEPENDS_ON",
-				ColumnLineage: colEdges,
-			})
+			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view, Type: "DEPENDS_ON", ColumnLineage: columns})
 		}
 	}
-
-	return edges, nil
+	if len(unread) > 0 {
+		log.Warn().Str("database", d.database).Int("count", len(unread)).Msg("The SQL of some views took too long to read, so the columns of their links stay as they were")
+	}
+	return edges, unread
 }
 
-type schemaTable struct{ schema, table string }
+// tableLinks links a view to the assets PostgreSQL records that it reads.
+func (d *databaseViews) tableLinks(v viewRead, view string) []pluginsdk.LineageEdge {
+	var edges []pluginsdk.LineageEdge
+	for _, source := range slices.Sorted(maps.Keys(d.reads.linkable(v))) {
+		if source != view {
+			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view, Type: "DEPENDS_ON"})
+		}
+	}
+	return edges
+}
 
-func (s schemaTable) String() string { return s.schema + "." + s.table }
+// addViewSQL gives each view the SQL it is defined by, unless that shows a secret.
+func addViewSQL(assets map[schemaTable]*pluginsdk.Asset, definitions map[schemaTable]string) {
+	for st, definition := range definitions {
+		a, definition := assets[st], strings.TrimSpace(definition)
+		if a == nil || definition == "" {
+			continue
+		}
+		if showsSecret(definition) {
+			log.Info().Str("view", st.String()).Msg("The view's SQL is left out, as it shows a password or a key")
+			continue
+		}
+		language := "sql"
+		a.Query, a.QueryLanguage = &definition, &language
+	}
+}
 
 func schemaTableOf(a *pluginsdk.Asset) (schemaTable, bool) {
 	schema, ok := a.Metadata["schema"].(string)
@@ -92,24 +147,6 @@ func schemaTableOf(a *pluginsdk.Asset) (schemaTable, bool) {
 		return schemaTable{}, false
 	}
 	return schemaTable{schema: schema, table: table}, true
-}
-
-func buildExtractSources(assetIdx map[schemaTable]*pluginsdk.Asset, dbName string) []sqllineage.ExtractSource {
-	sources := make([]sqllineage.ExtractSource, 0, len(assetIdx))
-	for st, a := range assetIdx {
-		if a.MRN == nil {
-			continue
-		}
-		cols := decodeColumns(a.Schema["columns"])
-		sources = append(sources, sqllineage.ExtractSource{
-			MRN:      *a.MRN,
-			Database: dbName,
-			Schema:   st.schema,
-			Table:    st.table,
-			Columns:  cols,
-		})
-	}
-	return sources
 }
 
 // decodeColumns pulls (name → type) out of the JSON blob the postgres
@@ -138,13 +175,13 @@ func (s *Source) fetchViewDefinitions(ctx context.Context) (map[schemaTable]stri
 	defer cancel()
 
 	query := `
-        SELECT schemaname, viewname, definition FROM pg_catalog.pg_views
+        SELECT schemaname, viewname, ` + shown(`definition`) + ` FROM pg_catalog.pg_views
         WHERE (schemaname !~ '^pg_' OR NOT $1) AND schemaname != 'information_schema'
         UNION ALL
-        SELECT schemaname, matviewname, definition FROM pg_catalog.pg_matviews
+        SELECT schemaname, matviewname, ` + shown(`definition`) + ` FROM pg_catalog.pg_matviews
         WHERE (schemaname !~ '^pg_' OR NOT $1) AND schemaname != 'information_schema'`
 
-	rows, err := s.pool.Query(ctx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(ctx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
 		return nil, fmt.Errorf("querying view definitions: %w", err)
 	}
@@ -152,12 +189,16 @@ func (s *Source) fetchViewDefinitions(ctx context.Context) (map[schemaTable]stri
 
 	out := map[schemaTable]string{}
 	for rows.Next() {
-		var schema, name, def string
+		var schema, name string
+		var def *string
 		if err := rows.Scan(&schema, &name, &def); err != nil {
 			log.Warn().Err(err).Msg("scanning view definition")
 			continue
 		}
-		out[schemaTable{schema: schema, table: name}] = def
+		// A view dropped after the query began has no definition.
+		if def != nil {
+			out[schemaTable{schema: schema, table: name}] = *def
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating view definitions: %w", err)

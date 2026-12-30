@@ -131,6 +131,18 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         Disable TOTP with password and second factor
         """
 
+    async def test_get_home_needs(self) -> None:
+        """Test case for get_home_needs
+
+        List what waits for the caller
+        """
+
+    def test_get_home_needs_sync(self) -> None:
+        """Test case for get_home_needs (synchronous)
+
+        List what waits for the caller
+        """
+
     async def test_get_invites_token(self) -> None:
         """Test case for get_invites_token
 
@@ -333,6 +345,18 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         """Test case for post_users_oauth_link (synchronous)
 
         Link OAuth account
+        """
+
+    async def test_post_users_setup(self) -> None:
+        """Test case for post_users_setup
+
+        Set the first password
+        """
+
+    def test_post_users_setup_sync(self) -> None:
+        """Test case for post_users_setup (synchronous)
+
+        Set the first password
         """
 
     async def test_post_users_sign_out(self) -> None:

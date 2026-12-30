@@ -15,13 +15,13 @@ import (
 type UpdateServiceAccountRequest struct {
 
 	// active
-	Active bool `json:"active,omitempty"`
+	Active *bool `json:"active,omitempty"`
 
 	// description
-	Description string `json:"description,omitempty"`
+	Description *string `json:"description,omitempty"`
 
 	// name
-	Name string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 
 	// role IDs
 	RoleIDs []string `json:"role_ids"`

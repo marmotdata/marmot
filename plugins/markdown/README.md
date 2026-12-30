@@ -1,4 +1,4 @@
-The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository or an S3 prefix. Files stay the source of truth: each run updates changed entries and removes those whose files are gone. The plugin never writes to a file; propose a change to a file in Git with the GitHub plugin's `open_pull_request`, using the path in the entry's `repo_path` metadata.
+The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository or an S3 prefix. Files stay the source of truth: each run updates changed entries and removes those whose files are gone. When a file is there but can't be read, its entry stays and the run says which file it was. Until that file can be read or is listed under `exclude`, Marmot also keeps the entries of deleted files. The plugin never writes to a file; propose a change to a file in Git with the GitHub plugin's `open_pull_request`, using the path in the entry's `repo_path` metadata.
 
 Marmot's plugin interface does not yet carry a knowledge entry's status, details, owners, asset links, dates or write-up. Until it does, the plugin validates them as Marmot would and records them in the entry's metadata (owners under `owners`, the rest under `knowledge`), and sends the write-up as documentation. A value Marmot would refuse is left out and listed under `knowledge.problems` and in the run's log; the rest of the entry is still catalogued.
 
@@ -6,7 +6,17 @@ Marmot's plugin interface does not yet carry a knowledge entry's status, details
 
 - **Local folder:** read access for whoever runs the plugin.
 - **Git:** a URL the runner can clone. For a private repository, a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) with Contents: read, or an SSH key.
-- **S3:** `s3:GetObject` and `s3:ListBucket` on the prefix.
+- **S3:** `s3:GetObject` and `s3:ListBucket` on the prefix. End the prefix with a slash, as without one the path names a single file. When the configuration has `s3_source`, set `source_type: s3` as well:
+
+  ```yaml
+  path: "s3://acme-handbook/docs/"
+  source_type: s3
+  s3_source:
+    credentials:
+      id: "AKIA..."
+      secret: "..."
+      region: "eu-west-1"
+  ```
 
 ## Frontmatter
 

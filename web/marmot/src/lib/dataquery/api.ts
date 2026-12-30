@@ -13,7 +13,8 @@ import type {
 	QuerySourceList,
 	QuerySourceTable,
 	QueryStats,
-	QueryAssetStats
+	QueryAssetStats,
+	FirstQuestion
 } from './types';
 
 export async function listQuerySources(
@@ -53,6 +54,13 @@ export async function getAssetQueryPreview(
 	return res.json();
 }
 
+/** Questions worth asking of the source with the most to ask. */
+export async function listFirstQuestions(): Promise<FirstQuestion[]> {
+	const res = await fetchApi('/query/first-questions');
+	if (!res.ok) await throwApiError(res);
+	return (await res.json()).questions ?? [];
+}
+
 export async function getQueryStatus(): Promise<QueryInstanceStatus[]> {
 	const res = await fetchApi('/query/status');
 	if (!res.ok) await throwApiError(res);
@@ -71,6 +79,18 @@ export class QueryRefusedError extends Error {
 	}
 }
 
+/** The source answers no queries, or did not accept the pipeline's sign-in. */
+export class SourceUnavailableError extends Error {
+	/** The pipeline whose settings put it right, when whoever asked may change them. */
+	pipelineId?: string;
+
+	constructor(message: string, pipelineId?: string) {
+		super(message);
+		this.name = 'SourceUnavailableError';
+		this.pipelineId = pipelineId;
+	}
+}
+
 // The editor names itself so the audit tells its queries from other API calls; aborting the signal hangs up, which cancels the query on the server
 export async function runQuery(input: QueryRunInput, signal?: AbortSignal): Promise<QueryResult> {
 	const res = await fetchApi('/query/run', {
@@ -79,15 +99,17 @@ export async function runQuery(input: QueryRunInput, signal?: AbortSignal): Prom
 		headers: { 'X-Marmot-Client': 'editor' },
 		signal
 	});
-	if (res.status === 403) {
+	if (!res.ok) {
 		const body = await res
 			.clone()
 			.json()
 			.catch(() => null);
 		if (body?.code === 'query_denied' && body.refusal)
 			throw new QueryRefusedError(body.error ?? '', body.refusal as QueryRefusal);
+		if (body?.code === 'source_unavailable')
+			throw new SourceUnavailableError(body.error ?? '', body.pipeline_id);
+		await throwApiError(res);
 	}
-	if (!res.ok) await throwApiError(res);
 	return res.json();
 }
 

@@ -249,6 +249,7 @@ Each binding shows its provider, host, zone and origin, which is `discovered` fo
 | Trino logs `Catalog is unmapped because it is not in catalog_map, so its tables are Trino assets and won't merge with the native plugin's` | Add the catalog to `catalog_map` with its `zone` and, for PostgreSQL, SQL Server, Oracle, Redshift, Snowflake or BigQuery, its `database` |
 | The CLI prints `Using zone "<zone>" for local files; set zone in the config to share one` | Expected for DuckDB and SQLite. Set `zone` if the file should be one shared asset |
 | A run warns `<old-mrn> could be any of <new-mrns>` after you set zones on two pipelines | Both systems used to share one asset and Marmot couldn't tell which inherits it. [Merge](index.md#merge-two-assets) the old asset into the right one |
+| A run warns that earlier runs of the pipeline `still keep assets` after you set or change the zone in a pipeline file | If the new zone replaces the old one, run the `marmot ingest --destroy --zone` command from the warning once. If the earlier runs read another system, leave them |
 
 ## Next steps
 

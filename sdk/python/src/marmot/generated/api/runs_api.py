@@ -20,6 +20,8 @@ from marmot.generated.models.batch_create_response import BatchCreateResponse
 from marmot.generated.models.complete_run_request import CompleteRunRequest
 from marmot.generated.models.get_runs200_response import GetRuns200Response
 from marmot.generated.models.plugin_run import PluginRun
+from marmot.generated.models.remove_missing_response import RemoveMissingResponse
+from marmot.generated.models.renew_run_request import RenewRunRequest
 from marmot.generated.models.run_entities_response import RunEntitiesResponse
 from marmot.generated.models.start_run_request import StartRunRequest
 from marmot.generated.rest import RESTResponseType
@@ -747,7 +749,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -767,7 +771,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -827,7 +831,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -847,7 +853,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -907,7 +913,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -927,7 +935,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -983,7 +991,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1025,7 +1035,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1067,7 +1079,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1181,7 +1195,7 @@ class RunsApi:
     ) -> BatchCreateResponse:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1217,6 +1231,10 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1241,7 +1259,7 @@ class RunsApi:
     ) -> ApiResponse[BatchCreateResponse]:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1277,6 +1295,10 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1301,7 +1323,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1337,6 +1359,10 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -1492,6 +1518,10 @@ class RunsApi:
     @validate_call
     async def post_runs_cleanup(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1502,8 +1532,10 @@ class RunsApi:
     ) -> dict[str, int]:
         """Cleanup stale runs
 
-        Mark runs as failed if they've been running too long without updates
+        Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one.
 
+        :param timeout_minutes: How long a run may take, from 1 minute to a year (525600)
+        :type timeout_minutes: int
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1527,6 +1559,7 @@ class RunsApi:
         """
 
         _param = self._post_runs_cleanup_serialize(
+            timeout_minutes=timeout_minutes,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1535,6 +1568,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, int]",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1546,6 +1580,10 @@ class RunsApi:
     @validate_call
     async def post_runs_cleanup_with_http_info(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1556,8 +1594,10 @@ class RunsApi:
     ) -> ApiResponse[dict[str, int]]:
         """Cleanup stale runs
 
-        Mark runs as failed if they've been running too long without updates
+        Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one.
 
+        :param timeout_minutes: How long a run may take, from 1 minute to a year (525600)
+        :type timeout_minutes: int
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1581,6 +1621,7 @@ class RunsApi:
         """
 
         _param = self._post_runs_cleanup_serialize(
+            timeout_minutes=timeout_minutes,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1589,6 +1630,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, int]",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1600,6 +1642,10 @@ class RunsApi:
     @validate_call
     async def post_runs_cleanup_without_preload_content(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1610,8 +1656,10 @@ class RunsApi:
     ) -> RESTResponseType:
         """Cleanup stale runs
 
-        Mark runs as failed if they've been running too long without updates
+        Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one.
 
+        :param timeout_minutes: How long a run may take, from 1 minute to a year (525600)
+        :type timeout_minutes: int
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1635,6 +1683,7 @@ class RunsApi:
         """
 
         _param = self._post_runs_cleanup_serialize(
+            timeout_minutes=timeout_minutes,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -1643,6 +1692,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, int]",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -1650,6 +1700,10 @@ class RunsApi:
     @validate_call
     def post_runs_cleanup_sync(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1665,6 +1719,7 @@ class RunsApi:
         """
         return run_sync(
             self.post_runs_cleanup(
+                timeout_minutes=timeout_minutes,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1676,6 +1731,10 @@ class RunsApi:
     @validate_call
     def post_runs_cleanup_sync_with_http_info(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1691,6 +1750,7 @@ class RunsApi:
         """
         return run_sync(
             self.post_runs_cleanup_with_http_info(
+                timeout_minutes=timeout_minutes,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1702,6 +1762,10 @@ class RunsApi:
     @validate_call
     def post_runs_cleanup_sync_without_preload_content(
         self,
+        timeout_minutes: Annotated[
+            StrictInt | None,
+            Field(description="How long a run may take, from 1 minute to a year (525600)"),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -1717,6 +1781,7 @@ class RunsApi:
         """
         return run_sync(
             self.post_runs_cleanup_without_preload_content(
+                timeout_minutes=timeout_minutes,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -1727,6 +1792,7 @@ class RunsApi:
 
     def _post_runs_cleanup_serialize(
         self,
+        timeout_minutes,
         _request_auth,
         _content_type,
         _headers,
@@ -1746,6 +1812,9 @@ class RunsApi:
 
         # process the path parameters
         # process the query parameters
+        if timeout_minutes is not None:
+            _query_params.append(("timeout_minutes", timeout_minutes))
+
         # process the header parameters
         # process the form parameters
         # process the body parameter
@@ -1788,7 +1857,7 @@ class RunsApi:
     ) -> dict[str, str]:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1824,6 +1893,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1848,7 +1920,7 @@ class RunsApi:
     ) -> ApiResponse[dict[str, str]]:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1884,6 +1956,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1908,7 +1983,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1944,6 +2019,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -2097,6 +2175,974 @@ class RunsApi:
         )
 
     @validate_call
+    async def post_runs_id_cancel(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Cancel run
+
+        Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_cancel_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_runs_id_cancel_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Cancel run
+
+        Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_cancel_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_runs_id_cancel_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Cancel run
+
+        Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_cancel_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_runs_id_cancel_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Cancel run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_cancel`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_cancel(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_cancel_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Cancel run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_cancel_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_cancel_with_http_info(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_cancel_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Cancel run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_cancel_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_cancel_without_preload_content(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_runs_id_cancel_serialize(
+        self,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/runs/{id}/cancel",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_runs_id_remove_missing(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RemoveMissingResponse:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_runs_id_remove_missing_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[RemoveMissingResponse]:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_runs_id_remove_missing_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_runs_id_remove_missing_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RemoveMissingResponse:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_remove_missing_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[RemoveMissingResponse]:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing_with_http_info(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_remove_missing_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing_without_preload_content(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_runs_id_remove_missing_serialize(
+        self,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/runs/{id}/remove-missing",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_runs_renew(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> dict[str, str]:
+        """Renew run
+
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+
+        :param renew_run_request: Renew run request (required)
+        :type renew_run_request: RenewRunRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_renew_serialize(
+            renew_run_request=renew_run_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "Dict[str, str]",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_runs_renew_with_http_info(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[dict[str, str]]:
+        """Renew run
+
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+
+        :param renew_run_request: Renew run request (required)
+        :type renew_run_request: RenewRunRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_renew_serialize(
+            renew_run_request=renew_run_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "Dict[str, str]",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_runs_renew_without_preload_content(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Renew run
+
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+
+        :param renew_run_request: Renew run request (required)
+        :type renew_run_request: RenewRunRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_renew_serialize(
+            renew_run_request=renew_run_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "Dict[str, str]",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_runs_renew_sync(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> dict[str, str]:
+        """Renew run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_renew`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_renew(
+                renew_run_request=renew_run_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_renew_sync_with_http_info(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[dict[str, str]]:
+        """Renew run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_renew_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_renew_with_http_info(
+                renew_run_request=renew_run_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_renew_sync_without_preload_content(
+        self,
+        renew_run_request: Annotated[RenewRunRequest, Field(description="Renew run request")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Renew run (synchronous)
+
+        Synchronous variant of :meth:`post_runs_renew_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_renew_without_preload_content(
+                renew_run_request=renew_run_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_runs_renew_serialize(
+        self,
+        renew_run_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if renew_run_request is not None:
+            _body_params = renew_run_request
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/runs/renew",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def post_runs_start(
         self,
         start_run_request: Annotated[StartRunRequest, Field(description="Start run request")],
@@ -2146,6 +3192,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -2204,6 +3251,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -2262,6 +3310,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response

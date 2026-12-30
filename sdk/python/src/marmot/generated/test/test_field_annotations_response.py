@@ -47,6 +47,164 @@ class TestFieldAnnotationsResponse(unittest.TestCase):
                         schema = '',
                         updated_at = '',
                         updated_by = '', )
+                    ],
+                column_facts = [
+                    marmot.generated.models.column_fact.ColumnFact(
+                        checked_at = '',
+                        column = '',
+                        empty = 56,
+                        first = '',
+                        id = '',
+                        last = '',
+                        other_values = 56,
+                        repeats = [
+                            marmot.generated.models.repeated_rows.RepeatedRows(
+                                checked_at = '',
+                                confirmed = null,
+                                differs = [
+                                    ''
+                                    ],
+                                grain = 'year',
+                                guess = True,
+                                id = '',
+                                latest = True,
+                                period = '',
+                                same = [
+                                    marmot.generated.models.repeated_number.RepeatedNumber(
+                                        column = '',
+                                        of = 56,
+                                        periods = 56, )
+                                    ],
+                                source = '',
+                                statement = '',
+                                value = marmot.generated.models.measured_value.MeasuredValue(
+                                    number = True,
+                                    rows = 56, ),
+                                with = null, )
+                            ],
+                        rows = 56,
+                        source = '',
+                        statement = '',
+                        values = [
+                            marmot.generated.models.measured_value.MeasuredValue(
+                                number = True,
+                                rows = 56,
+                                value = '', )
+                            ], )
+                    ],
+                held_by = marmot.generated.models.asset_held_by.AssetHeldBy(
+                    by = 'tag',
+                    what = '', ),
+                joins = [
+                    marmot.generated.models.known_join.KnownJoin(
+                        all = True,
+                        as_text = True,
+                        checked_at = '',
+                        columns = [
+                            ''
+                            ],
+                        id = '',
+                        seen = True,
+                        seen_in = '',
+                        source = '',
+                        to = '',
+                        to_columns = [
+                            ''
+                            ],
+                        to_mrn = '',
+                        values = 56,
+                        values_found = 56,
+                        why = '', )
+                    ],
+                personal_columns = [
+                    marmot.generated.models.personal_column.PersonalColumn(
+                        by = 'name',
+                        path = '', )
+                    ],
+                pointed_from = [
+                    marmot.generated.models.pointed_from.PointedFrom(
+                        at_least = True,
+                        columns = [
+                            ''
+                            ],
+                        more = 56,
+                        tables = [
+                            marmot.generated.models.pointing_table.PointingTable(
+                                as_text = True,
+                                columns = [
+                                    ''
+                                    ],
+                                counted_at = '',
+                                declared_in = '',
+                                mrn = '',
+                                seen = True,
+                                table = '',
+                                tested = '',
+                                tested_by = '', )
+                            ], )
+                    ],
+                replaced = marmot.generated.models.asset_replaced.AssetReplaced(
+                    can_confirm = True,
+                    confirmed = True,
+                    confirmed_by = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    owned = True,
+                    said_at = '',
+                    said_by = '',
+                    then = null, ),
+                table_facts = marmot.generated.models.table_facts.TableFacts(
+                    key = [
+                        ''
+                        ],
+                    key_enforced = True,
+                    people = marmot.generated.models.table_people.TablePeople(
+                        columns = [
+                            ''
+                            ],
+                        not_at = '',
+                        not_by = '',
+                        rows_held = True,
+                        signs = [
+                            ''
+                            ],
+                        table = '', ),
+                    references = [
+                        marmot.generated.models.table_reference.TableReference(
+                            columns = [
+                                ''
+                                ],
+                            declared_in = '',
+                            id = '',
+                            tested = '',
+                            tested_by = '',
+                            to = '',
+                            to_columns = [
+                                ''
+                                ], )
+                        ],
+                    turned_off = [
+                        marmot.generated.models.table_fact_turned_off.TableFactTurnedOff(
+                            at = '',
+                            by = '',
+                            columns = [
+                                ''
+                                ],
+                            id = '', )
+                        ],
+                    uncounted = marmot.generated.models.table_uncounted.TableUncounted(
+                        pipeline = '',
+                        pipeline_id = '',
+                        why = 'false', ), ),
+                tested_keys = [
+                    marmot.generated.models.tested_key.TestedKey(
+                        columns = [
+                            ''
+                            ],
+                        id = '',
+                        source = '',
+                        tested = '', )
                     ]
             )
         else:

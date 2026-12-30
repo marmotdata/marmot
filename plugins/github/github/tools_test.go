@@ -85,11 +85,11 @@ func TestOpenPullRequest(t *testing.T) {
 	req.Params["body"] = "The nightly load flakes; give it more retries."
 
 	plan, result := planAndExecute(t, f, e, req)
-	assert.Equal(t, base, plan.Precondition, "bound to the base branch's head")
+	assert.Equal(t, "main@"+base, plan.Precondition, "bound to the base branch and its head")
 	assert.Equal(t, kindPullRequest, plan.TargetKind)
 	assert.True(t, strings.HasPrefix(plan.Target, "acme/pipelines:marmot/retry-five-times-"), plan.Target)
 	assert.Equal(t, "--- a/config/settings.yaml\n+++ b/config/settings.yaml\n@@ -1,4 +1,4 @@\n-retries: 3\n+retries: 5\n timeout: 30\n schedule: \"@daily\"\n owner: data\n"+
-		"--- a/run.sh\n+++ b/run.sh\n@@ -1,3 +1,3 @@\n #!/bin/sh\n-exec python -m pipelines --env=prod\n+exec python -m pipelines --env=prod --retries=5\n \n", plan.Diff)
+		"--- a/run.sh\n+++ b/run.sh\n@@ -1,2 +1,2 @@\n #!/bin/sh\n-exec python -m pipelines --env=prod\n+exec python -m pipelines --env=prod --retries=5\n", plan.Diff)
 	assert.Contains(t, string(plan.Before), base)
 	assert.Contains(t, string(plan.After), blobSHA(strings.Replace(settings, "retries: 3", "retries: 5", 1)), "the plan names the exact blob")
 
@@ -116,7 +116,7 @@ func TestOpenPullRequest(t *testing.T) {
 	assert.Equal(t, "The nightly load flakes; give it more retries.\n\n---\n<sub>Proposed by Marmot</sub>\n"+commentMarker, pr.body)
 
 	require.NotNil(t, result.Undo)
-	assert.Equal(t, toolClosePullRequest, result.Undo.Tool)
+	assert.Equal(t, toolUndoPullRequest, result.Undo.Tool)
 	assert.Equal(t, int64(1), result.Undo.Params["number"])
 	assert.Contains(t, string(result.After), `"number":1`)
 
@@ -185,11 +185,12 @@ func TestFingerprintBranchIsStable(t *testing.T) {
 		"new_1": "retries: 5", "body": "second run, other words", "fingerprint": fingerprint,
 		"old_1": "retries: 3", "title": "Retry five times", "path_1": "config/settings.yaml", "repo": "pipelines",
 	}}
-	assert.Equal(t, "retry-five-times-"+fingerprint, branchName(a))
-	assert.Equal(t, branchName(a), branchName(b), "origin and parameters other than the slug do not change it")
+	assert.Equal(t, "finding-"+fingerprint, branchName(a))
+	b.Params["title"] = "Another title"
+	assert.Equal(t, branchName(a), branchName(b), "neither the title nor the origin nor any other parameter changes it")
 
 	a.Params["branch"] = "fix-orders"
-	assert.Equal(t, "fix-orders-"+fingerprint, branchName(a))
+	assert.Equal(t, "finding-"+fingerprint, branchName(a))
 
 	// Without a fingerprint the origin still makes each request its own branch.
 	delete(a.Params, "fingerprint")
@@ -216,7 +217,7 @@ func TestFingerprintWithAnOpenPullRequestChangesNothing(t *testing.T) {
 }
 
 func TestFingerprintRefusesWhatWasAlreadyDecided(t *testing.T) {
-	branch := "marmot/retry-five-times-" + fingerprint
+	branch := "marmot/finding-" + fingerprint
 	for name, tc := range map[string]struct {
 		setup func(f *fakeGitHub)
 		want  string
@@ -246,13 +247,13 @@ func TestFingerprintRefusesWhatWasAlreadyDecided(t *testing.T) {
 
 func TestFingerprintRefusesABranchWithoutAPullRequest(t *testing.T) {
 	f := toolFixture(t)
-	f.commit("pipelines", "marmot/retry-five-times-"+fingerprint, map[string]string{"x": "someone else's"}, nil)
-	head := f.repos["pipelines"].branches["marmot/retry-five-times-"+fingerprint]
+	f.commit("pipelines", "marmot/finding-"+fingerprint, map[string]string{"x": "someone else's"}, nil)
+	head := f.repos["pipelines"].branches["marmot/finding-"+fingerprint]
 	e := writeEngine(t, f, nil)
 	_, err := e.Plan(context.Background(), fingerprintRequest("task_run:1"))
 	require.ErrorContains(t, err, "no pull request")
 	assert.Zero(t, f.writes())
-	assert.Equal(t, head, f.repos["pipelines"].branches["marmot/retry-five-times-"+fingerprint])
+	assert.Equal(t, head, f.repos["pipelines"].branches["marmot/finding-"+fingerprint])
 }
 
 func TestOpenPullRequestKeepsTheFileMode(t *testing.T) {
@@ -353,7 +354,7 @@ func TestOpenPullRequestInsertsLines(t *testing.T) {
 	req := openRequest("config/settings.yaml", "timeout: 30\n", "timeout: 30\nbackoff: 10\njitter: true\n")
 
 	plan, _ := planAndExecute(t, f, e, req)
-	assert.Equal(t, "--- a/config/settings.yaml\n+++ b/config/settings.yaml\n@@ -1,5 +1,7 @@\n retries: 3\n timeout: 30\n+backoff: 10\n+jitter: true\n schedule: \"@daily\"\n owner: data\n \n", plan.Diff,
+	assert.Equal(t, "--- a/config/settings.yaml\n+++ b/config/settings.yaml\n@@ -1,4 +1,6 @@\n retries: 3\n timeout: 30\n+backoff: 10\n+jitter: true\n schedule: \"@daily\"\n owner: data\n", plan.Diff,
 		"every inserted line is in the diff an approver sees")
 
 	branch := strings.TrimPrefix(plan.Target, "acme/pipelines:")
@@ -380,7 +381,7 @@ func TestDiffShowsEveryLineOfTwoEditsInOneFile(t *testing.T) {
 }
 
 func TestBlockDiffRemovesLines(t *testing.T) {
-	assert.Equal(t, "--- a/f\n+++ b/f\n@@ -1,4 +1,3 @@\n a\n-b\n c\n d\n",
+	assert.Equal(t, "--- a/f\n+++ b/f\n@@ -1,4 +1,3 @@\n a\n-b\n c\n d\n\\ No newline at end of file\n",
 		unifiedDiff("f", "a\nb\nc\nd", "a\nc\nd"))
 }
 

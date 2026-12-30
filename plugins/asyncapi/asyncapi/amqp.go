@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -28,11 +27,6 @@ func (s *Source) createAMQPAssets(doc *asyncapi3.Document, channelName string, c
 
 func (s *Source) createAMQPQueue(doc *asyncapi3.Document, channelName string, channel *asyncapi3.Channel, binding *amqp.ChannelBinding) pluginsdk.Asset {
 	name := binding.Queue.Name
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("AMQP queue for channel %s", channelName)
-	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Queue", "AMQP", name)
 
@@ -73,7 +67,7 @@ func (s *Source) createAMQPQueue(doc *asyncapi3.Document, channelName string, ch
 		MRN:         &mrnValue,
 		Type:        "Queue",
 		Providers:   []string{"AMQP"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -91,11 +85,6 @@ func (s *Source) createAMQPQueue(doc *asyncapi3.Document, channelName string, ch
 
 func (s *Source) createAMQPExchange(doc *asyncapi3.Document, channelName string, channel *asyncapi3.Channel, binding *amqp.ChannelBinding) pluginsdk.Asset {
 	name := binding.Exchange.Name
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("AMQP exchange for channel %s", channelName)
-	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Exchange", "AMQP", name)
 
@@ -138,7 +127,7 @@ func (s *Source) createAMQPExchange(doc *asyncapi3.Document, channelName string,
 		MRN:         &mrnValue,
 		Type:        "Exchange",
 		Providers:   []string{"AMQP"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

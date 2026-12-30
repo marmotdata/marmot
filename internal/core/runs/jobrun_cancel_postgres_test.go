@@ -16,6 +16,7 @@ import (
 )
 
 func TestMalformedIDsAreNotFound(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 
@@ -68,7 +69,7 @@ func (r *recordingRuns) RecordZoneBindings(context.Context, string, []asset.Zone
 	return nil
 }
 
-func (r *recordingRuns) ProcessEntities(context.Context, string, []CreateAssetInput, []LineageInput, []DocumentationInput, []StatisticInput, []GlossaryTermInput, string, string) (*ProcessAssetsResponse, error) {
+func (r *recordingRuns) ProcessEntities(context.Context, string, []CreateAssetInput, []LineageInput, []DocumentationInput, []StatisticInput, []GlossaryTermInput, string, string, ...NotReadInput) (*ProcessAssetsResponse, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.processed = true
@@ -145,6 +146,7 @@ func TestRunningJobStopsWhenCancelledOrItsPipelineIsDeleted(t *testing.T) {
 }
 
 func TestDeleteScheduleCancelsItsActiveRuns(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	recorder := &cancelRecorder{}
@@ -152,14 +154,15 @@ func TestDeleteScheduleCancelsItsActiveRuns(t *testing.T) {
 
 	schedule, err := svc.CreateSchedule(ctx, "doomed-"+uuid.NewString()[:8], "postgresql", map[string]interface{}{}, "", true, false, false, nil)
 	require.NoError(t, err)
-	pending, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
-	require.NoError(t, err)
-	running, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
-	require.NoError(t, err)
-	require.NoError(t, svc.StartJobRun(ctx, running.ID))
 	finished, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
 	require.NoError(t, err)
 	require.NoError(t, svc.CompleteJobRun(ctx, finished.ID, true, nil, 0, 0, 0, 0, 0))
+	running, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
+	require.NoError(t, err)
+	require.NoError(t, svc.StartJobRun(ctx, running.ID))
+	// A second one that has not ended is left only from before a pipeline ran once at a time.
+	pending := &JobRun{}
+	require.NoError(t, repo.db.QueryRow(ctx, `INSERT INTO ingestion_job_runs (schedule_id, status) VALUES ($1, 'pending') RETURNING id`, schedule.ID).Scan(&pending.ID))
 
 	require.NoError(t, svc.DeleteSchedule(ctx, schedule.ID))
 
@@ -179,6 +182,7 @@ func (c *cancelRecorder) BroadcastJobRunCancelled(run *JobRun) {
 }
 
 func TestCancelIsNeverOverwritten(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	schedule, err := svc.CreateSchedule(ctx, "racy-"+uuid.NewString()[:8], "postgresql", map[string]interface{}{}, "", true, false, false, nil)
@@ -253,6 +257,8 @@ type writingRuns struct {
 	release chan struct{}
 }
 
+func (*recordingRuns) WaitForRemoval(context.Context, string) error { return nil }
+
 func (r *writingRuns) StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, _ plugin.RawPluginConfig) (*plugin.Run, error) {
 	run := &plugin.Run{RunID: uuid.NewString(), PipelineName: pipelineName, SourceName: sourceName, CreatedBy: createdBy, Owner: owner}
 	err := r.db.QueryRow(ctx, `INSERT INTO runs (pipeline_name, source_name, run_id, status) VALUES ($1, $2, $3, 'running') RETURNING id::text`,
@@ -260,10 +266,10 @@ func (r *writingRuns) StartRunAs(ctx context.Context, pipelineName, sourceName, 
 	return run, err
 }
 
-func (r *writingRuns) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error) {
+func (r *writingRuns) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error) {
 	close(r.writing)
 	<-r.release
-	return r.recordingRuns.ProcessEntities(ctx, runID, assets, lineage, docs, stats, terms, pipelineName, sourceName)
+	return r.recordingRuns.ProcessEntities(ctx, runID, assets, lineage, docs, stats, terms, pipelineName, sourceName, notRead...)
 }
 
 func (r *writingRuns) CompleteRun(ctx context.Context, runID string, status plugin.RunStatus, summary *plugin.RunSummary, msg string) error {

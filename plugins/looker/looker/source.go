@@ -67,13 +67,13 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "looker",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Looker",
 		Description:   "Discover folders, LookML models, explores, views, Looks and dashboards from Looker, with lineage from warehouse tables to dashboards",
 		Icon:          "looker",
 		Category:      "dashboard",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(FolderFields{}, folderType, "Looker folder metadata fields"),
@@ -173,6 +173,9 @@ type discovery struct {
 	inScope     map[string]bool
 	explores    map[string]string
 	looks       map[string]string
+	// left names the personal folders left out with the Looks and dashboards in them, and personal holds those dashboards.
+	left     []leftOut
+	personal []dashboard
 }
 
 // Discover catalogues the instance's LookML, connections, folders, Looks and dashboards.
@@ -219,6 +222,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	if err := d.leaveTiles(ctx); err != nil {
+		return nil, err
+	}
+	letGo(ctx, d.result, d.left)
+
 	log.Info().Int("assets", len(d.result.Assets)).Int("lineage", len(d.result.Lineage)).Msg("Looker discovery completed")
 	return d.result, nil
 }
@@ -236,7 +244,7 @@ func (d *discovery) discoverConnections(ctx context.Context) error {
 		}
 		m := map[string]any{"connection_name": conn.Name}
 		setString(m, "dialect", conn.dialectName())
-		setString(m, "host", conn.Host)
+		setString(m, "host", plainHost(conn.Host))
 		setString(m, "port", conn.Port)
 		setString(m, "database", conn.Database)
 		setString(m, "schema", conn.Schema)
@@ -257,6 +265,7 @@ func (d *discovery) discoverLookML(ctx context.Context) error {
 	for _, want := range d.config.Models {
 		if !slices.ContainsFunc(models, func(m lookmlModel) bool { return strings.EqualFold(strings.TrimSpace(want), m.Name) }) {
 			log.Warn().Str("model", want).Msg("Configured model is not in Looker, or the API key cannot see it")
+			d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Under: d.config.AssetMRN(modelType, provider, strings.TrimSpace(want)), Type: modelType, Reason: "Some models the pipeline names are not in Looker, or the API key cannot see them. If one is gone, take it out of the pipeline."})
 		}
 	}
 	var picked []lookmlModel
@@ -282,7 +291,7 @@ func (d *discovery) discoverLookML(ctx context.Context) error {
 			"uses_git":            p.UsesGit,
 			"validation_required": p.ValidationRequired,
 		}
-		setString(m, "git_remote_url", stripCredentials(p.GitRemoteURL))
+		setString(m, "git_remote_url", cleanAddress(p.GitRemoteURL, true))
 		setString(m, "git_production_branch", p.GitProductionBranch)
 		setString(m, "pull_request_mode", p.PullRequestMode)
 		pm := d.config.AssetMRN(projectType, provider, p.ID)
@@ -467,12 +476,17 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing Looker folders: %w", err)
 	}
+	if len(folders) == 0 {
+		// Looker always has its Shared folder, so the key may see none.
+		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: folderType, Reason: "Looker showed no folder at all. The API key may lack the right to see them."})
+	}
 	for _, f := range folders {
 		d.folders[f.ID] = f
 	}
 	for _, want := range d.config.Folders {
 		if !slices.ContainsFunc(folders, func(f folder) bool { return matches(want, f.ID, f.Name) }) {
 			log.Warn().Str("folder", want).Msg("Configured folder is not in Looker, or the API key cannot see it")
+			d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: folderType, Reason: "Some folders the pipeline names are not in Looker, or the API key cannot see them. If one is gone, take it out of the pipeline."})
 		}
 	}
 	sort.Slice(folders, func(i, j int) bool { return folders[i].ID < folders[j].ID })
@@ -496,8 +510,64 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 		d.addAsset(fm, folderType, f.Name, nil, m, nil, links)
 	}
 	for _, f := range folders {
+		if d.leavesOutPersonal(f) {
+			d.left = append(d.left, leftOut{d.folderMRN(f.ID), folderType})
+		}
+	}
+	for _, f := range folders {
 		if d.inScope[f.ID] && d.inScope[f.ParentID] {
 			d.link(d.folderMRN(f.ParentID), d.folderMRN(f.ID), "CONTAINS")
+		}
+	}
+	return nil
+}
+
+func (d *discovery) leavesOutPersonal(f folder) bool {
+	return !d.config.IncludePersonalFolders && (f.IsPersonal || f.IsPersonalDescendant || f.IsUsersRoot)
+}
+
+// inPersonal reports whether content is in a folder that is left out as personal.
+func (d *discovery) inPersonal(folderID string) bool {
+	f, ok := d.folders[folderID]
+	return ok && d.leavesOutPersonal(f)
+}
+
+// isTile reports whether an element shows data, not text.
+func (e *dashboardElement) isTile() bool {
+	return e.query() != nil || e.LookID != "" || e.MergeResultID != ""
+}
+
+// maxPersonalRead bounds the personal dashboards one run reads for their tiles, those in folders the config names first.
+const maxPersonalRead = 200
+
+// leaveTiles names the tiles of the dashboards left out. A tile feeds its dashboard and is in nothing, so it doesn't go with the folder, and the list of dashboards has no tiles.
+func (d *discovery) leaveTiles(ctx context.Context) error {
+	// Once a run sends a tile, the others go by not being sent. Without one Marmot keeps them, and a dashboard that is gone doesn't explain them, as it isn't linked as what holds them.
+	if slices.ContainsFunc(d.result.Assets, func(a pluginsdk.Asset) bool { return a.Type == tileType }) || !pluginsdk.AcceptsNotRead(ctx) {
+		return nil
+	}
+	sort.SliceStable(d.personal, func(i, j int) bool {
+		return d.inNamedFolder(d.personal[i].folderID()) && !d.inNamedFolder(d.personal[j].folderID())
+	})
+	if n := len(d.personal); n > maxPersonalRead {
+		log.Warn().Int("dashboards", n).Int("read", maxPersonalRead).Msg("Did not read every dashboard in a personal folder, so the tiles of the others stay if Marmot has them")
+		d.personal = d.personal[:maxPersonalRead]
+	}
+	for _, listed := range d.personal {
+		id := listed.ID
+		db, err := d.c.getDashboard(ctx, id)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			log.Warn().Err(err).Msg("Failed to read a dashboard in a personal folder, so its tiles stay if Marmot has them")
+			continue
+		}
+		for _, e := range db.DashboardElements {
+			if !e.isTile() {
+				continue
+			}
+			d.left = append(d.left, leftOut{d.config.AssetMRN(tileType, provider, id, e.ID), tileType})
 		}
 	}
 	return nil
@@ -512,12 +582,15 @@ func (d *discovery) folderInScope(id string) bool {
 	if f.IsEmbed || f.IsEmbedSharedRoot || f.IsEmbedUsersRoot {
 		return false
 	}
-	if !d.config.IncludePersonalFolders && (f.IsPersonal || f.IsPersonalDescendant || f.IsUsersRoot) {
+	if d.leavesOutPersonal(f) {
 		return false
 	}
-	if len(d.config.Folders) == 0 {
-		return true
-	}
+	return len(d.config.Folders) == 0 || d.inNamedFolder(id)
+}
+
+// inNamedFolder reports whether a folder is one the config names or inside one.
+func (d *discovery) inNamedFolder(id string) bool {
+	f := d.folders[id]
 	seen := map[string]bool{}
 	for cur, ok := f, true; ok && !seen[cur.ID]; cur, ok = d.folders[cur.ParentID] {
 		seen[cur.ID] = true
@@ -539,6 +612,9 @@ func (d *discovery) discoverLooks(ctx context.Context) error {
 	}
 	sort.Slice(looks, func(i, j int) bool { return looks[i].ID < looks[j].ID })
 	for _, listed := range looks {
+		if d.inPersonal(listed.FolderID) {
+			d.left = append(d.left, leftOut{d.config.AssetMRN(lookType, provider, listed.ID), lookType})
+		}
 		if listed.Deleted || !d.inScope[listed.FolderID] {
 			continue
 		}
@@ -572,6 +648,10 @@ func (d *discovery) discoverDashboards(ctx context.Context) error {
 	}
 	sort.Slice(dashboards, func(i, j int) bool { return dashboards[i].ID < dashboards[j].ID })
 	for _, listed := range dashboards {
+		if !strings.Contains(listed.ID, "::") && d.inPersonal(listed.folderID()) {
+			d.left = append(d.left, leftOut{d.config.AssetMRN(dashboardType, provider, listed.ID), dashboardType})
+			d.personal = append(d.personal, listed)
+		}
 		// LookML dashboards have model::name IDs and live in the project's files, not in a folder.
 		if strings.Contains(listed.ID, "::") || listed.Deleted || !d.inScope[listed.folderID()] {
 			continue
@@ -588,7 +668,7 @@ func (d *discovery) discoverDashboards(ctx context.Context) error {
 		sort.Slice(elements, func(i, j int) bool { return elements[i].ID < elements[j].ID })
 		var tiles []dashboardElement
 		for _, e := range elements {
-			if e.query() != nil || e.LookID != "" || e.MergeResultID != "" {
+			if e.isTile() {
 				tiles = append(tiles, e)
 			}
 		}
@@ -716,16 +796,6 @@ func (d *discovery) link(source, target, edgeType string) {
 	}
 	d.edges[key] = true
 	d.result.Lineage = append(d.result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: edgeType})
-}
-
-// stripCredentials drops any user and password from a Git URL.
-func stripCredentials(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil || u.Scheme == "" {
-		return raw
-	}
-	u.User = nil
-	return u.String()
 }
 
 // matches reports whether a configured name is an object's ID or, ignoring case, its name.

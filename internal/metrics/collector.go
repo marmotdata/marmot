@@ -8,6 +8,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 const (
@@ -149,7 +151,7 @@ func (c *Collector) asyncRecordingWorker() {
 		if len(batch) == 0 {
 			return
 		}
-		if err := c.store.RecordMetrics(context.Background(), batch); err != nil {
+		if err := fault.Try(nil, "Failed to flush metrics batch", func() error { return c.store.RecordMetrics(context.Background(), batch) }); err != nil {
 			log.Error().Err(err).Int("count", len(batch)).Msg("Failed to flush metrics batch")
 		}
 		batch = batch[:0] // Reset slice but keep capacity

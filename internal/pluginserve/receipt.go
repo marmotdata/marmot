@@ -192,9 +192,12 @@ type ToolReceipt struct {
 	ApprovalDigest string            `json:"approval_digest,omitempty"`
 	Approvers      []ReceiptApprover `json:"approvers,omitempty"`
 	ApprovalTrust  string            `json:"approval_trust,omitempty"`
-	Signed         []byte            `json:"signed,omitempty"`
-	Signature      []byte            `json:"signature,omitempty"`
-	Certificate    []byte            `json:"certificate,omitempty"`
+	// ApprovalRule is what the approval was accepted under, sole_admin or standing, and is empty for none. Standing is set with standing alone.
+	ApprovalRule string    `json:"approval_rule,omitempty"`
+	Standing     *Standing `json:"standing,omitempty"`
+	Signed       []byte    `json:"signed,omitempty"`
+	Signature    []byte    `json:"signature,omitempty"`
+	Certificate  []byte    `json:"certificate,omitempty"`
 }
 
 // ReceiptApprover is one person the approval named.
@@ -266,7 +269,7 @@ func checkToolReceipt(r *pb.ToolReceipt, resp *pb.ToolResponse, fq *pb.Forwarded
 // checkReceiptApproval checks the receipt names the approval this replica sent, by the digest it computes itself, or none when it sent none.
 func checkReceiptApproval(r *pb.ToolReceipt, fq *pb.ForwardedQuery) error {
 	if len(fq.Approval) == 0 {
-		if len(r.ApprovalDigest) > 0 || len(r.Approvers) > 0 || r.ApprovalTrust != "" {
+		if len(r.ApprovalDigest) > 0 || len(r.Approvers) > 0 || r.ApprovalTrust != "" || r.ApprovalRule != "" || r.Standing != nil {
 			return errors.New("it names an approval the request did not carry")
 		}
 		return nil
@@ -282,13 +285,19 @@ func checkReceiptApproval(r *pb.ToolReceipt, fq *pb.ForwardedQuery) error {
 	want, err := ApprovalDigest(ApprovalSubject{
 		Source: fq.Source, Tool: fq.Tool, Params: fq.ParamsJson, Precondition: fq.Precondition,
 		ManifestDigest: fq.ManifestDigest, Origin: fq.Origin, Actor: fq.Actor, ToolID: fq.QueryId,
-		ExpiresAt: time.Unix(a.ExpiresAtUnix, 0),
+		ExpiresAt: time.Unix(a.ExpiresAtUnix, 0), Binding: bindingOf(fq),
 	})
 	if err != nil || subtle.ConstantTimeCompare(want, r.ApprovalDigest) != 1 {
 		return errors.New("it names another approval than the one sent")
 	}
 	if r.ApprovalTrust != ApprovalTrustMarmot {
 		return fmt.Errorf("it trusted the approval as %q, not as Marmot-signed", r.ApprovalTrust)
+	}
+	if r.ApprovalRule != a.Rule {
+		return errors.New("it names another approval rule than the one sent")
+	}
+	if !gproto.Equal(r.Standing, a.Standing) {
+		return errors.New("it names another standing approval than the one sent")
 	}
 	// The receipt must name exactly the people the approval named, so the record of who approved is the runner's as well as Marmot's.
 	if len(r.Approvers) != len(a.Approvers) {
@@ -328,5 +337,5 @@ func fillToolReceipt(out *ToolReceipt, r *pb.ToolReceipt) {
 	for _, a := range r.Approvers {
 		out.Approvers = append(out.Approvers, ReceiptApprover{UserID: a.UserId, Name: a.Name, ApprovedAt: time.Unix(a.ApprovedAtUnix, 0).UTC()})
 	}
-	out.ApprovalTrust = r.ApprovalTrust
+	out.ApprovalTrust, out.ApprovalRule, out.Standing = r.ApprovalTrust, r.ApprovalRule, standingOf(r.Standing)
 }

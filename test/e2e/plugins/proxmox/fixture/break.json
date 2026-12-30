@@ -1,0 +1,7 @@
+{
+  "/nodes/pve1/qemu/101/config": {
+    "name": "docker",
+    "memory": "2048",
+    "scsi0": "local-zfs:vm-101-disk-0,size=32G"
+  }
+}

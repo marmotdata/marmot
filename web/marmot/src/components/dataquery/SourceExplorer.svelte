@@ -69,11 +69,15 @@
 			id: `t:${source}:${table.mrn}`,
 			label: table.name,
 			icon: table.type === 'View' ? 'visibility' : 'table',
-			// The size the catalog last saw, so the biggest tables stand out before anyone queries them
-			secondary: table.row_count != null ? formatRowCount(table.row_count) : undefined,
+			// Which one to take instead, or else the size the catalog last saw, so the biggest tables stand out before anyone queries them
+			secondary: table.replaced?.confirmed
+				? m.discover_result_replaced({ name: table.replaced.name })
+				: table.row_count != null
+					? formatRowCount(table.row_count)
+					: undefined,
 			secondaryMono: false,
 			hasChildren: !!table.asset_id,
-			badges: pii ? [{ label: 'PII', variant: 'pii' }] : undefined,
+			badges: pii ? [{ label: m.discover_blade_personal_data(), variant: 'pii' }] : undefined,
 			data: { kind: 'table', source, table } satisfies Entry
 		};
 	}
@@ -158,6 +162,29 @@
 		} else if (entry.kind === 'column') onInsert(entry.name);
 	}
 
+	let alike = $state<QuerySourceTable[]>([]);
+	let asked: ReturnType<typeof setTimeout> | undefined;
+	let asking = 0;
+
+	// The tree filters what it has loaded, so when none of it matches the source is asked for tables spelt like the filter
+	function filterBy(value: string) {
+		clearTimeout(asked);
+		alike = [];
+		const ask = ++asking;
+		const source = active;
+		const q = value.trim();
+		if (q.length < 3 || !source) return;
+		asked = setTimeout(async () => {
+			const has = (n: TreeNode): boolean =>
+				n.label.toLowerCase().includes(q.toLowerCase()) || !!n.children?.some(has);
+			if (nodes.some(has) || Object.values(cache).some((c) => c.some(has))) return;
+			const tables = await listQuerySourceTables(source, { q, limit: 5 }).catch(() => []);
+			if (ask === asking) alike = tables.filter((t) => t.alike);
+		}, 300);
+	}
+
+	$effect(() => () => clearTimeout(asked));
+
 	// A newly active source opens so the tables you are querying are in view; collapsing it afterwards sticks
 	let opened = '';
 	$effect(() => {
@@ -195,8 +222,24 @@
 		onmm-action={(e: CustomEvent<{ action: string; node: TreeNode }>) =>
 			act(e.detail.action, e.detail.node)}
 		onmm-retry={onRetry}
+		onmm-input={(e: CustomEvent<{ value: string }>) => filterBy(e.detail.value)}
 		style="--mm-tree-height: 100%; flex: 1; min-block-size: 0"
 	></mm-tree>
+	{#if alike.length > 0}
+		<div class="mm-stack" role="status">
+			<mm-text variant="caption" tone="secondary">{m.dataquery_explorer_alike()}</mm-text>
+			{#each alike as table (table.mrn)}
+				<mm-button
+					size="sm"
+					variant="ghost"
+					icon={table.type === 'View' ? 'visibility' : 'table'}
+					onclick={() => activate(tableNode(active, table))}
+				>
+					{qualifiedName(table)}
+				</mm-button>
+			{/each}
+		</div>
+	{/if}
 	{#if sources.length < total}
 		<mm-button size="sm" variant="ghost" icon="expand-more" onclick={onMore}>
 			{m.dataquery_explorer_more({ count: formatNumber(total - sources.length) })}

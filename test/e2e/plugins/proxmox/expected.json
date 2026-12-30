@@ -1,0 +1,338 @@
+{
+  "plugin": "proxmox",
+  "trace": [
+    "Written from fixture/api.json and the plugin source before the first run. MRNs: assets.go nodeMRN is the node alone, guestMRN is cluster and number, storageMRN is cluster and storage when shared and cluster, node and storage when not",
+    "addNode: version from pveversion, memory in bytes as Proxmox gives it",
+    "addStorages: nas is one asset for both nodes with one CONTAINS from each; local-zfs is one per node, with the node in its name; server and export from /storage, and path only without a server",
+    "addGuests: in_backup_job is false for what not-backed-up lists and absent for a template; cpus is cores times sockets, each 1 when unset, and absent for a container without cores",
+    "guest.go: the cloud-init drive is a CD drive and left out; only addresses of the guest's own network card are kept; 105's disk name starts with base-9000, so it is a clone of 9000",
+    "linkDocker: 101 has the agent's host name and 102 its configured one, both sent as edges to a Docker host nothing describes at first; the test then adds the host media and the edge lands",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/node/proxmox@${ZONE}/pve1",
+      "type": "Node",
+      "name": "pve1",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cluster": "home",
+        "version": "9.3.1",
+        "cpu_model": "Intel(R) N100",
+        "cpus": 4,
+        "memory_bytes": 16777216000,
+        "hostname": "pve1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/node/proxmox@${ZONE}/pve2",
+      "type": "Node",
+      "name": "pve2",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cluster": "home",
+        "version": "9.3.1",
+        "cpu_model": "Intel(R) N100",
+        "cpus": 4,
+        "memory_bytes": 16777216000,
+        "hostname": "pve2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/storage/proxmox@${ZONE}/home.nas",
+      "type": "Storage",
+      "name": "nas",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "storage_type": "nfs",
+        "content": [
+          "backup",
+          "iso"
+        ],
+        "shared": true,
+        "nodes": [
+          "pve1",
+          "pve2"
+        ],
+        "server": "192.0.2.5",
+        "remote_path": "/mnt/tank/pve"
+      }
+    },
+    {
+      "mrn": "mrn://asset/storage/proxmox@${ZONE}/home.pve1.local-zfs",
+      "type": "Storage",
+      "name": "local-zfs (pve1)",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "storage_type": "zfspool",
+        "content": [
+          "images",
+          "rootdir"
+        ],
+        "shared": false,
+        "nodes": [
+          "pve1"
+        ],
+        "path": "rpool/data"
+      }
+    },
+    {
+      "mrn": "mrn://asset/storage/proxmox@${ZONE}/home.pve2.local-zfs",
+      "type": "Storage",
+      "name": "local-zfs (pve2)",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "storage_type": "zfspool",
+        "content": [
+          "images",
+          "rootdir"
+        ],
+        "shared": false,
+        "nodes": [
+          "pve2"
+        ],
+        "path": "rpool/data"
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.101",
+      "type": "Virtual Machine",
+      "name": "docker",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vmid": 101,
+        "node": "pve1",
+        "state": "running",
+        "start_at_boot": true,
+        "template": false,
+        "os_type": "l26",
+        "cpus": 2,
+        "memory_mib": 4096,
+        "disks": [
+          "scsi0: local-zfs:vm-101-disk-0, 32G"
+        ],
+        "hostname": "media",
+        "addresses": [
+          "192.0.2.21"
+        ],
+        "guest_agent": true,
+        "proxmox_tags": [
+          "docker",
+          "media"
+        ],
+        "in_backup_job": true,
+        "protected": false,
+        "high_availability": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/lxc-container/proxmox@${ZONE}/home.102",
+      "type": "LXC Container",
+      "name": "dns",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vmid": 102,
+        "node": "pve1",
+        "state": "running",
+        "start_at_boot": false,
+        "template": false,
+        "os_type": "debian",
+        "memory_mib": 512,
+        "disks": [
+          "rootfs: local-zfs:subvol-102-disk-0, 8G"
+        ],
+        "hostname": "dns",
+        "addresses": [
+          "192.0.2.22"
+        ],
+        "unprivileged": true,
+        "in_backup_job": true,
+        "protected": false,
+        "high_availability": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.105",
+      "type": "Virtual Machine",
+      "name": "test",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vmid": 105,
+        "node": "pve2",
+        "state": "stopped",
+        "start_at_boot": false,
+        "template": false,
+        "cloned_from": [
+          9000
+        ],
+        "os_type": "l26",
+        "cpus": 1,
+        "disks": [
+          "scsi0: local-zfs:base-9000-disk-0/vm-105-disk-0, 10G"
+        ],
+        "guest_agent": true,
+        "in_backup_job": false,
+        "protected": false,
+        "high_availability": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.9000",
+      "type": "Virtual Machine",
+      "name": "debian",
+      "providers": [
+        "Proxmox"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "vmid": 9000,
+        "node": "pve2",
+        "state": "stopped",
+        "start_at_boot": false,
+        "template": true,
+        "os_type": "l26",
+        "cpus": 1,
+        "disks": [
+          "scsi0: local-zfs:base-9000-disk-0, 10G"
+        ],
+        "guest_agent": true,
+        "protected": false,
+        "high_availability": false
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve1",
+      "target": "mrn://asset/storage/proxmox@${ZONE}/home.nas",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve2",
+      "target": "mrn://asset/storage/proxmox@${ZONE}/home.nas",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve1",
+      "target": "mrn://asset/storage/proxmox@${ZONE}/home.pve1.local-zfs",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve2",
+      "target": "mrn://asset/storage/proxmox@${ZONE}/home.pve2.local-zfs",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve1",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.101",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve1",
+      "target": "mrn://asset/lxc-container/proxmox@${ZONE}/home.102",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve2",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.105",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/pve2",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.9000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/storage/proxmox@${ZONE}/home.pve1.local-zfs",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.101",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/storage/proxmox@${ZONE}/home.pve1.local-zfs",
+      "target": "mrn://asset/lxc-container/proxmox@${ZONE}/home.102",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/storage/proxmox@${ZONE}/home.pve2.local-zfs",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.105",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/storage/proxmox@${ZONE}/home.pve2.local-zfs",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.9000",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.9000",
+      "target": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.105",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/virtual-machine/proxmox@${ZONE}/home.101",
+      "target": "mrn://asset/host/docker@${ZONE}/media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lxc-container/proxmox@${ZONE}/home.102",
+      "target": "mrn://asset/host/docker@${ZONE}/dns",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 13
+  }
+}

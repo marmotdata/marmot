@@ -81,6 +81,12 @@ func TestTimescale(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Queries run in tsshop, the only database with tables of its own, without a setting that says so.
+	q := c.CreateQueryable(t, "timescale", map[string]any{"host": "127.0.0.1", "port": portNum, "user": "catalog_reader", "password": "reader", "ssl_mode": "disable", "zone": zone})
+	if got, failure := c.Query(t, q.Name, "SELECT count(*) > 0 FROM devices"); got != "[[true]]" {
+		t.Errorf("a query with no database set answered %q %s, want [[true]]", got, failure)
+	}
+
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 

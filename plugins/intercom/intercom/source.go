@@ -45,7 +45,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it to an OAuth access token from the Intercom connection before every run.
-	Token string `json:"token,omitempty" label:"Access token" description:"An Intercom access token, from the Authentication page of an app in the Intercom Developer Hub." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Access token" description:"An Intercom access token, from the Authentication page of an app in the Intercom Developer Hub. It reads the whole workspace, and everyone who can view assets in Marmot can see what is read with it, except articles for a chosen audience." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Intercom" stores. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Intercom connection" description:"Set by Marmot when the pipeline is connected to Intercom." hidden:"true" sensitive:"true"`
 	Region     string `json:"region,omitempty" label:"Region" description:"The Intercom region your workspace is hosted in: us, eu or au." validate:"omitempty,oneof=us eu au" default:"us"`
@@ -61,7 +61,9 @@ type Config struct {
 	IncludeTicketTypes            bool     `json:"include_ticket_types" group:"Discovery" label:"Ticket types" description:"Catalog ticket types, with their attributes as columns." default:"true"`
 	IncludeArchived               bool     `json:"include_archived" group:"Discovery" label:"Archived items" description:"Also catalog archived ticket types, ticket type attributes and conversation data attributes." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them."`
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Articles only some may see" description:"Also catalog the articles that only a chosen audience may see, and open the texts of those Intercom names no audience for. Everyone who can view assets in Marmot then sees them, and the tools read them." default:"false"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -83,7 +85,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "intercom",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A help center's collections and articles are paged lists, and each kind of configuration is one more call.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
@@ -260,19 +262,22 @@ type (
 		Name string `json:"name"`
 	}
 	article struct {
-		ID            flexID  `json:"id"`
-		Title         string  `json:"title"`
-		Description   *string `json:"description"`
-		Body          *string `json:"body"`
-		AuthorID      flexID  `json:"author_id"`
-		State         string  `json:"state"`
-		CreatedAt     int64   `json:"created_at"`
-		UpdatedAt     int64   `json:"updated_at"`
-		URL           *string `json:"url"`
-		ParentID      flexID  `json:"parent_id"`
-		ParentType    *string `json:"parent_type"`
-		DefaultLocale string  `json:"default_locale"`
-		Tags          tagList `json:"tags"`
+		ID          flexID  `json:"id"`
+		Title       string  `json:"title"`
+		Description *string `json:"description"`
+		Body        *string `json:"body"`
+		AuthorID    flexID  `json:"author_id"`
+		State       string  `json:"state"`
+		CreatedAt   int64   `json:"created_at"`
+		UpdatedAt   int64   `json:"updated_at"`
+		URL         *string `json:"url"`
+		// ParentID and ParentType are sent by apiVersion; audienceVersion sends ParentIDs and HelpCenterAudience in their place.
+		ParentID           flexID   `json:"parent_id"`
+		ParentType         *string  `json:"parent_type"`
+		ParentIDs          []flexID `json:"parent_ids"`
+		HelpCenterAudience *string  `json:"help_center_audience"`
+		DefaultLocale      string   `json:"default_locale"`
+		Tags               tagList  `json:"tags"`
 	}
 	team struct {
 		ID                 flexID   `json:"id"`
@@ -457,7 +462,7 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 	if err != nil {
 		return fmt.Errorf("listing Intercom help center collections: %w", err)
 	}
-	articles, err := listAll[article](ctx, c, "/articles", nil)
+	articles, err := listAll[article](ctx, c.at(audienceVersion), "/articles", nil)
 	if err != nil {
 		return fmt.Errorf("listing Intercom articles: %w", err)
 	}
@@ -544,22 +549,32 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 		}
 	}
 
+	known := map[string]bool{}
+	var restricted []leftOut
 	for _, a := range articles {
 		if a.ID == "" || (a.State != "published" && !b.config.IncludeDrafts) {
 			continue
 		}
-		parent, inCollection := placed[a.ParentID]
-		if a.ParentID != "" && str(a.ParentType) != "" && str(a.ParentType) != "collection" {
-			inCollection = false
+		if a.restricted() && !b.config.IncludeLimited {
+			restricted = append(restricted, leftOut{b.mrn(articleType, a.ID), articleType})
+			continue
 		}
+		var holders []flexID
+		for _, id := range innermost(a.ParentIDs, byID) {
+			if _, ok := placed[id]; ok {
+				holders = append(holders, id)
+			}
+		}
+		inCollection := len(holders) > 0
 		// An article outside the help centers the config names is left out; one in no collection only when every help center is cataloged.
-		if !inCollection && (a.ParentID != "" || len(b.config.HelpCenters) > 0) {
+		if !inCollection && (len(a.ParentIDs) > 0 || len(b.config.HelpCenters) > 0) {
 			continue
 		}
 		m := b.mrn(articleType, a.ID)
 		md := map[string]any{"article_id": string(a.ID), "state": a.State}
 		if inCollection {
-			md["collection_id"] = string(a.ParentID)
+			parent := placed[holders[0]]
+			md["collection_id"] = string(parent.ID)
 			putIf(md, "collection", oneLine(parent.Name))
 			md["help_center_id"] = string(parent.helpCenter)
 			md["help_center"] = centerName(centers[parent.helpCenter])
@@ -582,18 +597,59 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 			md["owners"] = []string{n}
 		}
 		text := htmlToText(str(a.Body))
-		description := firstNonEmpty(oneLine(str(a.Description)), excerpt(text))
+		// A draft is for the teammates who write it, whatever its audience will be.
+		known[m] = str(a.HelpCenterAudience) != "" && a.State == "published"
+		description := oneLine(str(a.Description))
+		if description == "" && (known[m] || b.config.IncludeLimited) {
+			description = excerpt(text)
+		}
 		if !b.add(articleType, firstNonEmpty(oneLine(a.Title), string(a.ID)), m, description, str(a.URL), md, labels) {
 			continue
 		}
-		if inCollection {
-			b.edge(b.collectionMRN(placed, a.ParentID), m, "CONTAINS")
+		for _, id := range holders {
+			b.edge(b.collectionMRN(placed, id), m, "CONTAINS")
 		}
 		if b.config.IncludeContent && text != "" {
 			b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(text, maxDocBytes), Source: provider})
 		}
 	}
+	sayWhoMaySee(b.result, b.config.IncludeLimited, func(mrn string) string {
+		if known[mrn] {
+			return ""
+		}
+		return closedReason
+	})
+	letGo(ctx, b.result, restricted)
+	if len(restricted) > 0 {
+		log.Warn().Int("articles", len(restricted)).Msg("Left out the articles only a chosen audience may see")
+	}
 	return nil
+}
+
+// openAudiences are the audiences of an article that are not one somebody chose the members of.
+var openAudiences = []string{"", "everyone", "all_users", "all_visitors", "all_leads", "all_visitors_and_leads"}
+
+// restricted reports whether only a chosen audience may see an article. An audience the plugin does not know counts as one; none set does not.
+func (a *article) restricted() bool {
+	return a.HelpCenterAudience != nil && !slices.Contains(openAudiences, *a.HelpCenterAudience)
+}
+
+// innermost drops from an article's parents those that hold another of them, since Intercom may list a section together with the collections around it.
+func innermost(parents []flexID, byID map[flexID]collection) []flexID {
+	around := map[flexID]bool{}
+	for _, id := range parents {
+		seen := map[flexID]bool{id: true}
+		for up := byID[id].ParentID; up != "" && !seen[up]; up = byID[up].ParentID {
+			seen[up], around[up] = true, true
+		}
+	}
+	var out []flexID
+	for _, id := range parents {
+		if !around[id] && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // rootOf follows a collection's parents to the top-level collection it sits under. It fails for a parent Intercom did not return or a chain that loops.

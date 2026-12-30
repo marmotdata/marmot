@@ -22,8 +22,10 @@
 		outcomeReasonLabel,
 		outcomeState,
 		subjectParts,
-		workspaceHref
+		workspaceHref,
+		resourcesRead
 	} from '#lib/dataquery/format.ts';
+	import { containedName, partitionName } from '#lib/lineage/names.ts';
 	import type { QueryRecord } from '#lib/dataquery/types.ts';
 
 	interface Props {
@@ -35,7 +37,7 @@
 
 	let { queryId, onClose, onOpen }: Props = $props();
 
-	const canQuery = auth.hasPermission('assets', 'query');
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
 
 	let query = $state<QueryRecord | null>(null);
 	let loading = $state(true);
@@ -63,19 +65,26 @@
 		name: string;
 		wholeSource: boolean;
 		href: string;
+		partitions: string;
+	}
+
+	// A few are named, so that a query of two months says which; more are counted
+	function partitionsRead(mrns: string[] = []): string {
+		if (mrns.length > 6) return containedName(mrns.length, 'partition');
+		return mrns.map(partitionName).join(', ');
 	}
 
 	let who = $derived(query ? subjectParts(query.audit_subject) : null);
 	let outcome = $derived(query ? outcomeState(query) : 'allowed');
 	let duration = $derived(query ? durationMs(query) : undefined);
 	let tables = $derived<TableRow[]>(
-		(query?.referenced_mrns ?? []).map((mrn) => {
-			const context = query?.context?.find((c) => c.mrn === mrn);
+		(query ? resourcesRead(query) : []).map(({ mrn, context }) => {
 			const route = context?.asset_id ? assetRouteParams(mrn) : null;
 			return {
 				mrn,
 				name: context?.name || mrnShortName(mrn) || mrn,
 				wholeSource: mrn.startsWith('mrn://source/'),
+				partitions: partitionsRead(context?.partitions),
 				href: route ? resolve('/discover/[type]/[service]/[name]', route) : ''
 			};
 		})
@@ -178,7 +187,10 @@
 				{:else}
 					<mm-list dense aria-label={m.dataquery_detail_what_it_read()}>
 						{#each tables as table (table.mrn)}
-							<mm-list-item href={table.href || undefined}>
+							<mm-list-item
+								href={table.href || undefined}
+								secondary={table.partitions || undefined}
+							>
 								{table.wholeSource
 									? m.dataquery_detail_whole_source({ source: query.source_name })
 									: table.name}

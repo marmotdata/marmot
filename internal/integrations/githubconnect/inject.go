@@ -17,12 +17,28 @@ const (
 	mask = "********"
 	// baseURLKey is the plugin's API URL setting.
 	baseURLKey = "base_url"
+	// ownerKey is the plugin's setting for the user or organisation it reads.
+	ownerKey = "owner"
 	// appSlugKey tells the plugin which App's bot it writes as, so it only ever deletes its own comments. Only Marmot sets it, alongside a token it minted.
 	appSlugKey = "app_slug"
 )
 
 // githubAPI lists the only base_url values a connection's token may be sent to. GitHub Apps connected here live on github.com, so their tokens are only good there; anything else would let whoever can edit or test a pipeline send a token minted from someone else's connection to a server of their own. Exact strings, not parsed URLs, so nothing can be smuggled past a parser.
 var githubAPI = map[string]bool{"": true, "https://api.github.com": true, "https://api.github.com/": true}
+
+var errOtherAPI = errors.New("a pipeline connected with Connect to GitHub only talks to api.github.com; clear the API URL, or use an access token for GitHub Enterprise Server")
+
+// talksToGitHub reports whether a connection's token may be sent where config says. Every reserved key is matched in each spelling the plugin would read as it (see configKeys), or one Marmot does not see could win.
+func talksToGitHub(config map[string]any) bool {
+	for _, k := range configKeys(config, baseURLKey) {
+		if base := config[k]; base != nil {
+			if s, ok := base.(string); !ok || !githubAPI[s] {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // ErrNotConfigured is returned for a config with a connection that no provider on this server issued.
 var ErrNotConfigured = errors.New("this pipeline is connected with Connect to GitHub, but this Marmot cannot use the connection; connect to GitHub again or set an access token")
@@ -82,14 +98,8 @@ func (i *Injector) InjectConnection(ctx context.Context, config map[string]any, 
 	if grant == mask {
 		return nil, errors.New("the GitHub connection was not restored from the saved pipeline; connect to GitHub again")
 	}
-	// Every reserved key is matched in each spelling the plugin would read as it (see configKeys), or one Marmot does not see could win.
-	for _, k := range configKeys(config, baseURLKey) {
-		if base := config[k]; base != nil {
-			s, ok := base.(string)
-			if !ok || !githubAPI[s] {
-				return nil, errors.New("a pipeline connected with Connect to GitHub only talks to api.github.com; clear the API URL, or use an access token for GitHub Enterprise Server")
-			}
-		}
+	if !talksToGitHub(config) {
+		return nil, errOtherAPI
 	}
 	if i == nil || i.minter == nil {
 		return nil, ErrNotConfigured

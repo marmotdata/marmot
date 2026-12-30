@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/index"
 	"github.com/marmotdata/marmot/internal/plugin/install"
@@ -336,6 +337,21 @@ func TestCommunityBlocksAreHandedOverAfterVerify(t *testing.T) {
 		other.OnCommunityBlocks(func(_ context.Context, b *index.CommunityBlocks) { seen = b })
 		require.NoError(t, other.Load(context.Background()))
 		assert.Equal(t, blocks, seen)
+	})
+
+	t.Run("an index whose hand-over broke is handed over again", func(t *testing.T) {
+		other, err := New(Config{DB: h.m.cfg.DB, IndexEnabled: true, Keys: h.m.keys})
+		require.NoError(t, err)
+		calls := 0
+		other.OnCommunityBlocks(func(context.Context, *index.CommunityBlocks) {
+			if calls++; calls == 1 {
+				panic("blocks")
+			}
+		})
+		load := func() error { return other.Load(context.Background()) }
+		require.ErrorIs(t, fault.Try(nil, "Loading failed", load), fault.Err)
+		require.NoError(t, other.refreshIndex(context.Background()))
+		assert.Equal(t, 2, calls)
 	})
 
 	t.Run("the same index is not handed over twice", func(t *testing.T) {

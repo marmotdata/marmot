@@ -18,6 +18,9 @@
           "state": {
             "equalTo": "opened"
           },
+          "confidential": {
+            "equalTo": "false"
+          },
           "order_by": {
             "equalTo": "updated_at"
           },

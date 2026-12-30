@@ -229,9 +229,10 @@ func (s *Source) discoverInstance(ctx context.Context, instance instanceDetail) 
 	for _, table := range tables {
 		asset, stats, err := s.tableAsset(ctx, adminClient, dataClient, instance, table)
 		if err != nil {
-			// A table that cannot be read should not lose its neighbours.
-			log.Warn().Err(err).Str("instance", instance.ID).Str("table", table).Msg("Failed to discover table")
-			continue
+			// A table that cannot be read should not lose its neighbours, and Bigtable lists it, so it stays by its name.
+			log.Warn().Err(err).Str("instance", instance.ID).Str("table", table).Msg("Failed to read table, cataloguing its name only")
+			listed := s.listedTable(instance.ID, table)
+			asset, stats = &listed, nil
 		}
 
 		assets = append(assets, *asset)
@@ -633,4 +634,16 @@ func storageTypeText(storageType bt.StorageType) string {
 		return "HDD"
 	}
 	return "SSD"
+}
+
+// listedTable is a table the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTable(instance, table string) pluginsdk.Asset {
+	mrnValue := assetMRN(s.config, "Table", instance, table)
+	return pluginsdk.Asset{
+		Name:      &table,
+		MRN:       &mrnValue,
+		Type:      "Table",
+		Providers: []string{provider},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }

@@ -1,0 +1,54 @@
+# g01 NOT of IS FALSE, so no join
+SELECT k.id FROM tickets k JOIN stations s ON NOT ((k.from_code = s.code) IS FALSE)
+# g02 NOT EXISTS beside a join
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id WHERE NOT EXISTS (SELECT 1 FROM stops s WHERE s.train_id = t.id AND s.status = 'late') AND l.colour = 'red'
+= join lines(id) = trains(line_id)
+= join stops(train_id) = trains(id)
+= cond lines.colour = 'red'
+# g03 not to the same as false
+SELECT k.id FROM tickets k JOIN stations s ON NOT ((k.from_code = s.code) <=> FALSE)
+# g04 a list that is not true
+SELECT id FROM tickets WHERE (fare IN ('first', 'second')) IS NOT TRUE
+# g05 NOT of a list that is true
+SELECT id FROM tickets WHERE NOT ((fare IN ('first', 'second')) IS TRUE)
+# g06 the same as a value
+SELECT k.id FROM tickets k JOIN trains t ON t.id <=> k.train_id WHERE k.fare <=> 'first' AND k.sold_at <=> NULL
+= join tickets(train_id) = trains(id)
+= cond tickets.fare = 'first'
+= cond tickets.sold_at IS NULL
+# g07 not the same as nothing, behind a left join
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE NOT (k.id <=> NULL)
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+? cond tickets.id IS NOT NULL
+# g08 NOT IN, and IN that is not true
+SELECT id FROM tickets WHERE (from_code IN (SELECT code FROM stations WHERE kind = 'halt')) IS NOT TRUE AND to_code NOT IN (SELECT code FROM stations WHERE country = 'GB')
+= join stations(code) = tickets(to_code)
+? join stations(code) = tickets(from_code)
+# g09 casts with a set of characters
+SELECT k.id FROM tickets k JOIN passengers p ON cast(p.id AS char) = k.ref JOIN stations s ON cast(s.code AS char(3)) = k.from_code
+= join passengers(id) = tickets(ref) converted
+= join stations(code) = tickets(from_code) converted
+# g10 the last of each, and the line
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id JOIN LATERAL (SELECT s.status, s.station_code FROM stops s WHERE s.train_id = t.id ORDER BY s.seq DESC LIMIT 1) x ON x.status = 'late' JOIN stations st ON st.code = x.station_code
+= join lines(id) = trains(line_id)
+= join stops(train_id) = trains(id)
+= join stations(code) = stops(station_code)
+# g11 a query over both that ties them
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id JOIN LATERAL (SELECT t.number AS a, l.label AS b) v ON v.a = v.b
+= join lines(id) = trains(line_id) more
+# g12 CASE and IF round EXISTS
+SELECT p.id FROM passengers p WHERE IF(EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first'), 0, 1) AND CASE WHEN EXISTS (SELECT 1 FROM crew c WHERE c.id = p.id AND c.role = 'chief') THEN 0 ELSE 1 END
+= join passengers(id) = tickets(passenger_id)
+= join crew(id) = passengers(id)
+# g13 count that must be none, nought first
+SELECT p.id FROM passengers p WHERE 0 = (SELECT count(*) FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first')
+= join passengers(id) = tickets(passenger_id)
+? cond tickets.fare = 'first'
+# g14 count that must be more than none
+SELECT p.id FROM passengers p WHERE (SELECT count(*) FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') > 0
+= join passengers(id) = tickets(passenger_id)
+= cond tickets.fare = 'first'
+# g15 yes and no with NULL
+SELECT id FROM `lines` WHERE NOT (is_active IS TRUE) AND (is_active = 1) IS NOT TRUE
+? cond lines.is_active IS NOT TRUE

@@ -144,3 +144,22 @@ func TestFetchSampleDataQuotesForDialect(t *testing.T) {
 	}})
 	assert.ErrorContains(t, err, "outside")
 }
+
+func TestReadOnlyStatementRefusesACommentThatMayEndEarlier(t *testing.T) {
+	_, err := readOnlyStatement("SELECT 1 --'\r, 2 AS b --'")
+	assert.ErrorIs(t, err, errReadOnly)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\nFROM t")
+	assert.NoError(t, err)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\n; DROP TABLE t")
+	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestReadOnlyStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool {
+		_, err := readOnlyStatement(statement)
+		return err != nil
+	}
+	refusesEveryVariation(t, googleSyntax, refused, "select 'it\\'s' , \"x'y\" , '''a'b''' ; drop table t", "with a as ( select # ) insert into t select * from a", "@ { a = # } delete from t where a = #", "select # from t union update t set a = #", "call p ( )")
+	refusesEveryVariation(t, postgresSyntax, refused, "select 'a\\' , e'it\\'s' , \"x'y\" , $a$'$a$ ; drop table t", "with a as ( select # ) insert into t select * from a", "select # from t union delete from t", "create table t ( a int )")
+	refusesNothingEveryday(t, refused, `SELECT 'C:\'`, "SELECT 1 # it's one", `SELECT 'it\'s', "it's", '''it's'''`, "SELECT $$it's$$, a->>'b' FROM \"it's\"", "@{USE_ADDITIONAL_PARALLELISM=TRUE} SELECT * FROM t@{FORCE_INDEX=idx}", "SELECT `a'b` FROM t")
+}

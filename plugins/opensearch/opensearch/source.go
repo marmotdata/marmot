@@ -26,7 +26,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "opensearch",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "OpenSearch",
 		Description:   "Discover indices, data streams, and aliases from OpenSearch clusters",
 		Icon:          "opensearch",
@@ -101,6 +101,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// answerTimeout is how long the cluster may take to start answering a request, which nothing else limits. It does not count the time the answer takes to arrive, and it is generous because the cluster works the whole answer out before it starts. Tests shorten it.
+var answerTimeout = 60 * time.Second
+
 func (s *Source) initClient() error {
 	// The plugin talks only to the configured addresses, as the v4 client did: node discovery would swap them for the nodes' published addresses, which a cluster behind a load balancer, proxy or managed endpoint does not expose, and the client-side DNS cache would keep a stale address after a managed endpoint moves.
 	cfg := opensearchgo.Config{
@@ -110,10 +113,15 @@ func (s *Source) initClient() error {
 		DiscoverNodesOnStart:  new(false),
 		DiscoverNodesInterval: -1,
 		DNSCacheRefresh:       -1,
+		// The same node is not asked again once it has let the time run out, while another one may still answer.
+		EnableRetryOnTimeout: len(s.config.Addresses) > 1,
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = answerTimeout
+	cfg.Transport = transport
+
 	if s.config.TLSSkipVerify || s.config.CACertPath != "" {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
 		if transport.TLSClientConfig == nil {
 			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
@@ -126,8 +134,6 @@ func (s *Source) initClient() error {
 			}
 			cfg.CACert = cert
 		}
-
-		cfg.Transport = transport
 	}
 
 	// The default request router can only be turned off through the environment; the plugin runs as its own process per call, so setting it here affects nothing else.
@@ -159,6 +165,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
+	var notRead []pluginsdk.NotRead
 
 	clusterName, err := s.getClusterName(ctx)
 	if err != nil {
@@ -178,6 +185,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dsAssets, dsLineages, err := s.discoverDataStreams(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover data streams")
+			notRead = append(notRead, notListed("", "Data Stream", "data streams"))
 		} else {
 			assets = append(assets, dsAssets...)
 			lineages = append(lineages, dsLineages...)
@@ -189,6 +197,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		aliasAssets, aliasLineages, err := s.discoverAliases(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover aliases")
+			notRead = append(notRead, notListed("", "Alias", "aliases"))
 		} else {
 			assets = append(assets, aliasAssets...)
 			lineages = append(lineages, aliasLineages...)
@@ -206,6 +215,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:       assets,
 		Lineage:      lineages,
 		Statistics:   statistics,
+		NotRead:      notRead,
 		ZoneBindings: s.zoneBindings(),
 	}, nil
 }
@@ -254,6 +264,7 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 	var indices []catIndex
 	err := getJSON(ctx, s.client, "/_cat/indices", url.Values{
 		"format": {"json"},
+		"bytes":  {"b"},
 		"h":      {"health,status,index,uuid,pri,rep,docs.count,store.size,creation.date.string"},
 	}, &indices)
 	if err != nil {
@@ -299,10 +310,6 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 		if idx.DocsCount != nil {
 			docsCount = int64(*idx.DocsCount)
 		}
-		var storeSize string
-		if idx.StoreSize != nil {
-			storeSize = *idx.StoreSize
-		}
 
 		metadata := map[string]interface{}{
 			"cluster":       clusterName,
@@ -313,23 +320,20 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 			"shards":        shards,
 			"replicas":      replicas,
 			"docs_count":    docsCount,
-			"store_size":    storeSize,
 			"creation_date": idx.CreationDateString,
 		}
 
 		mrnValue := s.config.AssetMRN("Table", "opensearch", idx.Index)
 		name := idx.Index
-		description := fmt.Sprintf("OpenSearch index %s in cluster %s", idx.Index, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		a := pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Table",
-			Providers:   []string{"OpenSearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Table",
+			Providers: []string{"OpenSearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "OpenSearch",
 				LastSyncAt: time.Now(),
@@ -370,6 +374,10 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 				MetricName: "docs_count",
 				Value:      float64(docsCount),
 			})
+			// The size is no metadata, because it moves as segments merge and would rewrite the asset every time. A closed index has none.
+			if idx.StoreSize != nil {
+				statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(*idx.StoreSize)})
+			}
 		}
 	}
 
@@ -483,17 +491,15 @@ func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([
 
 		mrnValue := s.config.AssetMRN("Data Stream", "opensearch", ds.Name)
 		name := ds.Name
-		description := fmt.Sprintf("OpenSearch data stream %s in cluster %s", ds.Name, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Data Stream",
-			Providers:   []string{"OpenSearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Data Stream",
+			Providers: []string{"OpenSearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "OpenSearch",
 				LastSyncAt: time.Now(),
@@ -573,17 +579,15 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 
 		mrnValue := s.config.AssetMRN("Alias", "opensearch", aliasName)
 		name := aliasName
-		description := fmt.Sprintf("OpenSearch alias %s in cluster %s", aliasName, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Alias",
-			Providers:   []string{"OpenSearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Alias",
+			Providers: []string{"OpenSearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "OpenSearch",
 				LastSyncAt: time.Now(),
@@ -613,15 +617,15 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 
 // catIndex is one row of _cat/indices in JSON format, which gives every column as a string or null.
 type catIndex struct {
-	Health             string  `json:"health"`
-	Status             string  `json:"status"`
-	Index              string  `json:"index"`
-	UUID               string  `json:"uuid"`
-	Primary            *int    `json:"pri,string"`
-	Replica            *int    `json:"rep,string"`
-	DocsCount          *int    `json:"docs.count,string"`
-	CreationDateString string  `json:"creation.date.string"`
-	StoreSize          *string `json:"store.size"`
+	Health             string `json:"health"`
+	Status             string `json:"status"`
+	Index              string `json:"index"`
+	UUID               string `json:"uuid"`
+	Primary            *int   `json:"pri,string"`
+	Replica            *int   `json:"rep,string"`
+	DocsCount          *int   `json:"docs.count,string"`
+	CreationDateString string `json:"creation.date.string"`
+	StoreSize          *int64 `json:"store.size,string"`
 }
 
 // rawRequest is a GET the typed client cannot express, sent through the same client so it keeps the configured addresses, credentials, TLS and retries.

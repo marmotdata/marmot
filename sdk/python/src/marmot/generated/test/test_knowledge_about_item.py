@@ -34,7 +34,12 @@ class TestKnowledgeAboutItem(unittest.TestCase):
         if include_optional:
             return KnowledgeAboutItem(
                 asset_id = '',
+                check_failing = True,
+                confirmed = marmot.generated.models.knowledge_confirmation.KnowledgeConfirmation(
+                    at = '',
+                    by = '', ),
                 effective_from = '',
+                var_field = '',
                 kind = '',
                 mrn = '',
                 name = '',
@@ -44,9 +49,11 @@ class TestKnowledgeAboutItem(unittest.TestCase):
                         name = '',
                         type = '', )
                     ],
+                passed_on = True,
                 relation = '',
                 review_by = '',
                 review_due = True,
+                review_reason = '',
                 rule = marmot.generated.models.knowledge_rule.KnowledgeRule(
                     id = '',
                     matches = 56,
@@ -56,6 +63,7 @@ class TestKnowledgeAboutItem(unittest.TestCase):
                 source = '',
                 state = 'pending',
                 status = '',
+                suggested = True,
                 summary = '',
                 updated_at = '',
                 via = marmot.generated.models.knowledge_asset_ref.KnowledgeAssetRef(

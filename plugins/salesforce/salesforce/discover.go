@@ -31,6 +31,8 @@ type builder struct {
 	objectOrder []string
 	seen        map[string]bool
 	edges       map[string]bool
+	// public holds the MRNs of the articles in the public knowledge base.
+	public map[string]bool
 }
 
 func newBuilder(config *Config, instance *url.URL) *builder {
@@ -41,6 +43,7 @@ func newBuilder(config *Config, instance *url.URL) *builder {
 		objects:  map[string]*objectDescribe{},
 		seen:     map[string]bool{},
 		edges:    map[string]bool{},
+		public:   map[string]bool{},
 	}
 }
 
@@ -159,12 +162,16 @@ func (b *builder) linkRelationships() {
 }
 
 // articleRecord is one row of the Knowledge query.
+// publicField says whether an article is in the public knowledge base, which anyone can read. Field-level security may hide it.
+const publicField = "IsVisibleInPkb"
+
 type articleRecord struct {
 	ID                 string  `json:"Id"`
 	KnowledgeArticleID string  `json:"KnowledgeArticleId"`
 	ArticleNumber      string  `json:"ArticleNumber"`
 	Title              string  `json:"Title"`
 	Summary            *string `json:"Summary"`
+	Public             bool    `json:"IsVisibleInPkb"`
 	URLName            string  `json:"UrlName"`
 	Owner              *struct {
 		Name string `json:"Name"`
@@ -211,6 +218,9 @@ func (b *builder) readKnowledge(ctx context.Context, c *client, global []globalO
 	fields := []string{"Id", "KnowledgeArticleId", "ArticleNumber", "Title", "Summary", "UrlName", "Owner.Name"}
 	if body != "" {
 		fields = append(fields, body)
+	}
+	if d.field(publicField) != nil {
+		fields = append(fields, publicField)
 	}
 	soql := "SELECT " + strings.Join(fields, ", ") +
 		", (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName)" +
@@ -269,10 +279,11 @@ func (b *builder) addArticle(object string, r articleRecord, body string) {
 	}
 	text := plainText(body)
 	description := oneLine(str(r.Summary))
-	if description == "" {
+	if description == "" && (r.Public || b.config.IncludeLimited) {
 		description = excerpt(text, maxDescription)
 	}
 	mrn := b.config.articleMRN(r.KnowledgeArticleID)
+	b.public[mrn] = r.Public
 	if b.add(documentType, name, mrn, description, link, metadata) != nil && text != "" {
 		b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: excerpt(text, maxExcerpt), Source: provider})
 	}

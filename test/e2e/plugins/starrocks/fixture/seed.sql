@@ -1,3 +1,6 @@
+-- StarRocks makes no table on a disk above 95% full unless 100 GB of it is free, however little the test needs: the frontend and the backend each have the limit.
+ADMIN SET FRONTEND CONFIG ("storage_usage_hard_limit_reserve_bytes" = "0");
+UPDATE information_schema.be_configs SET VALUE = "0" WHERE NAME = "storage_flood_stage_left_capacity_bytes";
 CREATE DATABASE shop;
 CREATE TABLE shop.customers (
     id BIGINT NOT NULL COMMENT 'Customer key',

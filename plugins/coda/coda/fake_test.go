@@ -46,6 +46,8 @@ type fake struct {
 	columns map[string][]map[string]any
 	rows    map[string][]map[string]any
 	texts   map[string]string
+	// shared holds each doc's sharing list. A doc without one is shared with its workspace.
+	shared map[string][]map[string]any
 	// exportPolls is how many polls an export answers inProgress before it completes.
 	exportPolls int
 	exports     map[string]int
@@ -291,6 +293,12 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		codaError(w, http.StatusNotFound, "Not Found")
+	case r.Method == http.MethodGet && len(p) == 4 && p[2] == "acl" && p[3] == "permissions":
+		perms, ok := f.shared[p[1]]
+		if !ok {
+			perms = withWorkspace
+		}
+		f.listing(w, r, perms)
 	case r.Method == http.MethodGet && len(p) == 3 && p[2] == "pages":
 		f.listing(w, r, f.pages[p[1]])
 	case r.Method == http.MethodPost && len(p) == 5 && p[2] == "pages" && p[4] == "export":
@@ -415,6 +423,15 @@ func (f *fake) serveRow(w http.ResponseWriter, r *http.Request, key, rowID strin
 		writeJSON(w, http.StatusAccepted, map[string]any{"requestId": f.mutation(), "id": rowID})
 	}
 }
+
+func grant(access string, principal map[string]any) map[string]any {
+	return map[string]any{"id": "AclXyz", "access": access, "principal": principal}
+}
+
+var (
+	withPaula     = []map[string]any{grant("write", map[string]any{"type": "email", "email": "paula-trap@private.example"}), grant("readonly", map[string]any{"type": "internalAccess", "internalAccessType": "support"})}
+	withWorkspace = append([]map[string]any{grant("write", map[string]any{"type": "workspace", "workspaceId": "ws-Acme1"})}, withPaula...)
+)
 
 func codeOf(err error) string {
 	return status.Code(err).String()

@@ -52,6 +52,7 @@ class TestListPluginsResponse(unittest.TestCase):
                             ''
                             ],
                         category = '',
+                        checks_tables = True,
                         config_spec = [
                             marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                                 default = null,
@@ -124,7 +125,7 @@ class TestListPluginsResponse(unittest.TestCase):
                             ],
                         icon = '',
                         id = '',
-                        identity_scope = null,
+                        identity_scope = '',
                         marmot_version = '',
                         name = '',
                         origin = 'core',
@@ -173,6 +174,7 @@ class TestListPluginsResponse(unittest.TestCase):
                                         required = True,
                                         type = 'string', )
                                     ],
+                                path = '',
                                 reversibility = 'reversible',
                                 risk = 0,
                                 targets = [

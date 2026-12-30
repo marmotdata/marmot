@@ -5,8 +5,11 @@ import (
 	"errors"
 	"net/http"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/rs/zerolog/log"
 )
 
@@ -60,11 +63,11 @@ func (h *Handler) addTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, updated)
+	common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, updated)[0])
 }
 
 // @Summary Remove tag from asset
-// @Description Remove a tag from an existing asset
+// @Description Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -95,7 +98,11 @@ func (h *Handler) removeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.assetService.RemoveTag(r.Context(), id, input.Tag)
+	take := h.assetService.RemoveTag
+	if h.inPerson(r) {
+		take = h.assetService.TakeTagOff
+	}
+	updated, err := take(r.Context(), id, input.Tag)
 	if err != nil {
 		switch {
 		case errors.Is(err, asset.ErrAssetNotFound):
@@ -107,7 +114,14 @@ func (h *Handler) removeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, updated)
+	common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, updated)[0])
+}
+
+// inPerson reports whether a person makes the request with their own sign-in, and not an API key, an app or Ask Marmot with it.
+func (h *Handler) inPerson(r *http.Request) bool {
+	who, _ := common.PrincipalFromContext(r.Context())
+	cred, _ := common.CredentialFromContext(r.Context())
+	return !common.IsVisitor(who) && who.Type() == auth.PrincipalTypeUser && cred.Type == auth.CredentialSession && !origin.IsAssistant(r.Context()) && !apiauth.IssuedToApp(r, h.authService)
 }
 
 // @Summary Get tag suggestions

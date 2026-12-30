@@ -6,6 +6,7 @@ import { holdsAtRoot, type MyAccess } from '#lib/iam/myAccess.ts';
 import { visibleItems } from '#lib/settings/sections.ts';
 import { listServiceAccounts, listAPIKeys } from '#lib/serviceaccounts/api.ts';
 import type { ServiceAccount } from '#lib/serviceaccounts/types.ts';
+import { getLocalRunner } from '#lib/changes/api.ts';
 import { getSignInSettings, listGroupMappings, listSSOProviders } from '#lib/sso/api.ts';
 
 // The things an administrator should look at: what has already broken and what is about to. The Settings overview lists them and the gear in the top bar counts them, so both read from these checks and cannot disagree.
@@ -132,6 +133,48 @@ async function unmappedTeamRows(): Promise<Attention[]> {
 	];
 }
 
+const RUNNER_STOPPED = new Set(['needs_encryption_key', 'policy_invalid', 'pooler']);
+
+// A fault in the runner's record is kept for good, so it counts for a week and stays on the Plugins page after that
+async function runnerRows(now: number): Promise<Attention[]> {
+	const runner = await getLocalRunner();
+	const row = {
+		tone: 'danger' as const,
+		pill: m.settings_attention_pill_failed(),
+		action: m.settings_attention_action_open_tools(),
+		href: '/settings/plugins?tab=tools'
+	};
+	const rows: Attention[] = [];
+	if (RUNNER_STOPPED.has(runner.status)) {
+		rows.push({
+			...row,
+			id: 'runner-stopped',
+			title: m.settings_attention_runner_stopped(),
+			detail: runner.message
+		});
+	}
+	for (const [i, p] of runner.problems.entries()) {
+		rows.push({
+			...row,
+			id: `runner-problem-${i}`,
+			title: m.settings_attention_runner_problem({ name: p.pipeline }),
+			detail: p.message
+		});
+	}
+	const fault = runner.audit_faults.findLast(
+		(f) => now - new Date(f.found).getTime() < 7 * 24 * 3_600_000
+	);
+	if (fault) {
+		rows.push({
+			...row,
+			id: 'runner-fault',
+			title: m.settings_attention_runner_fault(),
+			detail: m.settings_attention_runner_fault_detail({ when: relative(fault.found) })
+		});
+	}
+	return rows;
+}
+
 /** The checks the caller may run. Pass the service account list when it has already been asked for, so it is not fetched twice. */
 export function attentionChecks(
 	access: MyAccess,
@@ -147,6 +190,7 @@ export function attentionChecks(
 	if (holdsAtRoot(access, 'ingestion:view') || holdsAtRoot(access, 'ingestion:manage')) {
 		checks.push(pipelineRows);
 	}
+	if (holdsAtRoot(access, 'tool:manage')) checks.push(() => runnerRows(now));
 	if (visible.has('authentication')) {
 		checks.push(ssoRows, unmappedTeamRows);
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -45,6 +46,9 @@ type pluginLoadState interface {
 	Done() <-chan struct{}
 }
 
+// maxStatement is how many bytes a statement may have. A plugin plans it in a process of its own, which a list of values without end can bring down.
+const maxStatement = 256 << 10
+
 // Clients that run queries, recorded on each query.
 const (
 	ClientAPI = "api"
@@ -52,6 +56,10 @@ const (
 	ClientCLI = "cli"
 	// ClientEditor is a query run from the web UI's query editors.
 	ClientEditor = "editor"
+	// ClientAssistant is a query Ask Marmot ran for the person it was talking to. It reaches the data through the MCP tools, but no AI client of the person's has connected.
+	ClientAssistant = "assistant"
+	// ClientPage is a query Marmot ran to make or refresh a page for its owner.
+	ClientPage = "page"
 )
 
 // QueryRunner dispatches plan and execute calls to long-running plugin
@@ -79,6 +87,8 @@ type Source struct {
 	// Served is set when a plugin running outside Marmot answers this source's queries; Marmot then holds no usable config for it.
 	Served bool           `json:"served"`
 	Config map[string]any `json:"-"`
+	// CheckTables lets Marmot measure the source's tables by itself (see Checks).
+	CheckTables bool `json:"-"`
 
 	// Activity, filled in when sources are listed.
 	TableCount      int        `json:"table_count"`
@@ -92,6 +102,33 @@ type Source struct {
 type SourceProvider interface {
 	ListQueryableSources(ctx context.Context, search string, limit, offset int) ([]*Source, int, error)
 	GetQueryableSource(ctx context.Context, name string) (*Source, error)
+}
+
+// Explainer is a SourceProvider that can say why a source answers no queries, in words principal may hear. err is what stopped the query. It returns nil when it knows no better reason, and a reason that matches ErrSourceNotFound or ErrQueryUnsupported otherwise, or err itself for a SignInError.
+type Explainer interface {
+	WhyNoQueries(ctx context.Context, principal auth.Principal, name string, err error) error
+}
+
+// explain is why a source could not be queried, as far as the provider can tell, or else err.
+func (s *service) explain(ctx context.Context, principal auth.Principal, name string, err error) error {
+	if e, ok := s.sources.(Explainer); ok {
+		if why := e.WhyNoQueries(ctx, principal, name, err); why != nil {
+			return why
+		}
+	}
+	return err
+}
+
+// told is failed with what the source said in err, as far as principal may hear it, and with what can be done about it when it did not accept Marmot's sign-in.
+func (s *service) told(ctx context.Context, principal auth.Principal, input QueryInput, err error, failed func(said string) error) error {
+	said := pluginMessage(err)
+	if !principal.HasPermission("ingestion", "manage") {
+		said = ForAReader(err)
+	}
+	if !SignInRefused(err) {
+		return failed(said)
+	}
+	return s.explain(ctx, principal, input.Source, &SignInError{failed(said)})
 }
 
 // IngestTrigger enqueues an asynchronous catalog refresh for a source. A
@@ -117,7 +154,8 @@ type Options struct {
 	Served ServedRunner
 	// Authorizer decides which tables a caller may query. When nil, anyone
 	// holding assets:query may query every queryable source; the cloud
-	// distribution supplies one backed by its IAM.
+	// distribution supplies one backed by its IAM. One that is set is taken to
+	// decide by table, so statements are read for tables their plans leave out.
 	Authorizer Authorizer
 	// Notifier and Grantors tell the people who can grant access about access requests. When either is nil, requests are recorded without notifying anyone.
 	Notifier Notifier
@@ -129,6 +167,8 @@ type Options struct {
 	PipelineIdentity func(ctx context.Context, source *Source, config map[string]any, actor string) (context.Context, error)
 	// Connections exchanges a connection in a source's decrypted config, such as a Connect to GitHub grant, for a short-lived credential before the plugin sees it. When nil, configs reach the plugin as stored.
 	Connections ConnectionInjector
+	// Replaced says which of some assets are replaced by which table, as far as the principal may know. When nil, tables are listed without that.
+	Replaced func(ctx context.Context, principal auth.Principal, assetIDs []string) (map[string]*asset.Replaced, error)
 }
 
 // ConnectionInjector sets a short-lived credential in an in-memory plugin config in place of its connection. *githubconnect.Injector satisfies it.
@@ -158,6 +198,8 @@ type QueryInput struct {
 	Credential string `json:"-"`
 	// Origin is set in-process by whatever caused the query, such as task_run:<id>, so the query log and a serving plugin's audit can be traced back to it. Like Agent, it never comes from request input.
 	Origin string `json:"-"`
+	// Consumer is the MRN of the asset that reads the data when that is not the principal, such as the agent whose run this is. Lineage is then drawn to it alone. Like Origin, it never comes from request input.
+	Consumer string `json:"-"`
 } // @name QueryRunInput
 
 // QueryColumn describes one result column.
@@ -176,6 +218,8 @@ type QueryResult struct {
 	Truncated      bool           `json:"truncated"`
 	ReferencedMRNs []string       `json:"referenced_mrns"`
 	Context        []AssetContext `json:"context,omitempty"`
+	// WholeSource is set when the query needed access to the whole source and ReferencedMRNs does not say so: the statement names, or may name, a table the plan does not, or access was not decided by table and nobody looked.
+	WholeSource bool `json:"-"`
 } // @name QueryResult
 
 // Service is data querying: queryable sources, policy-checked query execution
@@ -183,6 +227,8 @@ type QueryResult struct {
 type Service interface {
 	// Admits reports whether a principal may use data queries at all.
 	Admits(ctx context.Context, principal auth.Principal) bool
+	// MayRead reports whether a principal may query these resources of a source, decided as Query does: resources are the ReferencedMRNs of an earlier result, passed on as they are, with SourceMRN after them when it says WholeSource. It gives ErrSourceNotFound for a source that is gone.
+	MayRead(ctx context.Context, principal auth.Principal, sourceName string, resources []string) (bool, error)
 	ListSources(ctx context.Context, filter SourceFilter) ([]*Source, int, error)
 	ListSourceTables(ctx context.Context, principal auth.Principal, sourceName, search string, limit int) ([]SourceTable, error)
 	// PreviewAsset returns where and how to preview one catalogued table, or ErrSourceNotFound when no source the principal may query reaches it.
@@ -215,8 +261,10 @@ type service struct {
 	opts       Options
 	validator  *validator.Validate
 	authorizer Authorizer
-	running    *runningQueries
-	loadState  pluginLoadState
+	// byTable is set when access can differ between the tables of a source.
+	byTable   bool
+	running   *runningQueries
+	loadState pluginLoadState
 }
 
 func NewService(repo Repository, sources SourceProvider, assets asset.Service, runner QueryRunner, ingest IngestTrigger, encryptor *crypto.Encryptor, opts Options) Service {
@@ -226,6 +274,7 @@ func NewService(repo Repository, sources SourceProvider, assets asset.Service, r
 	}
 	return &service{
 		authorizer: authorizer,
+		byTable:    opts.Authorizer != nil,
 		repo:       repo,
 		sources:    sources,
 		assets:     assets,
@@ -254,6 +303,25 @@ const maxVisibleSources = 1000
 
 func (s *service) Admits(ctx context.Context, principal auth.Principal) bool {
 	return s.authorizer.Admits(ctx, principal)
+}
+
+func (s *service) MayRead(ctx context.Context, principal auth.Principal, sourceName string, resources []string) (bool, error) {
+	if !s.authorizer.Admits(ctx, principal) {
+		return false, nil
+	}
+	source, err := s.sources.GetQueryableSource(ctx, sourceName)
+	if err != nil {
+		return false, err
+	}
+	if len(resources) == 0 {
+		// Nothing says what was read, so all of the source must be allowed
+		resources = []string{SourceMRN(source.Name)}
+	}
+	decision, err := s.authorizer.Authorize(ctx, principal, source, resources)
+	if err != nil {
+		return false, fmt.Errorf("checking access: %w", err)
+	}
+	return decision.Allowed, nil
 }
 
 func (s *service) ListSources(ctx context.Context, filter SourceFilter) ([]*Source, int, error) {
@@ -399,13 +467,16 @@ func (s *service) Stats(ctx context.Context, filter StatsFilter) (*Stats, error)
 // Query plans the statement through the source's plugin, checks the plan
 // with the authorizer, records the attempt, executes, and attaches
 // the catalog context of every referenced asset. Denied queries are
-// recorded too.
-func (s *service) Query(ctx context.Context, principal auth.Principal, input QueryInput, client string) (*QueryResult, error) {
+// recorded too, and so are statements that could not be planned.
+func (s *service) Query(ctx context.Context, principal auth.Principal, input QueryInput, client string) (result *QueryResult, err error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 	if err := validateOrigin(input.Origin); err != nil {
 		return nil, err
+	}
+	if len(input.Statement) > maxStatement {
+		return nil, fmt.Errorf("%w: a statement can be at most %d KB long, and this one is longer. Put a long list of values in a table and join it instead", ErrInvalidInput, maxStatement>>10)
 	}
 
 	// A caller who may not query at all is refused before the source is looked up or the statement planned, so neither the source's existence nor the statement's errors reach them; the attempt is still recorded.
@@ -417,12 +488,30 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 
 	source, err := s.sources.GetQueryableSource(ctx, input.Source)
 	if err != nil {
-		return nil, err
+		return nil, s.explain(ctx, principal, input.Source, err)
 	}
 
-	runner, err := s.runnerFor(ctx, source)
+	var runner sourceRunner
+	var record *Query
+	// The query log would otherwise lack it or have it run for ever. The reason of one that was let through stays that, since the source is not to blame
+	about := fault.About{"source": source.Name}
+	defer fault.Caught(about, "Running a query failed", func() {
+		result, err = nil, fault.Err
+		if record == nil {
+			s.recordUnplanned(ctx, principal, input, client, source, fault.Err)
+			return
+		}
+		msg := fault.Err.Error()
+		var receipt *RunnerReceipt
+		if _, served := runner.(servedRunner); served {
+			receipt = &RunnerReceipt{Status: ReceiptMissing, Problem: "Marmot broke off before it read the receipt"}
+		}
+		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Error: &msg, Receipt: receipt})
+	})
+
+	runner, err = s.runnerFor(ctx, source)
 	if err != nil {
-		return nil, err
+		return nil, s.explain(ctx, principal, source.Name, err)
 	}
 
 	maxRows := s.opts.MaxRowsDefault
@@ -443,22 +532,40 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	defer cancel(nil)
 
 	resources, err := s.planResources(queryCtx, source, runner, input.Origin, req)
+	wholeSource := err == nil && !slices.ContainsFunc(resources, isSourceMRN) && (!s.byTable || s.leavesOut(queryCtx, dialectOf(source.PluginID), input.Statement, resources))
+	if err == nil {
+		// Reading the statement stops when the query does, and access is not to be decided on what was not read
+		err = queryCtx.Err()
+	}
 	if err != nil {
-		return nil, err
+		s.recordUnplanned(ctx, principal, input, client, source, err)
+		if source.Served {
+			if why := s.explain(ctx, principal, source.Name, err); !errors.Is(why, err) {
+				return nil, why
+			}
+		}
+		return nil, s.told(ctx, principal, input, err, func(said string) error { return fmt.Errorf("%w: %s", ErrQueryFailed, said) })
 	}
 
-	decision, err := s.authorizer.Authorize(ctx, principal, source, resources)
+	// The query log and the result keep to what the plan says, since only access turns on a table it left out
+	needed := resources
+	if wholeSource {
+		needed = append(slices.Clone(resources), SourceMRN(source.Name))
+	}
+	decision, err := s.authorizer.Authorize(ctx, principal, source, needed)
 	if err != nil {
 		return nil, fmt.Errorf("checking access: %w", err)
 	}
 
-	record := s.newRecord(principal, input, client, source, resources, decision)
+	entry := s.newRecord(principal, input, client, source, resources, decision)
 	if !decision.Allowed {
-		return nil, s.refuse(ctx, principal, record, decision)
+		return nil, s.refuse(ctx, principal, entry, decision)
 	}
-	if err := s.repo.CreateQuery(ctx, record); err != nil {
+	if err := s.repo.CreateQuery(ctx, entry); err != nil {
 		return nil, err
 	}
+	record = entry
+	about["query_id"] = record.ID
 
 	progress := s.running.add(record.ID, cancel)
 	defer s.running.remove(record.ID)
@@ -473,7 +580,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		}
 		msg := pluginMessage(execErr)
 		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: failureReason(execErr), Error: &msg, Receipt: receipt})
-		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, msg)
+		return nil, s.told(ctx, principal, input, execErr, func(said string) error { return &FailedError{ReferencedMRNs: resources, Message: said} })
 	}
 
 	assetContext := s.assetContext(ctx, resources, result.Columns)
@@ -484,20 +591,37 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		Context:      assetContext,
 		Receipt:      receipt,
 	})
-
-	// Refresh the source's catalog off the back of real usage, so a
-	// query-only source populates itself and busy sources stay current.
-	// Async and rate-limited, so it never adds to query latency.
-	if source.IngestOnQuery {
-		s.ingest.maybeTrigger(source.ID)
-	}
-	s.consumers.record(principal, resources)
-
 	result.QueryID = record.ID
-	result.ReferencedMRNs = resources
+	result.ReferencedMRNs, result.WholeSource = resources, wholeSource
 	result.Context = assetContext
+
+	// The query is over and logged, so nothing that goes wrong from here may take its answer away
+	_ = fault.Try(fault.About{"query_id": record.ID, "source": source.Name}, "Following up a finished query failed", func() error {
+		// Refresh the source's catalog off the back of real usage, so a
+		// query-only source populates itself and busy sources stay current.
+		// Async and rate-limited, so it never adds to query latency.
+		if source.IngestOnQuery {
+			s.ingest.maybeTrigger(source.ID)
+		}
+		if input.Consumer != "" {
+			s.consumers.recordFor(input.Consumer, resources)
+		} else {
+			s.consumers.record(principal, resources)
+		}
+		return nil
+	})
 	return result, nil
 }
+
+// FailedError is a query that its source ran and could not finish. It matches ErrQueryFailed. Message is what the source said, which may quote a value from the tables it was reading.
+type FailedError struct {
+	ReferencedMRNs []string
+	Message        string
+}
+
+func (e *FailedError) Error() string { return fmt.Sprintf("%v: %s", ErrQueryFailed, e.Message) }
+
+func (e *FailedError) Unwrap() error { return ErrQueryFailed }
 
 // errCancelled is the cause a query's context carries when Cancel stopped it.
 var errCancelled = errors.New("cancelled by request")
@@ -577,7 +701,26 @@ func (s *service) refuse(ctx context.Context, principal auth.Principal, record *
 	}}
 }
 
-// failureReason sorts an execution error into the outcome reasons the audit filters by.
+// recordUnplanned records a statement its source could not plan. Nothing ran and no access was decided, so it is kept as refused, with the source's own error as the reason. The caller gets that error either way, so a record that cannot be written is logged.
+func (s *service) recordUnplanned(ctx context.Context, principal auth.Principal, input QueryInput, client string, source *Source, planErr error) {
+	msg := pluginMessage(planErr)
+	reason := failureReason(planErr)
+	if errors.Is(ctx.Err(), context.Canceled) {
+		reason, msg = ReasonCancelled, "the query was cancelled"
+	}
+	record := s.newRecord(principal, input, client, source, nil, Decision{Rule: reason, Reason: msg})
+	if err := s.repo.CreateQuery(context.WithoutCancel(ctx), record); err != nil {
+		log.Error().Err(err).Str("source", source.Name).Msg("Failed to record a data query that could not be planned")
+		return
+	}
+	status := StatusDenied
+	if errors.Is(planErr, fault.Err) {
+		status = StatusFailed
+	}
+	s.complete(ctx, record.ID, QueryOutcome{Status: status, Reason: reason, Error: &msg})
+}
+
+// failureReason sorts a planning or execution error into the outcome reasons the audit filters by.
 func failureReason(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ReasonTimeout
@@ -722,7 +865,7 @@ func (s *service) planResources(ctx context.Context, source *Source, runner sour
 		if status.Code(err) == codes.Unimplemented {
 			return []string{SourceMRN(source.Name)}, nil
 		}
-		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
+		return nil, err
 	}
 	if plan == nil || len(plan.ReferencedMRNs) == 0 {
 		return []string{SourceMRN(source.Name)}, nil
@@ -815,6 +958,14 @@ func drainForReceipt(stream pluginsdk.QueryStream) {
 	}
 }
 
+// saysMore is whether people wrote something on a partition that its table does not say: a description, a tag or an owner.
+func saysMore(part, table AssetContext, a *asset.Asset) bool {
+	missing := func(words, in []string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return !slices.Contains(in, w) })
+	}
+	return a.UserDescription != nil && strings.TrimSpace(*a.UserDescription) != "" || missing(part.Tags, table.Tags) || missing(part.Owners, table.Owners)
+}
+
 // assetContext snapshots the catalog's view of every referenced asset, so
 // agents receive meaning together with rows and the query log keeps what the
 // catalog said at the time.
@@ -829,7 +980,15 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		return nil
 	}
 
-	assets, err := s.assets.GetByMRNs(ctx, catalogued)
+	partitioned, err := s.repo.TablesOfPartitions(ctx, catalogued)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to load which tables a data query read partitions of")
+	}
+	wanted := slices.Clone(catalogued)
+	for _, t := range partitioned {
+		wanted = append(wanted, t.MRN)
+	}
+	assets, err := s.assets.GetByMRNs(ctx, wanted)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to load asset context for data query")
 		return nil
@@ -846,11 +1005,10 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		log.Warn().Err(err).Msg("Failed to load table facts for data query")
 	}
 
-	var contexts []AssetContext
-	for _, m := range catalogued {
+	contextOf := func(m string) (AssetContext, bool) {
 		a, ok := assets[m]
 		if !ok || a == nil {
-			continue
+			return AssetContext{}, false
 		}
 		ac := AssetContext{
 			MRN:       m,
@@ -876,7 +1034,43 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		} else if a.Description != nil {
 			ac.Description = *a.Description
 		}
-		contexts = append(contexts, ac)
+		return ac, true
+	}
+
+	// A query of a partitioned table reads its partitions, so they are shown as the table. One read alone was asked for by its own name.
+	tableOf := map[string]AssetContext{}
+	for _, t := range partitioned {
+		table, ok := contextOf(t.MRN)
+		if !ok || len(t.Partitions) == 1 && t.Total > 1 {
+			continue
+		}
+		table.Partitions = t.Partitions
+		for _, p := range t.Partitions {
+			if part, ok := contextOf(p); ok {
+				table.PersonalData = mergePersonalData(table.PersonalData, part.PersonalData)
+			}
+		}
+		for _, p := range t.Partitions {
+			tableOf[p] = table
+		}
+	}
+
+	var contexts []AssetContext
+	shown := map[string]bool{}
+	for _, m := range catalogued {
+		if table, ok := tableOf[m]; ok {
+			if !shown[table.MRN] {
+				shown[table.MRN] = true
+				contexts = append(contexts, table)
+			}
+			if part, ok := contextOf(m); !ok || !saysMore(part, table, assets[m]) {
+				continue
+			}
+		}
+		if ac, ok := contextOf(m); ok && !shown[m] {
+			shown[m] = true
+			contexts = append(contexts, ac)
+		}
 	}
 	return contexts
 }

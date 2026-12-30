@@ -5,7 +5,7 @@
 #   run.sh profile   fresh stack, seed scale M, an A/A pair, then each full-profile scenario with pprof captures and Postgres statistics per phase
 #
 # Env (optional):
-#   E2E_STACK_NAME, E2E_PORT, E2E_METRICS_PORT, E2E_DB_PORT   the stack to use (default name "load" on 18280/19280/55680)
+#   E2E_STACK_NAME, E2E_PORT, E2E_METRICS_PORT, E2E_DB_PORT   the stack to use (default name "load" on 18280/19280/28280)
 #   SCALE (S for smoke, M for profile), SEED (1)
 #   REUSE=1          use the running stack and the catalog in CATALOG instead of a fresh stack and seed
 #   KEEP_STACK=1     leave the stack, fixture and observability up afterwards
@@ -23,7 +23,7 @@ mode="${1:-}"
 [[ "$mode" == smoke || "$mode" == profile ]] || { echo "usage: $0 smoke|profile" >&2; exit 2; }
 
 export E2E_STACK_NAME="${E2E_STACK_NAME:-load}"
-export E2E_PORT="${E2E_PORT:-18280}" E2E_METRICS_PORT="${E2E_METRICS_PORT:-19280}" E2E_DB_PORT="${E2E_DB_PORT:-55680}"
+export E2E_PORT="${E2E_PORT:-18280}" E2E_METRICS_PORT="${E2E_METRICS_PORT:-19280}" E2E_DB_PORT="${E2E_DB_PORT:-28280}"
 export LOAD_FIXTURE_PORT="${LOAD_FIXTURE_PORT:-$((E2E_DB_PORT + 1))}" LOAD_TINY_PORT="${LOAD_TINY_PORT:-$((E2E_DB_PORT + 2))}"
 export E2E_PLUGINS="${E2E_PLUGINS:-postgresql}" E2E_EXTRA_ENV="${E2E_EXTRA_ENV:-$here/stack.env}"
 stack_env="$repo/test/e2e/stack/.stack-$E2E_STACK_NAME/env"

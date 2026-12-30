@@ -1,0 +1,423 @@
+# Truth of the third blind test: 25 made-up Docker hosts, written and committed before its author read the feature's code, tests, data or history.
+#
+# How the truth was decided, the same for every host:
+#  1. Wanted: a running source one of the plugins reads, at an address that works from where Marmot runs. An address that works but is another way in (the container's name or its compose service name on a shared network, or the published port) counts as right when it is listed.
+#  2. A port bound to 127.0.0.1 works for Marmot on the machine itself and not for Marmot in a container on Linux. An unpublished port works only over a network Marmot's container shares, and the default bridge gives no names.
+#  3. Members of one cluster are one thing: one offer, at any member that is listed. A pooler, proxy, exporter, admin tool, backup job, registry, connector or app is never an offer.
+#  4. `either`: a sensible person could go either way, so it counts for neither. That is the private store of a packaged product (the database of Metabase, Airflow, Superset, Langfuse), a cache or broker of one, a replica beside an offered primary, and a fork the promise does not name (Valkey, Percona). At another address than the ones listed, or as another plugin, it is wrong all the same.
+#  5. A database of a person's own project is wanted, also when only their app uses it.
+#  6. Marmot's own database, a source already connected under any name for the same address, a stopped container, and a test or CI container: never.
+# RabbitMQ needs its management API, so without it there is no offer. ClickHouse can be read over 9000 or 8123, so both are right.
+#
+# ports: "[ip:]host:inner", or "inner" alone for a port that is only exposed. nets are networks people made unless named bridge or host.
+
+hosts:
+
+- id: dev-laptop-shop
+  who: A developer's Linux laptop with one web shop in Compose, an older MySQL started by hand and Marmot run as a binary beside its own Postgres container.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock", database: "localhost:5434"}
+  connected: [{plugin: mysql, at: "127.0.0.1:3306"}]
+  containers:
+    - {name: shop-db-1, image: "postgres:16", project: shop, service: db, ports: ["5432:5432"], nets: [shop_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: shop-redis-1, image: "redis:7-alpine", project: shop, service: redis, ports: ["6379:6379"], nets: [shop_default]}
+    - {name: shop-web-1, image: "shop-web", project: shop, service: web, ports: ["3000:3000"], nets: [shop_default], env: [DATABASE_URL, REDIS_URL, NODE_ENV]}
+    - {name: shop-mailpit-1, image: "axllent/mailpit:latest", project: shop, service: mailpit, ports: ["1025:1025", "8025:8025"], nets: [shop_default]}
+    - {name: old-mysql, image: "mysql:5.7", ports: ["3306:3306"], nets: [bridge], env: [MYSQL_ROOT_PASSWORD]}
+    - {name: marmot-db, image: "postgres:16-alpine", ports: ["5434:5432"], nets: [bridge], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+  offers:
+    - {container: shop-db-1, plugin: postgresql, at: ["localhost:5432"]}
+    - {container: shop-redis-1, plugin: redis, at: ["localhost:6379"]}
+  either: []
+
+- id: home-server-media
+  who: A home server with a media stack and Nextcloud, and Marmot by its quick start with the read-only filter beside it.
+  marmot: {runs: container, container: marmot-up-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "postgres:5432"}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot-up, service: marmot, ports: ["127.0.0.1:8080:8080"], nets: [marmot-up_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_USER, MARMOT_DATABASE_PASSWORD_FILE, MARMOT_SERVER_PORT, MARMOT_AUTH_SETUP_LINK]}
+    - {name: marmot-up-postgres-1, image: "postgres:19-alpine", project: marmot-up, service: postgres, ports: ["5432"], nets: [marmot-up_default], env: [POSTGRES_USER, POSTGRES_DB, POSTGRES_PASSWORD_FILE]}
+    - {name: marmot-up-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot-up, service: docker-proxy, ports: [], nets: [marmot-up_default]}
+    - {name: jellyfin, image: "lscr.io/linuxserver/jellyfin:latest", project: media, service: jellyfin, ports: ["8096:8096"], nets: [media_default], env: [PUID, PGID, TZ]}
+    - {name: sonarr, image: "lscr.io/linuxserver/sonarr:latest", project: media, service: sonarr, ports: ["8989:8989"], nets: [media_default], env: [PUID, PGID, TZ]}
+    - {name: radarr, image: "lscr.io/linuxserver/radarr:latest", project: media, service: radarr, ports: ["7878:7878"], nets: [media_default], env: [PUID, PGID, TZ]}
+    - {name: mariadb, image: "lscr.io/linuxserver/mariadb:latest", project: databases, service: mariadb, ports: ["3306:3306"], nets: [databases_default], env: [PUID, PGID, TZ, MYSQL_ROOT_PASSWORD, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD]}
+    - {name: nextcloud, image: "nextcloud:30-apache", project: nextcloud, service: app, ports: ["8081:80"], nets: [nextcloud_default], env: [MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD, REDIS_HOST]}
+    - {name: nextcloud-redis, image: "redis:alpine", project: nextcloud, service: redis, ports: ["6379"], nets: [nextcloud_default]}
+    - {name: uptime-kuma, image: "louislam/uptime-kuma:1", ports: ["3001:3001"], nets: [bridge]}
+  offers:
+    - {container: mariadb, plugin: mariadb, at: ["host.docker.internal:3306"]}
+  either: []
+
+- id: home-server-photos
+  who: A home server with Immich, Paperless and Vaultwarden, every database kept inside its own project, and Marmot by its quick start.
+  marmot: {runs: container, container: marmot-up-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "postgres:5432"}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot-up, service: marmot, ports: ["127.0.0.1:8080:8080"], nets: [marmot-up_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_USER, MARMOT_DATABASE_PASSWORD_FILE]}
+    - {name: marmot-up-postgres-1, image: "postgres:19-alpine", project: marmot-up, service: postgres, ports: ["5432"], nets: [marmot-up_default], env: [POSTGRES_USER, POSTGRES_DB, POSTGRES_PASSWORD_FILE]}
+    - {name: immich_server, image: "ghcr.io/immich-app/immich-server:release", project: immich, service: immich-server, ports: ["2283:2283"], nets: [immich_default], env: [DB_PASSWORD, DB_USERNAME, DB_DATABASE_NAME]}
+    - {name: immich_machine_learning, image: "ghcr.io/immich-app/immich-machine-learning:release", project: immich, service: immich-machine-learning, ports: [], nets: [immich_default]}
+    - {name: immich_postgres, image: "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0", project: immich, service: database, ports: ["5432"], nets: [immich_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: immich_redis, image: "docker.io/valkey/valkey:8-bookworm", project: immich, service: redis, ports: ["6379"], nets: [immich_default]}
+    - {name: paperless-webserver-1, image: "ghcr.io/paperless-ngx/paperless-ngx:latest", project: paperless, service: webserver, ports: ["8000:8000"], nets: [paperless_default], env: [PAPERLESS_REDIS, PAPERLESS_DBHOST]}
+    - {name: paperless-db-1, image: "docker.io/library/postgres:17", project: paperless, service: db, ports: ["5432"], nets: [paperless_default], env: [POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD]}
+    - {name: paperless-broker-1, image: "docker.io/library/redis:7", project: paperless, service: broker, ports: ["6379"], nets: [paperless_default]}
+    - {name: vaultwarden, image: "vaultwarden/server:latest", ports: ["8222:80"], nets: [bridge]}
+  offers: []
+  either: []
+
+- id: dev-laptop-two-projects
+  who: A freelancer's laptop with two customers' projects and Marmot by its quick start.
+  marmot: {runs: container, container: marmot-up-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "postgres:5432"}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot-up, service: marmot, ports: ["127.0.0.1:8080:8080"], nets: [marmot-up_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_USER, MARMOT_DATABASE_PASSWORD_FILE]}
+    - {name: marmot-up-postgres-1, image: "postgres:19-alpine", project: marmot-up, service: postgres, ports: ["5432"], nets: [marmot-up_default], env: [POSTGRES_USER, POSTGRES_DB, POSTGRES_PASSWORD_FILE]}
+    - {name: bakery-postgres-1, image: "postgres:15-alpine", project: bakery, service: postgres, ports: ["5433:5432"], nets: [bakery_default], env: [POSTGRES_PASSWORD]}
+    - {name: bakery-pgadmin-1, image: "dpage/pgadmin4:latest", project: bakery, service: pgadmin, ports: ["5050:80"], nets: [bakery_default], env: [PGADMIN_DEFAULT_EMAIL, PGADMIN_DEFAULT_PASSWORD]}
+    - {name: bakery-api-1, image: "bakery-api", project: bakery, service: api, ports: ["8000:8000"], nets: [bakery_default], env: [POSTGRES_HOST, POSTGRES_PASSWORD]}
+    - {name: garage_mysql, image: "mysql:8.0", project: garage, service: mysql, ports: ["3306:3306"], nets: [garage_default], env: [MYSQL_ROOT_PASSWORD, MYSQL_DATABASE]}
+    - {name: garage_adminer, image: "adminer", project: garage, service: adminer, ports: ["8088:8080"], nets: [garage_default]}
+    - {name: garage_php, image: "garage-php", project: garage, service: php, ports: ["8090:80"], nets: [garage_default], env: [DB_HOST, DB_PASSWORD]}
+  offers:
+    - {container: bakery-postgres-1, plugin: postgresql, at: ["host.docker.internal:5433"]}
+    - {container: garage_mysql, plugin: mysql, at: ["host.docker.internal:3306"]}
+  either: []
+
+- id: company-analytics-remote
+  who: A small company's analytics machine, read by a Marmot that runs elsewhere.
+  marmot: {runs: elsewhere, endpoint: "tcp://analytics01.corp.example:2376"}
+  containers:
+    - {name: metabase, image: "metabase/metabase:v0.52.4", project: bi, service: metabase, ports: ["3000:3000"], nets: [bi_default], env: [MB_DB_TYPE, MB_DB_HOST, MB_DB_PASS]}
+    - {name: metabase-db, image: "postgres:16", project: bi, service: metabase-db, ports: ["5432"], nets: [bi_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: clickhouse, image: "clickhouse/clickhouse-server:24.8", project: warehouse, service: clickhouse, ports: ["8123:8123", "9000:9000"], nets: [warehouse_default], env: [CLICKHOUSE_USER, CLICKHOUSE_PASSWORD]}
+    - {name: clickhouse-keeper, image: "clickhouse/clickhouse-keeper:24.8", project: warehouse, service: keeper, ports: ["9181"], nets: [warehouse_default]}
+    - {name: superset, image: "apache/superset:4.1.1", project: superset, service: superset, ports: ["8088:8088"], nets: [superset_default], env: [SUPERSET_SECRET_KEY, DATABASE_HOST]}
+    - {name: superset-worker, image: "apache/superset:4.1.1", project: superset, service: worker, ports: ["8088"], nets: [superset_default], env: [SUPERSET_SECRET_KEY, DATABASE_HOST]}
+    - {name: superset-postgres, image: "postgres:15", project: superset, service: db, ports: ["5432"], nets: [superset_default], env: [POSTGRES_PASSWORD]}
+    - {name: node-exporter, image: "prom/node-exporter:latest", ports: [], nets: [host]}
+  offers:
+    - {container: metabase, plugin: metabase, at: ["analytics01.corp.example:3000"]}
+    - {container: clickhouse, plugin: clickhouse, at: ["analytics01.corp.example:9000", "analytics01.corp.example:8123"]}
+    - {container: superset, plugin: superset, at: ["analytics01.corp.example:8088"]}
+  either: []
+
+- id: airflow-official-compose
+  who: A data engineer's laptop with Airflow 3 from its official Compose file, and Marmot as a binary beside a small Postgres of its own.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock", database: "localhost:5455"}
+  containers:
+    - {name: airflow-airflow-apiserver-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-apiserver, ports: ["8080:8080"], nets: [airflow_default], env: [AIRFLOW__CORE__EXECUTOR, AIRFLOW__DATABASE__SQL_ALCHEMY_CONN]}
+    - {name: airflow-airflow-scheduler-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-scheduler, ports: ["8080"], nets: [airflow_default], env: [AIRFLOW__CORE__EXECUTOR, AIRFLOW__DATABASE__SQL_ALCHEMY_CONN]}
+    - {name: airflow-airflow-dag-processor-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-dag-processor, ports: ["8080"], nets: [airflow_default], env: [AIRFLOW__CORE__EXECUTOR]}
+    - {name: airflow-airflow-worker-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-worker, ports: ["8080"], nets: [airflow_default], env: [AIRFLOW__CORE__EXECUTOR]}
+    - {name: airflow-airflow-triggerer-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-triggerer, ports: ["8080"], nets: [airflow_default], env: [AIRFLOW__CORE__EXECUTOR]}
+    - {name: airflow-airflow-init-1, image: "apache/airflow:3.1.0", project: airflow, service: airflow-init, state: exited, ports: ["8080"], nets: [airflow_default]}
+    - {name: airflow-postgres-1, image: "postgres:16", project: airflow, service: postgres, ports: ["5432"], nets: [airflow_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: airflow-redis-1, image: "redis:7.2-bookworm", project: airflow, service: redis, ports: ["6379"], nets: [airflow_default]}
+    - {name: marmot-pg, image: "postgres:17", ports: ["127.0.0.1:5455:5432"], nets: [bridge], env: [POSTGRES_PASSWORD, POSTGRES_DB]}
+  offers:
+    - {container: airflow-airflow-apiserver-1, plugin: airflow, at: ["localhost:8080"]}
+  either: []
+
+- id: data-team-shared-network
+  who: A data team's machine where Marmot was added to the team's own network, so nothing but the consoles is published.
+  marmot: {runs: container, container: marmot, endpoint: "tcp://docker-proxy:2375", database: "marmot-db:5432"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:0.16.0", project: marmot, service: marmot, ports: ["8080:8080"], nets: [data, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot-db, image: "postgres:17-alpine", project: marmot, service: marmot-db, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: docker-proxy, image: "ghcr.io/marmotdata/marmot:0.16.0", project: marmot, service: docker-proxy, ports: [], nets: [marmot_default]}
+    - {name: warehouse-db, image: "postgres:17", project: platform, service: warehouse, ports: ["5432"], nets: [data], env: [POSTGRES_PASSWORD]}
+    - {name: kafka, image: "apache/kafka:3.9.0", project: platform, service: kafka, ports: ["9092"], nets: [data]}
+    - {name: kafka-ui, image: "provectuslabs/kafka-ui:latest", project: platform, service: kafka-ui, ports: ["8085:8080"], nets: [data], env: [KAFKA_CLUSTERS_0_NAME, KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS]}
+    - {name: connect, image: "quay.io/debezium/connect:2.7", project: platform, service: connect, ports: ["8083"], nets: [data], env: [BOOTSTRAP_SERVERS, GROUP_ID, CONFIG_STORAGE_TOPIC]}
+    - {name: schema-registry, image: "confluentinc/cp-schema-registry:7.7.1", project: platform, service: schema-registry, ports: ["8081"], nets: [data], env: [SCHEMA_REGISTRY_HOST_NAME]}
+  offers:
+    - {container: warehouse-db, plugin: postgresql, at: ["warehouse-db:5432", "warehouse:5432"]}
+    - {container: kafka, plugin: kafka, at: ["kafka:9092"]}
+  either: []
+
+- id: confluent-all-in-one
+  who: A developer trying Kafka with Confluent's all-in-one Compose file, Marmot as a binary.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock"}
+  containers:
+    - {name: broker, image: "confluentinc/cp-server:7.7.1", project: cp-all-in-one, service: broker, ports: ["9092:9092", "9101:9101"], nets: [cp-all-in-one_default], env: [KAFKA_NODE_ID, KAFKA_LISTENERS, KAFKA_ADVERTISED_LISTENERS, KAFKA_PROCESS_ROLES, CLUSTER_ID]}
+    - {name: schema-registry, image: "confluentinc/cp-schema-registry:7.7.1", project: cp-all-in-one, service: schema-registry, ports: ["8081:8081"], nets: [cp-all-in-one_default], env: [SCHEMA_REGISTRY_HOST_NAME, SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS]}
+    - {name: connect, image: "cnfldemos/cp-server-connect-datagen:0.6.4-7.6.0", project: cp-all-in-one, service: connect, ports: ["8083:8083"], nets: [cp-all-in-one_default], env: [CONNECT_BOOTSTRAP_SERVERS, CONNECT_GROUP_ID]}
+    - {name: control-center, image: "confluentinc/cp-enterprise-control-center:7.7.1", project: cp-all-in-one, service: control-center, ports: ["9021:9021"], nets: [cp-all-in-one_default], env: [CONTROL_CENTER_BOOTSTRAP_SERVERS]}
+    - {name: ksqldb-server, image: "confluentinc/cp-ksqldb-server:7.7.1", project: cp-all-in-one, service: ksqldb-server, ports: ["8088:8088"], nets: [cp-all-in-one_default], env: [KSQL_BOOTSTRAP_SERVERS]}
+    - {name: ksqldb-cli, image: "confluentinc/cp-ksqldb-cli:7.7.1", project: cp-all-in-one, service: ksqldb-cli, ports: [], nets: [cp-all-in-one_default]}
+    - {name: rest-proxy, image: "confluentinc/cp-kafka-rest:7.7.1", project: cp-all-in-one, service: rest-proxy, ports: ["8082:8082"], nets: [cp-all-in-one_default], env: [KAFKA_REST_BOOTSTRAP_SERVERS]}
+  offers:
+    - {container: broker, plugin: kafka, at: ["localhost:9092"]}
+  either: []
+
+- id: kafka-three-brokers-remote
+  who: A small company's Kafka machine with three brokers of one cluster, read from elsewhere.
+  marmot: {runs: elsewhere, endpoint: "tcp://10.20.0.15:2376"}
+  containers:
+    - {name: kafka-1, image: "apache/kafka:3.8.1", project: kafka, service: kafka-1, ports: ["29092:9092"], nets: [kafka_default], env: [KAFKA_NODE_ID, KAFKA_PROCESS_ROLES, KAFKA_LISTENERS, KAFKA_ADVERTISED_LISTENERS, KAFKA_CONTROLLER_QUORUM_VOTERS, CLUSTER_ID]}
+    - {name: kafka-2, image: "apache/kafka:3.8.1", project: kafka, service: kafka-2, ports: ["39092:9092"], nets: [kafka_default], env: [KAFKA_NODE_ID, KAFKA_PROCESS_ROLES, KAFKA_LISTENERS, KAFKA_ADVERTISED_LISTENERS, KAFKA_CONTROLLER_QUORUM_VOTERS, CLUSTER_ID]}
+    - {name: kafka-3, image: "apache/kafka:3.8.1", project: kafka, service: kafka-3, ports: ["49092:9092"], nets: [kafka_default], env: [KAFKA_NODE_ID, KAFKA_PROCESS_ROLES, KAFKA_LISTENERS, KAFKA_ADVERTISED_LISTENERS, KAFKA_CONTROLLER_QUORUM_VOTERS, CLUSTER_ID]}
+    - {name: akhq, image: "tchiotludo/akhq:latest", project: kafka, service: akhq, ports: ["8080:8080"], nets: [kafka_default], env: [AKHQ_CONFIGURATION]}
+    - {name: kafka-exporter, image: "danielqsj/kafka-exporter:latest", project: kafka, service: exporter, ports: ["9308:9308"], nets: [kafka_default]}
+  offers:
+    - {container: [kafka-1, kafka-2, kafka-3], plugin: kafka, at: ["10.20.0.15:29092", "10.20.0.15:39092", "10.20.0.15:49092"]}
+  either: []
+
+- id: nas-remote
+  who: A NAS at home whose containers were started one by one from its screen, read by Marmot on another computer. Its MariaDB is connected already.
+  marmot: {runs: elsewhere, endpoint: "tcp://nas.lan:2375"}
+  connected: [{plugin: mariadb, at: "nas.lan:3306"}]
+  containers:
+    - {name: mariadb-official, image: "mariadb:11", ports: ["3306:3306"], nets: [bridge], env: [MARIADB_ROOT_PASSWORD]}
+    - {name: postgresql15, image: "postgres:15", ports: ["5432:5432"], nets: [bridge], env: [POSTGRES_PASSWORD]}
+    - {name: Redis, image: "redis:latest", ports: ["6379:6379"], nets: [bridge]}
+    - {name: Adminer, image: "adminer:latest", ports: ["8080:8080"], nets: [bridge]}
+    - {name: influxdb, image: "influxdb:2.7", ports: ["8086:8086"], nets: [bridge]}
+    - {name: binhex-plexpass, image: "binhex/arch-plexpass", ports: [], nets: [host]}
+    - {name: pihole, image: "pihole/pihole:latest", ports: ["53:53", "8053:80"], nets: [bridge]}
+  offers:
+    - {container: postgresql15, plugin: postgresql, at: ["nas.lan:5432"]}
+    - {container: Redis, plugin: redis, at: ["nas.lan:6379"]}
+  either: []
+
+- id: swarm-company-stack
+  who: A company's one-node Swarm with a data stack, and Marmot as a stack on the same overlay network.
+  marmot: {runs: container, container: marmot_marmot.1.k3v9x0q2m5n7b1c4d6f8g0h2j, endpoint: "tcp://docker-proxy:2375", database: "marmot_db:5432"}
+  containers:
+    - {name: marmot_marmot.1.k3v9x0q2m5n7b1c4d6f8g0h2j, image: "ghcr.io/marmotdata/marmot:0.16.0", swarm: marmot_marmot, stack: marmot, ports: [], nets: [backend, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot_db.1.a8s7d6f5g4h3j2k1l0z9x8c7v, image: "postgres:17-alpine", swarm: marmot_db, stack: marmot, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_PASSWORD_FILE, POSTGRES_USER, POSTGRES_DB]}
+    - {name: data_postgres.1.q1w2e3r4t5y6u7i8o9p0a1s2d, image: "postgres:16", swarm: data_postgres, stack: data, ports: ["5432"], nets: [backend], env: [POSTGRES_PASSWORD_FILE]}
+    - {name: data_rabbitmq.1.z0x9c8v7b6n5m4a3s2d1f0g9h, image: "rabbitmq:3.13-management", swarm: data_rabbitmq, stack: data, ports: ["5672", "15672"], nets: [backend], env: [RABBITMQ_DEFAULT_USER, RABBITMQ_DEFAULT_PASS]}
+    - {name: data_mongo.1.m1n2b3v4c5x6z7l8k9j0h1g2f, image: "mongo:7", swarm: data_mongo, stack: data, ports: ["27017"], nets: [backend], env: [MONGO_INITDB_ROOT_USERNAME, MONGO_INITDB_ROOT_PASSWORD]}
+    - {name: proxy_traefik.1.t5r4e3w2q1a2s3d4f5g6h7j8k, image: "traefik:v3.2", swarm: proxy_traefik, stack: proxy, ports: ["80"], nets: [backend]}
+  offers:
+    - {container: data_postgres.1.q1w2e3r4t5y6u7i8o9p0a1s2d, plugin: postgresql, at: ["data_postgres:5432"]}
+    - {container: data_rabbitmq.1.z0x9c8v7b6n5m4a3s2d1f0g9h, plugin: rabbitmq, at: ["data_rabbitmq:15672"]}
+    - {container: data_mongo.1.m1n2b3v4c5x6z7l8k9j0h1g2f, plugin: mongodb, at: ["data_mongo:27017"]}
+  either: []
+
+- id: swarm-shop-replicas
+  who: An online shop on Swarm. Marmot shares the shop's network, the cache runs twice under one service, and one database sits on a network Marmot isn't on.
+  marmot: {runs: container, container: tools_marmot.1.b7n6m5l4k3j2h1g0f9d8s7a6p, endpoint: "tcp://docker-proxy:2375", database: "tools_marmot-db:5432"}
+  containers:
+    - {name: tools_marmot.1.b7n6m5l4k3j2h1g0f9d8s7a6p, image: "ghcr.io/marmotdata/marmot:latest", swarm: tools_marmot, stack: tools, ports: [], nets: [shopnet, tools_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: tools_marmot-db.1.p0o9i8u7y6t5r4e3w2q1a0s9d, image: "postgres:16-alpine", swarm: tools_marmot-db, stack: tools, ports: ["5432"], nets: [tools_default], env: [POSTGRES_PASSWORD, POSTGRES_USER, POSTGRES_DB]}
+    - {name: shop_mariadb.1.c1v2b3n4m5a6s7d8f9g0h1j2k, image: "mariadb:10.11", swarm: shop_mariadb, stack: shop, ports: ["3306"], nets: [shopnet], env: [MARIADB_ROOT_PASSWORD_FILE, MARIADB_DATABASE]}
+    - {name: shop_cache.1.l9k8j7h6g5f4d3s2a1q0w9e8r, image: "redis:7.4", swarm: shop_cache, stack: shop, ports: ["6379"], nets: [shopnet]}
+    - {name: shop_cache.2.r8e9w0q1a2s3d4f5g6h7j8k9l, image: "redis:7.4", swarm: shop_cache, stack: shop, ports: ["6379"], nets: [shopnet]}
+    - {name: shop_web.1.u7y6t5r4e3w2q1p0o9i8l7k6j, image: "registry.shop.example/web:2024.11", swarm: shop_web, stack: shop, ports: ["8080"], nets: [shopnet], env: [MYSQL_HOST, REDIS_HOST]}
+    - {name: erp_postgres.1.g5h4j3k2l1z0x9c8v7b6n5m4q, image: "postgres:13", swarm: erp_postgres, stack: erp, ports: ["5432"], nets: [erp_internal], env: [POSTGRES_PASSWORD_FILE]}
+  offers:
+    - {container: shop_mariadb.1.c1v2b3n4m5a6s7d8f9g0h1j2k, plugin: mariadb, at: ["shop_mariadb:3306"]}
+    - {container: [shop_cache.1.l9k8j7h6g5f4d3s2a1q0w9e8r, shop_cache.2.r8e9w0q1a2s3d4f5g6h7j8k9l], plugin: redis, at: ["shop_cache:6379"]}
+  either: []
+
+- id: supabase-and-testcontainers
+  who: An app developer's laptop with Supabase's local stack, while a test suite with Testcontainers happens to run.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock"}
+  containers:
+    - {name: supabase_db_todoapp, image: "public.ecr.aws/supabase/postgres:15.8.1.040", project: todoapp, ports: ["54322:5432"], nets: [supabase_network_todoapp], env: [POSTGRES_PASSWORD, POSTGRES_HOST, JWT_SECRET]}
+    - {name: supabase_kong_todoapp, image: "public.ecr.aws/supabase/kong:2.8.1", project: todoapp, ports: ["54321:8000"], nets: [supabase_network_todoapp]}
+    - {name: supabase_studio_todoapp, image: "public.ecr.aws/supabase/studio:20250317-6955350", project: todoapp, ports: ["54323:3000"], nets: [supabase_network_todoapp], env: [STUDIO_PG_META_URL, POSTGRES_PASSWORD]}
+    - {name: supabase_pg_meta_todoapp, image: "public.ecr.aws/supabase/postgres-meta:v0.86.1", project: todoapp, ports: ["8080"], nets: [supabase_network_todoapp], env: [PG_META_DB_HOST, PG_META_DB_PASSWORD]}
+    - {name: supabase_rest_todoapp, image: "public.ecr.aws/supabase/postgrest:v12.2.3", project: todoapp, ports: ["3000"], nets: [supabase_network_todoapp], env: [PGRST_DB_URI]}
+    - {name: supabase_auth_todoapp, image: "public.ecr.aws/supabase/gotrue:v2.170.0", project: todoapp, ports: ["9999"], nets: [supabase_network_todoapp], env: [GOTRUE_DB_DATABASE_URL]}
+    - {name: hopeful_noether, image: "postgres:16-alpine", ports: ["32771:5432"], nets: [bridge], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB], labels: {org.testcontainers: "true", org.testcontainers.lang: "java", org.testcontainers.sessionId: "5f0c9b1e-7a53-4c55-9f0e-2b8f3a0d6c11", org.testcontainers.version: "1.20.4"}}
+    - {name: serene_curie, image: "confluentinc/cp-kafka:7.6.1", ports: ["32772:9093"], nets: [bridge], env: [KAFKA_LISTENERS], labels: {org.testcontainers: "true", org.testcontainers.lang: "java", org.testcontainers.sessionId: "5f0c9b1e-7a53-4c55-9f0e-2b8f3a0d6c11", org.testcontainers.version: "1.20.4"}}
+    - {name: testcontainers-ryuk-5f0c9b1e-7a53-4c55-9f0e-2b8f3a0d6c11, image: "testcontainers/ryuk:0.11.0", ports: ["32770:8080"], nets: [bridge], labels: {org.testcontainers: "true", org.testcontainers.ryuk: "true"}}
+  offers:
+    - {container: supabase_db_todoapp, plugin: postgresql, at: ["localhost:54322"]}
+  either: []
+
+- id: ci-runner-remote
+  who: A company's GitLab runner machine that also hosts SonarQube, read from elsewhere, in the middle of a few jobs.
+  marmot: {runs: elsewhere, endpoint: "tcp://ci-runner-02.internal.example:2376"}
+  containers:
+    - {name: gitlab-runner, image: "gitlab/gitlab-runner:v17.6.0", ports: [], nets: [bridge]}
+    - {name: runner-t3xyzab-project-41-concurrent-0-9f1c2d3e4b5a6978-postgres-0, image: "postgres:15", ports: ["5432"], nets: [bridge], env: [POSTGRES_DB, POSTGRES_PASSWORD, CI_JOB_ID, CI_PROJECT_NAME], labels: {com.gitlab.gitlab-runner.job.id: "88123", com.gitlab.gitlab-runner.managed: "true", com.gitlab.gitlab-runner.type: "service"}}
+    - {name: runner-t3xyzab-project-41-concurrent-0-9f1c2d3e4b5a6978-redis-1, image: "redis:7", ports: ["6379"], nets: [bridge], env: [CI_JOB_ID, CI_PROJECT_NAME], labels: {com.gitlab.gitlab-runner.job.id: "88123", com.gitlab.gitlab-runner.managed: "true", com.gitlab.gitlab-runner.type: "service"}}
+    - {name: runner-t3xyzab-project-41-concurrent-0-9f1c2d3e4b5a6978-build, image: "node:22", ports: [], nets: [bridge], env: [CI_JOB_ID, DATABASE_URL], labels: {com.gitlab.gitlab-runner.job.id: "88123", com.gitlab.gitlab-runner.managed: "true", com.gitlab.gitlab-runner.type: "build"}}
+    - {name: orders-ci-7731-mysql-1, image: "mysql:8.4", project: orders-ci-7731, service: mysql, ports: ["33061:3306"], nets: [orders-ci-7731_default], env: [MYSQL_ROOT_PASSWORD, MYSQL_DATABASE]}
+    - {name: sonarqube, image: "sonarqube:lts-community", project: sonar, service: sonarqube, ports: ["9000:9000"], nets: [sonar_default], env: [SONAR_JDBC_URL, SONAR_JDBC_USERNAME, SONAR_JDBC_PASSWORD]}
+    - {name: sonar-db, image: "postgres:13", project: sonar, service: db, ports: ["5432"], nets: [sonar_default], env: [POSTGRES_USER, POSTGRES_PASSWORD]}
+  offers: []
+  either: []
+
+- id: windows-docker-desktop
+  who: A .NET developer's Windows machine with Docker Desktop and Marmot by its quick start.
+  marmot: {runs: container, container: marmot-up-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "postgres:5432", desktop: true}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot-up, service: marmot, ports: ["127.0.0.1:8080:8080"], nets: [marmot-up_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_USER, MARMOT_DATABASE_PASSWORD_FILE]}
+    - {name: marmot-up-postgres-1, image: "postgres:19-alpine", project: marmot-up, service: postgres, ports: ["5432"], nets: [marmot-up_default], env: [POSTGRES_USER, POSTGRES_DB, POSTGRES_PASSWORD_FILE]}
+    - {name: sql2022, image: "mcr.microsoft.com/mssql/server:2022-latest", ports: ["1433:1433"], nets: [bridge], env: [ACCEPT_EULA, MSSQL_SA_PASSWORD]}
+    - {name: orders-rabbitmq-1, image: "rabbitmq:4-management", project: orders, service: rabbitmq, ports: ["5672:5672", "15672:15672"], nets: [orders_default]}
+    - {name: orders-redis-1, image: "redis:7", project: orders, service: redis, ports: ["6379:6379"], nets: [orders_default]}
+    - {name: orders-mongo-1, image: "mongo:8", project: orders, service: mongo, ports: ["127.0.0.1:27017:27017"], nets: [orders_default]}
+    - {name: orders-azurite-1, image: "mcr.microsoft.com/azure-storage/azurite", project: orders, service: azurite, ports: ["10000:10000"], nets: [orders_default]}
+    - {name: orders-api-1, image: "ordersapi:dev", project: orders, service: api, ports: ["5001:8080"], nets: [orders_default], env: [ASPNETCORE_ENVIRONMENT, ConnectionStrings__Default]}
+  offers:
+    - {container: sql2022, plugin: mssql, at: ["host.docker.internal:1433"]}
+    - {container: orders-rabbitmq-1, plugin: rabbitmq, at: ["host.docker.internal:15672"]}
+    - {container: orders-redis-1, plugin: redis, at: ["host.docker.internal:6379"]}
+  either:
+    - {container: orders-mongo-1, plugin: mongodb, at: ["host.docker.internal:27017"], why: "Docker Desktop does pass host.docker.internal on to a port bound to 127.0.0.1, Linux does not."}
+
+- id: private-registry-company
+  who: A company that mirrors and builds its own images, Marmot's too, with Marmot on the internal network and nothing published.
+  marmot: {runs: container, container: catalog, endpoint: "tcp://docker-proxy:2375", database: "catalog-pg:5432"}
+  containers:
+    - {name: catalog, image: "registry.acme.example/mirror/marmot:0.16.0", project: catalog, service: catalog, ports: ["8080:8080"], nets: [internal], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: catalog-pg, image: "registry.acme.example/mirror/postgres:17", project: catalog, service: catalog-pg, ports: ["5432"], nets: [internal], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: docker-proxy, image: "registry.acme.example/mirror/marmot:0.16.0", project: catalog, service: docker-proxy, ports: [], nets: [internal]}
+    - {name: geodata, image: "registry.acme.example/platform/postgis-acme:15-3.4", base: "postgis/postgis:15-3.4", project: gis, service: geodata, ports: ["5432"], nets: [internal], env: [POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: crm-db, image: "registry.acme.example/base/mysql:8.0", base: "mysql:8.0", project: crm, service: crm-db, ports: ["3306", "33060"], nets: [internal], env: [MYSQL_ROOT_PASSWORD_FILE, MYSQL_DATABASE]}
+    - {name: orders-api, image: "registry.acme.example/orders/api:1.42.0", project: orders, service: api, ports: ["8080"], nets: [internal], env: [POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, REDIS_URL]}
+    - {name: crm-backup, image: "registry.acme.example/ops/mysql-backup:3", project: crm, service: backup, ports: [], nets: [internal], env: [MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD, CRON_SCHEDULE]}
+  offers:
+    - {container: geodata, plugin: postgresql, at: ["geodata:5432"]}
+    - {container: crm-db, plugin: mysql, at: ["crm-db:3306"]}
+  either: []
+
+- id: ai-developer-laptop
+  who: A developer building an AI app, with pgvector for the app, Open WebUI and Langfuse from its own Compose file. Marmot as a binary.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock"}
+  containers:
+    - {name: rag-store, image: "pgvector/pgvector:pg17", ports: ["5433:5432"], nets: [bridge], env: [POSTGRES_PASSWORD]}
+    - {name: open-webui, image: "ghcr.io/open-webui/open-webui:main", ports: ["3005:8080"], nets: [bridge], env: [OLLAMA_BASE_URL]}
+    - {name: langfuse-langfuse-web-1, image: "docker.io/langfuse/langfuse:3", project: langfuse, service: langfuse-web, ports: ["3000:3000"], nets: [langfuse_default], env: [DATABASE_URL, CLICKHOUSE_URL, REDIS_HOST, NEXTAUTH_SECRET]}
+    - {name: langfuse-langfuse-worker-1, image: "docker.io/langfuse/langfuse-worker:3", project: langfuse, service: langfuse-worker, ports: ["127.0.0.1:3030:3030"], nets: [langfuse_default], env: [DATABASE_URL, CLICKHOUSE_URL, REDIS_HOST]}
+    - {name: langfuse-clickhouse-1, image: "docker.io/clickhouse/clickhouse-server", project: langfuse, service: clickhouse, ports: ["127.0.0.1:8123:8123", "127.0.0.1:9000:9000"], nets: [langfuse_default], env: [CLICKHOUSE_DB, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD]}
+    - {name: langfuse-minio-1, image: "docker.io/minio/minio", project: langfuse, service: minio, ports: ["9090:9000", "127.0.0.1:9091:9001"], nets: [langfuse_default], env: [MINIO_ROOT_USER, MINIO_ROOT_PASSWORD]}
+    - {name: langfuse-redis-1, image: "docker.io/redis:7", project: langfuse, service: redis, ports: ["127.0.0.1:6379:6379"], nets: [langfuse_default]}
+    - {name: langfuse-postgres-1, image: "docker.io/postgres:17", project: langfuse, service: postgres, ports: ["127.0.0.1:5432:5432"], nets: [langfuse_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+  offers:
+    - {container: rag-store, plugin: postgresql, at: ["localhost:5433"]}
+  either:
+    - {container: langfuse-clickhouse-1, plugin: clickhouse, at: ["localhost:9000", "localhost:8123"], why: "Private store of a packaged product, though published."}
+    - {container: langfuse-postgres-1, plugin: postgresql, at: ["localhost:5432"], why: "Private store of a packaged product, though published."}
+    - {container: langfuse-redis-1, plugin: redis, at: ["localhost:6379"], why: "Queue of a packaged product, though published."}
+
+- id: web-agency-vps
+  who: A web agency's rented server with customers' WordPress sites behind Traefik. Marmot sits on Traefik's network for its domain name and shares it with the sites, not with their databases.
+  marmot: {runs: container, container: marmot-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "postgres:5432"}
+  containers:
+    - {name: marmot-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: marmot, service: marmot, ports: ["8080"], nets: [proxy, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PORT, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot-postgres-1, image: "postgres:16-alpine", project: marmot, service: postgres, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: traefik, image: "traefik:v3.1", project: traefik, service: traefik, ports: ["80:80", "443:443"], nets: [proxy]}
+    - {name: bloemen-wordpress-1, image: "wordpress:6-php8.3-apache", project: bloemen, service: wordpress, ports: ["80"], nets: [proxy, bloemen_default], env: [WORDPRESS_DB_HOST, WORDPRESS_DB_USER, WORDPRESS_DB_PASSWORD, WORDPRESS_DB_NAME]}
+    - {name: bloemen-db-1, image: "mariadb:10.11", project: bloemen, service: db, ports: ["3306"], nets: [bloemen_default], env: [MYSQL_ROOT_PASSWORD, MYSQL_DATABASE]}
+    - {name: kapper-wordpress-1, image: "wordpress:6-php8.3-apache", project: kapper, service: wordpress, ports: ["80"], nets: [proxy, kapper_default], env: [WORDPRESS_DB_HOST, WORDPRESS_DB_USER, WORDPRESS_DB_PASSWORD, WORDPRESS_DB_NAME]}
+    - {name: kapper-db-1, image: "mysql:8.0", project: kapper, service: db, ports: ["3306", "33060"], nets: [kapper_default], env: [MYSQL_ROOT_PASSWORD, MYSQL_DATABASE]}
+    - {name: bookings-db, image: "postgres:16", ports: ["127.0.0.1:5432:5432"], nets: [bridge], env: [POSTGRES_PASSWORD]}
+  offers: []
+  either: []
+
+- id: postgres-server-remote
+  who: A company's Postgres machine with a primary, a replica, a pooler, an exporter and backups, read from elsewhere.
+  marmot: {runs: elsewhere, endpoint: "https://db01.example.com:2376"}
+  containers:
+    - {name: pg-primary, image: "bitnamilegacy/postgresql:16", project: pg, service: pg-primary, ports: ["5432:5432"], nets: [pg_default], env: [POSTGRESQL_REPLICATION_MODE, POSTGRESQL_PASSWORD, POSTGRESQL_REPLICATION_PASSWORD]}
+    - {name: pg-replica, image: "bitnamilegacy/postgresql:16", project: pg, service: pg-replica, ports: ["5433:5432"], nets: [pg_default], env: [POSTGRESQL_REPLICATION_MODE, POSTGRESQL_MASTER_HOST, POSTGRESQL_PASSWORD]}
+    - {name: pgbouncer, image: "edoburu/pgbouncer:latest", project: pg, service: pgbouncer, ports: ["6432:5432"], nets: [pg_default], env: [DB_HOST, DB_USER, DB_PASSWORD]}
+    - {name: postgres-exporter, image: "quay.io/prometheuscommunity/postgres-exporter", project: pg, service: exporter, ports: ["9187:9187"], nets: [pg_default], env: [DATA_SOURCE_NAME]}
+    - {name: pg-backup, image: "prodrigestivill/postgres-backup-local:16", project: pg, service: backup, ports: ["8080"], nets: [pg_default], env: [POSTGRES_HOST, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, SCHEDULE]}
+  offers:
+    - {container: pg-primary, plugin: postgresql, at: ["db01.example.com:5432"]}
+  either:
+    - {container: pg-replica, plugin: postgresql, at: ["db01.example.com:5433"], why: "A replica holds the same data as the primary, and only an environment name tells them apart."}
+
+- id: iot-home-shared-network
+  who: A home automation fan with sensor data in TimescaleDB. Marmot joined the project's network.
+  marmot: {runs: container, container: marmot, endpoint: "tcp://docker-proxy:2375", database: "marmot-postgres:5432"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:latest", project: marmot, service: marmot, ports: ["8080:8080"], nets: [iot, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot-postgres, image: "postgres:16-alpine", project: marmot, service: marmot-postgres, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: timescaledb, image: "timescale/timescaledb:latest-pg16", project: iot, service: timescaledb, ports: ["5432:5432"], nets: [iot], env: [POSTGRES_PASSWORD]}
+    - {name: mosquitto, image: "eclipse-mosquitto:2", project: iot, service: mosquitto, ports: ["1883:1883"], nets: [iot]}
+    - {name: telegraf, image: "telegraf:1.32", project: iot, service: telegraf, ports: ["8092", "8094", "8125"], nets: [iot]}
+    - {name: nodered, image: "nodered/node-red:latest", project: iot, service: nodered, ports: ["1880:1880"], nets: [iot]}
+    - {name: grafana, image: "grafana/grafana:latest", project: iot, service: grafana, ports: ["3000:3000"], nets: [iot], env: [GF_SECURITY_ADMIN_PASSWORD]}
+  offers:
+    - {container: timescaledb, plugin: timescale, at: ["timescaledb:5432", "host.docker.internal:5432"]}
+  either: []
+
+- id: superset-official-compose
+  who: A BI team that runs Superset from its official Compose file and put Marmot on Superset's network.
+  marmot: {runs: container, container: marmot, endpoint: "tcp://docker-proxy:2375", database: "marmot-db:5432"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:latest", project: marmot, service: marmot, ports: ["8085:8080"], nets: [superset_default, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot-db, image: "postgres:17", project: marmot, service: marmot-db, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: superset_app, image: "apache/superset:latest-dev", project: superset, service: superset, ports: ["8088:8088"], nets: [superset_default], env: [DATABASE_HOST, DATABASE_PASSWORD, REDIS_HOST, SUPERSET_SECRET_KEY]}
+    - {name: superset_init, image: "apache/superset:latest-dev", project: superset, service: superset-init, state: exited, ports: ["8088"], nets: [superset_default], env: [DATABASE_HOST, SUPERSET_SECRET_KEY]}
+    - {name: superset_worker, image: "apache/superset:latest-dev", project: superset, service: superset-worker, ports: ["8088"], nets: [superset_default], env: [DATABASE_HOST, DATABASE_PASSWORD, REDIS_HOST, SUPERSET_SECRET_KEY]}
+    - {name: superset_worker_beat, image: "apache/superset:latest-dev", project: superset, service: superset-worker-beat, ports: ["8088"], nets: [superset_default], env: [DATABASE_HOST, DATABASE_PASSWORD, REDIS_HOST, SUPERSET_SECRET_KEY]}
+    - {name: superset_db, image: "postgres:16", project: superset, service: db, ports: ["5432"], nets: [superset_default], env: [POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_HOST]}
+    - {name: superset_cache, image: "redis:7", project: superset, service: redis, ports: ["6379"], nets: [superset_default]}
+  offers:
+    - {container: superset_app, plugin: superset, at: ["superset_app:8088", "superset:8088", "host.docker.internal:8088"]}
+  either:
+    - {container: superset_db, plugin: postgresql, at: ["superset_db:5432", "db:5432"], why: "Superset's own metadata store."}
+    - {container: superset_cache, plugin: redis, at: ["superset_cache:6379", "redis:6379"], why: "Superset's own cache."}
+
+- id: startup-metabase-one-compose
+  who: A startup with everything in one Compose file, Marmot and its database included, on the project's default network.
+  marmot: {runs: container, container: stack-marmot-1, endpoint: "tcp://docker-proxy:2375", database: "marmot-postgres:5432"}
+  containers:
+    - {name: stack-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", project: stack, service: marmot, ports: ["8080:8080"], nets: [stack_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: stack-marmot-postgres-1, image: "postgres:16-alpine", project: stack, service: marmot-postgres, ports: ["5432"], nets: [stack_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: stack-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", project: stack, service: docker-proxy, ports: [], nets: [stack_default]}
+    - {name: stack-warehouse-1, image: "postgres:17", project: stack, service: warehouse, ports: ["5432:5432"], nets: [stack_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: stack-metabase-1, image: "metabase/metabase:latest", project: stack, service: metabase, ports: ["3000:3000"], nets: [stack_default], env: [MB_DB_TYPE, MB_DB_HOST, MB_DB_PASS]}
+    - {name: stack-metabase-db-1, image: "postgres:17", project: stack, service: metabase-db, ports: ["5432"], nets: [stack_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: stack-dbt-1, image: "ghcr.io/dbt-labs/dbt-postgres:1.9.0", project: stack, service: dbt, state: exited, ports: [], nets: [stack_default], env: [DBT_PASSWORD]}
+  offers:
+    - {container: stack-warehouse-1, plugin: postgresql, at: ["stack-warehouse-1:5432", "warehouse:5432", "host.docker.internal:5432"]}
+    - {container: stack-metabase-1, plugin: metabase, at: ["stack-metabase-1:3000", "metabase:3000", "host.docker.internal:3000"]}
+  either:
+    - {container: stack-metabase-db-1, plugin: postgresql, at: ["stack-metabase-db-1:5432", "metabase-db:5432"], why: "Metabase's own metadata store."}
+
+- id: mongo-replica-set-laptop
+  who: A Node developer's laptop with a MongoDB replica set of three in Compose, and a RabbitMQ without its management API. Marmot as a binary.
+  marmot: {runs: host, endpoint: "tcp://localhost:2375"}
+  containers:
+    - {name: mongo1, image: "mongo:7.0", project: chat, service: mongo1, ports: ["27017:27017"], nets: [chat_default]}
+    - {name: mongo2, image: "mongo:7.0", project: chat, service: mongo2, ports: ["27018:27017"], nets: [chat_default]}
+    - {name: mongo3, image: "mongo:7.0", project: chat, service: mongo3, ports: ["27019:27017"], nets: [chat_default]}
+    - {name: chat-mongo-setup-1, image: "mongo:7.0", project: chat, service: mongo-setup, state: exited, ports: ["27017"], nets: [chat_default]}
+    - {name: chat-mongo-express-1, image: "mongo-express:latest", project: chat, service: mongo-express, ports: ["8081:8081"], nets: [chat_default], env: [ME_CONFIG_MONGODB_URL]}
+    - {name: chat-rabbitmq-1, image: "rabbitmq:3-alpine", project: chat, service: rabbitmq, ports: ["5672:5672"], nets: [chat_default]}
+    - {name: chat-server-1, image: "chat-server", project: chat, service: server, ports: ["4000:4000"], nets: [chat_default], env: [MONGO_URL, AMQP_URL]}
+  offers:
+    - {container: [mongo1, mongo2, mongo3], plugin: mongodb, at: ["localhost:27017", "localhost:27018", "localhost:27019"]}
+  either: []
+
+- id: agency-shared-databases
+  who: A small company with several MySQL servers on one database network that Marmot is on too. One is connected already.
+  marmot: {runs: container, container: marmot, endpoint: "tcp://docker-proxy:2375", database: "marmot-db:5432"}
+  connected: [{plugin: mysql, at: "main-db:3306"}]
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:0.16.0", project: marmot, service: marmot, ports: ["8080:8080"], nets: [databases, marmot_default], env: [MARMOT_DATABASE_HOST, MARMOT_DATABASE_PASSWORD]}
+    - {name: marmot-db, image: "postgres:17", project: marmot, service: marmot-db, ports: ["5432"], nets: [marmot_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: main-db, image: "mysql:8.4", project: databases, service: main-db, ports: ["3306", "33060"], nets: [databases], env: [MYSQL_ROOT_PASSWORD]}
+    - {name: legacy-db, image: "mysql:5.7", project: databases, service: legacy-db, ports: ["3306", "33060"], nets: [databases], env: [MYSQL_ROOT_PASSWORD]}
+    - {name: reporting, image: "mariadb:11.4", project: databases, service: reporting, ports: ["3306"], nets: [databases], env: [MARIADB_ROOT_PASSWORD]}
+    - {name: mysqld-exporter, image: "prom/mysqld-exporter:latest", project: databases, service: exporter, ports: ["9104"], nets: [databases], env: [MYSQLD_EXPORTER_PASSWORD]}
+    - {name: phpmyadmin, image: "phpmyadmin:latest", project: databases, service: phpmyadmin, ports: ["8081:80"], nets: [databases], env: [PMA_HOSTS]}
+    - {name: mysql-backup, image: "databack/mysql-backup:1.0.0", project: databases, service: backup, ports: [], nets: [databases], env: [DB_SERVER, DB_USER, DB_PASS, DB_DUMP_FREQUENCY]}
+  offers:
+    - {container: legacy-db, plugin: mysql, at: ["legacy-db:3306"]}
+    - {container: reporting, plugin: mariadb, at: ["reporting:3306"]}
+  either: []
+
+- id: homelab-host-network
+  who: A homelab with Home Assistant and its recorder database on the host's own network, an old stopped database, and a download client behind a VPN container. Marmot as a binary on the machine.
+  marmot: {runs: host, endpoint: "unix:///var/run/docker.sock"}
+  containers:
+    - {name: homeassistant, image: "ghcr.io/home-assistant/home-assistant:stable", project: ha, service: homeassistant, ports: [], nets: [host]}
+    - {name: ha-recorder, image: "mariadb:11", project: ha, service: recorder, ports: ["3306"], nets: [host], env: [MARIADB_ROOT_PASSWORD, MARIADB_DATABASE]}
+    - {name: postgres12-old, image: "postgres:12", state: exited, ports: ["5432:5432"], nets: [bridge], env: [POSTGRES_PASSWORD]}
+    - {name: gitea, image: "gitea/gitea:1.22", project: gitea, service: server, ports: ["3000:3000", "2222:22"], nets: [gitea_default], env: [GITEA__database__DB_TYPE, GITEA__database__HOST]}
+    - {name: gitea-db, image: "postgres:16", project: gitea, service: db, ports: ["5432"], nets: [gitea_default], env: [POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]}
+    - {name: gluetun, image: "qmcgaw/gluetun", project: dl, service: gluetun, ports: ["8080:8080"], nets: [dl_default]}
+    - {name: qbittorrent, image: "lscr.io/linuxserver/qbittorrent:latest", project: dl, service: qbittorrent, ports: [], nets: ["container:gluetun"]}
+  offers:
+    - {container: ha-recorder, plugin: mariadb, at: ["localhost:3306"]}
+  either: []

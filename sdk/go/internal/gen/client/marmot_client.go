@@ -9,20 +9,28 @@ import (
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
 
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/actions"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/admin"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/agents"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/answers"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/asset_rules"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/assets"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/assistant"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/auth"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/chat"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/docs"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/glossary"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/ingestion"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/knowledge"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/land"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/lineage"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/mcp"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/metrics"
+	modelsops "github.com/marmotdata/marmot/sdk/go/internal/gen/client/models"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/notifications"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/owners"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/pages"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/pipeline_tools"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/pipelines"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/plugins"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/products"
@@ -32,6 +40,7 @@ import (
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/search"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/service_accounts"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/sso"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/tasks"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/teams"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/ui"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/users"
@@ -81,20 +90,28 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 
 	cli := new(Marmot)
 	cli.Transport = transport
+	cli.Actions = actions.New(transport, formats)
 	cli.Admin = admin.New(transport, formats)
 	cli.Agents = agents.New(transport, formats)
+	cli.Answers = answers.New(transport, formats)
 	cli.AssetRules = asset_rules.New(transport, formats)
 	cli.Assets = assets.New(transport, formats)
+	cli.Assistant = assistant.New(transport, formats)
 	cli.Auth = auth.New(transport, formats)
+	cli.Chat = chat.New(transport, formats)
 	cli.Docs = docs.New(transport, formats)
 	cli.Glossary = glossary.New(transport, formats)
 	cli.Ingestion = ingestion.New(transport, formats)
 	cli.Knowledge = knowledge.New(transport, formats)
+	cli.Land = land.New(transport, formats)
 	cli.Lineage = lineage.New(transport, formats)
 	cli.Mcp = mcp.New(transport, formats)
 	cli.Metrics = metrics.New(transport, formats)
+	cli.Models = modelsops.New(transport, formats)
 	cli.Notifications = notifications.New(transport, formats)
 	cli.Owners = owners.New(transport, formats)
+	cli.Pages = pages.New(transport, formats)
+	cli.PipelineTools = pipeline_tools.New(transport, formats)
 	cli.Pipelines = pipelines.New(transport, formats)
 	cli.Plugins = plugins.New(transport, formats)
 	cli.Products = products.New(transport, formats)
@@ -104,6 +121,7 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 	cli.Search = search.New(transport, formats)
 	cli.ServiceAccounts = service_accounts.New(transport, formats)
 	cli.Sso = sso.New(transport, formats)
+	cli.Tasks = tasks.New(transport, formats)
 	cli.Teams = teams.New(transport, formats)
 	cli.UI = ui.New(transport, formats)
 	cli.Users = users.New(transport, formats)
@@ -167,15 +185,23 @@ func (cfg *TransportConfig) WithConsumers(consumers map[string]runtime.Consumer)
 
 // Marmot is a client for marmot.
 type Marmot struct {
+	Actions actions.ClientService
+
 	Admin admin.ClientService
 
 	Agents agents.ClientService
+
+	Answers answers.ClientService
 
 	AssetRules asset_rules.ClientService
 
 	Assets assets.ClientService
 
+	Assistant assistant.ClientService
+
 	Auth auth.ClientService
+
+	Chat chat.ClientService
 
 	Docs docs.ClientService
 
@@ -185,15 +211,23 @@ type Marmot struct {
 
 	Knowledge knowledge.ClientService
 
+	Land land.ClientService
+
 	Lineage lineage.ClientService
 
 	Mcp mcp.ClientService
 
 	Metrics metrics.ClientService
 
+	Models modelsops.ClientService
+
 	Notifications notifications.ClientService
 
 	Owners owners.ClientService
+
+	Pages pages.ClientService
+
+	PipelineTools pipeline_tools.ClientService
 
 	Pipelines pipelines.ClientService
 
@@ -213,6 +247,8 @@ type Marmot struct {
 
 	Sso sso.ClientService
 
+	Tasks tasks.ClientService
+
 	Teams teams.ClientService
 
 	UI ui.ClientService
@@ -227,20 +263,28 @@ type Marmot struct {
 // SetTransport changes the transport on the client and all its subresources.
 func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Transport = transport
+	c.Actions.SetTransport(transport)
 	c.Admin.SetTransport(transport)
 	c.Agents.SetTransport(transport)
+	c.Answers.SetTransport(transport)
 	c.AssetRules.SetTransport(transport)
 	c.Assets.SetTransport(transport)
+	c.Assistant.SetTransport(transport)
 	c.Auth.SetTransport(transport)
+	c.Chat.SetTransport(transport)
 	c.Docs.SetTransport(transport)
 	c.Glossary.SetTransport(transport)
 	c.Ingestion.SetTransport(transport)
 	c.Knowledge.SetTransport(transport)
+	c.Land.SetTransport(transport)
 	c.Lineage.SetTransport(transport)
 	c.Mcp.SetTransport(transport)
 	c.Metrics.SetTransport(transport)
+	c.Models.SetTransport(transport)
 	c.Notifications.SetTransport(transport)
 	c.Owners.SetTransport(transport)
+	c.Pages.SetTransport(transport)
+	c.PipelineTools.SetTransport(transport)
 	c.Pipelines.SetTransport(transport)
 	c.Plugins.SetTransport(transport)
 	c.Products.SetTransport(transport)
@@ -250,6 +294,7 @@ func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Search.SetTransport(transport)
 	c.ServiceAccounts.SetTransport(transport)
 	c.Sso.SetTransport(transport)
+	c.Tasks.SetTransport(transport)
 	c.Teams.SetTransport(transport)
 	c.UI.SetTransport(transport)
 	c.Users.SetTransport(transport)

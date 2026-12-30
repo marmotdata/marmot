@@ -1,14 +1,14 @@
 ---
 sidebar_position: 6
 title: Notifications
-description: Get told when assets you own or follow change, when pipelines finish and when someone mentions you.
+description: Get told when assets you own or follow change, when a pipeline you started fails and when someone mentions you.
 ---
 
 import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Notifications
 
-Marmot tells you when assets you own or follow change, when a pipeline finishes and when someone mentions you. The bell in the top bar shows how many are unread and opens **Notifications**, where you can mark them read or delete them:
+Marmot tells you when assets you own or follow change, when a pipeline you started fails and when someone mentions you. The bell in the top bar shows how many are unread and opens **Notifications**, where you can mark them read or delete them:
 
 <ThemedImg
   lightSrc="/img/notifications-page.png"
@@ -42,6 +42,14 @@ Under **Account → Notifications**, turn each kind of notification on or off fo
   alt="Account Notifications, with a switch for each kind of notification from System to Access expiry"
   size="panel"
 />
+
+## Changes that wait for you
+
+When a [change to one of your systems](../approve-changes.md) waits for your approval, you get a notification that opens it. You also hear when a change you asked for was approved and then failed, was refused or was out of date.
+
+## Pipelines you started
+
+When a pipeline you started fails or is cancelled, you get a notification that opens the run. You get one more when it works again after a failure. A run that went as usual sends none: find it under [runs](../Populating/runs.md).
 
 ## Expiring access
 

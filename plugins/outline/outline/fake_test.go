@@ -76,6 +76,15 @@ func newFake(t *testing.T) *fake {
 		_ = json.NewEncoder(w).Encode(out)
 	}))
 	t.Cleanup(f.srv.Close)
+	f.handle("collections.info", func(body map[string]any) (int, any) {
+		switch body["id"] {
+		case testCollection:
+			return 200, map[string]any{"data": collectionData(testCollection, "mqbfccA6uV", "Engineering")}
+		case otherColl:
+			return 200, map[string]any{"data": collectionData(otherColl, "zzbfccA6uV", "Archive")}
+		}
+		return 404, `{"ok":false,"error":"not_found","status":404}`
+	})
 	return f
 }
 

@@ -1,0 +1,233 @@
+{
+  "mappings": [
+    {
+      "name": "Finance is private",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/team/9001/space",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "archived": {
+            "equalTo": "false"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "spaces": [
+            {
+              "id": "90010",
+              "name": "Data Platform",
+              "private": false,
+              "color": null,
+              "avatar": null,
+              "admin_can_manage": true,
+              "archived": false,
+              "members": [
+                {
+                  "user": {
+                    "id": 102,
+                    "username": "E2E-TRAP-MEMBER",
+                    "email": "e2e-trap@private.example",
+                    "color": "#7b68ee",
+                    "profilePicture": "https://attachments.clickup.com/profilePictures/102_e2e.jpg",
+                    "initials": "EE",
+                    "role": 3
+                  }
+                }
+              ],
+              "statuses": [
+                {
+                  "id": "p90010_todo",
+                  "status": "to do",
+                  "type": "open",
+                  "orderindex": 0,
+                  "color": "#87909e"
+                },
+                {
+                  "id": "p90010_inprogress",
+                  "status": "in progress",
+                  "type": "custom",
+                  "orderindex": 1,
+                  "color": "#87909e"
+                },
+                {
+                  "id": "p90010_complete",
+                  "status": "complete",
+                  "type": "closed",
+                  "orderindex": 2,
+                  "color": "#87909e"
+                }
+              ],
+              "multiple_assignees": true,
+              "features": {
+                "due_dates": {
+                  "enabled": true,
+                  "start_date": false,
+                  "remap_due_dates": false,
+                  "remap_closed_due_date": false
+                },
+                "time_tracking": {
+                  "enabled": false
+                },
+                "tags": {
+                  "enabled": true
+                },
+                "time_estimates": {
+                  "enabled": false
+                },
+                "checklists": {
+                  "enabled": true
+                },
+                "custom_fields": {
+                  "enabled": true
+                },
+                "remap_dependencies": {
+                  "enabled": false
+                },
+                "dependency_warning": {
+                  "enabled": false
+                },
+                "portfolios": {
+                  "enabled": false
+                }
+              }
+            },
+            {
+              "id": "90011",
+              "name": "Finance",
+              "private": true,
+              "color": "#ff0000",
+              "archived": false,
+              "statuses": [
+                {
+                  "id": "p90011_open",
+                  "status": "open",
+                  "type": "open",
+                  "orderindex": 0,
+                  "color": "#87909e"
+                },
+                {
+                  "id": "p90011_closed",
+                  "status": "closed",
+                  "type": "closed",
+                  "orderindex": 1,
+                  "color": "#87909e"
+                }
+              ],
+              "multiple_assignees": false,
+              "features": {
+                "due_dates": {
+                  "enabled": false
+                },
+                "time_tracking": {
+                  "enabled": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "who may see folder 300",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v3/workspaces/9001/folder/300/acls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "300",
+            "object_type": "folder",
+            "workspace_id": "9001",
+            "creator": "101",
+            "private": true,
+            "parent_private": false,
+            "links": {
+              "entries": "https://api.clickup.com/api/v3/workspaces/9001/folder/300/acls/entries"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "who may see folder 302",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v3/workspaces/9001/folder/302/acls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "302",
+            "object_type": "folder",
+            "workspace_id": "9001",
+            "creator": "101",
+            "private": false,
+            "parent_private": true,
+            "links": {
+              "entries": "https://api.clickup.com/api/v3/workspaces/9001/folder/302/acls/entries"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

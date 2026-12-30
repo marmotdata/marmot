@@ -1,8 +1,10 @@
 // The design-system elements most screens use, defined once for the whole app. Heavy elements (sql-editor, code-editor, lineage-canvas, results-grid, charts) are imported by the pages that use them so they stay out of the first load.
+import './formControl.ts';
 import '@marmotdata/icons/define.js';
 import '@marmotdata/elements/app-shell.js';
 import '@marmotdata/elements/sidebar-nav.js';
 import '@marmotdata/elements/top-bar.js';
+import './topBar.ts';
 import '@marmotdata/elements/breadcrumbs.js';
 import '@marmotdata/elements/logo.js';
 import '@marmotdata/elements/banner.js';

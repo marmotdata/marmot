@@ -1,6 +1,65 @@
 {
   "mappings": [
     {
+      "name": "doc E2eDocA1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "E2eDocA1",
+          "type": "doc",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1",
+          "browserLink": "https://coda.io/d/_dE2eDocA1",
+          "icon": {
+            "name": "rocket",
+            "type": "image/png",
+            "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+          },
+          "name": "Team handbook",
+          "owner": "e2e-trap-owner@private.example",
+          "ownerName": "Grace Hopper",
+          "docSize": {
+            "totalRowCount": 12,
+            "tableAndViewCount": 3,
+            "pageCount": 3,
+            "overApiSizeLimit": false
+          },
+          "createdAt": "2026-01-02T03:04:05.678Z",
+          "updatedAt": "2026-02-03T04:05:06.000Z",
+          "workspace": {
+            "id": "ws-E2eAcme",
+            "type": "workspace",
+            "organizationId": "org-e2e-trap",
+            "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+            "name": "Acme Analytics"
+          },
+          "folder": {
+            "id": "fl-E2eOps",
+            "type": "folder",
+            "browserLink": "https://coda.io/docs?folderId=fl-E2eOps",
+            "name": "Operations"
+          },
+          "workspaceId": "ws-E2eAcme",
+          "folderId": "fl-E2eOps"
+        }
+      }
+    },
+    {
       "name": "row i-E2eRow1",
       "priority": 5,
       "request": {

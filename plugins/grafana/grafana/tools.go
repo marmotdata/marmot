@@ -37,12 +37,12 @@ type ToolsConfig struct {
 	MinStepSeconds int      `json:"min_step_seconds,omitempty" description:"Smallest step of a range query, from 1 to 3600 seconds" default:"15"`
 	MaxLogLines    int      `json:"max_log_lines,omitempty" description:"Most log lines query_logs returns, from 1 to 500" default:"100"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" description:"How long one tool call may take, from 1 to 120 seconds" default:"30"`
-	// Folders bounds the alerting tools. It is the runner's own config,
-	// and tools never run from a pipeline, so the pipeline form hides it.
-	Folders []string `json:"folders,omitempty" hidden:"true" description:"Folders, by uid or title, whose alert rules and dashboards get_alert_state, silence_alert, expire_silence, annotate_dashboard and delete_annotation may act on, General standing for dashboards at the root. Empty allows none"`
-	// ReceiptKey keys annotation receipts when the runner signs in
+	// Folders bounds the alerting tools. It is set with the pipeline, so a
+	// caller choosing a tool cannot widen it.
+	Folders []string `json:"folders,omitempty" description:"Folders, by uid or title, whose alert rules and dashboards get_alert_state, silence_alert, expire_silence, annotate_dashboard and delete_annotation may act on, General standing for dashboards at the root. Empty allows none"`
+	// ReceiptKey keys annotation receipts when the pipeline signs in
 	// without a service account token.
-	ReceiptKey string `json:"receipt_key,omitempty" hidden:"true" sensitive:"true" description:"Secret that keys the receipts annotate_dashboard returns, so delete_annotation removes only annotations the tools added. Needed only when the runner signs in without a service account token"`
+	ReceiptKey string `json:"receipt_key,omitempty" label:"Annotation receipt key" sensitive:"true" description:"Secret that keys the receipts annotate_dashboard returns, so delete_annotation removes only annotations the tools added. Needed only when the pipeline signs in without a service account token"`
 }
 
 // Ceilings are the manifest's static bounds, so its digest is too; the
@@ -177,7 +177,7 @@ var (
 		Type: pluginsdk.ParamInt, Min: 0, Max: maxLookbackMinutes,
 	}
 	stepParam = pluginsdk.ToolParam{
-		Name: "step_seconds", Description: "Step of a range query. Raised to the runner's floor, and as far as keeps each series under its point cap",
+		Name: "step_seconds", Description: "Step of a range query. Raised to tools.min_step_seconds, and as far as keeps each series under its point cap",
 		Type: pluginsdk.ParamInt, Min: 1, Max: 86400,
 	}
 )
@@ -207,7 +207,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolQueryMetrics,
 			Version:     1,
 			Title:       "Query metrics",
-			Description: "Runs a PromQL query against a Prometheus-compatible data source (Prometheus, Mimir, Thanos) through Grafana: an instant query at the end time, or a range query when range_minutes is set. The runner caps the range, step, series and points. Labels are written by whatever exports the metrics, so the result is marked untrusted.",
+			Description: "Runs a PromQL query against a Prometheus-compatible data source (Prometheus, Mimir, Thanos) through Grafana: an instant query at the end time, or a range query when range_minutes is set. The settings under tools cap the range, step, series and points. Labels are written by whatever exports the metrics, so the result is marked untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindDatasource},
 			Params: []pluginsdk.ToolParam{
 				datasourceParam("Prometheus"),
@@ -229,7 +229,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 				{Name: "query", Description: "LogQL expression, such as {namespace=\"payments\"} |= \"error\"", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength},
 				{Name: "since_minutes", Description: "Length of the time range, ending at the end time. Defaults to 60", Type: pluginsdk.ParamInt, Min: 1, Max: maxRangeMinutes},
 				endParam,
-				{Name: "limit", Description: "Most lines to return, capped by the runner's tools.max_log_lines, which is also the default", Type: pluginsdk.ParamInt, Min: 1, Max: maxLogLinesCeiling},
+				{Name: "limit", Description: "Most lines to return, capped by the tools.max_log_lines setting, which is also the default", Type: pluginsdk.ParamInt, Min: 1, Max: maxLogLinesCeiling},
 				stepParam,
 			},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -242,11 +242,12 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 			Description: "Returns the alerts firing now, with their labels and annotations, from Grafana's own Alertmanager, an Alertmanager data source, or a Prometheus-compatible data source's rules. Annotations are free text written by rule authors and templated from labels, so the result is marked untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindAlertmanager, kindDatasource},
 			Params: []pluginsdk.ToolParam{
-				{Name: "source", Description: "uid or name of an Alertmanager or Prometheus data source, or \"grafana\". Defaults to the runner's tools.alert_source", Type: pluginsdk.ParamString, MaxLength: 190, Pattern: datasourceRefExpr},
+				{Name: "source", Description: "uid or name of an Alertmanager or Prometheus data source, or \"grafana\". Defaults to the tools.alert_source setting", Type: pluginsdk.ParamString, MaxLength: 190, Pattern: datasourceRefExpr},
 				{Name: "label_name", Description: "Only alerts with this label, such as namespace", Type: pluginsdk.ParamString, MaxLength: 128, Pattern: `[a-zA-Z_][a-zA-Z0-9_]*`},
 				{Name: "label_value", Description: "The value label_name must have; needs label_name", Type: pluginsdk.ParamString, MaxLength: 256},
 				{Name: "include_silenced", Description: "Include silenced and inhibited alerts (Alertmanager sources)", Type: pluginsdk.ParamBool},
 				{Name: "include_pending", Description: "Include alerts still pending (Prometheus sources)", Type: pluginsdk.ParamBool},
+				{Name: "from_rules", Description: "Read Grafana's own alerts from its alert rules, which still know them right after a restart, when its Alertmanager lists none yet. Has no effect on data sources", Type: pluginsdk.ParamBool},
 				{Name: "limit", Description: "Most alerts to return. Defaults to 50", Type: pluginsdk.ParamInt, Min: 1, Max: maxAlertsCeiling},
 			},
 			Reversibility: pluginsdk.ReversibilityReadOnly,

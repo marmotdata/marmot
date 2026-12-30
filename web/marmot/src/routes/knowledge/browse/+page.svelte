@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { squeezed } from '#lib/mm/room.svelte.ts';
 	import { untrack } from 'svelte';
 	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 	import '@marmotdata/elements/facet-sidebar.js';
@@ -48,7 +49,7 @@
 		{ label: m.knowledge_browse_heading() }
 	]);
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 
 	let rows = $state<KnowledgeSummary[]>([]);
 	let total = $state(0);
@@ -227,6 +228,12 @@
 			.filter(Boolean)
 			.join(' · ');
 	}
+
+	// Stacked above the entries beside Ask Marmot, the filters fold away so that the entries come first
+	const folded = $derived(squeezed(640));
+	const filterCount = $derived(
+		filters.kinds.length + filters.states.length + filters.teams.length + filters.attention.length
+	);
 </script>
 
 <svelte:head>
@@ -287,42 +294,18 @@
 		></mm-search-field>
 
 		<div class="mm-split mm-split--sidebar">
-			<!-- Each facet already says how many are selected, and a long team name in the applied-filters row ran into the results. -->
-			<mm-facet-sidebar
-				hide-applied
-				heading={m.knowledge_filters_heading()}
-				onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
-					onFacets(e.detail.facets)}
-			>
-				<mm-facet
-					name="kind"
-					label={m.knowledge_facet_kind()}
-					options={kindOptions}
-					value={filters.kinds}
-				></mm-facet>
-				<mm-facet
-					name="state"
-					label={m.knowledge_facet_state()}
-					options={stateOptions}
-					value={filters.states}
-				></mm-facet>
-				{#if teamOptions.length}
-					<mm-facet
-						name="team"
-						label={m.knowledge_facet_team()}
-						options={teamOptions}
-						value={filters.teams}
-						limit={6}
-						filter-threshold={10}
-					></mm-facet>
-				{/if}
-				<mm-facet
-					name="show"
-					label={m.knowledge_facet_show()}
-					options={showOptions}
-					value={filters.attention}
-				></mm-facet>
-			</mm-facet-sidebar>
+			{#if folded}
+				<mm-disclosure
+					class="folded"
+					summary={filterCount
+						? m.discover_filters_count({ count: filterCount })
+						: m.knowledge_filters_heading()}
+				>
+					{@render facets()}
+				</mm-disclosure>
+			{:else}
+				{@render facets()}
+			{/if}
 
 			<section
 				class="mm-stack"
@@ -379,7 +362,7 @@
 							{@const kind = kindById(e.kind, $knowledgeKinds)}
 							<mm-list-item
 								href={resolve('/knowledge/[id]', { id: e.asset_id })}
-								title={e.summary || undefined}
+								title={e.summary ?? ''}
 								secondary={caption(e)}
 								muted={e.state === 'historical'}
 							>
@@ -412,7 +395,51 @@
 	{/if}
 </div>
 
+{#snippet facets()}
+	<!-- Each facet already says how many are selected, and a long team name in the applied-filters row ran into the results. -->
+	<mm-facet-sidebar
+		hide-applied
+		heading={m.knowledge_filters_heading()}
+		onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
+			onFacets(e.detail.facets)}
+	>
+		<mm-facet
+			name="kind"
+			label={m.knowledge_facet_kind()}
+			options={kindOptions}
+			value={filters.kinds}
+		></mm-facet>
+		<mm-facet
+			name="state"
+			label={m.knowledge_facet_state()}
+			options={stateOptions}
+			value={filters.states}
+		></mm-facet>
+		{#if teamOptions.length}
+			<mm-facet
+				name="team"
+				label={m.knowledge_facet_team()}
+				options={teamOptions}
+				value={filters.teams}
+				limit={6}
+				filter-threshold={10}
+			></mm-facet>
+		{/if}
+		<mm-facet
+			name="show"
+			label={m.knowledge_facet_show()}
+			options={showOptions}
+			value={filters.attention}
+		></mm-facet>
+	</mm-facet-sidebar>
+{/snippet}
+
 <style>
+	/* The button that opens the filters names them already; what the group is called stays for screen readers and for focus */
+	.folded mm-facet-sidebar::part(heading) {
+		position: absolute;
+		clip-path: inset(50%);
+	}
 	.results {
 		border-block: 1px solid var(--mm-rule);
 	}

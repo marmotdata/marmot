@@ -76,6 +76,7 @@ sources:
 `
 
 func TestKindToolsEndToEnd(t *testing.T) {
+	t.Parallel()
 	binary, dir := os.Getenv("MARMOT_KIND_PLUGIN"), os.Getenv("MARMOT_KIND_DIR")
 	if binary == "" || dir == "" {
 		t.Skip("MARMOT_KIND_PLUGIN and MARMOT_KIND_DIR not set")

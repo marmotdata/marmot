@@ -25,6 +25,7 @@ func TestDiscoverForeignKeys(t *testing.T) {
 		`CREATE TABLE main.orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES main.customers (id))`,
 		`CREATE TABLE inventory.products (sku VARCHAR PRIMARY KEY)`,
 		`CREATE TABLE inventory.stock (sku VARCHAR REFERENCES inventory.products (sku), warehouse VARCHAR)`,
+		`CREATE TABLE inventory.shifts (slot INTEGER, site INTEGER, previous_slot INTEGER, PRIMARY KEY (site, slot), FOREIGN KEY (site, previous_slot) REFERENCES inventory.shifts (site, slot))`,
 	} {
 		_, err := db.Exec(stmt)
 		require.NoError(t, err, stmt)
@@ -36,7 +37,7 @@ func TestDiscoverForeignKeys(t *testing.T) {
 	s.database = databaseName(path)
 	s.db = db
 
-	edges, err := s.discoverForeignKeys(context.Background())
+	edges, keys, err := s.discoverForeignKeys(context.Background())
 	require.NoError(t, err)
 
 	var got []string
@@ -50,4 +51,16 @@ func TestDiscoverForeignKeys(t *testing.T) {
 		s.tableMRN("Table", "main", "orders") + " -> " + s.tableMRN("Table", "main", "customers"),
 	}
 	assert.Equal(t, want, got)
+
+	assert.Equal(t, tableKeys{
+		s.tableMRN("Table", "inventory", "stock"): {
+			{Name: "stock_sku_sku_fkey", Columns: []string{"sku"}, ReferencedTable: "inventory.products", ReferencedColumns: []string{"sku"}},
+		},
+		s.tableMRN("Table", "main", "orders"): {
+			{Name: "orders_customer_id_id_fkey", Columns: []string{"customer_id"}, ReferencedTable: "main.customers", ReferencedColumns: []string{"id"}},
+		},
+		s.tableMRN("Table", "inventory", "shifts"): {
+			{Name: "shifts_site_previous_slot_site_slot_fkey", Columns: []string{"site", "previous_slot"}, ReferencedTable: "inventory.shifts", ReferencedColumns: []string{"site", "slot"}},
+		},
+	}, keys)
 }

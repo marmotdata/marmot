@@ -1,6 +1,7 @@
 package intercom
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,8 +16,8 @@ import (
 )
 
 const (
-	// noteFooterPrefix starts the line the plugin appends to every note it writes, naming the task run.
-	noteFooterPrefix   = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// noteFooterPrefix starts the line the plugin appends to every note it writes, naming what asked for it.
+	noteFooterPrefix   = "\n\n[Posted by Marmot, "
 	defaultSearchLimit = 10
 	// maxParts and maxPartBytes bound get_conversation's answer well inside pluginsdk.MaxReadOutputBytes.
 	maxParts       = 20
@@ -49,7 +50,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return noteFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return noteFooterPrefix + e.origin + "]"
 }
 
 // actingAdmin returns the teammate writes are made as: the configured one, else the one the token belongs to.
@@ -315,10 +316,16 @@ func (e *engine) assign(ctx context.Context, req pluginsdk.ToolRequest) (*prepar
 	return p, nil
 }
 
+// refused reports whether Intercom has nothing by an ID that the token may read.
+func refused(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
 func (e *engine) articleByID(ctx context.Context, id string) (*article, error) {
 	var out article
 	if err := e.c.get(ctx, "/articles/"+url.PathEscape(id), nil, &out); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if refused(err) {
 			return nil, fmt.Errorf("article %s: %w", id, ErrNotFound)
 		}
 		return nil, err
@@ -336,6 +343,13 @@ func (e *engine) scopedDraft(ctx context.Context, id string) (*article, error) {
 		return nil, err
 	}
 	if !e.config.Tools.allowedCollection(a.ParentID) || (a.ParentType != nil && *a.ParentType != "collection") {
+		var seen article
+		if err := e.c.at(audienceVersion).get(ctx, "/articles/"+url.PathEscape(id), nil, &seen); err != nil && !refused(err) {
+			return nil, fmt.Errorf("article %s: reading who may see it: %w", id, err)
+		}
+		if seen.ID == "" || seen.restricted() && !e.config.IncludeLimited {
+			return nil, fmt.Errorf("article %s: %w", id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("article %s is in collection %s, which is %w: allow it in tools.collections", id, firstNonEmpty(string(a.ParentID), "none"), ErrOutOfScope)
 	}
 	if a.State != "draft" {
@@ -367,9 +381,7 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		return nil, fmt.Errorf("collection %s: %w", colID, ErrNotFound)
 	}
 	var found struct {
-		Data struct {
-			Articles []article `json:"articles"`
-		} `json:"data"`
+		Data foundArticles `json:"data"`
 	}
 	if err := e.c.get(ctx, "/articles/search", url.Values{"phrase": {title}, "state": {"all"}}, &found); err != nil {
 		return nil, err
@@ -480,7 +492,9 @@ type articleHit struct {
 	Title        string `json:"title"`
 	URL          string `json:"url,omitempty"`
 	CollectionID string `json:"collection_id,omitempty"`
-	Snippet      string `json:"snippet,omitempty"`
+	// CollectionIDs takes CollectionID's place when Intercom names several: the article's collections and those around them, in no telling order.
+	CollectionIDs []flexID `json:"collection_ids,omitempty"`
+	Snippet       string   `json:"snippet,omitempty"`
 }
 
 // partOut is what get_conversation returns for one part: the author by display name only.
@@ -496,9 +510,10 @@ type partOut struct {
 // read answers a read tool. Article text and conversations are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	var (
-		target string
-		kind   pluginsdk.TargetKind
-		output any
+		target   string
+		kind     pluginsdk.TargetKind
+		output   any
+		warnings []string
 	)
 	switch req.Tool {
 	case toolSearchArticles:
@@ -506,24 +521,35 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		var found struct {
-			Data struct {
-				Articles []article `json:"articles"`
-			} `json:"data"`
-		}
-		if err := e.c.get(ctx, "/articles/search", url.Values{"phrase": {req.StringParam("query")}, "state": {"published"}}, &found); err != nil {
-			return nil, err
-		}
 		hits := make([]articleHit, 0, limit)
-		for _, a := range found.Data.Articles {
-			if int64(len(hits)) == limit {
+		for page := 1; int64(len(hits)) < limit; page++ {
+			if page > maxArticlePages {
+				warnings = []string{"The search stopped early, so there may be more. Make the query narrower to see it."}
 				break
 			}
-			if a.ID == "" || a.State != "published" {
-				continue
+			found, last, err := e.searchPage(ctx, req.StringParam("query"), page)
+			if err != nil {
+				return nil, err
 			}
-			snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))
-			hits = append(hits, articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), CollectionID: string(a.ParentID), Snippet: capText(snippet, maxSnippet)})
+			for _, a := range found {
+				if int64(len(hits)) == limit {
+					break
+				}
+				if a.ID == "" || a.State != "published" || a.restricted() && !e.config.IncludeLimited {
+					continue
+				}
+				snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))
+				hit := articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), Snippet: capText(snippet, maxSnippet)}
+				if len(a.ParentIDs) == 1 {
+					hit.CollectionID = string(a.ParentIDs[0])
+				} else {
+					hit.CollectionIDs = a.ParentIDs
+				}
+				hits = append(hits, hit)
+			}
+			if last {
+				break
+			}
 		}
 		target, kind = "articles", kindArticle
 		output = map[string]any{"query": req.StringParam("query"), "articles": hits}
@@ -544,7 +570,36 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Warnings: warnings, Untrusted: true}, nil
+}
+
+// foundArticles is what a search found. With no match Intercom sends an empty list in place of the object.
+type foundArticles struct {
+	Articles []article `json:"articles"`
+}
+
+func (f *foundArticles) UnmarshalJSON(raw []byte) error {
+	if bytes.HasPrefix(raw, []byte("[")) {
+		return nil
+	}
+	type plain foundArticles
+	return json.Unmarshal(raw, (*plain)(f))
+}
+
+// searchPage reads one page of an article search and reports whether it is the last.
+func (e *engine) searchPage(ctx context.Context, query string, page int) ([]article, bool, error) {
+	var out struct {
+		Data  foundArticles `json:"data"`
+		Pages pages         `json:"pages"`
+	}
+	q := url.Values{"phrase": {query}, "state": {"published"}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(pageSize)}}
+	if err := e.c.at(searchVersion).get(ctx, "/articles/search", q, &out); err != nil {
+		if refused(err) {
+			return nil, false, fmt.Errorf("articles: %w", ErrNotFound)
+		}
+		return nil, false, err
+	}
+	return out.Data.Articles, len(out.Data.Articles) == 0 || page >= out.Pages.TotalPages, nil
 }
 
 // conversationOut reduces a conversation to what get_conversation returns: people by display name only, bodies as capped plain text, and the most recent parts.

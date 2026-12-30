@@ -70,7 +70,9 @@ test('a viewer sees the same navigation as an admin, a plain no-access state on 
 	for (const [path, thing] of restricted) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { name: `You don't have access to ${thing}` }), path).toBeVisible();
-		await expect(page.getByText('Ask an admin to give you access.'), path).toBeVisible();
+		// Queries have a role of their own to ask for, so that page names it
+		const next = path === '/query' ? 'An administrator can give you the analyst role, which lets you query data.' : 'Ask an admin to give you access.';
+		await expect(page.getByText(next), path).toBeVisible();
 		// The sidebar's links are slotted into its shadow DOM, so they are read from the accessibility tree rather than found as descendants.
 		expect(linkNames(await page.getByRole('navigation', { name: 'Main' }).ariaSnapshot()), path).toEqual(adminNav.main);
 		if (path.startsWith('/settings/')) {

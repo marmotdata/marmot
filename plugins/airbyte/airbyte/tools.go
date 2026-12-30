@@ -120,7 +120,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolClearConnection,
 			Version:     1,
 			Title:       "Clear a connection",
-			Description: "Starts a clear job, which deletes the data the connection wrote to its destination for every stream and resets its sync state, so the next sync starts again from the beginning. Refused unless the runner allows clearing, and while a job of the connection is unfinished.",
+			Description: "Starts a clear job, which deletes the data the connection wrote to its destination for every stream and resets its sync state, so the next sync starts again from the beginning. Refused unless tools.allow_clear is on, and while a job of the connection is unfinished.",
 			Targets:     []pluginsdk.TargetKind{kindConnection},
 			Params:      []pluginsdk.ToolParam{connectionParam},
 			// Deleted destination data comes back only by syncing everything again, if the source still has it.
@@ -372,7 +372,7 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.startJob(ctx, req.StringParam("connection_id"), "sync")
 	case toolClearConnection:
 		if !e.config.Tools.AllowClear {
-			return nil, fmt.Errorf("clearing a connection is %w: the runner must set tools.allow_clear", ErrOutOfScope)
+			return nil, fmt.Errorf("clearing a connection is %w: it needs tools.allow_clear in the pipeline's settings", ErrOutOfScope)
 		}
 		return e.startJob(ctx, req.StringParam("connection_id"), "clear")
 	case toolCancelJob:

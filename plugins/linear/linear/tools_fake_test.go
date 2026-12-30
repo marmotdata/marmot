@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +33,12 @@ type workspace struct {
 	watch []map[string]any
 	// errNext answers the next request with this GraphQL error code.
 	errNext string
+	// visibility holds the teams that are not public, by key.
+	visibility map[string]any
+	// paged makes a search cut its answer at what was asked for, with a cursor to the rest.
+	paged bool
+	// filters makes a search leave out what its conditions on the team leave out.
+	filters bool
 }
 
 type fakeIssue struct {
@@ -45,7 +53,7 @@ type fakeIssue struct {
 type fakeRelation struct{ ID, From, To, Type string }
 
 var (
-	fakeTeams  = map[string]map[string]any{"ENG": {"id": "t-eng", "key": "ENG", "name": "Engineering"}, "OPS": {"id": "t-ops", "key": "OPS", "name": "Operations"}}
+	fakeTeams  = map[string]map[string]any{"ENG": {"id": "t-eng", "key": "ENG", "name": "Engineering", "visibility": "public"}, "OPS": {"id": "t-ops", "key": "OPS", "name": "Operations", "visibility": "public"}}
 	fakeStates = map[string][]map[string]any{
 		"t-eng": {{"id": "s-todo", "name": "Todo", "type": "unstarted"}, {"id": "s-doing", "name": "In Progress", "type": "started"}, {"id": "s-done", "name": "Done", "type": "completed"}},
 	}
@@ -104,8 +112,17 @@ func (w *workspace) mutations() int {
 	return n
 }
 
+// team is a team as an issue names it.
+func (w *workspace) team(key string) map[string]any {
+	t := fakeTeams[key]
+	visibility := t["visibility"]
+	if v, ok := w.visibility[key]; ok {
+		visibility = v
+	}
+	return map[string]any{"id": t["id"], "key": t["key"], "visibility": visibility}
+}
+
 func (w *workspace) issueJSON(is *fakeIssue, comments int) map[string]any {
-	team := fakeTeams[is.Team]
 	var state map[string]any
 	for _, s := range fakeStates["t-eng"] {
 		if s["id"] == is.State {
@@ -127,7 +144,7 @@ func (w *workspace) issueJSON(is *fakeIssue, comments int) map[string]any {
 	for _, r := range w.relations {
 		if r.From == is.ID {
 			to := w.find(r.To)
-			rels = append(rels, map[string]any{"id": r.ID, "type": r.Type, "relatedIssue": map[string]any{"id": to.ID, "identifier": to.Identifier}})
+			rels = append(rels, map[string]any{"id": r.ID, "type": r.Type, "relatedIssue": map[string]any{"id": to.ID, "identifier": to.Identifier, "team": w.team(to.Team)}})
 		}
 	}
 	var assignee any
@@ -144,7 +161,7 @@ func (w *workspace) issueJSON(is *fakeIssue, comments int) map[string]any {
 		"id": is.ID, "identifier": is.Identifier, "title": is.Title, "description": is.Description,
 		"url": "https://linear.app/acme/issue/" + is.Identifier, "priority": is.Priority,
 		"createdAt": "2026-11-01T00:00:00.000Z", "updatedAt": is.UpdatedAt,
-		"team": map[string]any{"id": team["id"], "key": team["key"]}, "state": state, "assignee": assignee, "project": project,
+		"team": w.team(is.Team), "state": state, "assignee": assignee, "project": project,
 		"labels": map[string]any{"nodes": labels}, "relations": map[string]any{"nodes": rels},
 	}
 	if comments > 0 {
@@ -223,7 +240,7 @@ func (w *workspace) answer(op string, v map[string]any) (map[string]any, string)
 		if str(v["id"]) != projectID {
 			return map[string]any{"project": nil}, ""
 		}
-		return map[string]any{"project": map[string]any{"id": projectID, "name": "Platform", "teams": map[string]any{"nodes": []any{map[string]any{"id": "t-eng"}}}}}, ""
+		return map[string]any{"project": map[string]any{"id": projectID, "name": "Platform", "teams": map[string]any{"nodes": []any{w.team("ENG")}}}}, ""
 	case "ToolStates":
 		return map[string]any{"team": map[string]any{"states": map[string]any{"nodes": fakeStates[str(v["team"])]}}}, ""
 	case "ToolUser":
@@ -244,9 +261,14 @@ func (w *workspace) answer(op string, v map[string]any) (map[string]any, string)
 	case "SearchIssues":
 		var nodes []any
 		for _, is := range w.issues {
-			if !is.Deleted {
+			if !is.Deleted && !(w.filters && leftOutByTeam(v["filter"], w.team(is.Team))) {
 				nodes = append(nodes, w.issueJSON(is, 0))
 			}
+		}
+		if w.paged {
+			from, _ := strconv.Atoi(str(v["after"]))
+			to := min(from+int(v["first"].(float64)), len(nodes))
+			return map[string]any{"issues": map[string]any{"nodes": nodes[from:to], "pageInfo": map[string]any{"hasNextPage": to < len(nodes), "endCursor": strconv.Itoa(to)}}}, ""
 		}
 		return map[string]any{"issues": map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": true, "endCursor": "c"}}}, ""
 	case "WatchIssues", "WatchIssueStates":
@@ -333,4 +355,27 @@ func (w *workspace) answer(op string, v map[string]any) (map[string]any, string)
 	}
 	w.t.Errorf("the fake does not serve operation %s", op)
 	return nil, "unknown operation"
+}
+
+// leftOutByTeam applies the conditions a search sets on the team, as Linear does: any of those under "or".
+func leftOutByTeam(filter any, team map[string]any) bool {
+	f, _ := filter.(map[string]any)
+	and, _ := f["and"].([]any)
+	for _, c := range and {
+		t, _ := c.(map[string]any)["team"].(map[string]any)
+		or, _ := t["or"].([]any)
+		if len(or) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(or, func(o any) bool {
+			if v, ok := o.(map[string]any)["visibility"].(map[string]any); ok {
+				return v["eq"] == team["visibility"]
+			}
+			k, _ := o.(map[string]any)["key"].(map[string]any)
+			return strings.EqualFold(str(k["eqIgnoreCase"]), str(team["key"]))
+		}) {
+			return true
+		}
+	}
+	return false
 }

@@ -568,7 +568,7 @@
         },
         "queryParameters": {
           "ids": {
-            "equalTo": "9001,9002"
+            "equalTo": "9001"
           }
         }
       },
@@ -893,13 +893,7 @@
               "title": "Billing reply",
               "description": "Answers billing questions",
               "active": true,
-              "restriction": {
-                "type": "Group",
-                "id": 360004002,
-                "ids": [
-                  360004002
-                ]
-              },
+              "restriction": null,
               "actions": [
                 {
                   "field": "group_id",

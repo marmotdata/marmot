@@ -38,7 +38,7 @@ type Config struct {
 	Namespaces      []string `json:"namespaces,omitempty" group:"Discovery" label:"Namespaces" description:"Only catalog flows in these namespaces and the namespaces below them. Leave empty for every namespace."`
 	DiscoverLineage bool     `json:"discover_lineage" group:"Discovery" label:"Lineage" description:"Link flows that start each other, and flows to the tables and buckets their tasks name." default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which flows tools may start, disable and enable, and whose executions they may kill and restart. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which flows tools may start, disable and enable, and whose executions they may kill and restart. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 
 	Tenant   string `json:"tenant,omitempty" group:"Advanced" label:"Tenant" description:"Kestra tenant. The open-source edition has one, main." default:"main"`
 	PageSize int    `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Flows asked for per page." default:"100" validate:"omitempty,min=1,max=500"`

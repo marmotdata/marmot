@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/recent"
@@ -215,8 +216,8 @@ func TestAttentionUsesTheBuildsInboxAndLinksEachItem(t *testing.T) {
 	}}
 	out := must(t)(tc.getMyAttention(context.Background(), nil, AttentionInput{Limit: 2}))
 	assert.Contains(t, out, "6 things need you")
-	assert.Contains(t, out, "- [warehouse](https://m.example/plugins/s1): pipeline, last run failed, since 2 hours ago")
-	assert.Contains(t, out, "[Tidy tags](https://m.example/tasks/t1/proposals/p1): proposed change by task, waiting for your approval, expires")
+	assert.Contains(t, out, "- [warehouse](https://m.example/runs/s1): pipeline, last run failed, since 2 hours ago")
+	assert.Contains(t, out, "[Tidy tags](https://m.example/actions/p1): change an agent asks for, waiting for your approval, expires")
 	assert.NotContains(t, out, "acme", "the limit holds")
 	assert.Contains(t, out, "4 more are on Home: https://m.example/.")
 }
@@ -237,8 +238,8 @@ func TestAttentionWithoutAnInboxReadsKnowledgeAndOwnedPipelines(t *testing.T) {
 	out := must(t)(tc.getMyAttention(context.Background(), nil, AttentionInput{}))
 	assert.Contains(t, out, "[Refund policy](https://m.example/knowledge/k1): policy, review overdue")
 	assert.Contains(t, out, "[Deploy runbook](https://m.example/knowledge/k2): runbook, draft")
-	assert.Contains(t, out, "[warehouse](https://m.example/plugins/s1)")
-	assert.Contains(t, out, "[events](https://m.example/plugins/s2)")
+	assert.Contains(t, out, "[warehouse](https://m.example/runs/s1)")
+	assert.Contains(t, out, "[events](https://m.example/runs/s2)")
 	assert.NotContains(t, out, "someone else")
 	assert.NotContains(t, out, "unowned")
 	assert.Less(t, strings.Index(out, "warehouse"), strings.Index(out, "Deploy runbook"), "failures come before drafts")
@@ -270,26 +271,26 @@ func TestRunsListNewestFirstWithErrorsAndLinks(t *testing.T) {
 	done := start.Add(90 * time.Second)
 	r := &stubRuns{runs: []*plugin.Run{
 		{PipelineName: "warehouse", Status: plugin.StatusFailed, StartedAt: start, CompletedAt: &done, ErrorMessage: "connection refused\nretrying", Owner: "schedule:s1"},
-		{PipelineName: "kafka", Status: plugin.StatusCompleted, StartedAt: start.Add(-time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 2, AssetsUpdated: 40, LineageCreated: 3}, Owner: "user:u1"},
+		{PipelineName: "kafka", Status: plugin.StatusCompleted, StartedAt: start.Add(-time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 2, AssetsUpdated: 40, LineageCreated: 3, Warnings: []string{"Topic orders was not read.", "b", "c", "d"}}, Owner: "user:u1"},
 	}}
 	before := time.Now().Add(-time.Hour)
-	never := &runs.JobRun{ID: "j1", PipelineName: "lake", Status: runs.JobStatusFailed, CreatedAt: before, ErrorMessage: strPtr("secret store unreachable")}
+	never := &runs.JobRun{ID: "j1", ScheduleID: strPtr("s3"), PipelineName: "lake", Status: runs.JobStatusFailed, CreatedAt: before, ErrorMessage: strPtr("secret store unreachable")}
 	reported := &runs.JobRun{ID: "j2", PipelineName: "warehouse", PluginRunID: strPtr("r1"), CreatedAt: before}
 	tc := activityContext(stubPrincipal{permissions: map[string]bool{"ingestion:view": true}})
 	tc.activity = Activity{Runs: r, Schedules: stubSchedules{jobs: []*runs.JobRun{never, reported}}}
 
 	out := must(t)(tc.getRuns(context.Background(), nil, RunsInput{}))
 	assert.Contains(t, out, "3 pipeline runs, newest first:")
-	assert.Contains(t, out, "- [lake](https://m.example/plugins?run=j1): failed before its plugin started")
+	assert.Contains(t, out, "- [lake](https://m.example/runs/s3): failed before its plugin started")
 	assert.Contains(t, out, "error: secret store unreachable")
-	assert.Contains(t, out, "- [warehouse](https://m.example/plugins/s1): failed ")
+	assert.Contains(t, out, "- [warehouse](https://m.example/runs/s1): failed ")
 	assert.Contains(t, out, "took 1m30s")
 	assert.Contains(t, out, "error: connection refused retrying")
 	assert.Contains(t, out, "- kafka: completed ")
-	assert.Contains(t, out, "assets 2 created, 40 updated, 3 lineage edges (run from the CLI or API)")
+	assert.Contains(t, out, "assets 2 created, 40 updated, 3 lineage edges (run from the CLI or API)\n  warning: Topic orders was not read.\n  warning: b\n  warning: c\n  1 more warning")
 	assert.Less(t, strings.Index(out, "lake"), strings.Index(out, "warehouse"))
 	assert.Less(t, strings.Index(out, "warehouse"), strings.Index(out, "kafka"))
-	assert.Contains(t, out, "All pipelines and their runs: https://m.example/plugins")
+	assert.Contains(t, out, "All pipelines and their runs: https://m.example/runs")
 
 	out = must(t)(tc.getRuns(context.Background(), nil, RunsInput{Status: "succeeded"}))
 	assert.Contains(t, out, "1 completed pipeline run, newest first")
@@ -421,4 +422,38 @@ func TestMdLinkEscapes(t *testing.T) {
 	assert.Equal(t, `[a \[b\]](https://x/y%28z%29)`, mdLink("a [b]", "https://x/y(z)"))
 	assert.Equal(t, "plain", mdLink("plain", ""))
 	assert.Equal(t, "(unnamed)", mdLink(" ", ""))
+}
+
+// What a channel is told is read by others, so nothing that is the asker's alone is offered there.
+func TestToolsAboutTheCallerAreNotOfferedInAChannel(t *testing.T) {
+	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil).
+		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
+		WithTasks(&stubTasks{}, &stubChanges{})
+	list := func(asker auth.Principal, audience ...string) []string {
+		team := stubPrincipal{permissions: map[string]bool{}}
+		for _, p := range audience {
+			team.permissions[p] = true
+		}
+		return toolNames(t, s, auth.Narrow(asker, team))
+	}
+	admin := person{stubPrincipal{admin: true, permissions: map[string]bool{"assets:view": true, "ingestion:view": true, "metrics:view": true, "tasks:view": true, "tasks:read": true}}}
+	names := list(admin, "assets:view", "ingestion:view", "tasks:view")
+	assert.Contains(t, names, "get_runs")
+	for _, name := range []string{"get_my_attention", "get_recent_items", "get_catalog_metrics", "list_tasks", "list_task_runs"} {
+		assert.NotContains(t, names, name)
+	}
+	assert.Contains(t, list(admin, "tasks:view", "tasks:read"), "list_task_runs")
+	assert.Contains(t, toolNames(t, s, admin), "get_my_attention")
+}
+
+// Ask Marmot's model passes a refusal on to the person, who can do nothing with a permission's name. An outside client still hears it.
+func TestARefusalToTheAssistantNamesNoPermission(t *testing.T) {
+	tc := activityContext(stubPrincipal{})
+	ours, _, err := tc.getCatalogMetrics(origin.WithAssistant(context.Background()), nil, MetricsInput{})
+	require.NoError(t, err)
+	assert.Contains(t, resultText(t, ours), "The user may not see how the catalog is used.")
+	assert.NotContains(t, resultText(t, ours), "metrics:view")
+	other, _, err := tc.getCatalogMetrics(context.Background(), nil, MetricsInput{})
+	require.NoError(t, err)
+	assert.Contains(t, resultText(t, other), "metrics:view")
 }

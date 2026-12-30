@@ -1,0 +1,88 @@
+# a01 a list cut to four letters, so the rows are those with canc
+SELECT id FROM tickets WHERE fare = ANY ((ARRAY['first', 'secondary']::text[])::varchar(4)[])
+# a02 none of a list cut to four letters
+SELECT id FROM tickets WHERE fare <> ALL ((ARRAY['first', 'secondary']::text[])::varchar(4)[])
+# a03 a row in a function ties the two as well
+SELECT e.id FROM events e JOIN lines l ON l.id = e.id AND to_jsonb(ROW(1, l)) = e.payload
+= join events(id) = lines(id) more
+# a04 columns of both put in VALUES and set equal there
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (VALUES (t.number, l.label::text)) v(a, b) WHERE v.a = v.b
+= join lines(id) = trains(line_id) more
+# a05 the same by a query
+SELECT t.id FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN LATERAL (SELECT t.number AS a, l.label::text AS b) v WHERE v.a = v.b
+= join lines(id) = trains(line_id) more
+# a06 LIKE ANY and LIKE ALL
+SELECT s.code FROM stations s JOIN regions r ON r.id = s.region_id WHERE s.name LIKE ANY (ARRAY['A%', 'B%']) AND s.kind NOT LIKE ALL (ARRAY['x%', 'y%'])
+= join regions(id) = stations(region_id)
+# a07 IN of a query under IS DISTINCT FROM true
+SELECT id FROM tickets WHERE (from_code IN (SELECT code FROM stations WHERE kind = 'halt')) IS DISTINCT FROM true
+? join stations(code) = tickets(from_code)
+# a08 IN of a query IS FALSE
+SELECT id FROM tickets WHERE (from_code IN (SELECT code FROM stations WHERE kind = 'halt')) IS FALSE
+? join stations(code) = tickets(from_code)
+# a09 false first
+SELECT p.id FROM passengers p WHERE false IS NOT DISTINCT FROM EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first')
+= join passengers(id) = tickets(passenger_id)
+# a10 rows without a match, IS DISTINCT FROM a value that is there
+SELECT p.id FROM passengers p LEFT JOIN tickets k ON k.passenger_id = p.id AND k.fare = 'first' WHERE (k.id IS NULL) IS NOT DISTINCT FROM true
+= join passengers(id) = tickets(passenger_id)
+# a11 a join by IS NOT DISTINCT FROM and one by =
+SELECT s.seq FROM stops s LEFT JOIN delays d ON d.train_id = s.train_id AND d.station_code IS NOT DISTINCT FROM s.station_code
+= join delays(station_code, train_id) = stops(station_code, train_id)
+# a12 full join by a key and IS DISTINCT FROM in WHERE, as people compare two tables
+SELECT coalesce(s.train_id, d.train_id) AS id FROM stops s FULL JOIN delays d ON d.train_id = s.train_id WHERE s.station_code IS DISTINCT FROM d.station_code
+= join delays(train_id) = stops(train_id) more
+# a13 a right join under IS DISTINCT FROM of a status
+SELECT k.id FROM trains t RIGHT JOIN tickets k ON k.train_id = t.id AND t.number IS DISTINCT FROM 'x' WHERE k.fare IS DISTINCT FROM 'first' AND k.fare <> ALL (ARRAY['third'])
+= join tickets(train_id) = trains(id)
+= cond tickets.fare <> 'third'
+# a14 COLLATE on the column in a condition
+SELECT id FROM passengers WHERE (tier COLLATE ci) = 'gold' AND (tier COLLATE ci) <> ALL (ARRAY['x', 'y'])
+# a15 join under a collation without capitals
+SELECT p.id FROM passengers p JOIN stations s ON (p.note COLLATE ci) = s.name
+= join passengers(note) = stations(name) converted
+# a16 lists on both sides of an OR in a join
+SELECT k.id FROM tickets k JOIN trains t ON t.id = k.train_id AND (k.fare = ANY (ARRAY['first', 'second']) OR t.number <> ALL (ARRAY['x', 'y']))
+= join tickets(train_id) = trains(id) more
+# a17 VALUES in IN
+SELECT id FROM tickets WHERE from_code IN (VALUES ('A'), ('B')) AND fare IN ('first', 'second')
+= cond tickets.fare IN ('first', 'second')
+# a18 a set-returning function in the list of columns, and ROWS FROM
+SELECT t.id, generate_series(1, 2) AS n FROM trains t JOIN lines l ON l.id = t.line_id CROSS JOIN ROWS FROM (generate_series(1, 2), generate_series(1, 3)) stations(code, region_id) WHERE stations.code = t.line_id
+= join lines(id) = trains(line_id)
+# a19 a JSON function that gives a table's columns
+SELECT x.code FROM events e CROSS JOIN LATERAL jsonb_to_recordset(e.payload) stations(code text, kind text) JOIN tickets k ON k.from_code = stations.code WHERE stations.kind = 'halt'
+# a20 xor of booleans by IS DISTINCT FROM
+SELECT k.id FROM tickets k JOIN lines l ON k.refunded IS DISTINCT FROM l.is_active WHERE k.refunded IS NOT DISTINCT FROM false
+= cond tickets.refunded = false
+# a21 a list made longer
+SELECT id FROM tickets WHERE fare = ANY (ARRAY['first', 'second'] || 'third'::text) AND fare <> ALL (array_append(ARRAY['fourth'], 'fifth'))
+# a22 lists of lists
+SELECT id FROM tickets WHERE fare <> ALL (ARRAY[ARRAY['first', 'second'], ARRAY['third', 'fourth']])
+? cond tickets.fare NOT IN ('first', 'fourth', 'second', 'third')
+# a23 sensitive looking values
+SELECT id FROM passengers WHERE email <> ALL (ARRAY['anna@example.com', 'bo@example.com']::citext[]) AND note IS NOT DISTINCT FROM 'anna' AND id <> ALL (ARRAY[48812, 48813])
+# a24 yes and no in a list
+SELECT id FROM lines WHERE is_active = ANY (ARRAY[true]) AND is_active <> ALL (ARRAY[false])
+? cond lines.is_active = true
+? cond lines.is_active <> false
+# a25 aliases named like other tables
+SELECT stations.id FROM tickets stations JOIN stations tickets ON tickets.code = stations.from_code WHERE stations.fare <> ALL (ARRAY['first', 'second']) AND tickets.kind = 'hub'
+= join stations(code) = tickets(from_code)
+= cond tickets.fare NOT IN ('first', 'second')
+= cond stations.kind = 'hub'
+# a26 a WITH named like a table and VALUES in it, beside the table
+WITH tickets(from_code, fare) AS (VALUES ('A'::text, 'first'::text)) SELECT s.code FROM stations s JOIN tickets ON tickets.from_code = s.code WHERE tickets.fare = 'first'
+# a27 varchar cast to name, which cuts at 63
+SELECT s.code FROM stations s JOIN tickets k ON s.name::name = k.ref
+= join stations(name) = tickets(ref) converted
+# a28 EXISTS under a CASE that is wanted false
+SELECT p.id FROM passengers p WHERE CASE WHEN EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') THEN false ELSE true END
+? join passengers(id) = tickets(passenger_id)
+# a29 count of rows that must be none
+SELECT p.id FROM passengers p WHERE (SELECT count(*) FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first') = 0
+? join passengers(id) = tickets(passenger_id)
+? cond tickets.fare = 'first'
+# a30 text with a timestamp cast, both ways
+SELECT e.id FROM events e JOIN tickets k ON e.at::date = k.sold_at::date
+= join events(at) = tickets(sold_at) converted

@@ -356,6 +356,21 @@ func TestDiscover_ContinuesWhenOneTableFails(t *testing.T) {
 	assert.Nil(t, findAsset(result, "Table", "broken"))
 }
 
+// A table the login may list but not read is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfATableThatCannotBeRead(t *testing.T) {
+	f := newFakeController().withBaseballStats()
+	f.tables = append(f.tables, "payroll")
+	f.refused = []string{"payroll"}
+
+	result := discover(t, f, nil)
+
+	assert.NotEmpty(t, findAsset(result, "Table", "baseballStats").Metadata)
+	unread := findAsset(result, "Table", "payroll")
+	require.NotNil(t, unread)
+	assert.Equal(t, "mrn://asset/table/pinot/payroll", *unread.MRN)
+	assert.Empty(t, unread.Metadata)
+}
+
 func TestDiscover_KeepsATableWhoseRowCountFails(t *testing.T) {
 	// The count is a query against the broker; a broker-side failure
 	// arrives as a 200 with an exception in the body and must not drop

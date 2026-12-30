@@ -16,9 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
+
+from marmot.generated.models.missing_assets import MissingAssets
 
 
 class RunSummary(BaseModel):
@@ -33,6 +35,10 @@ class RunSummary(BaseModel):
     documentation_added: StrictInt | None = None
     duration_seconds: StrictInt | None = None
     errors_count: StrictInt | None = None
+    found_nothing: StrictBool | None = Field(
+        default=None,
+        description="FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+    )
     glossary_terms_created: StrictInt | None = Field(
         default=None,
         description="Glossary counts are absent from runs that predate them, and from sources that curate no business terms.",
@@ -45,7 +51,12 @@ class RunSummary(BaseModel):
         description="LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.",
     )
     lineage_updated: StrictInt | None = None
+    missing: MissingAssets | None = None
     total_entities: StrictInt | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+    )
     __properties: ClassVar[list[str]] = [
         "assets_created",
         "assets_deleted",
@@ -54,13 +65,16 @@ class RunSummary(BaseModel):
         "documentation_added",
         "duration_seconds",
         "errors_count",
+        "found_nothing",
         "glossary_terms_created",
         "glossary_terms_removed",
         "glossary_terms_updated",
         "lineage_created",
         "lineage_deleted",
         "lineage_updated",
+        "missing",
         "total_entities",
+        "warnings",
     ]
 
     model_config = ConfigDict(
@@ -95,11 +109,15 @@ class RunSummary(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of missing
+        if self.missing:
+            _dict["missing"] = self.missing.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -119,12 +137,17 @@ class RunSummary(BaseModel):
                 "documentation_added": obj.get("documentation_added"),
                 "duration_seconds": obj.get("duration_seconds"),
                 "errors_count": obj.get("errors_count"),
+                "found_nothing": obj.get("found_nothing"),
                 "glossary_terms_created": obj.get("glossary_terms_created"),
                 "glossary_terms_removed": obj.get("glossary_terms_removed"),
                 "glossary_terms_updated": obj.get("glossary_terms_updated"),
                 "lineage_created": obj.get("lineage_created"),
                 "lineage_deleted": obj.get("lineage_deleted"),
                 "lineage_updated": obj.get("lineage_updated"),
+                "missing": MissingAssets.from_dict(obj["missing"])
+                if obj.get("missing") is not None
+                else None,
                 "total_entities": obj.get("total_entities"),
+                "warnings": obj.get("warnings"),
             }
         )

@@ -1,0 +1,347 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/catalog/v1.json",
+  "dbt_version": "1.12.8",
+  "generated_at": "2026-12-24T11:03:34.201001Z"
+ },
+ "nodes": {
+  "seed.shop.country_codes": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "country_codes",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "code": {
+     "type": "text",
+     "index": 1,
+     "name": "code",
+     "comment": null
+    },
+    "name": {
+     "type": "text",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.customers": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "customers",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "customer_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "customer_id",
+     "comment": null
+    },
+    "name": {
+     "type": "character varying",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.metricflow_time_spine": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "metricflow_time_spine",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "date_day": {
+     "type": "date",
+     "index": 1,
+     "name": "date_day",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.mv_status": {
+   "metadata": {
+    "type": "MATERIALIZED VIEW",
+    "schema": "marts",
+    "name": "mv_status",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "status": {
+     "type": "character varying",
+     "index": 1,
+     "name": "status",
+     "comment": null
+    },
+    "n": {
+     "type": "bigint",
+     "index": 2,
+     "name": "n",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.order_lines": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "order_lines",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "line_no": {
+     "type": "integer",
+     "index": 2,
+     "name": "line_no",
+     "comment": null
+    },
+    "qty": {
+     "type": "integer",
+     "index": 3,
+     "name": "qty",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.fct_orders": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "marts",
+    "name": "orders",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "status": {
+     "type": "character varying",
+     "index": 3,
+     "name": "status",
+     "comment": null
+    },
+    "country": {
+     "type": "character varying",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    },
+    "amount": {
+     "type": "integer",
+     "index": 5,
+     "name": "amount",
+     "comment": null
+    }
+   }
+  },
+  "model.shop.stg_orders": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "marts",
+    "name": "stg_orders",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "order_id": {
+     "type": "integer",
+     "index": 1,
+     "name": "order_id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "status": {
+     "type": "character varying",
+     "index": 3,
+     "name": "status",
+     "comment": null
+    },
+    "country": {
+     "type": "character varying",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    },
+    "amount": {
+     "type": "integer",
+     "index": 5,
+     "name": "amount",
+     "comment": null
+    }
+   }
+  },
+  "snapshot.shop.customers_snap": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "snap",
+    "name": "customers_snap",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "id": {
+     "type": "integer",
+     "index": 1,
+     "name": "id",
+     "comment": null
+    },
+    "name": {
+     "type": "character varying",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    },
+    "dbt_scd_id": {
+     "type": "text",
+     "index": 3,
+     "name": "dbt_scd_id",
+     "comment": null
+    },
+    "dbt_updated_at": {
+     "type": "timestamp without time zone",
+     "index": 4,
+     "name": "dbt_updated_at",
+     "comment": null
+    },
+    "dbt_valid_from": {
+     "type": "timestamp without time zone",
+     "index": 5,
+     "name": "dbt_valid_from",
+     "comment": null
+    },
+    "dbt_valid_to": {
+     "type": "timestamp without time zone",
+     "index": 6,
+     "name": "dbt_valid_to",
+     "comment": null
+    }
+   }
+  }
+ },
+ "sources": {
+  "source.shop.app.customers": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "app_customers",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "id": {
+     "type": "integer",
+     "index": 1,
+     "name": "id",
+     "comment": null
+    },
+    "name": {
+     "type": "character varying",
+     "index": 2,
+     "name": "name",
+     "comment": null
+    }
+   }
+  },
+  "source.shop.app.orders": {
+   "metadata": {
+    "type": "BASE TABLE",
+    "schema": "raw",
+    "name": "orders",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "id": {
+     "type": "integer",
+     "index": 1,
+     "name": "id",
+     "comment": null
+    },
+    "customer_id": {
+     "type": "integer",
+     "index": 2,
+     "name": "customer_id",
+     "comment": null
+    },
+    "status": {
+     "type": "character varying",
+     "index": 3,
+     "name": "status",
+     "comment": null
+    },
+    "country": {
+     "type": "character varying",
+     "index": 4,
+     "name": "country",
+     "comment": null
+    },
+    "amount": {
+     "type": "integer",
+     "index": 5,
+     "name": "amount",
+     "comment": null
+    }
+   }
+  },
+  "source.shop.app.v_countries": {
+   "metadata": {
+    "type": "VIEW",
+    "schema": "raw",
+    "name": "v_countries",
+    "database": "dbt_witness",
+    "comment": null,
+    "owner": "postgres"
+   },
+   "columns": {
+    "code": {
+     "type": "character varying",
+     "index": 1,
+     "name": "code",
+     "comment": null
+    }
+   }
+  }
+ }
+}

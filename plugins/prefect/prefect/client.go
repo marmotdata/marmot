@@ -95,6 +95,7 @@ type Deployment struct {
 type RunState struct {
 	Type      string `json:"type"`
 	Name      string `json:"name"`
+	Message   string `json:"message"`
 	Timestamp string `json:"timestamp"`
 }
 

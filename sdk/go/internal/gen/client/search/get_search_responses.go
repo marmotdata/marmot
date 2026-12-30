@@ -40,6 +40,12 @@ func (o *GetSearchReader) ReadResponse(response runtime.ClientResponse, consumer
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewGetSearchServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[GET /api/v1/search] getSearch", response, response.Code())
 	}
@@ -238,6 +244,74 @@ func (o *GetSearchInternalServerError) GetPayload() *models.ErrorResponse {
 }
 
 func (o *GetSearchInternalServerError) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetSearchServiceUnavailable creates a GetSearchServiceUnavailable with default headers values
+func NewGetSearchServiceUnavailable() *GetSearchServiceUnavailable {
+	return &GetSearchServiceUnavailable{}
+}
+
+// GetSearchServiceUnavailable describes a response with status code 503, with default header values.
+//
+// The search ran out of time
+type GetSearchServiceUnavailable struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get search service unavailable response has a 2xx status code
+func (o *GetSearchServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get search service unavailable response has a 3xx status code
+func (o *GetSearchServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get search service unavailable response has a 4xx status code
+func (o *GetSearchServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this get search service unavailable response has a 5xx status code
+func (o *GetSearchServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this get search service unavailable response a status code equal to that given
+func (o *GetSearchServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the get search service unavailable response
+func (o *GetSearchServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *GetSearchServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/search][%d] getSearchServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetSearchServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/search][%d] getSearchServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetSearchServiceUnavailable) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetSearchServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

@@ -90,9 +90,9 @@ func connectionHost(backend string, conn *databaseConnection) string {
 	if !ok || naming.Port == "" {
 		return ""
 	}
-	host, port := strings.ToLower(strings.TrimSpace(conn.Parameters.Host)), conn.Parameters.Port.String()
+	host, port := strings.ToLower(cleanAddress(conn.Parameters.Host, false)), conn.Parameters.Port.String()
 	if host == "" {
-		if u, err := url.Parse(conn.SQLAlchemyURI); err == nil {
+		if u, err := url.Parse(cleanAddress(conn.SQLAlchemyURI, true)); err == nil {
 			host, port = strings.ToLower(u.Hostname()), u.Port()
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
 )
@@ -162,7 +163,8 @@ func (h *Hub) refreshing(ctx context.Context, channels []string) (centrifuge.Ref
 func (h *Hub) Start(ctx context.Context) {
 	h.ctx, h.cancel = context.WithCancel(ctx)
 
-	h.node.OnConnecting(func(ctx context.Context, event centrifuge.ConnectEvent) (centrifuge.ConnectReply, error) {
+	h.node.OnConnecting(func(ctx context.Context, event centrifuge.ConnectEvent) (reply centrifuge.ConnectReply, err error) {
+		defer fault.Caught(fault.About{"client_id": event.ClientID}, "Connecting a WebSocket client failed", func() { reply, err = centrifuge.ConnectReply{}, centrifuge.ErrorInternal })
 		log.Debug().
 			Str("client_id", event.ClientID).
 			Str("transport", string(event.Transport.Name())).
@@ -180,6 +182,7 @@ func (h *Hub) Start(ctx context.Context) {
 
 		// Set up client-level event handlers
 		client.OnSubscribe(func(event centrifuge.SubscribeEvent, cb centrifuge.SubscribeCallback) {
+			defer fault.Caught(fault.About{"client_id": client.ID()}, "Subscribing a WebSocket client failed", func() { cb(centrifuge.SubscribeReply{}, centrifuge.ErrorInternal) })
 			log.Debug().
 				Str("client_id", client.ID()).
 				Str("channel", event.Channel).
@@ -202,6 +205,7 @@ func (h *Hub) Start(ctx context.Context) {
 
 		// The connection is checked again whenever its ExpireAt falls due and closed once its credential no longer holds.
 		client.OnRefresh(func(_ centrifuge.RefreshEvent, cb centrifuge.RefreshCallback) {
+			defer fault.Caught(fault.About{"client_id": client.ID()}, "Checking a WebSocket client again failed", func() { cb(centrifuge.RefreshReply{}, centrifuge.ErrorInternal) })
 			reply, lost, err := h.refreshing(client.Context(), client.Channels())
 			for _, channel := range lost {
 				client.Unsubscribe(channel)

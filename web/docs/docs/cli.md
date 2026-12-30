@@ -287,10 +287,30 @@ marmot knowledge about mrn://asset/table/postgresql/analytics.public.orders
 ### marmot runs
 
 ```
-marmot runs <list | get | entities> [flags]
+marmot runs <list | get | entities | remove-missing> [flags]
 ```
 
-View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`.
+View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`. `remove-missing <run-id>` removes what a run kept [because it found nothing where there was something](Populating/runs.md#when-a-run-finds-nothing-where-there-was-something); add `--yes` in a script.
+
+### marmot changes
+
+```
+marmot changes <list | show | decide | stop | resume> [flags]
+```
+
+Look at the [changes](approve-changes.md) agents and people ask for through plugin tools, decide them and stop everything. `list --waiting` shows only those you may approve now:
+
+```bash
+marmot changes list --waiting
+marmot changes show <change-id>
+marmot changes decide <change-id>
+marmot changes stop --reason "Orders are failing"
+marmot changes resume
+```
+
+`decide` and `resume` open the page in your browser, where you approve or resume signed in as yourself, and wait for the outcome. The CLI's own token can do neither, because any program on your machine could use it. Over SSH, or with `--no-launch-browser`, they print the address for you to open elsewhere.
+
+`stop` [stops every agent and every change](approve-changes.md#stop-everything) at once, without asking first. A script can run it with an API key that holds `tool:manage`.
 
 ### marmot query
 
@@ -362,6 +382,44 @@ marmot metrics <summary | by-type | by-provider | top-assets | top-queries> [fla
 
 View catalog metrics and usage statistics. `top-assets` and `top-queries` require a time range via `--start` and `--end` (RFC3339 format, defaults to the last 30 days).
 
+### marmot models
+
+```
+marmot models <list | get | add | edit | test | delete> [flags]
+marmot models defaults <show | set> [flags]
+```
+
+Manage the [language models](Configure/models.md) Ask Marmot and agents use. Every command that takes a model accepts its name or its ID. Models that come from the server's configuration are listed and can be tested, but not edited or deleted. A name that a model in the configuration shares with one added in Marmot means the one in the configuration, so use the other's ID.
+
+```bash
+marmot models add --name "Local GPU" \
+  --base-url http://localhost:11434/v1 \
+  --model gpt-oss:20b --context-tokens 32768 --test
+
+marmot models defaults set --chat "Local GPU"
+```
+
+| Flag | On | Description |
+| --- | --- | --- |
+| `--name` | `add`, `edit` | Name people pick the model by. Required on `add`. |
+| `--protocol` | `add`, `edit` | `openai` (default) or `anthropic`. |
+| `--base-url` | `add`, `edit` | Where the API starts. Leave out for Anthropic's public API. |
+| `--model` | `add`, `edit` | The model's name as the server knows it. Required on `add`. |
+| `--context-tokens` | `add`, `edit` | The model's context window in tokens. Required on `add`. |
+| `--max-output-tokens` | `add`, `edit` | Most tokens in one reply. |
+| `--effort` | `add`, `edit` | `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic`. |
+| `--input-price`, `--output-price` | `add`, `edit` | US dollars per million tokens. Leave both out for the [list price](Configure/models.md#how-marmot-estimates-cost). |
+| `--key-prompt` | `add`, `edit` | Ask for the model's API key and hide what you type. |
+| `--key-env` | `add`, `edit` | Name of the environment variable that holds the key. |
+| `--key-stdin` | `add`, `edit` | Read the key from standard input. |
+| `--clear-key` | `edit` | Remove the stored key. |
+| `--test` | `add`, `edit` | Test the connection first and save only if it works. |
+| `--force` | `add`, `edit` | With `--test`, save even if the test fails. |
+| `--chat`, `--agents`, `--planning` | `defaults set` | Name or ID of the default model. An empty value chooses none. |
+| `--yes`, `-y` | `delete` | Skip the confirmation prompt. |
+
+The global `--api-key` flag is your key for Marmot, not the model's. `test` exits with code 1 when the model doesn't answer.
+
 ### marmot admin
 
 ```
@@ -404,6 +462,19 @@ marmot agent schema
 ```
 
 Print every command, flag, exit code and setting as one JSON document, with whether each command reads, writes to the server or changes local configuration. See [read-only mode and exit codes](#read-only-mode-and-exit-codes).
+
+### marmot verify
+
+```
+marmot verify [--head-file <path>] [--file <export>]
+```
+
+Check that the [record of every change](Configure/plugin-tools.md#audit-log) hasn't been altered. It exits with `1` when something is wrong.
+
+| Flag | What it does |
+| --- | --- |
+| `--head-file` | Compare with what the last check wrote to this file, then write what this one found |
+| `--file` | Check an [export of the log](Configure/plugin-tools.md#export-the-change-log) instead, with no server |
 
 ### marmot plugins
 
@@ -477,6 +548,7 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--config`, `-c` | Path to the ingestion config file. Required. |
 | `--quiet`, `-q` | Hide info logs and show errors only. On by default. |
 | `--destroy`, `-d` | Delete every asset this pipeline created. Prompts for confirmation. |
+| `--zone` | With `--destroy`, delete only what your runs of this pipeline under this zone keep, such as after you rename a zone. `""` means the runs without a zone |
 | `--allow-host` | Allow a community plugin in this pipeline to reach this private or local `host:port`, or `unix:<path>`. Repeatable. See [Allow local hosts and files](Configure/install-community-plugins.md#allow-local-hosts-and-files). |
 | `--allow-path` | Allow a community plugin in this pipeline to open this local path. Repeatable. |
 | `--yes` | Allow every host and path the pipeline's settings name, without asking. |
@@ -484,7 +556,7 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--ca-fingerprint` | With `--serve`, a CA fingerprint (`sha256:<hex>`) the first enrolment must include. Repeatable. See the [runner reference](Configure/serving-reference.md#runner-flags). |
 | `--policy` | With `--serve`, a YAML file limiting what this process serves. See the [policy file](Configure/serving-reference.md#policy-file). |
 | `--audit-log` | With `--serve`, append a hash-chained JSON line per query served or refused. See [audit and receipts](Configure/serving-plugins.md#audit-and-receipts). |
-| `--allow-tools` | With `--serve`, also serve the plugin tools and run the triggers the policy names. Needs `--audit-log`. See [Let tasks act on a Kubernetes cluster](Populating/kubernetes-tools.md). |
+| `--allow-tools` | With `--serve`, also serve the plugin tools and run the triggers the policy names. Needs `--audit-log`. See [Act on a Kubernetes cluster](Populating/kubernetes-tools.md). |
 
 A community plugin run by `marmot ingest` is held to the `plugins.community` settings in the CLI's config file or environment, such as `MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS`, with the server's defaults when unset. See [the settings](Configure/install-community-plugins.md#settings).
 
@@ -497,6 +569,32 @@ marmot generate-encryption-key
 ```
 
 Print a new 32-byte key for `server.encryption_key`, which Marmot uses to encrypt pipeline credentials at rest. Losing the key means losing the credentials encrypted with it, so store it wherever you keep your other secrets before starting the server.
+
+### marmot setup-link
+
+```
+marmot setup-link
+```
+
+Print a link that sets the first administrator's password, for a new Marmot whose [first 30 minutes](Configure/access-control.md#the-first-password) are over. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
+
+### marmot put-away
+
+```
+marmot put-away [id or MRN] [--words | --give-back | --forget]
+```
+
+List what people wrote on [assets that are no longer in Marmot](Populating/runs.md#what-people-wrote-on-an-asset-that-is-removed), because their source stopped sending them. It comes back by itself when the pipeline sends the asset again.
+
+| Flag | What it does |
+| --- | --- |
+| `--words` | Show what people wrote on the asset. |
+| `--give-back` | Let the next run that sends the asset bring everything back, whichever pipeline it belongs to. An OpenLineage event doesn't. |
+| `--give-back --to <asset id>` | Put it on another asset now, for one that got another name. Everyone who sees that asset sees what people wrote. |
+| `--give-back --pipeline <name>` | Do the same as `--give-back` for everything this pipeline had sent. |
+| `--forget` | Delete it for good. Asks first, unless you pass `--yes`. |
+
+Run it where the server runs, with the same configuration: `docker compose exec marmot marmot put-away` for Docker Compose, for example. It reads Marmot's database directly, so it shows everything that is away to whoever can run it.
 
 ### marmot skills
 

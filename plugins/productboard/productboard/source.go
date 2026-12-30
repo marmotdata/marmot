@@ -42,17 +42,19 @@ type Config struct {
 	// Connection is what "Connect to Productboard" stores, through Productboard's OAuth2 authorization at https://app.productboard.com/oauth2/authorize with the entities:read scope, plus entities:write and entities:delete for tools. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Productboard connection" description:"Set by Marmot when the pipeline is connected to Productboard." hidden:"true" sensitive:"true"`
 
-	Products []string `json:"products,omitempty" label:"Products" description:"Only catalog these products and the components and features under them, by ID. Leave empty for every product in the workspace."`
+	Products []string `json:"products,omitempty" label:"Products" description:"Only catalog these products and the components and features under them, by ID. Leave empty for every product in the workspace. Everyone who can view assets in Marmot sees what is catalogued, so if only some may see a product, name the others. Objectives are catalogued either way, unless you turn them off."`
 
 	IncludeArchived     bool `json:"include_archived" group:"What to include" label:"Archived entities" description:"Catalog archived products, components, features, objectives and releases as well." default:"false"`
 	IncludeDescriptions bool `json:"include_descriptions" group:"What to include" label:"Descriptions as documentation" description:"Convert each entity's description to Markdown and attach it as documentation, up to 128 KiB each. Email addresses in the text are removed." default:"true"`
 	IncludeObjectives   bool `json:"include_objectives" group:"What to include" label:"Objectives and key results" description:"Catalog objectives and their key results, linked to the features that work towards them." default:"true"`
 	IncludeReleases     bool `json:"include_releases" group:"What to include" label:"Releases" description:"Catalog release groups and their releases, linked to the features assigned to them." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Texts of unknown access" description:"Open the texts to search and assistants although Productboard does not say who may see them. Turn it on when everyone may see all that is catalogued." default:"false"`
+
 	JiraSite string `json:"jira_site,omitempty" group:"Jira links" label:"Jira site" description:"Host name of the Atlassian site your Productboard Jira integration connects to, such as acme.atlassian.net. When set, each feature points at the Jira issues connected to it, as the Atlassian plugin names them."`
 	JiraZone string `json:"jira_zone,omitempty" group:"Jira links" label:"Jira zone" description:"Zone of the Atlassian pipeline that catalogs that site, so the links land on its issues. Leave empty when it has no zone."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -68,14 +70,14 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "productboard",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Productboard",
 		Description:   "Discover Productboard products, components, features, objectives and releases, with feature descriptions as documentation and lineage to releases, objectives and Jira issues",
 		Icon:          "productboard",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(ProductFields{}, productType, "Productboard product metadata fields"),

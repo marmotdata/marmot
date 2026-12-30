@@ -31,7 +31,7 @@
         "host": "warehouse",
         "port": "5432",
         "database": "shop",
-        "sqlalchemy_uri": "postgresql://reader:xxx@warehouse:5432/shop"
+        "sqlalchemy_uri": "postgresql://warehouse:5432/shop"
       }
     },
     {

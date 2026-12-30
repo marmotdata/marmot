@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,8 @@ const (
 	// The two stamps every tool leaves on the object it changes.
 	annotationOrigin = "marmot.io/origin"
 	annotationActor  = "marmot.io/actor"
+	// annotationBreakGlass holds the origin of the last break-glass change and the resourceVersion it was made on, so every such change writes a new value. The chart's admission policy asks for that new value, and refuses it where break-glass is off.
+	annotationBreakGlass = "marmot.io/break-glass"
 
 	restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
 	revisionAnnotation    = "deployment.kubernetes.io/revision"
@@ -39,8 +42,8 @@ const (
 var (
 	// ErrStale is returned when the object changed after it was planned.
 	ErrStale = errors.New("the object changed since the tool was planned; plan it again")
-	// ErrGitOpsManaged is returned for an object Flux or Argo CD manages.
-	ErrGitOpsManaged = errors.New("managed by GitOps")
+	// ErrGitOpsManaged is returned for an object that Flux, Argo CD, Helm, an operator or anything else defines and would change back.
+	ErrGitOpsManaged = errors.New("managed by something else")
 	// ErrOutOfScope is returned for an object the runner's tools config
 	// does not allow.
 	ErrOutOfScope = errors.New("outside the tools scope")
@@ -62,6 +65,8 @@ type ToolEngine struct {
 	// custom is the custom resources and profiles the runner's config
 	// enables, or nil when it enables none.
 	custom *CustomResources
+	// discovery builds the MRNs of targets as a run does, or is nil when it is not known how that is.
+	discovery *Discoverer
 }
 
 // NewToolEngine returns an engine bound by config.
@@ -83,6 +88,27 @@ func (e *ToolEngine) WithCustomResources(cr *CustomResources) *ToolEngine {
 	return e
 }
 
+// WithDiscovery lets plans and results name the asset a target is in the catalog, by the settings the pipeline's runs use.
+func (e *ToolEngine) WithDiscovery(config *DiscoveryConfig) *ToolEngine {
+	e.discovery = NewDiscoverer(e.client, config)
+	return e
+}
+
+// targetMRN is the MRN a run gives t's asset, or nothing for a kind that runs do not catalog.
+func (e *ToolEngine) targetMRN(t *target, obj object) string {
+	if e.discovery == nil {
+		return ""
+	}
+	if t.assetType != "" {
+		return e.discovery.assetMRN(t.assetType, objectPath(obj.GetNamespace() != "", obj.GetNamespace(), obj.GetName())...)
+	}
+	switch t.kind {
+	case kindDeployment, kindStatefulSet, kindCronJob:
+		return e.discovery.assetMRN(kindName(t.kind), obj.GetNamespace(), obj.GetName())
+	}
+	return ""
+}
+
 // object is what every target kind's typed client returns.
 type object interface {
 	metav1.Object
@@ -94,8 +120,12 @@ type object interface {
 type target struct {
 	kind  pluginsdk.TargetKind
 	label string
-	get   func(ctx context.Context) (object, error)
-	patch func(ctx context.Context, data []byte, dryRun bool) (object, error)
+	// assetType is what runs catalog a custom resource as, and empty for the built-in kinds.
+	assetType string
+	// managed lists what manages the object, and is nil when nobody looked.
+	managed []pluginsdk.Management
+	get     func(ctx context.Context) (object, error)
+	patch   func(ctx context.Context, data []byte, dryRun bool) (object, error)
 }
 
 // getPatcher is the slice of a typed client a target needs: there is
@@ -128,7 +158,8 @@ func (e *ToolEngine) resolve(req pluginsdk.ToolRequest) (*target, error) {
 	ns, name := req.StringParam("namespace"), req.StringParam("name")
 
 	kind := req.StringParam("kind")
-	switch req.Tool {
+	tool, _ := ordinaryTool(req.Tool)
+	switch tool {
 	case toolRolloutUndo:
 		kind = "deployment"
 	case toolCordon, toolUncordon:
@@ -157,54 +188,66 @@ func (e *ToolEngine) resolve(req pluginsdk.ToolRequest) (*target, error) {
 	return nil, fmt.Errorf("tool %s does not apply to kind %q", req.Tool, kind)
 }
 
-// admit refuses an object the runner's config does not let tools touch.
-func (e *ToolEngine) admit(t *target, obj object) error {
+// admit refuses an object the runner's config does not let tools touch, and returns a warning per manager when the config allows a managed one.
+func (e *ToolEngine) admit(t *target, obj object, tool string) ([]string, error) {
 	if !e.selector.Matches(labels.Set(obj.GetLabels())) {
-		return fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
+		return nil, fmt.Errorf("%s does not match tools.selector %q: %w", t.label, e.config.Selector, ErrOutOfScope)
 	}
-	if e.config.AllowGitOpsManaged {
-		return nil
+	ordinary, breakGlass := ordinaryTool(tool)
+	all := managersOf(kindName(t.kind), obj)
+	t.managed = make([]pluginsdk.Management, 0, len(all))
+	var managers []managedBy
+	var warnings []string
+	for _, m := range all {
+		// Whatever creates nodes, such as Karpenter, does not uncordon them.
+		ofNode := t.kind == kindNode && m.manager != managerFlux && m.manager != managerArgoCD
+		undoes := !ofNode && m.undoes(ordinary)
+		t.managed = append(t.managed, pluginsdk.Management{Manager: m.manager, Name: m.name, Evidence: m.evidence(obj), Survives: !undoes})
+		switch {
+		case undoes:
+			managers = append(managers, m)
+		case !ofNode:
+			warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which leaves a restart in place", t.label, m))
+		}
 	}
-	if manager, key, ok := gitOpsManager(obj); ok {
-		return fmt.Errorf("%s is %w by %s (%s): make the change in Git, or the next reconcile may revert it. Set tools.allow_gitops_managed to act on it anyway",
-			t.label, ErrGitOpsManaged, manager, key)
+	if len(managers) == 0 {
+		if breakGlass {
+			warnings = append(warnings, fmt.Sprintf("nothing on %s says that anything manages it, so %s may do", t.label, ordinary))
+		}
+		return warnings, nil
 	}
-	return nil
+	if !breakGlass && !e.config.AllowGitOpsManaged {
+		return nil, e.managedError(t, obj, managers, tool)
+	}
+	for _, m := range managers {
+		if m.manager == managerHelm {
+			// Helm 4 applies server-side and stops at a field that another writer has changed.
+			warnings = append(warnings, fmt.Sprintf("%s is managed by %s: the next helm upgrade undoes this change, or fails with a conflict until it runs with --force-conflicts", t.label, m))
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf("%s is managed by %s, which may undo this change", t.label, m))
+	}
+	if breakGlass {
+		warnings = append(warnings, fmt.Sprintf("to keep the change, also make it %s", managers[0].source()))
+	}
+	return warnings, nil
 }
 
-// gitOpsPrefixes are the Flux label and annotation prefixes, and
-// gitOpsKeys Argo CD's. app.kubernetes.io/instance is deliberately absent:
-// Argo CD can track by it, but every Helm chart sets it too.
-var (
-	gitOpsPrefixes = map[string]string{
-		"kustomize.toolkit.fluxcd.io/": "Flux",
-		"helm.toolkit.fluxcd.io/":      "Flux",
+// kindName is a target kind as manifests write it.
+func kindName(kind pluginsdk.TargetKind) string {
+	switch kind {
+	case kindDeployment:
+		return "Deployment"
+	case kindStatefulSet:
+		return "StatefulSet"
+	case kindDaemonSet:
+		return "DaemonSet"
+	case kindCronJob:
+		return "CronJob"
+	case kindNode:
+		return "Node"
 	}
-	gitOpsKeys = map[string]string{
-		"argocd.argoproj.io/instance":    "Argo CD",
-		"argocd.argoproj.io/tracking-id": "Argo CD",
-	}
-)
-
-func gitOpsManager(obj metav1.Object) (manager, key string, ok bool) {
-	for _, m := range []map[string]string{obj.GetLabels(), obj.GetAnnotations()} {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			if manager, ok := gitOpsKeys[k]; ok {
-				return manager, k, true
-			}
-			for prefix, manager := range gitOpsPrefixes {
-				if strings.HasPrefix(k, prefix) {
-					return manager, k, true
-				}
-			}
-		}
-	}
-	return "", "", false
+	return ""
 }
 
 // change is what one verb does to the object it was given.
@@ -246,6 +289,16 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		return nil, err
 	}
 
+	precondition, err := stateOf(obj)
+	if err != nil {
+		return nil, err
+	}
+	if tool, _ := ordinaryTool(req.Tool); tool == toolScale || tool == toolRolloutRestart {
+		if before, afterJSON, err = withImages(obj, before, afterJSON); err != nil {
+			return nil, err
+		}
+	}
+
 	return &pluginsdk.ToolPlan{
 		Target:       t.label,
 		TargetKind:   t.kind,
@@ -253,16 +306,14 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		Before:       before,
 		After:        afterJSON,
 		Diff:         diff,
-		Precondition: obj.GetResourceVersion(),
+		Precondition: precondition,
 		Warnings:     ch.warnings,
+		TargetMRN:    e.targetMRN(t, obj),
+		Managed:      t.managed,
 	}, nil
 }
 
-// Execute applies the tool only if the object is still at the
-// resourceVersion its plan saw. The check is made twice: once here for a
-// clear error, and again inside the patch as a JSON patch test, which the
-// API server applies atomically, so a change landing in between is refused
-// too.
+// Execute applies the tool only if the object is still as its plan saw it. The patch then tests the resourceVersion that was checked here, which the API server does atomically, so a change landing in between is refused too.
 func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	if isRead(req.Tool) {
 		return e.read(ctx, req)
@@ -274,11 +325,15 @@ func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	if err != nil {
 		return nil, err
 	}
-	if obj.GetResourceVersion() != req.Precondition {
-		return nil, fmt.Errorf("%s: %w (planned at resourceVersion %s, now %s)", t.label, ErrStale, req.Precondition, obj.GetResourceVersion())
+	now, err := stateOf(obj)
+	if err != nil {
+		return nil, err
+	}
+	if now != req.Precondition {
+		return nil, fmt.Errorf("%s: %w", t.label, ErrStale)
 	}
 
-	after, err := t.patch(ctx, e.patchFor(obj, req.Precondition, ch, req), false)
+	after, err := t.patch(ctx, e.patchFor(obj, obj.GetResourceVersion(), ch, req), false)
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s was refused, and if the object changed since the plan, plan it again: %w", req.Tool, t.label, err)
 	}
@@ -296,6 +351,7 @@ func (e *ToolEngine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		After:      afterJSON,
 		Undo:       ch.undo,
 		Warnings:   ch.warnings,
+		TargetMRN:  e.targetMRN(t, obj),
 	}, nil
 }
 
@@ -308,6 +364,9 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if p := profileForTool(req.Tool); p != nil {
 		return e.prepareProfile(ctx, p, req)
 	}
+	if _, breakGlass := ordinaryTool(req.Tool); breakGlass && !e.config.BreakGlass {
+		return nil, nil, nil, &plainError{fmt.Sprintf("%s is switched off: an administrator can switch the break-glass tools on with the pipeline's tools.break_glass setting", req.Tool), ErrOutOfScope}
+	}
 	t, err := e.resolve(req)
 	if err != nil {
 		return nil, nil, nil, err
@@ -316,18 +375,22 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading %s: %w", t.label, err)
 	}
-	if err := e.admit(t, obj); err != nil {
+	tool, breakGlass := ordinaryTool(req.Tool)
+	warnings, err := e.admit(t, obj, req.Tool)
+	if err != nil {
 		return nil, nil, nil, err
 	}
 
 	var ch *change
-	switch req.Tool {
+	switch tool {
 	case toolScale:
 		ch, err = e.scale(ctx, t, obj, req)
 	case toolRolloutRestart:
 		ch, err = e.restart(t, obj)
 	case toolRolloutUndo:
 		ch, err = e.rollbackDeployment(ctx, t, obj.(*appsv1.Deployment), req)
+	case toolSetImage:
+		ch, err = setImage(t, obj, req)
 	case toolCordon, toolUncordon:
 		ch, err = e.cordon(ctx, t, obj.(*corev1.Node), req.Tool == toolCordon)
 	case toolSuspendCronJob, toolResumeCronJob:
@@ -338,9 +401,13 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if ref := metav1.GetControllerOf(obj); ref != nil {
-		ch.warnings = append(ch.warnings, fmt.Sprintf("%s is controlled by %s %s, which may revert this change", t.label, ref.Kind, ref.Name))
+	if breakGlass {
+		ch.summary = "Break glass: " + ch.summary
+		ch.annotations = map[string]string{annotationBreakGlass: req.Origin + "@" + obj.GetResourceVersion()}
+		// The way back is through the glass too, since the object is as managed as before.
+		ch.undo.Tool = req.Tool
 	}
+	ch.warnings = append(ch.warnings, warnings...)
 	return t, obj, ch, nil
 }
 
@@ -391,7 +458,7 @@ func escapePointer(s string) string {
 func (e *ToolEngine) scale(ctx context.Context, t *target, obj object, req pluginsdk.ToolRequest) (*change, error) {
 	replicas, _ := req.IntParam("replicas")
 	if limit := e.config.maxReplicas(); replicas > limit {
-		return nil, fmt.Errorf("%d replicas is above this runner's tools.max_replicas of %d", replicas, limit)
+		return nil, fmt.Errorf("%d replicas is above the pipeline's tools.max_replicas of %d", replicas, limit)
 	}
 
 	var current *int32
@@ -548,6 +615,80 @@ func (e *ToolEngine) rollbackDeployment(ctx context.Context, t *target, dep *app
 	}, nil
 }
 
+// setImage changes the image of one container, found by name, and nothing else in the pod template.
+func setImage(t *target, obj object, req pluginsdk.ToolRequest) (*change, error) {
+	var spec corev1.PodSpec
+	var warnings []string
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		if o.Spec.Paused {
+			return nil, fmt.Errorf("%s is paused; resume it before changing its image", t.label)
+		}
+		spec = o.Spec.Template.Spec
+	case *appsv1.StatefulSet:
+		spec = o.Spec.Template.Spec
+		if o.Spec.UpdateStrategy.Type == appsv1.OnDeleteStatefulSetStrategyType {
+			warnings = append(warnings, "the update strategy is OnDelete, so pods take the new image only when deleted")
+		}
+	case *appsv1.DaemonSet:
+		spec = o.Spec.Template.Spec
+		if o.Spec.UpdateStrategy.Type == appsv1.OnDeleteDaemonSetStrategyType {
+			warnings = append(warnings, "the update strategy is OnDelete, so pods take the new image only when deleted")
+		}
+	default:
+		return nil, fmt.Errorf("%s has no image to change", t.label)
+	}
+
+	name, image := req.StringParam("container"), req.StringParam("image")
+	list, containers := "containers", spec.Containers
+	byName := func(c corev1.Container) bool { return c.Name == name }
+	i := slices.IndexFunc(containers, byName)
+	if i < 0 {
+		list, containers = "initContainers", spec.InitContainers
+		i = slices.IndexFunc(containers, byName)
+	}
+	if i < 0 {
+		var names []string
+		for _, c := range slices.Concat(spec.Containers, spec.InitContainers) {
+			names = append(names, c.Name)
+		}
+		return nil, fmt.Errorf("%s has no container %q; it has %s", t.label, name, strings.Join(names, ", "))
+	}
+	previous := containers[i].Image
+	if previous == image {
+		return nil, fmt.Errorf("container %s of %s already uses %s", name, t.label, image)
+	}
+
+	repository, version := splitImage(image)
+	if version == "" || version == "latest" {
+		warnings = append(warnings, fmt.Sprintf("%s names no fixed version, so what runs can change without another change here", image))
+	}
+	if old, _ := splitImage(previous); old != repository {
+		warnings = append(warnings, fmt.Sprintf("the image comes from another repository: %s instead of %s", repository, old))
+	}
+
+	return &change{
+		ops:      []patchOp{{Op: "replace", Path: fmt.Sprintf("/spec/template/spec/%s/%d/image", list, i), Value: image}},
+		summary:  fmt.Sprintf("Change the image of container %s in %s from %s to %s", name, t.label, previous, image),
+		warnings: warnings,
+		undo: &pluginsdk.ToolRequest{Tool: toolSetImage, Params: map[string]any{
+			"kind": req.StringParam("kind"), "namespace": obj.GetNamespace(), "name": obj.GetName(), "container": name, "image": previous,
+		}},
+	}, nil
+}
+
+// splitImage splits an image into its repository and its digest or, without one, its tag. A colon before the last slash is the registry's port.
+func splitImage(image string) (repository, version string) {
+	repository, digest, _ := strings.Cut(image, "@")
+	if i := strings.LastIndex(repository, ":"); i > strings.LastIndex(repository, "/") {
+		repository, version = repository[:i], repository[i+1:]
+	}
+	if digest != "" {
+		version = digest
+	}
+	return repository, version
+}
+
 func (e *ToolEngine) cordon(ctx context.Context, t *target, node *corev1.Node, cordon bool) (*change, error) {
 	if node.Spec.Unschedulable == cordon {
 		state := "schedulable"
@@ -626,6 +767,22 @@ var ignoredPaths = [][]string{
 	{"status"},
 }
 
+// stateOf identifies the state a plan was made for: everything about the object but ignoredPaths. The resourceVersion alone would not do, since it also moves with the status, which for a workload in trouble is every few seconds, and no plan would last until a person has read it.
+func stateOf(obj runtime.Object) (string, error) {
+	m, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj.DeepCopyObject())
+	if err != nil {
+		return "", fmt.Errorf("converting the object: %w", err)
+	}
+	for _, p := range ignoredPaths {
+		removePath(m, p)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return "", fmt.Errorf("encoding the object: %w", err)
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(data)), nil
+}
+
 // diffObjects returns the fields that differ between two versions of an
 // object, as before and after JSON holding only those fields, and a
 // readable diff. Lists are compared whole, since their elements have no
@@ -673,6 +830,39 @@ func diffObjects(before, after runtime.Object) (json.RawMessage, json.RawMessage
 		return nil, nil, "", err
 	}
 	return beforeJSON, afterJSON, diff.String(), nil
+}
+
+// withImages names the image of each container in both states of a change that leaves them as they are, so that whoever compares two plans sees that another version runs by then. They are a field of their own, since a card shows a field that differs whole.
+func withImages(obj object, before, after json.RawMessage) (json.RawMessage, json.RawMessage, error) {
+	var spec corev1.PodSpec
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		spec = o.Spec.Template.Spec
+	case *appsv1.StatefulSet:
+		spec = o.Spec.Template.Spec
+	case *appsv1.DaemonSet:
+		spec = o.Spec.Template.Spec
+	default:
+		return before, after, nil
+	}
+	images := map[string]string{}
+	for _, c := range slices.Concat(spec.InitContainers, spec.Containers) {
+		images[c.Name] = c.Image
+	}
+	for _, state := range []*json.RawMessage{&before, &after} {
+		var fields map[string]json.RawMessage
+		err := json.Unmarshal(*state, &fields)
+		if err != nil {
+			return nil, nil, fmt.Errorf("reading a planned state: %w", err)
+		}
+		if fields["images"], err = json.Marshal(images); err != nil {
+			return nil, nil, fmt.Errorf("encoding the images: %w", err)
+		}
+		if *state, err = json.Marshal(fields); err != nil {
+			return nil, nil, fmt.Errorf("encoding a planned state: %w", err)
+		}
+	}
+	return before, after, nil
 }
 
 func collectChanges(b, a map[string]any, prefix []string, out *[][]string) {

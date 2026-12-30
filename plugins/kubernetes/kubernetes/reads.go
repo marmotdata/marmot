@@ -64,6 +64,7 @@ const (
 
 func readSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
+		unhealthySpec,
 		{
 			Name:        toolWorkloadStatus,
 			Version:     1,
@@ -112,7 +113,7 @@ func readSpecs() []pluginsdk.ToolSpec {
 }
 
 func isRead(tool string) bool {
-	if tool == toolWorkloadStatus || tool == toolPodLogs || tool == toolRecentEvents {
+	if tool == toolWorkloadStatus || tool == toolPodLogs || tool == toolRecentEvents || tool == toolListUnhealthy {
 		return true
 	}
 	return slices.ContainsFunc(profileToolSpecs(), func(s pluginsdk.ToolSpec) bool { return s.Name == tool && s.ReadOnly() })
@@ -136,6 +137,9 @@ func (e *ToolEngine) read(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 			return nil, err
 		}
 		return p.read(ctx, e, req, obj)
+	}
+	if req.Tool == toolListUnhealthy {
+		return e.listUnhealthy(ctx, req)
 	}
 	ns := req.StringParam("namespace")
 	if !e.config.inScope(ns) {

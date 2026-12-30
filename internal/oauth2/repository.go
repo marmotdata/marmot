@@ -11,6 +11,8 @@ import (
 
 	"github.com/ory/fosite"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // ErrNoRecord is returned when a lookup finds nothing, including when the row
@@ -95,7 +97,7 @@ func StartCleanup(ctx context.Context, repo Repository, interval time.Duration) 
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := repo.DeleteExpired(ctx); err != nil {
+				if err := fault.Try(nil, "Failed to delete expired OAuth state", func() error { return repo.DeleteExpired(ctx) }); err != nil {
 					// Rows only pile up until the next tick succeeds, but a
 					// sweep that fails forever is worth seeing.
 					log.Error().Err(err).Msg("Failed to delete expired OAuth state")

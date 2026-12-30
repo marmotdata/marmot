@@ -1,0 +1,667 @@
+# Sixty more statements, written by the tester before opening the reader or running anything. The notation is that of own.txt.
+
+### 01 postgresql, one alias for two tables
+SELECT o.region, t.n
+FROM stores o
+JOIN (SELECT o.store_id, COUNT(*) AS n FROM orders o WHERE o.status = 'shipped' GROUP BY o.store_id) t ON t.store_id = o.id
+WHERE o.region = 'south';
+=>
+join orders(store_id) = stores(id)
+cond orders.status = 'shipped'
+cond stores.region = 'south'
+figure n = COUNT(*) over orders where orders.status = 'shipped'
+
+### 02 postgresql, bundles nobody bought lately
+SELECT p.id, p.sku FROM products p
+WHERE p.kind = 'bundle'
+  AND NOT EXISTS (
+    SELECT 1 FROM order_items i JOIN orders o ON o.id = i.order_id
+    WHERE i.product_id = p.id AND o.status = 'paid' AND o.placed_at > now() - interval '90 days');
+=>
+join order_items(order_id) = orders(id)
+join order_items(product_id) = products(id)
+cond products.kind = 'bundle'
+day orders.placed_at
+
+### 03 postgresql, a filter on the kept side inside ON
+SELECT c.id, t.id AS ticket FROM customers c
+LEFT JOIN tickets t ON t.customer_id = c.id AND c.segment = 'enterprise' AND t.status <> 'closed'
+ORDER BY 1, 2
+=>
+join customers(id) = tickets(customer_id)
+cond tickets.status <> 'closed'
+
+### 04 postgresql, right join with filters on both sides inside ON
+select s.id, count(o.id) as orders_here
+from orders o right join stores s on s.id = o.store_id and o.status = 'paid' and s.region = 'west'
+group by s.id
+=>
+join orders(store_id) = stores(id)
+cond orders.status = 'paid'
+figure orders_here = COUNT(orders.id) over orders, stores where orders.status = 'paid' and more
+
+### 05 postgresql, reconciliation
+SELECT COALESCE(p.order_id, r.order_id) AS order_id, p.amount - r.amount AS off_by
+FROM payments p
+FULL OUTER JOIN refunds r ON r.payment_id = p.id AND r.order_id = p.order_id AND p.state = 'captured'
+WHERE p.id IS NULL OR r.id IS NULL OR p.amount <> r.amount;
+=>
+join payments(id, order_id) = refunds(payment_id, order_id)
+
+### 06 postgresql, brackets forgotten
+SELECT id, placed_at FROM orders WHERE status = 'paid' OR status = 'shipped' AND currency = 'EUR' AND deleted_at IS NULL;
+=>
+
+### 07 postgresql, not of an or and not of an and
+SELECT o.id FROM orders o
+WHERE NOT (o.status = 'cancelled' OR o.deleted_at IS NOT NULL)
+  AND NOT (o.currency = 'USD' AND o.store_id = 4);
+=>
+cond orders.status <> 'cancelled'
+cond orders.deleted_at IS NULL
+
+### 08 postgresql, CTE that takes the table's name, then first orders
+WITH orders AS (
+  SELECT * FROM public.orders WHERE status = 'paid'
+), ranked AS (
+  SELECT o.*, row_number() OVER (PARTITION BY o.customer_id ORDER BY o.placed_at) AS nth FROM orders o
+), firsts AS (
+  SELECT * FROM ranked WHERE nth = 1
+)
+SELECT date_trunc('quarter', f.placed_at) AS quarter, count(*) AS first_orders, avg(f.amount_cents) AS first_basket
+FROM firsts f GROUP BY 1 ORDER BY 1;
+=>
+cond orders.status = 'paid'
+day orders.placed_at
+figure first_orders = COUNT(*) over orders where orders.status = 'paid' and more
+figure first_basket = AVG(orders.amount_cents) over orders where orders.status = 'paid' and more
+
+### 09 postgresql, dbt model with a variable and a macro
+{{ config(materialized='table', tags=["finance"]) }}
+-- depends_on: {{ ref('calendar') }}
+with payments as (
+    select * from {{ ref('payments') }}
+    where state = '{{ var("captured_state", "captured") }}'
+)
+select
+    {{ dbt_utils.generate_surrogate_key(['p.order_id', 'o.currency']) }} as payment_key,
+    p.order_id,
+    sum(p.amount) as paid_amount,
+    count(distinct p.method) as methods
+from payments p
+left join {{ ref('orders') }} o on o.id = p.order_id
+where o.status not in ('draft', 'cancelled')
+group by 1, 2
+=>
+join orders(id) = payments(order_id)
+cond orders.status NOT IN ('cancelled', 'draft')
+figure paid_amount = SUM(payments.amount) over orders, payments where orders.status NOT IN ('cancelled', 'draft') and more
+figure methods = COUNT(DISTINCT payments.method) over orders, payments where orders.status NOT IN ('cancelled', 'draft') and more
+
+### 10 postgresql, dbt model whose formula depends on a variable
+select
+    store_id,
+    sum(amount_cents) {% if var('net') %} - sum(discount_cents) {% endif %} as takings
+from {{ ref('orders') }}
+where status = 'paid'
+{% if target.name == 'dev' %}
+  and placed_at >= current_date - 3
+{% endif %}
+group by 1
+=>
+cond orders.status = 'paid'
+
+### 11 postgresql, migration of several statements
+BEGIN;
+-- 2026-03: don't count test accounts any more; "guest" seats neither
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS churned_on date;
+UPDATE customers SET segment = 'smb' WHERE segment IS NULL AND country = 'DE';
+CREATE INDEX CONCURRENTLY idx_orders_open ON orders (customer_id) WHERE status = 'open';
+DROP VIEW IF EXISTS v_active_seats;
+CREATE VIEW v_active_seats AS
+  SELECT u.customer_id, COUNT(*) AS seats
+  FROM users u JOIN customers c ON c.id = u.customer_id
+  WHERE NOT c.is_test AND u.role <> 'guest'
+  GROUP BY u.customer_id;
+COMMIT;
+=>
+join customers(id) = users(customer_id)
+cond customers.is_test = false
+cond users.role <> 'guest'
+figure seats = COUNT(*) over customers, users where customers.is_test = false and users.role <> 'guest'
+
+### 12 postgresql, columns without a table beside a table nobody knows
+SELECT o.id, tier FROM orders o JOIN loyalty_cards l ON l.customer_id = o.customer_id
+WHERE o.status = 'paid' AND tier = 'gold' AND balance > 0;
+=>
+cond orders.status = 'paid'
+
+### 13 postgresql, the inner query has no such column, so it is the outer one
+SELECT id FROM tickets
+WHERE customer_id IN (SELECT customer_id FROM sessions WHERE started_at > now() - interval '1 day')
+  AND status = 'open';
+=>
+cond tickets.status = 'open'
+day sessions.started_at
+
+### 14 postgresql, three tables by one column
+SELECT order_id, p.method, s.carrier FROM payments p JOIN refunds r USING (order_id) JOIN shipments s USING (order_id)
+WHERE s.delivered_at IS NOT NULL AND r.reason <> 'changed my mind';
+=>
+join payments(order_id) = refunds(order_id)
+join payments(order_id) = shipments(order_id)
+cond shipments.delivered_at IS NOT NULL
+
+### 15 postgresql, half the key in USING and half in WHERE
+SELECT customers.id, orders.id FROM customers INNER JOIN orders USING (tenant_id)
+WHERE customers.id = orders.customer_id AND customers.segment IN ('mid') AND tenant_id = 12
+=>
+join customers(id, tenant_id) = orders(customer_id, tenant_id)
+cond customers.segment = 'mid'
+
+### 16 postgresql, quotes and comments in odd places
+/* nightly export /* was: c.segment = 'smb' */ it's still a comment; don't touch */
+SELECT c.id, $$it's; "fine"$$ AS note, E'a\'; --' AS odd, 'C:\' AS dir
+FROM customers c
+WHERE c.country = 'FR' -- AND c.is_test = false
+  AND c.email !~ '@test\.example$';
+=>
+cond customers.country = 'FR'
+
+### 17 postgresql, Superset chart on a virtual dataset
+SELECT DATE_TRUNC('day', placed_at) AS __timestamp, SUM(amount_cents) AS "SUM(amount_cents)"
+FROM (SELECT o.*, s.region FROM orders o LEFT JOIN stores s ON s.id = o.store_id WHERE o.deleted_at IS NULL) AS virtual_table
+WHERE placed_at >= TO_TIMESTAMP('2026-02-01 00:00:00.000000', 'YYYY-MM-DD HH24:MI:SS.US')
+  AND placed_at < TO_TIMESTAMP('2026-03-01 00:00:00.000000', 'YYYY-MM-DD HH24:MI:SS.US')
+  AND region IN ('north', 'east')
+GROUP BY DATE_TRUNC('day', placed_at)
+ORDER BY "SUM(amount_cents)" DESC
+LIMIT 10000;
+=>
+join orders(store_id) = stores(id)
+cond orders.deleted_at IS NULL
+cond stores.region IN ('east', 'north')
+day orders.placed_at
+figure SUM(amount_cents) = SUM(orders.amount_cents) over orders, stores where orders.deleted_at IS NULL and stores.region IN ('east', 'north') in a period of orders.placed_at
+
+### 18 postgresql, Looker explore
+-- Looker Query Context '{"user_id":42,"history_slug":"a1b2c3"}'
+SELECT
+    (DATE(orders."placed_at" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Berlin')) AS "orders.placed_date",
+    customers."segment" AS "customers.segment",
+    COALESCE(SUM(order_items."unit_price" * order_items."quantity"), 0) AS "order_items.total_revenue",
+    COUNT(DISTINCT CASE WHEN (orders."status" = 'paid') THEN orders."id" ELSE NULL END) AS "orders.paid_count"
+FROM "public"."order_items" AS order_items
+LEFT JOIN "public"."orders" AS orders ON order_items."order_id" = orders."id"
+LEFT JOIN "public"."customers" AS customers ON orders."customer_id" = customers."id"
+WHERE ((( orders."placed_at" ) >= ((SELECT (DATE_TRUNC('day', DATE_TRUNC('day', CURRENT_TIMESTAMP)) + (-6 || ' day')::INTERVAL)))))
+  AND ((customers."email" NOT LIKE '%@acme.example' OR customers."email" IS NULL))
+GROUP BY 1, 2
+ORDER BY 1 DESC
+FETCH NEXT 500 ROWS ONLY
+=>
+join order_items(order_id) = orders(id)
+join customers(id) = orders(customer_id)
+day orders.placed_at
+figure order_items.total_revenue = COALESCE(SUM(order_items.unit_price * order_items.quantity), 0) over customers, order_items, orders in a period of orders.placed_at and more
+figure orders.paid_count = COUNT(DISTINCT CASE WHEN orders.status = 'paid' THEN orders.id ELSE NULL END) over customers, order_items, orders in a period of orders.placed_at and more
+
+### 19 postgresql, Metabase question made by clicking
+SELECT "public"."tickets"."priority" AS "priority", CAST("public"."tickets"."opened_at" AS date) AS "opened_at", COUNT(*) AS "count"
+FROM "public"."tickets"
+LEFT JOIN "public"."employees" AS "Employees - Assignee" ON "public"."tickets"."assignee_id" = "Employees - Assignee"."id"
+WHERE ("Employees - Assignee"."department" = 'support')
+  AND (("public"."tickets"."status" <> 'spam') OR ("public"."tickets"."status" IS NULL))
+GROUP BY "public"."tickets"."priority", CAST("public"."tickets"."opened_at" AS date)
+ORDER BY "public"."tickets"."priority" ASC, CAST("public"."tickets"."opened_at" AS date) ASC
+=>
+join employees(id) = tickets(assignee_id)
+cond employees.department = 'support'
+day tickets.opened_at
+figure count = COUNT(*) over employees, tickets where employees.department = 'support' and more
+
+### 20 postgresql, share of money given back
+SELECT s.region, SUM(r.amount) / NULLIF(SUM(p.amount), 0) AS refund_share
+FROM payments p
+LEFT JOIN refunds r ON r.payment_id = p.id
+JOIN orders o ON o.id = p.order_id
+JOIN stores s ON s.id = o.store_id
+WHERE p.state = 'captured' AND s.open_now = true
+GROUP BY s.region
+HAVING SUM(p.amount) > 1000
+ORDER BY refund_share DESC NULLS LAST;
+=>
+join payments(id) = refunds(payment_id)
+join orders(id) = payments(order_id)
+join orders(store_id) = stores(id)
+cond payments.state = 'captured'
+figure refund_share = SUM(refunds.amount) / NULLIF(SUM(payments.amount), 0) over orders, payments, refunds, stores where payments.state = 'captured' and more
+
+### 21 postgresql, those less the others
+(SELECT customer_id FROM orders WHERE status = 'paid' AND shipped_at IS NOT NULL)
+EXCEPT
+(SELECT customer_id FROM tickets WHERE status = 'open')
+ORDER BY customer_id;
+=>
+cond orders.status = 'paid'
+cond orders.shipped_at IS NOT NULL
+
+### 22 postgresql, days between two orders
+SELECT o1.customer_id, MIN(o2.placed_at - o1.placed_at) AS gap
+FROM orders o1 JOIN orders o2 ON o2.customer_id = o1.customer_id AND o2.id <> o1.id AND o2.placed_at > o1.placed_at
+WHERE o1.status = 'paid' AND o2.status = 'paid'
+GROUP BY o1.customer_id;
+=>
+join orders(customer_id) = orders(customer_id) more
+cond orders.status = 'paid'
+
+### 23 postgresql, pg_stat_statements
+SELECT count(*) AS n FROM subscriptions WHERE status = $1 AND plan IN ($2 /*, ... */) AND ended_on IS NULL AND started_on < $3
+=>
+cond subscriptions.ended_on IS NULL
+day subscriptions.started_on
+figure n = COUNT(*) over subscriptions where subscriptions.ended_on IS NULL in a period of subscriptions.started_on and more
+
+### 24 postgresql, cut off by the log
+SELECT o.id, c.country FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.deleted_at IS NULL AND o.status = 'pa
+=>
+skipped
+
+### 25 mysql, comments and both quotes
+SELECT /*! SQL_NO_CACHE */ t.id, "it's \"fine\" -- really" AS note
+FROM tickets t
+WHERE t.status = "open" AND t.priority = 'urgent' # and t.assignee_id is null
+  AND t.closed_at IS NULL AND 'a\'b # c' <> '';
+=>
+cond tickets.status = 'open'
+cond tickets.priority = 'urgent'
+cond tickets.closed_at IS NULL
+
+### 26 mysql, shop software
+SELECT `main_table`.*, `addr`.`country` FROM `orders` AS `main_table` LEFT JOIN `addresses` AS `addr` ON main_table.shipping_address_id = addr.id AND addr.country = 'DE' WHERE (`main_table`.`status` = 'paid') AND (`main_table`.`store_id` IN('1', '3')) AND (`main_table`.`deleted_at` IS NULL) ORDER BY main_table.id DESC LIMIT 20 OFFSET 40
+=>
+join addresses(id) = orders(shipping_address_id)
+cond addresses.country = 'DE'
+cond orders.status = 'paid'
+cond orders.deleted_at IS NULL
+
+### 27 mysql, a comparison added up
+SELECT o.store_id, SUM(o.status = 'cancelled') / COUNT(*) AS cancel_share
+FROM orders o
+WHERE o.placed_at >= CURDATE() - INTERVAL 30 DAY
+GROUP BY o.store_id;
+=>
+day orders.placed_at
+figure cancel_share = SUM(orders.status = 'cancelled') / COUNT(*) over orders in a period of orders.placed_at
+
+### 28 mysql, products never sold
+SELECT c.name, COUNT(*) AS never_sold
+FROM (products p, categories c)
+LEFT JOIN order_items i ON i.product_id = p.id
+WHERE c.id = p.category_id AND p.active = 1 AND i.order_id IS NULL
+GROUP BY c.name WITH ROLLUP;
+=>
+join categories(id) = products(category_id)
+join order_items(product_id) = products(id)
+cond products.active = 1
+figure never_sold = COUNT(*) over categories, order_items, products where products.active = 1 and more
+
+### 29 mysql, written like C
+SELECT c.id FROM customers c WHERE !c.is_test && (c.segment = 'smb' || c.segment = 'mid') && c.deleted_at IS NULL
+=>
+cond customers.is_test = false
+cond customers.segment IN ('mid', 'smb')
+cond customers.deleted_at IS NULL
+
+### 30 mysql, nightly totals
+INSERT INTO daily_sales (d, store_id, gross)
+SELECT DATE(placed_at) AS d, store_id, SUM(amount_cents) AS gross
+FROM orders WHERE status IN ('shipped', 'paid')
+GROUP BY d, store_id
+ON DUPLICATE KEY UPDATE gross = VALUES(gross);
+=>
+cond orders.status IN ('paid', 'shipped')
+day orders.placed_at
+figure gross = SUM(orders.amount_cents) over orders where orders.status IN ('paid', 'shipped')
+
+### 31 mysql, average of the hundred largest
+SELECT AVG(x.amount) AS avg_big FROM (SELECT p.amount FROM payments p WHERE p.state = 'captured' ORDER BY p.amount DESC LIMIT 100) x;
+=>
+cond payments.state = 'captured'
+figure avg_big = AVG(payments.amount) over payments where payments.state = 'captured' and more
+
+### 32 mysql, one person's refund
+SELECT r.id, p.method FROM refunds r INNER JOIN payments p ON (p.id = r.payment_id AND p.order_id = r.order_id)
+WHERE r.reason LIKE '%Mrs. Vandenberg, 0471-552%' AND p.method = 'card'
+  AND r.refunded_at BETWEEN '2026-01-01' AND '2026-01-31 23:59:59';
+=>
+join payments(id, order_id) = refunds(payment_id, order_id)
+cond payments.method = 'card'
+day refunds.refunded_at
+
+### 33 bigquery, trailing comma and COUNTIF
+SELECT
+  FORMAT_DATE('%Y-%m', DATE(placed_at)) AS month,
+  COUNTIF(status = 'cancelled') AS cancelled,
+  ROUND(SUM(amount_cents) / 100, 2) AS gross,
+FROM `acme-shop`.`sales`.`orders`
+WHERE placed_at >= TIMESTAMP('2026-01-01') AND deleted_at IS NULL
+GROUP BY month
+ORDER BY month
+=>
+cond orders.deleted_at IS NULL
+day orders.placed_at
+figure cancelled = COUNTIF(orders.status = 'cancelled') over orders where orders.deleted_at IS NULL in a period of orders.placed_at
+figure gross = ROUND(SUM(orders.amount_cents) / 100, 2) over orders where orders.deleted_at IS NULL in a period of orders.placed_at
+
+### 34 bigquery, raw strings
+WITH s AS (
+  SELECT session_id, user_id FROM sales.events # not the web
+  WHERE platform != "web" AND REGEXP_CONTAINS(event_name, r'^login\d+\'?$')
+  GROUP BY session_id, user_id
+)
+SELECT COUNT(DISTINCT s.session_id) AS mobile_sessions
+FROM s JOIN sales.users u ON u.id = s.user_id
+WHERE u.role = 'buyer'
+=>
+join events(user_id) = users(id)
+cond events.platform <> 'web'
+cond users.role = 'buyer'
+figure mobile_sessions = COUNT(DISTINCT events.session_id) over events, users where events.platform <> 'web' and users.role = 'buyer' and more
+
+### 35 bigquery, pipes
+FROM sales.orders
+|> WHERE status = 'paid'
+|> AGGREGATE SUM(amount_cents) AS takings GROUP BY store_id
+|> ORDER BY takings DESC
+=>
+cond orders.status = 'paid'
+figure takings = SUM(orders.amount_cents) over orders where orders.status = 'paid'
+
+### 36 bigquery, script that builds a table
+DECLARE start_day DATE DEFAULT DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY);
+CREATE OR REPLACE TABLE reporting.delivery_times
+PARTITION BY RANGE_BUCKET(hours_to_deliver, GENERATE_ARRAY(0, 240, 24))
+CLUSTER BY region
+OPTIONS (description = "how long parcels take; don't edit")
+AS
+SELECT s.carrier, w.region, AVG(TIMESTAMP_DIFF(s.delivered_at, s.shipped_at, HOUR)) AS hours_to_deliver
+FROM sales.shipments AS s
+LEFT JOIN sales.warehouses AS w ON w.code = s.warehouse_code
+WHERE s.delivered_at IS NOT NULL AND DATE(s.shipped_at) >= start_day
+GROUP BY 1, 2;
+=>
+join shipments(warehouse_code) = warehouses(code)
+cond shipments.delivered_at IS NOT NULL
+day shipments.shipped_at
+figure hours_to_deliver = AVG(TIMESTAMP_DIFF(shipments.delivered_at, shipments.shipped_at, HOUR)) over shipments, warehouses where shipments.delivered_at IS NOT NULL in a period of shipments.shipped_at
+
+### 37 bigquery, a sample
+SELECT COUNT(*) AS admins FROM sales.users TABLESAMPLE SYSTEM (10 PERCENT) WHERE role = 'admin'
+=>
+cond users.role = 'admin'
+figure admins = COUNT(*) over users where users.role = 'admin' and more
+
+### 38 bigquery, two tables of one name put together
+WITH leads AS (
+  SELECT customer_id FROM crm.leads WHERE stage = 'won'
+  UNION DISTINCT
+  SELECT customer_id FROM legacy.leads WHERE stage = 'closed'
+)
+SELECT COUNT(*) AS won, COUNT(DISTINCT c.country) AS countries FROM leads l JOIN sales.customers c ON c.id = l.customer_id
+=>
+join crm.leads(customer_id) = customers(id)
+join customers(id) = legacy.leads(customer_id)
+cond crm.leads.stage = 'won'
+cond legacy.leads.stage = 'closed'
+
+### 39 bigquery, Looker Studio on a custom query
+SELECT t0.region AS t0_region, SUM(t0.amount_cents) AS t0_qt_abc123
+FROM (
+  SELECT o.placed_at, o.status, o.amount_cents, s.region FROM sales.orders AS o, sales.stores AS s WHERE o.store_id = s.id
+) AS t0
+WHERE (t0.status = "paid" AND (CAST(t0.placed_at AS DATE) >= DATE "2026-03-01" AND CAST(t0.placed_at AS DATE) <= DATE "2026-03-31"))
+GROUP BY t0_region
+ORDER BY t0_qt_abc123 DESC
+LIMIT 1001
+=>
+join orders(store_id) = stores(id)
+cond orders.status = 'paid'
+day orders.placed_at
+figure t0_qt_abc123 = SUM(orders.amount_cents) over orders, stores where orders.status = 'paid' in a period of orders.placed_at
+
+### 40 bigquery, an array for each customer
+SELECT c.id, ARRAY(SELECT AS STRUCT s.plan, s.mrr FROM sales.subscriptions s WHERE s.customer_id = c.id AND s.status = 'active' ORDER BY s.started_on) AS subs
+FROM sales.customers c
+WHERE c.country NOT IN UNNEST(['US', 'CA']) AND c.is_test IS FALSE
+=>
+join customers(id) = subscriptions(customer_id)
+cond subscriptions.status = 'active'
+cond customers.is_test IS FALSE
+cond customers.country NOT IN ('CA', 'US')
+
+### 41 snowflake, the newest row of each, then a filter
+WITH latest AS (
+  SELECT * FROM shop.public.subscriptions
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY started_on DESC) = 1
+)
+SELECT plan, SUM(mrr) AS total_mrr FROM latest WHERE status = 'active' GROUP BY plan;
+=>
+cond subscriptions.status = 'active'
+figure total_mrr = SUM(subscriptions.mrr) over subscriptions where subscriptions.status = 'active' and more
+
+### 42 snowflake, support report
+SELECT t.assignee_id, COUNT(*) AS closed, SUM(IFF(t.priority = 'urgent', 1, 0)) AS urgent_closed // per person, don't sort
+FROM TICKETS t
+WHERE t.closed_at::DATE BETWEEN '2026-01-01' AND '2026-03-31' AND t.status = 'closed'
+GROUP BY t.assignee_id;
+=>
+cond tickets.status = 'closed'
+day tickets.closed_at
+figure closed = COUNT(*) over tickets where tickets.status = 'closed' in a period of tickets.closed_at
+figure urgent_closed = SUM(IFF(tickets.priority = 'urgent', 1, 0)) over tickets where tickets.status = 'closed' in a period of tickets.closed_at
+
+### 43 snowflake, outer join as in Oracle
+SELECT o.id, s.carrier FROM orders o, shipments s
+WHERE o.id = s.order_id(+) AND s.status(+) = 'delivered' AND o.status = 'paid';
+=>
+join orders(id) = shipments(order_id)
+cond shipments.status = 'delivered'
+cond orders.status = 'paid'
+
+### 44 snowflake, dynamic table
+CREATE OR REPLACE DYNAMIC TABLE analytics.sessions_per_user
+  TARGET_LAG = '1 hour'
+  WAREHOUSE = reporting_wh
+AS
+SELECT DATE_TRUNC('week', e.occurred_at) AS week,
+       COUNT(DISTINCT e.session_id) / COUNT(DISTINCT e.user_id) AS sessions_per_user
+FROM shop.public.events e
+JOIN shop.public.users u ON u.id = e.user_id AND u.last_seen_at >= e.occurred_at
+WHERE u.role != 'bot'
+GROUP BY 1;
+=>
+join events(user_id) = users(id) more
+cond users.role <> 'bot'
+day events.occurred_at
+figure sessions_per_user = COUNT(DISTINCT events.session_id) / COUNT(DISTINCT events.user_id) over events, users where users.role <> 'bot' and more
+
+### 45 snowflake, pivot
+SELECT * FROM (
+  SELECT o.store_id, o.status, o.amount_cents FROM orders o JOIN stores s ON s.id = o.store_id WHERE s.region = 'north'
+) PIVOT (SUM(amount_cents) FOR status IN ('paid', 'cancelled')) AS p;
+=>
+join orders(store_id) = stores(id)
+cond stores.region = 'north'
+
+### 46 snowflake, Tableau on a custom query
+SELECT "Custom SQL Query"."REGION" AS "REGION", SUM("Custom SQL Query"."AMOUNT") AS "sum:AMOUNT:ok"
+FROM (
+  select s.region, p.amount, p.method from payments p
+  join orders o on o.id = p.order_id
+  join stores s on s.id = o.store_id
+  where p.state = 'captured'
+) "Custom SQL Query"
+WHERE ("Custom SQL Query"."METHOD" IN ('card', 'cash'))
+GROUP BY 1
+HAVING (COUNT(1) > 0)
+=>
+join orders(id) = payments(order_id)
+join orders(store_id) = stores(id)
+cond payments.state = 'captured'
+cond payments.method IN ('card', 'cash')
+figure sum:AMOUNT:ok = SUM(payments.amount) over orders, payments, stores where payments.method IN ('card', 'cash') and payments.state = 'captured' and more
+
+### 47 snowflake, session variables
+SET start_day = '2026-01-01';
+SELECT method, SUM(amount) / COUNT(DISTINCT order_id) AS per_order
+FROM payments
+WHERE paid_at >= $start_day AND state = $state AND method <> 'voucher'
+GROUP BY method;
+=>
+cond payments.method <> 'voucher'
+day payments.paid_at
+figure per_order = SUM(payments.amount) / COUNT(DISTINCT payments.order_id) over payments where payments.method <> 'voucher' in a period of payments.paid_at and more
+
+### 48 snowflake, running total
+SELECT o.id, SUM(o.amount_cents) OVER (PARTITION BY o.customer_id ORDER BY o.placed_at ROWS UNBOUNDED PRECEDING) AS running_total
+FROM orders o INNER JOIN customers c ON c.id = o.customer_id
+WHERE c.segment = 'enterprise';
+=>
+join customers(id) = orders(customer_id)
+cond customers.segment = 'enterprise'
+
+### 49 sqlserver, stored procedure
+CREATE PROCEDURE dbo.GetOpenTickets @AssigneeId bigint, @Status nvarchar(20) = N'open'
+AS
+BEGIN
+  SET NOCOUNT ON;
+  SELECT t.id, e.department
+  FROM dbo.tickets t INNER JOIN dbo.employees e ON e.id = t.assignee_id
+  WHERE t.assignee_id = @AssigneeId AND t.status = @Status AND t.closed_at IS NULL;
+END
+GO
+=>
+join employees(id) = tickets(assignee_id)
+cond tickets.closed_at IS NULL
+
+### 50 sqlserver, paper report
+SELECT YEAR(p.paid_at) AS Yr,
+       SUM(CASE p.method WHEN 'card' THEN p.amount ELSE 0 END) * 100.0 / SUM(p.amount) AS [Card %]
+FROM dbo.payments AS p
+WHERE p.state = 'captured'
+  AND (@Store IS NULL OR EXISTS (SELECT 1 FROM dbo.orders o WHERE o.id = p.order_id AND o.store_id = @Store))
+GROUP BY YEAR(p.paid_at);
+=>
+join orders(id) = payments(order_id)
+cond payments.state = 'captured'
+day payments.paid_at
+figure Card % = SUM(CASE payments.method WHEN 'card' THEN payments.amount ELSE 0 END) * 100.0 / SUM(payments.amount) over payments where payments.state = 'captured' and more
+
+### 51 sqlserver, script with a temporary table
+IF OBJECT_ID('tempdb..#paid') IS NOT NULL DROP TABLE #paid;
+SELECT o.id, o.customer_id INTO #paid FROM dbo.orders o WHERE o.status = 'paid';
+SELECT c.country, COUNT(*) AS buyers FROM #paid p INNER JOIN dbo.customers c ON c.id = p.customer_id WHERE c.is_test = 0 GROUP BY c.country;
+DROP TABLE #paid;
+=>
+cond orders.status = 'paid'
+cond customers.is_test = 0
+
+### 52 sqlserver, Power BI direct query
+SELECT TOP (1000001) * FROM
+(
+SELECT [t1].[region], SUM(CAST([t0].[amount_cents] AS BIGINT)) AS [a0]
+FROM (
+(select [$Table].[id] as [id], [$Table].[store_id] as [store_id], [$Table].[amount_cents] as [amount_cents] from [dbo].[orders] as [$Table]) AS [t0]
+LEFT OUTER JOIN
+(select [$Table].[id] as [id], [$Table].[region] as [region] from [dbo].[stores] as [$Table]) AS [t1]
+ON ([t0].[store_id] = [t1].[id])
+)
+WHERE ([t1].[region] IN (N'south', N'north'))
+GROUP BY [t1].[region]
+) AS [MainTable]
+WHERE (NOT([a0] IS NULL))
+=>
+join orders(store_id) = stores(id)
+cond stores.region IN ('north', 'south')
+figure a0 = SUM(CAST(orders.amount_cents AS BIGINT)) over orders, stores where stores.region IN ('north', 'south')
+
+### 53 sqlserver, stock on the last day counted
+;WITH m AS (
+  SELECT warehouse_code, MAX(day) AS last_day FROM dbo.stock_levels GROUP BY warehouse_code
+)
+SELECT w.region, SUM(l.on_hand) AS units
+FROM dbo.stock_levels l
+JOIN m ON m.warehouse_code = l.warehouse_code AND m.last_day = l.day
+JOIN dbo.warehouses w ON w.code = l.warehouse_code
+GROUP BY w.region;
+=>
+join stock_levels(warehouse_code) = stock_levels(warehouse_code) more
+join stock_levels(warehouse_code) = warehouses(code)
+figure units = SUM(stock_levels.on_hand) over stock_levels, warehouses and more
+
+### 54 sqlserver, people whose boss sits elsewhere
+SELECT COUNT(*) AS outsiders FROM dbo.employees e, dbo.employees m
+WHERE e.manager_id = m.id AND m.department = 'sales' AND e.department <> 'sales';
+=>
+join employees(id) = employees(manager_id)
+
+### 55 sqlserver, joins in brackets
+SELECT c.country, SUM(i.quantity * i.unit_price) AS sold
+FROM dbo.order_items AS i INNER JOIN (dbo.orders AS o INNER JOIN dbo.customers AS c ON (c.id = o.customer_id) AND (c.tenant_id = o.tenant_id)) ON o.id = i.order_id
+WHERE c.country = N'SE' AND i.returned = 0 AND o.tenant_id = 7
+GROUP BY c.country
+=>
+join customers(id, tenant_id) = orders(customer_id, tenant_id)
+join order_items(order_id) = orders(id)
+cond customers.country = 'SE'
+cond order_items.returned = 0
+figure sold = SUM(order_items.quantity * order_items.unit_price) over customers, order_items, orders where customers.country = 'SE' and order_items.returned = 0 and more
+
+### 56 trino, subscriptions alive on each day
+SELECT d.day, count(s.id) AS alive
+FROM UNNEST(sequence(DATE '2026-01-01', DATE '2026-03-31', INTERVAL '1' DAY)) AS d(day)
+LEFT JOIN subscriptions s ON s.started_on <= d.day AND (s.ended_on IS NULL OR s.ended_on > d.day) AND s.status <> 'trial'
+GROUP BY d.day
+=>
+cond subscriptions.status <> 'trial'
+figure alive = COUNT(subscriptions.id) over subscriptions where subscriptions.status <> 'trial' and more
+
+### 57 trino, two filters on one count
+SELECT date_trunc('day', e.occurred_at) AS d,
+       approx_distinct(e.user_id) FILTER (WHERE e.platform = 'ios') AS ios_users,
+       approx_distinct(e.user_id) FILTER (WHERE e.platform IN ('ios', 'android')) AS app_users
+FROM hive.sales.events e
+WHERE e.occurred_at >= current_date - INTERVAL '7' DAY AND e.user_id IS NOT NULL
+GROUP BY 1
+=>
+cond events.user_id IS NOT NULL
+day events.occurred_at
+figure ios_users = APPROX_DISTINCT(events.user_id) FILTER (WHERE events.platform = 'ios') over events where events.user_id IS NOT NULL in a period of events.occurred_at
+figure app_users = APPROX_DISTINCT(events.user_id) FILTER (WHERE events.platform IN ('ios', 'android')) over events where events.user_id IS NOT NULL in a period of events.occurred_at
+
+### 58 trino, a list written in the statement
+SELECT m.area, count(*) AS people
+FROM customers c JOIN (VALUES ('DE', 'dach'), ('AT', 'dach'), ('FR', 'west')) AS m (country, area) ON m.country = c.country
+WHERE c.deleted_at IS NULL
+GROUP BY m.area
+=>
+cond customers.deleted_at IS NULL
+figure people = COUNT(*) over customers where customers.deleted_at IS NULL and more
+
+### 59 trino, whichever address there is
+SELECT a.country, count(DISTINCT o.id) AS parcels
+FROM orders o JOIN addresses a ON a.customer_id = o.customer_id AND a.id = COALESCE(o.shipping_address_id, o.billing_address_id)
+WHERE o.status = 'shipped'
+GROUP BY a.country
+=>
+join addresses(customer_id) = orders(customer_id) more
+cond orders.status = 'shipped'
+figure parcels = COUNT(DISTINCT orders.id) over addresses, orders where orders.status = 'shipped' and more
+
+### 60 trino, count of distinct pairs
+SELECT count(*) AS pairs FROM (SELECT DISTINCT customer_id, store_id FROM orders WHERE status = 'paid' AND store_id IS NOT NULL) AS x
+=>
+cond orders.status = 'paid'
+cond orders.store_id IS NOT NULL
+figure pairs = COUNT(*) over orders where orders.status = 'paid' and orders.store_id IS NOT NULL and more

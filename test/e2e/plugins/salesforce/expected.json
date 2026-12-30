@@ -10,6 +10,7 @@
     "discover.go linkRelationships: edges from the referenced object to the object holding the field when both are catalogued and differ: Case.AccountId, Case.ContactId, Contact.AccountId, Invoice__c.Account__c; Account.OwnerId and Case.OwnerId point at User and Group, not catalogued, so no edge",
     "discover.go readKnowledge: Knowledge__kav is in describeGlobal; its describe's first custom textarea with extraTypeInfo richtextarea is Answer__c; one query with the DataCategorySelections subquery, PublishStatus = 'Online' AND IsLatestVersion = true, no language filter, ORDER BY KnowledgeArticleId",
     "discover.go addArticle: Document, MRN by KnowledgeArticleId lower-cased; name Title; description Summary, else the body as plain text (script element dropped, tags to spaces, &amp; unescaped, one line); metadata article_id, url <instance>/lightning/r/Knowledge__kav/<version Id>/view, article_number, url_name, owner = Owner.Name, data_categories group:category only when the subquery has records",
+    "texts.go sayWhoMaySee: Knowledge__kav describes IsVisibleInPkb, so the query asks for it; the second article is in the public knowledge base, so its text is marked with marmot.text.open; the first is not and include_limited is off, so it gets closedReason as text_closed_reason",
     "discover.go readReports: Report query then GET /analytics/reports/<Id>/describe each; Report MRN by Id lower-cased, metadata report_id, url /lightning/r/Report/<Id>/view, developer_name, folder (null FolderName left out), format, report_type, report_type_label; mrn.go reportTypeObjects: AccountList is Account, CustomEntity$$Invoice__c is Invoice__c, so each object FEEDS its report",
     "discover.go readReports dashboards: Dashboard query then GET /analytics/dashboards/<Id>/describe; components name 00O5e0000000002, the 15-character form of report 2, so it FEEDS the dashboard; 00O5e0000000777 is not catalogued and the null reportId is skipped",
     "tags: the pipeline's tags [e2e] through InterpolateTags",
@@ -305,6 +306,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Salesforce does not say who may see the article, as it is not in the public knowledge base. Use an account that sees only what everyone may and turn on include_limited.",
         "article_id": "kA05e0000000001AAA",
         "url": "https://e2e-shop.my.salesforce.com/lightning/r/Knowledge__kav/ka05e0000000001AAA/view",
         "article_number": "000001001",

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ const (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "risingwave",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "RisingWave",
 		Description:   "Discover tables, materialized views, sources and sinks from RisingWave, with lineage between them and to the Kafka topics and tables they read and write",
 		Icon:          "risingwave",
@@ -58,7 +59,10 @@ type Config struct {
 
 	ConnectorZones map[string]string `json:"connector_zones,omitempty" group:"Advanced" label:"Connector zones" description:"Marmot zone of the systems sources read and sinks write, as host:port or provider name to zone, for example kafka-1:9092: prod or Snowflake: snow. Without one, systems reached by host carry the host for Marmot to resolve."`
 
-	QueryDatabase string `json:"query_database" label:"Query database" description:"Database that data queries run against when this source answers queries" default:"dev"`
+	QueryDatabase string `json:"query_database" label:"Query database" description:"Database that data queries run against when this source answers queries. Leave empty to use dev when it holds tables, else the Database setting, else the only database that holds tables."`
+
+	// queryDatabaseSet is whether the config names the query database, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
 }
@@ -86,6 +90,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 // Validate checks and defaults the config.
@@ -113,7 +119,8 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if config.Database == "" {
 		config.Database = defaultDatabase
 	}
-	if config.QueryDatabase == "" {
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
 		config.QueryDatabase = defaultDatabase
 	}
 	// Go's zero value for a missing bool is false, so options documented as defaulting to true are switched on here unless the config sets them.
@@ -193,12 +200,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	d := &discovery{cfg: s.config}
 	for _, db := range databases {
-		conn, err := connect(ctx, s.config, db.name)
-		if err != nil {
-			return nil, err
+		assets, lineage := len(d.assets), len(d.lineage)
+		err := d.connectAndRead(ctx, db)
+		if err != nil && isGone(ctx, s.config, db.name) {
+			log.Info().Str("database", db.name).Msg("Database was dropped during the run")
+			d.assets, d.lineage = d.assets[:assets], d.lineage[:lineage]
+			continue
 		}
-		err = d.database(ctx, conn, db)
-		_ = conn.Close(context.WithoutCancel(ctx))
 		if err != nil {
 			// A database read halfway would send its objects with fields missing, which would wipe what the catalog holds, so the run fails instead.
 			return nil, fmt.Errorf("discovering database %s: %w", db.name, err)
@@ -211,4 +219,24 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Lineage:      d.lineage,
 		ZoneBindings: []pluginsdk.ZoneBinding{{Provider: provider, Host: s.config.hostPort(), Zone: s.config.Zone}},
 	}, nil
+}
+
+func (d *discovery) connectAndRead(ctx context.Context, db databaseInfo) error {
+	conn, err := connect(ctx, d.cfg, db.name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	return d.database(ctx, conn, db)
+}
+
+// isGone reports whether a database that could not be read is no longer in the server's list, read again. Where the list can't be read it isn't, so the run still fails.
+func isGone(ctx context.Context, c *Config, database string) bool {
+	conn, err := connect(ctx, c, c.Database)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	databases, err := listDatabases(ctx, conn)
+	return err == nil && !slices.ContainsFunc(databases, func(d databaseInfo) bool { return d.name == database })
 }

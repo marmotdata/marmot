@@ -65,12 +65,18 @@ type fake struct {
 	failWith   map[string]string // action or list → error code
 	lagOnce    bool
 	edits      []url.Values
+	// generator, readers and hooks are what siteinfo says of the version, the groups that may read and the subscribers of the hooks.
+	generator string
+	readers   []string
+	hooks     map[string][]string
+	// limited are the titles that only a signed-in reader sees.
+	limited map[string]bool
 }
 
 const fakeBotPassword = "abcdefabcdefabcdefabcdefabcdef01"
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, revs: map[int64]*fakeRev{}, nextRev: 100, botPass: fakeBotPassword, rights: []string{"read", "edit", "bot"}, failWith: map[string]string{}}
+	f := &fake{t: t, revs: map[int64]*fakeRev{}, nextRev: 100, botPass: fakeBotPassword, rights: []string{"read", "edit", "bot"}, failWith: map[string]string{}, generator: "MediaWiki 1.47.1", readers: []string{"*", "user"}, limited: map[string]bool{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -233,7 +239,33 @@ func (f *fake) edit(w http.ResponseWriter, r *http.Request, q url.Values, logged
 }
 
 func (f *fake) query(w http.ResponseWriter, q url.Values, loggedIn bool) {
+	if !loggedIn && !slices.Contains(f.readers, "*") && q.Get("meta") != "tokens" {
+		writeJSON(w, 200, apiErr("readapidenied", "You need read permission to use this module."))
+		return
+	}
 	switch {
+	case q.Get("siprop") == "general|usergroups":
+		var groups []any
+		for _, g := range []string{"*", "user", "bot", "sysop"} {
+			rights := []string{"edit"}
+			if slices.Contains(f.readers, g) {
+				rights = append(rights, "read")
+			}
+			groups = append(groups, map[string]any{"name": g, "rights": rights})
+		}
+		writeJSON(w, 200, map[string]any{"query": map[string]any{"general": map[string]any{"generator": f.generator}, "usergroups": groups}})
+	case q.Get("siprop") == "showhooks":
+		hooks := []any{map[string]any{"name": "PageSaveComplete", "subscribers": []string{"EchoHooks::onPageSaveComplete"}}}
+		for name, by := range f.hooks {
+			hooks = append(hooks, map[string]any{"name": name, "subscribers": by})
+		}
+		writeJSON(w, 200, map[string]any{"query": map[string]any{"showhooks": hooks}})
+	case q.Get("intestactions") == "read":
+		var pages []any
+		for i, t := range splitNonEmpty(q.Get("titles")) {
+			pages = append(pages, map[string]any{"pageid": i + 1000, "title": t, "actions": map[string]any{"read": loggedIn || !f.limited[t]}})
+		}
+		writeJSON(w, 200, map[string]any{"query": map[string]any{"pages": pages}})
 	case q.Get("meta") == "siteinfo":
 		ns := map[string]any{}
 		for _, n := range []namespace{{ID: -2, Name: "Media", Canonical: "Media"}, {ID: -1, Name: "Special", Canonical: "Special"}, {ID: 0, Name: "", Content: true}, {ID: 1, Name: "Talk", Canonical: "Talk"},
@@ -246,7 +278,7 @@ func (f *fake) query(w http.ResponseWriter, q url.Values, loggedIn bool) {
 			ext = append(ext, map[string]any{"name": "TextExtracts"})
 		}
 		writeJSON(w, 200, map[string]any{"batchcomplete": true, "query": map[string]any{
-			"general": map[string]any{"sitename": "Acme Wiki", "generator": "MediaWiki 1.47.1", "mainpage": "Main Page", "base": "//wiki.acme.test/wiki/Main_Page",
+			"general": map[string]any{"sitename": "Acme Wiki", "generator": f.generator, "mainpage": "Main Page", "base": "//wiki.acme.test/wiki/Main_Page",
 				"server": "//wiki.acme.test", "script": "/w/index.php", "articlepath": "/wiki/$1", "lang": "en", "wikiid": "acmewiki", "case": "first-letter"},
 			"namespaces":       ns,
 			"namespacealiases": []any{map[string]any{"id": 14, "alias": "Category_alias"}, map[string]any{"id": 6, "alias": "Image"}},

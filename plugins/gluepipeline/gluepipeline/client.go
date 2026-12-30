@@ -70,8 +70,8 @@ func workflowURL(region, name string) string {
 }
 
 // fetchWorkflows lists every workflow and reads its definition, including
-// the run graph.
-func (s *Source) fetchWorkflows(ctx context.Context) ([]types.Workflow, error) {
+// the run graph. It also returns the names of those whose definition could not be read.
+func (s *Source) fetchWorkflows(ctx context.Context) ([]types.Workflow, []string, error) {
 	var names []string
 	var token *string
 
@@ -83,7 +83,7 @@ func (s *Source) fetchWorkflows(ctx context.Context) ([]types.Workflow, error) {
 
 		out, err := s.client.ListWorkflows(ctx, &glue.ListWorkflowsInput{NextToken: token})
 		if err != nil {
-			return nil, fmt.Errorf("listing workflows: %w", err)
+			return nil, nil, fmt.Errorf("listing workflows: %w", err)
 		}
 		names = append(names, out.Workflows...)
 
@@ -94,19 +94,27 @@ func (s *Source) fetchWorkflows(ctx context.Context) ([]types.Workflow, error) {
 	}
 
 	var workflows []types.Workflow
+	var unread []string
+	var lastErr error
 	for _, batch := range chunk(names, batchSize) {
 		out, err := s.client.BatchGetWorkflows(ctx, &glue.BatchGetWorkflowsInput{
 			Names:        batch,
 			IncludeGraph: aws.Bool(true),
 		})
 		if err != nil {
-			log.Warn().Err(err).Strs("workflows", batch).Msg("Failed to read workflow definitions")
+			log.Warn().Err(err).Strs("workflows", batch).Msg("Failed to read workflow definitions, cataloguing their names only")
+			unread = append(unread, batch...)
+			lastErr = err
 			continue
 		}
 		workflows = append(workflows, out.Workflows...)
 	}
+	// With no workflow read at all, their names would only replace what earlier runs found.
+	if len(unread) > 0 && len(workflows) == 0 {
+		return nil, nil, fmt.Errorf("no workflow could be read: %w", lastErr)
+	}
 
-	return workflows, nil
+	return workflows, unread, nil
 }
 
 // fetchJobs lists every job with its definition, keyed by job name.

@@ -132,7 +132,7 @@ func TestDBT(t *testing.T) {
 	// Every option is set: the documented true defaults are never applied (see TestDBTDocumentedDefaults).
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-dbt"), "dbt", map[string]any{
 		"target_path": dir, "project_name": "shop", "environment": "ci",
-		"include_manifest": true, "include_catalog": true, "include_run_results": true, "include_sources_json": false,
+		"include_manifest": true, "include_catalog": true, "include_run_results": true, "include_sources_json": false, "include_facts": true,
 		"discover_models": true, "discover_sources": true, "discover_tests": false,
 		"zone": zone, "target_zone": targetZone, "tags": []string{"e2e"},
 	})

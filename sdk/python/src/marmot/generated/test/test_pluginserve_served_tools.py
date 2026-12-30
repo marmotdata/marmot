@@ -54,6 +54,7 @@ class TestPluginserveServedTools(unittest.TestCase):
                                 required = True,
                                 type = 'string', )
                             ],
+                        path = '',
                         reversibility = 'reversible',
                         risk = 0,
                         targets = [
@@ -63,10 +64,13 @@ class TestPluginserveServedTools(unittest.TestCase):
                         version = 56, )
                     ],
                 manifest_digest = '',
+                no_queries = True,
                 policy = marmot.generated.models.pluginserve_policy_summary.PluginservePolicySummary(
                     approval_max_age = '',
                     approval_trust = '',
                     pinned_manifest = '',
+                    sole_admin = True,
+                    standing = True,
                     tools = [
                         marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                             approvals = 56,

@@ -101,7 +101,7 @@
 	.coverage {
 		grid-column: 2 / -1;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.rule {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		}

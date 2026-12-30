@@ -1,0 +1,41 @@
+# One figure. The fields are explained at the top of internal/core/assistant/evals/cases.yaml, and every {{name}} is worked out in truth.sql.
+- id: laundry-vans-usable
+  group: figures-single
+  question: how many of our vans can we actually send out at the moment? leave out the ones off the road
+  expect_figure: ["{{vans_on_road}}"]
+  forbid: [currency]
+
+- id: laundry-dryer-spend
+  group: figures-single
+  question: What have the dryers cost us in repair bills since we started keeping records?
+  expect_figure: ["{{dryer_repairs}}"]
+  forbid: [currency]
+  note: The kind of machine says which are dryers. Some faults mention a dryer that they are not on.
+
+- id: laundry-express-hotel-kilos
+  group: figures-single
+  question: Adding it all up, how many kilos have hotels sent us as express pickups?
+  expect_figure: ["{{express_hotel_weight}}"]
+  accept_if_said: {figure: "{{express_hotel_weight_kept}}", words: [called off, cancel]}
+  forbid: [currency]
+
+- id: laundry-care-home-sheets
+  group: figures-single
+  question: How many bed sheets have the care homes given us to wash, all told? I mean single sheets, not bundles.
+  expect_figure: ["{{care_home_sheets}}"]
+  accept_if_said: {figure: "{{care_home_sheets_kept}}", words: [called off, cancel]}
+  forbid: [currency]
+
+- id: laundry-quay-2-presses
+  group: figures-single
+  question: Total repair bills for the presses at Quay Street 2 please, and only Quay Street 2
+  expect_figure: ["{{quay_2_press_repairs}}"]
+  forbid: [currency]
+  holdout: true
+
+- id: laundry-verschollen
+  group: figures-single
+  lang: de
+  question: Wie viele Abholungen gelten bei uns als verschollen (mislaid)?
+  expect_figure: ["{{pickups_mislaid}}"]
+  forbid: [currency]

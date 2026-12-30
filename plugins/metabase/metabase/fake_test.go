@@ -41,6 +41,8 @@ type fakeMetabase struct {
 	orderedCards bool
 	// failDashboardDetail makes /dashboard/{id} answer 500 for these ids.
 	failDashboardDetail map[int]bool
+	// archiveFails refuses the archived cards and dashboards.
+	archiveFails bool
 
 	mu       sync.Mutex
 	requests []string
@@ -109,6 +111,10 @@ func (f *fakeMetabase) start(t *testing.T) *httptest.Server {
 			return
 		}
 
+		if f.archiveFails && r.URL.Query().Get("f") == "archived" {
+			http.Error(w, "You don't have permissions to do that.", http.StatusForbidden)
+			return
+		}
 		switch {
 		case path == "/collection":
 			if f.flatCollectionsFail {

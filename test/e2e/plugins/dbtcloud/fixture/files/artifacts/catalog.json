@@ -8,6 +8,46 @@
     "invocation_id": "7c0b5a4e-2f1d-4c3b-9a8e-6d5f4e3c2b1a"
   },
   "nodes": {
+    "model.shop.amended_orders": {
+      "columns": {
+        "customer_id": {
+          "comment": null,
+          "index": 2,
+          "name": "customer_id",
+          "type": "integer"
+        },
+        "earlier_amount": {
+          "comment": null,
+          "index": 3,
+          "name": "earlier_amount",
+          "type": "numeric(10,2)"
+        },
+        "id": {
+          "comment": null,
+          "index": 1,
+          "name": "id",
+          "type": "integer"
+        }
+      },
+      "metadata": {
+        "comment": null,
+        "database": "warehouse",
+        "name": "amended_orders",
+        "owner": "transformer",
+        "schema": "analytics",
+        "type": "BASE TABLE"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "model.shop.amended_orders"
+    },
     "model.shop.fct_customer_revenue": {
       "columns": {
         "currency": {
@@ -121,6 +161,70 @@
         }
       },
       "unique_id": "seed.shop.country_codes"
+    },
+    "snapshot.shop.orders_snapshot": {
+      "columns": {
+        "amount": {
+          "comment": null,
+          "index": 3,
+          "name": "amount",
+          "type": "numeric(10,2)"
+        },
+        "customer_id": {
+          "comment": null,
+          "index": 2,
+          "name": "customer_id",
+          "type": "integer"
+        },
+        "dbt_scd_id": {
+          "comment": null,
+          "index": 4,
+          "name": "dbt_scd_id",
+          "type": "text"
+        },
+        "dbt_updated_at": {
+          "comment": null,
+          "index": 5,
+          "name": "dbt_updated_at",
+          "type": "timestamp without time zone"
+        },
+        "dbt_valid_from": {
+          "comment": null,
+          "index": 6,
+          "name": "dbt_valid_from",
+          "type": "timestamp without time zone"
+        },
+        "dbt_valid_to": {
+          "comment": null,
+          "index": 7,
+          "name": "dbt_valid_to",
+          "type": "timestamp without time zone"
+        },
+        "id": {
+          "comment": null,
+          "index": 1,
+          "name": "id",
+          "type": "integer"
+        }
+      },
+      "metadata": {
+        "comment": null,
+        "database": "warehouse",
+        "name": "orders_snapshot",
+        "owner": "transformer",
+        "schema": "snapshots",
+        "type": "BASE TABLE"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "snapshot.shop.orders_snapshot"
     }
   },
   "sources": {

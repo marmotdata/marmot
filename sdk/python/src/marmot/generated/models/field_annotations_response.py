@@ -16,11 +16,19 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.asset_held_by import AssetHeldBy
+from marmot.generated.models.asset_replaced import AssetReplaced
+from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.field_annotation import FieldAnnotation
+from marmot.generated.models.known_join import KnownJoin
+from marmot.generated.models.personal_column import PersonalColumn
+from marmot.generated.models.pointed_from import PointedFrom
+from marmot.generated.models.table_facts import TableFacts
+from marmot.generated.models.tested_key import TestedKey
 
 
 class FieldAnnotationsResponse(BaseModel):
@@ -29,7 +37,28 @@ class FieldAnnotationsResponse(BaseModel):
     """
 
     annotations: list[FieldAnnotation] | None = None
-    __properties: ClassVar[list[str]] = ["annotations"]
+    column_facts: list[ColumnFact] | None = None
+    held_by: AssetHeldBy | None = None
+    joins: list[KnownJoin] | None = None
+    personal_columns: list[PersonalColumn] | None = Field(
+        default=None,
+        description="PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
+    )
+    pointed_from: list[PointedFrom] | None = None
+    replaced: AssetReplaced | None = None
+    table_facts: TableFacts | None = None
+    tested_keys: list[TestedKey] | None = None
+    __properties: ClassVar[list[str]] = [
+        "annotations",
+        "column_facts",
+        "held_by",
+        "joins",
+        "personal_columns",
+        "pointed_from",
+        "replaced",
+        "table_facts",
+        "tested_keys",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -76,6 +105,53 @@ class FieldAnnotationsResponse(BaseModel):
                     _item_annotations.to_dict() if _item_annotations is not None else None
                 )
             _dict["annotations"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in column_facts (list)
+        _items = []
+        if self.column_facts:
+            for _item_column_facts in self.column_facts:
+                _items.append(
+                    _item_column_facts.to_dict() if _item_column_facts is not None else None
+                )
+            _dict["column_facts"] = _items
+        # override the default output from pydantic by calling `to_dict()` of held_by
+        if self.held_by:
+            _dict["held_by"] = self.held_by.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in joins (list)
+        _items = []
+        if self.joins:
+            for _item_joins in self.joins:
+                _items.append(_item_joins.to_dict() if _item_joins is not None else None)
+            _dict["joins"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in personal_columns (list)
+        _items = []
+        if self.personal_columns:
+            for _item_personal_columns in self.personal_columns:
+                _items.append(
+                    _item_personal_columns.to_dict() if _item_personal_columns is not None else None
+                )
+            _dict["personal_columns"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in pointed_from (list)
+        _items = []
+        if self.pointed_from:
+            for _item_pointed_from in self.pointed_from:
+                _items.append(
+                    _item_pointed_from.to_dict() if _item_pointed_from is not None else None
+                )
+            _dict["pointed_from"] = _items
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of table_facts
+        if self.table_facts:
+            _dict["table_facts"] = self.table_facts.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in tested_keys (list)
+        _items = []
+        if self.tested_keys:
+            for _item_tested_keys in self.tested_keys:
+                _items.append(
+                    _item_tested_keys.to_dict() if _item_tested_keys is not None else None
+                )
+            _dict["tested_keys"] = _items
         return _dict
 
     @classmethod
@@ -91,6 +167,32 @@ class FieldAnnotationsResponse(BaseModel):
             {
                 "annotations": [FieldAnnotation.from_dict(_item) for _item in obj["annotations"]]
                 if obj.get("annotations") is not None
-                else None
+                else None,
+                "column_facts": [ColumnFact.from_dict(_item) for _item in obj["column_facts"]]
+                if obj.get("column_facts") is not None
+                else None,
+                "held_by": AssetHeldBy.from_dict(obj["held_by"])
+                if obj.get("held_by") is not None
+                else None,
+                "joins": [KnownJoin.from_dict(_item) for _item in obj["joins"]]
+                if obj.get("joins") is not None
+                else None,
+                "personal_columns": [
+                    PersonalColumn.from_dict(_item) for _item in obj["personal_columns"]
+                ]
+                if obj.get("personal_columns") is not None
+                else None,
+                "pointed_from": [PointedFrom.from_dict(_item) for _item in obj["pointed_from"]]
+                if obj.get("pointed_from") is not None
+                else None,
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
+                else None,
+                "table_facts": TableFacts.from_dict(obj["table_facts"])
+                if obj.get("table_facts") is not None
+                else None,
+                "tested_keys": [TestedKey.from_dict(_item) for _item in obj["tested_keys"]]
+                if obj.get("tested_keys") is not None
+                else None,
             }
         )

@@ -101,3 +101,45 @@ func TestConsumerRecorderSkipsPeople(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	assert.Empty(t, edges.snapshot())
 }
+
+func TestConsumerRecorderDrawsARunsReadsToItsAgent(t *testing.T) {
+	assets, edges := &agentAssets{}, &edgeLog{}
+	rec := newConsumerRecorder(assets, edges, time.Hour)
+	reader := asset.MarmotAgentMRN("6f1c1c1e-0000-4000-8000-000000000001")
+
+	rec.recordFor(reader, []string{orders, SourceMRN("shop-pg")})
+	rec.recordFor(reader, []string{orders})
+	require.Eventually(t, func() bool { return len(edges.snapshot()) == 1 }, time.Second, 5*time.Millisecond)
+	time.Sleep(20 * time.Millisecond)
+	assert.Equal(t, []lineage.ObservedEdge{{Source: orders, Target: reader, Type: EdgeTypeDataQuery}}, edges.snapshot())
+	assert.Empty(t, assets.created)
+}
+
+func TestConsumerRecorderNeverTakesAnAgentMarmotRunsForAnAccount(t *testing.T) {
+	name, own := "test-agent", asset.MarmotAgentMRN("6f1c1c1e-0000-4000-8000-000000000001")
+	assets := &agentAssets{existing: &asset.Asset{Name: &name, MRN: &own}}
+	edges := &edgeLog{}
+	rec := newConsumerRecorder(assets, edges, time.Hour)
+
+	rec.record(fakePrincipal{}, []string{orders})
+	require.Eventually(t, func() bool { return len(edges.snapshot()) == 1 }, time.Second, 5*time.Millisecond)
+	assert.Equal(t, "mrn://asset/agent/marmot/test-agent", edges.snapshot()[0].Target)
+	assert.Len(t, assets.created, 1)
+}
+
+type brokenLineage struct{ called chan struct{} }
+
+func (b brokenLineage) BatchObservedLineage(context.Context, []lineage.ObservedEdge) error {
+	b.called <- struct{}{}
+	panic("lineage")
+}
+
+func TestARecordThatPanicsStopsNothingElse(t *testing.T) {
+	lin := brokenLineage{make(chan struct{}, 2)}
+	rec := newConsumerRecorder(&agentAssets{}, lin, time.Hour)
+	rec.record(fakePrincipal{canQuery: true}, []string{ordersMRN})
+	<-lin.called
+	rec.recordFor("mrn://dashboard/x/y", []string{ordersMRN})
+	<-lin.called
+	time.Sleep(20 * time.Millisecond)
+}

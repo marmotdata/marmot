@@ -26,6 +26,11 @@ func TestOpaqueCalls(t *testing.T) {
 		`'query_to_xml(''x'')'::text`:                                        nil,
 		`E'it\'s query_to_xml(x)'::text`:                                     nil,
 		`'unterminated`:                                                      {"<unreadable expression>"},
+		`count("it's")`:                                                      nil,
+		`(("it's" || "a ""quoted"" one") || lower("two'"))`:                  nil,
+		`"it's", read_payroll(id), "it's"`:                                   {"read_payroll"},
+		`"it's"(id)`:                                                         {`"it's"`},
+		`count("unterminated)`:                                               {"<unreadable expression>"},
 	} {
 		assert.Equal(t, want, opaqueCalls(expr), expr)
 	}

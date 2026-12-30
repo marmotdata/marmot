@@ -38,7 +38,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -58,6 +60,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -68,11 +76,11 @@ class SearchApi:
     ) -> SearchResponse:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -88,6 +96,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -120,6 +130,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -130,6 +141,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -144,7 +156,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -164,6 +178,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -174,11 +194,11 @@ class SearchApi:
     ) -> ApiResponse[SearchResponse]:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -194,6 +214,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -226,6 +248,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -236,6 +259,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -250,7 +274,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -270,6 +296,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -280,11 +312,11 @@ class SearchApi:
     ) -> RESTResponseType:
         """Unified search
 
-        Search across assets, glossary terms, teams, and users
+        Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them.
 
         :param q: Search query (required)
         :type q: str
-        :param types: Filter by result types (asset, glossary, team, user)
+        :param types: Filter by result types (asset, glossary, team, data_product, agent)
         :type types: List[str]
         :param asset_types: Comma-separated asset types to filter assets by
         :type asset_types: str
@@ -300,6 +332,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -332,6 +366,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -342,6 +377,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -352,7 +388,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -372,6 +410,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -396,6 +440,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -410,7 +455,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -430,6 +477,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -454,6 +507,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -468,7 +522,9 @@ class SearchApi:
         q: Annotated[StrictStr, Field(description="Search query")],
         types: Annotated[
             list[StrictStr] | None,
-            Field(description="Filter by result types (asset, glossary, team, user)"),
+            Field(
+                description="Filter by result types (asset, glossary, team, data_product, agent)"
+            ),
         ] = None,
         asset_types: Annotated[
             StrictStr | None, Field(description="Comma-separated asset types to filter assets by")
@@ -488,6 +544,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -512,6 +574,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -531,6 +594,7 @@ class SearchApi:
         sort,
         limit,
         offset,
+        part,
         _request_auth,
         _content_type,
         _headers,
@@ -578,6 +642,9 @@ class SearchApi:
 
         if offset is not None:
             _query_params.append(("offset", offset))
+
+        if part is not None:
+            _query_params.append(("part", part))
 
         # process the header parameters
         # process the form parameters

@@ -4,6 +4,7 @@
 	import { formatRelativeTime } from '#lib/utils/index.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import AssetIdentity from './AssetIdentity.svelte';
+	import { plainNumbers } from '#lib/assets/plainNumbers.ts';
 	import '@marmotdata/elements/metadata-viewer.js';
 	import '@marmotdata/elements/code-sample.js';
 
@@ -60,7 +61,7 @@
 
 	<mm-metadata-viewer
 		label={m.asset_page_metadata_label({ name: asset.name })}
-		metadata={asset.metadata ?? {}}
+		metadata={plainNumbers(asset.metadata ?? {})}
 		expand-depth={1}
 		empty-text={m.asset_page_metadata_empty()}
 	></mm-metadata-viewer>
@@ -105,7 +106,7 @@
 						{#if hasProps && expanded.has(source.name)}
 							<mm-metadata-viewer
 								label={m.asset_page_source_properties({ name: source.name })}
-								metadata={source.properties}
+								metadata={plainNumbers(source.properties)}
 								hide-toolbar
 							></mm-metadata-viewer>
 						{/if}

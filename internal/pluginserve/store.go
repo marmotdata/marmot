@@ -230,10 +230,13 @@ func (s *Store) upsertSession(ctx context.Context, enrolmentID, replicaID, repli
 	return nil
 }
 
-func (s *Store) heartbeat(ctx context.Context, replicaID string, enrolmentIDs []string) error {
+// heartbeat says that the sessions are still held here. One whose row is gone gets it back, as another server that was given the same address deletes them.
+func (s *Store) heartbeat(ctx context.Context, replicaID, replicaAddress string, enrolmentIDs []string) error {
 	_, err := s.db.Exec(ctx,
-		`UPDATE plugin_serve_sessions SET heartbeat_at = NOW() WHERE replica_id = $1 AND enrolment_id = ANY($2::uuid[])`,
-		replicaID, enrolmentIDs)
+		`INSERT INTO plugin_serve_sessions (enrolment_id, replica_id, replica_address)
+		 SELECT id, $1::uuid, $2::text FROM plugin_serve_enrolments WHERE id = ANY($3::uuid[])
+		 ON CONFLICT (enrolment_id, replica_id) DO UPDATE SET heartbeat_at = NOW()`,
+		replicaID, replicaAddress, enrolmentIDs)
 	if err != nil {
 		return fmt.Errorf("heartbeating sessions: %w", err)
 	}
@@ -249,23 +252,34 @@ func (s *Store) deleteSession(ctx context.Context, enrolmentID, replicaID string
 	return nil
 }
 
+// deleteFormerSessions deletes the sessions of whoever had address before replicaID. Only one process can listen there, so it is gone, and one that was killed deleted nothing itself.
+func (s *Store) deleteFormerSessions(ctx context.Context, replicaID, address string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM plugin_serve_sessions WHERE replica_address = $1 AND replica_id <> $2`, address, replicaID)
+	if err != nil {
+		return fmt.Errorf("deleting the sessions of an earlier server: %w", err)
+	}
+	return nil
+}
+
 // remoteReplica is another replica holding a serving connection: its id, which forwards to it are signed for, and the address it is reached on.
 type remoteReplica struct {
 	id      string
 	address string
 }
 
-// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner.
+// remoteReplicas returns the other replicas with a fresh connection from a live enrolment that serves source for its owner, the one heard from last first. One with no address cannot be reached, so it is left out. A replica that ended without closing its sessions still counts as fresh for a while, behind the one that took over from it.
 func (s *Store) remoteReplicas(ctx context.Context, source, ownerType, ownerID, selfReplicaID string, freshness time.Duration) ([]remoteReplica, error) {
 	rows, err := s.db.Query(ctx,
-		`SELECT DISTINCT s.replica_id::text, s.replica_address
+		`SELECT s.replica_id::text, s.replica_address
 		 FROM plugin_serve_sessions s
 		 JOIN plugin_serve_enrolments e ON e.id = s.enrolment_id
 		 WHERE $1 = ANY(e.sources)
 		   AND e.principal_type = $2 AND e.principal_id = $3
 		   AND e.expires_at > NOW()
-		   AND s.replica_id <> $4
-		   AND s.heartbeat_at > NOW() - $5::interval`,
+		   AND s.replica_id <> $4 AND s.replica_address <> ''
+		   AND s.heartbeat_at > NOW() - $5::interval
+		 GROUP BY s.replica_id, s.replica_address
+		 ORDER BY MAX(s.heartbeat_at) DESC`,
 		source, ownerType, ownerID, selfReplicaID, freshness.String())
 	if err != nil {
 		return nil, fmt.Errorf("finding replicas for %s: %w", source, err)

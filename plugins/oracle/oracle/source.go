@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,7 +69,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "oracle",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Oracle Database",
 		Description:   "Discover schemas, tables, views, materialized views and stored procedures from Oracle databases",
 		Icon:          "oracle",
@@ -171,11 +172,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	for _, schema := range schemas {
 		if err := d.discoverSchema(ctx, schema); err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to discover schema")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "Database", "tables of some schemas"))
 		}
 	}
 
 	if s.config.DiscoverForeignKeys {
-		d.addForeignKeyLineage()
+		d.addForeignKeyLineage(ctx)
 	}
 	d.addViewLineage(ctx)
 
@@ -193,6 +195,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     d.assets,
 		Lineage:    d.lineage,
 		Statistics: d.statistics,
+		NotRead:    d.notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(port))),
@@ -211,6 +214,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 
 	// objects maps every table, view and materialized view emitted in this
 	// run to its MRN, so an edge is only ever built to an asset that exists.
@@ -225,6 +229,11 @@ type discovery struct {
 	constraints []constraintRow
 	// edges deduplicates lineage by source, target and type.
 	edges map[string]struct{}
+}
+
+// schemaMRN names the Database asset of a schema.
+func (d *discovery) schemaMRN(schema string) string {
+	return assetMRN(d.source.config, "Database", d.source.config.serviceID(), schema)
 }
 
 type viewText struct {
@@ -246,7 +255,7 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 	// materialized views themselves are not wanted.
 	mviews, err := s.listMaterializedViews(ctx, schema.Name)
 	if err != nil {
-		log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list materialized views")
+		return fmt.Errorf("listing materialized views: %w", err)
 	}
 	mviewNames := make(map[string]struct{}, len(mviews))
 	for _, mv := range mviews {
@@ -271,11 +280,14 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 		views, err = s.listViews(ctx, schema.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list views")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "View", "views of some schemas"))
 		}
 	}
 
 	if len(tables)+len(views)+len(mviews) == 0 {
 		log.Debug().Str("schema", schema.Name).Msg("Schema owns no tables or views, skipping")
+		// Oracle leaves out what the login may not see, so a schema that had tables may have lost them or only the right to them.
+		d.notRead = append(d.notRead, pluginsdk.NotRead{Under: d.schemaMRN(schema.Name), Type: "Database", Reason: "Some schemas show no tables or views any more: the login may have lost the right to see them."})
 		return nil
 	}
 
@@ -285,10 +297,11 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 	}
 
 	var constraints []constraintRow
+	var constraintsErr error
 	if s.config.IncludeColumns || s.config.DiscoverForeignKeys {
-		constraints, err = s.listConstraints(ctx, schema.Name)
-		if err != nil {
-			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list constraints")
+		constraints, constraintsErr = s.listConstraints(ctx, schema.Name)
+		if constraintsErr != nil {
+			log.Warn().Err(constraintsErr).Str("schema", schema.Name).Msg("Failed to list constraints")
 		}
 		d.constraints = append(d.constraints, constraints...)
 	}
@@ -304,6 +317,7 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 
 	dbAsset := d.databaseAsset(schema, len(tables), len(views), len(mviews))
 	d.assets = append(d.assets, dbAsset)
+	firstObject := len(d.assets)
 
 	for _, t := range tables {
 		metadata := d.tableMetadata(t, "table", tableComments[t.Name])
@@ -383,12 +397,17 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 		procedures, err := s.listProcedures(ctx, schema.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list procedures")
+			d.notRead = append(d.notRead, notListed(d.schemaMRN(schema.Name), "Function", "procedures of some schemas"))
 		}
 		for _, p := range procedures {
 			asset := d.procedureAsset(p)
 			d.assets = append(d.assets, asset)
 			d.addEdge(*dbAsset.MRN, *asset.MRN, "CONTAINS")
 		}
+	}
+
+	if constraintsErr != nil && s.config.DiscoverForeignKeys {
+		d.notRead = append(d.notRead, linksNotRead(d.assets[firstObject:], "Table", "foreign keys of the schema "+schema.Name)...)
 	}
 
 	log.Debug().
@@ -440,7 +459,7 @@ func (d *discovery) databaseAsset(schema schemaRow, tableCount, viewCount, mview
 		metadata["created"] = schema.Created.Time.Format(time.RFC3339)
 	}
 
-	mrnValue := assetMRN(s.config, "Database", s.config.serviceID(), name)
+	mrnValue := d.schemaMRN(name)
 	return pluginsdk.Asset{
 		Name:         &name,
 		MRN:          &mrnValue,
@@ -664,16 +683,21 @@ func (d *discovery) addColumnCount(asset pluginsdk.Asset, columnCount int) {
 	})
 }
 
-// addForeignKeyLineage turns every resolved foreign key into an edge from the
-// referencing table to the referenced one. Both ends must have been
-// discovered in this run; a reference into a schema that was not read is
-// dropped rather than pointed at an asset that never gets created.
-func (d *discovery) addForeignKeyLineage() {
-	for _, fk := range resolveForeignKeys(d.constraints) {
+// addForeignKeyLineage lists every resolved foreign key on the referencing
+// table and turns it into an edge from there to the referenced one. For the
+// edge both ends must have been discovered in this run; one to a table that
+// was not is dropped rather than pointed at an asset that never gets created.
+func (d *discovery) addForeignKeyLineage(ctx context.Context) {
+	keys := tableKeys{}
+	for _, fk := range resolveForeignKeys(slices.Concat(d.constraints, d.referencedConstraints(ctx))) {
 		sourceMRN, ok := d.objects[objectRef{Owner: fk.SourceOwner, Name: fk.SourceTable}]
 		if !ok {
 			continue
 		}
+		keys[sourceMRN] = append(keys[sourceMRN], tableKey{
+			Name: fk.Constraint, Columns: fk.Columns,
+			ReferencedTable: objectName(fk.TargetOwner, fk.TargetTable), ReferencedColumns: fk.TargetColumns,
+		})
 		targetMRN, ok := d.objects[objectRef{Owner: fk.TargetOwner, Name: fk.TargetTable}]
 		if !ok {
 			log.Debug().
@@ -689,6 +713,7 @@ func (d *discovery) addForeignKeyLineage() {
 			Msg("Found foreign key relationship")
 		d.addEdge(sourceMRN, targetMRN, "FOREIGN_KEY")
 	}
+	keys.attach(d.assets)
 }
 
 // addViewLineage links every view and materialized view to the objects its
@@ -700,10 +725,15 @@ func (d *discovery) addForeignKeyLineage() {
 func (d *discovery) addViewLineage(ctx context.Context) {
 	var sources []sqllineage.ExtractSource
 	var extractor sqllineage.Extractor
+	var unread []string
 
 	for _, v := range d.texts {
 		viewMRN, ok := d.objects[v.ref]
 		if !ok {
+			continue
+		}
+		if v.text == "" {
+			unread = append(unread, viewMRN)
 			continue
 		}
 		if sources == nil {
@@ -722,6 +752,7 @@ func (d *discovery) addViewLineage(ctx context.Context) {
 			d.addEdgeWithColumns(baseMRN, viewMRN, "VIEW_OF", columnLineage[baseMRN])
 		}
 	}
+	d.notRead = append(d.notRead, viewsWithoutSQL(ctx, unread)...)
 }
 
 // FetchSampleData implements the DataFetcher interface to retrieve sample

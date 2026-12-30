@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
@@ -24,13 +26,32 @@ type AssetResponse struct {
 	// RowCount and ColumnCount give the asset's size for its header, read from what its plugin recorded; absent when no plugin said.
 	RowCount    *int64 `json:"row_count,omitempty"`
 	ColumnCount *int   `json:"column_count,omitempty"`
+	// SizeBytes is how much the asset holds as its plugin last measured it; absent when none has lately.
+	SizeBytes *int64 `json:"size_bytes,omitempty"`
 	// FieldAnnotations are the markers people set on schema fields, merged by the UI onto the fields the schema describes.
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
+	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
+	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
+	HeldBy          *HeldBy          `json:"held_by,omitempty"`
+	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.
+	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
+	// Joins are what the table's columns refer to by Marmot's own count, where nobody declared it; only those to tables the caller may view.
+	Joins []tablefacts.KnownJoin `json:"joins,omitempty"`
+	// TestedKeys are the columns that tests showed to hold one row for each value, such as dbt's. One that the source enforces as the primary key is left out.
+	TestedKeys []tablefacts.Tested `json:"tested_keys,omitempty"`
+	// TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.
+	TableFacts *tablefacts.Known `json:"table_facts,omitempty"`
+	// PointedFrom is what points to the table's columns, and how that is known; only the tables the caller may view.
+	PointedFrom []tablefacts.PointedFrom `json:"pointed_from,omitempty"`
+	// Replaced is the table that somebody said replaces this one, where the caller may view it.
+	Replaced *asset.Replaced `json:"replaced,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
 	Stale bool `json:"stale"`
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
 	Popularity *int `json:"popularity,omitempty"`
-}
+	// ProtectedByEarlier is true when Marmot put the tag sensitive on the asset for what somebody wrote on an earlier one with its MRN.
+	ProtectedByEarlier bool `json:"protected_by_earlier,omitempty"`
+} // @name AssetResponse
 
 type CreateRequest struct {
 	Name string `json:"name" validate:"required"`
@@ -62,16 +83,16 @@ type CreateOwner struct {
 } // @name CreateAssetOwner
 
 type UpdateRequest struct {
-	Name            *string                      `json:"name"`
-	Description     *string                      `json:"description"`
-	UserDescription *string                      `json:"user_description"`
+	Name            *string                      `json:"name" extensions:"x-isnullable"`
+	Description     *string                      `json:"description" extensions:"x-isnullable"`
+	UserDescription *string                      `json:"user_description" extensions:"x-isnullable"`
 	Metadata        map[string]interface{}       `json:"metadata"`
-	Type            string                       `json:"type"`
+	Type            string                       `json:"type" extensions:"x-isnullable"`
 	Providers       []string                     `json:"providers"`
-	Schema          map[string]string            `json:"schema"`
+	Schema          map[string]string            `json:"schema" extensions:"!x-omitempty"`
 	Tags            []string                     `json:"tags"`
 	Sources         []asset.AssetSource          `json:"sources"`
-	Environments    map[string]asset.Environment `json:"environments"`
+	Environments    map[string]asset.Environment `json:"environments" extensions:"!x-omitempty"`
 	ExternalLinks   []asset.ExternalLink         `json:"external_links"`
 } // @name UpdateAssetRequest
 
@@ -161,7 +182,7 @@ func (h *Handler) createAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusCreated, newAsset)
+	common.RespondJSON(w, http.StatusCreated, common.ForReader(r.Context(), h.measured, newAsset)[0])
 }
 
 // validateCreateExtras checks the owners and terms of a create request before anything is written, so a mistyped ID is reported without creating an asset.
@@ -230,6 +251,13 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		result.HasRunHistory = has
 	}
 	resp := &AssetResponse{Asset: result}
+	if slices.Contains(result.Tags, "sensitive") {
+		if marked, err := h.assetService.ProtectedByEarlier(r.Context(), result.ID); err != nil {
+			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to tell why the asset is marked as sensitive")
+		} else {
+			resp.ProtectedByEarlier = len(marked) > 0
+		}
+	}
 
 	enrichedLinks, err := h.assetRuleService.GetEnrichedLinks(r.Context(), result.ID)
 	if err != nil {
@@ -265,15 +293,31 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 			level := levels[result.ID]
 			resp.Popularity = &level
 		}
-	}
-	if h.details != nil {
-		annotations, err := h.details.ListFieldAnnotations(r.Context(), result.ID)
-		if err != nil {
-			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get field annotations")
-		} else if len(annotations) > 0 {
-			resp.FieldAnnotations = annotations
+		if result.MRN != nil {
+			if resp.SizeBytes, err = h.signals.SizeBytes(r.Context(), *result.MRN); err != nil {
+				log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get the asset's size")
+			}
 		}
 	}
+	if h.details != nil {
+		annotations, err := h.fieldAnnotations(r.Context(), result.ID)
+		if err != nil {
+			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get field annotations")
+		} else {
+			if len(annotations) > 0 {
+				resp.FieldAnnotations = annotations
+			}
+			resp.PersonalColumns = personalColumns(result, annotations)
+		}
+	}
+	facts, err := h.tableFacts(r, result)
+	if err != nil {
+		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
+	}
+	resp.Asset = common.ForReader(r.Context(), h.measured, result)[0]
+	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts, resp.PointedFrom, resp.HeldBy = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts, facts.PointedFrom, facts.HeldBy
+
+	resp.Replaced = facts.Replaced
 
 	return resp
 }
@@ -286,7 +330,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 // @Param id path string true "Asset ID"
 // @Security ApiKeyAuth
 // @Security BearerAuth
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsID
@@ -317,7 +361,7 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Update an asset
-// @Description Update an existing asset's information
+// @Description Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again. Tags a pipeline sends stay on when tags leaves them out, as the list may be an old one: take one off with DELETE /assets/tags/{id}.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -328,6 +372,7 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} asset.Asset
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID putAssetsID
 // @Router /api/v1/assets/{id} [put]
@@ -344,13 +389,16 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.applyManualUpdate(r, id, req)
+	updated, err := h.applyManualUpdate(r, id, req, refuseHeld)
 	if err != nil {
+		var held heldByOthersError
 		switch {
 		case errors.Is(err, asset.ErrAssetNotFound):
 			common.RespondError(w, http.StatusNotFound, "Asset not found")
 		case errors.Is(err, asset.ErrInvalidInput):
 			common.RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.As(err, &held):
+			common.RespondError(w, http.StatusConflict, held.Error())
 		default:
 			log.Error().Err(err).Str("id", id).Msg("Failed to update asset")
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")
@@ -358,7 +406,7 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, updated)
+	common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, updated)[0])
 }
 
 // @Summary Delete an asset
@@ -407,7 +455,7 @@ func (h *Handler) deleteAsset(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param name path string true "Asset qualified name"
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsQualifiedNameQualifiedName
@@ -452,7 +500,7 @@ func (h *Handler) getAssetByMRN(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param name query string true "Asset qualified name"
-// @Success 200 {object} asset.Asset
+// @Success 200 {object} AssetResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsQualifiedName

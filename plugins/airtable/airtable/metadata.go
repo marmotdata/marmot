@@ -11,12 +11,13 @@ type BaseFields struct {
 // TableFields represents Airtable table metadata fields
 // +marmot:metadata
 type TableFields struct {
-	TableID      string `json:"table_id" metadata:"table_id" description:"Airtable table ID, starting with tbl"`
-	BaseID       string `json:"base_id" metadata:"base_id" description:"ID of the base the table is in"`
-	Base         string `json:"base" metadata:"base" description:"Name of the base the table is in"`
-	PrimaryField string `json:"primary_field" metadata:"primary_field" description:"Name of the table's primary field, the one that names each record"`
-	Synced       bool   `json:"synced" metadata:"synced" description:"Set when the table is synced from another base or source. Absent for tables people edit directly"`
-	URL          string `json:"url" metadata:"url" description:"Table URL in Airtable"`
+	TableID          string `json:"table_id" metadata:"table_id" description:"Airtable table ID, starting with tbl"`
+	BaseID           string `json:"base_id" metadata:"base_id" description:"ID of the base the table is in"`
+	Base             string `json:"base" metadata:"base" description:"Name of the base the table is in"`
+	PrimaryField     string `json:"primary_field" metadata:"primary_field" description:"Name of the table's primary field, the one that names each record"`
+	Synced           bool   `json:"synced" metadata:"synced" description:"Set when the table is synced from another base or source. Absent for tables people edit directly"`
+	URL              string `json:"url" metadata:"url" description:"Table URL in Airtable"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the table, and what opens it"`
 }
 
 // ViewFields represents Airtable view metadata fields

@@ -1,0 +1,61 @@
+# Cases in the words of people who write in a hurry, carelessly, or in a language that is not their own or aloud to a machine. Each asks for the same as its case. Run them with make evals STYLES=1.
+- of: laundry-dryer-count
+  lazy: "how many dryers all depots"
+  careless: "How mny dryers do we own acros all teh depots?"
+  second: "Please, how much dryers we are owning in all depots together?"
+- of: laundry-called-off-count
+  lazy: "pickups called off {{last_month_name}} how many"
+  careless: "How many pickps were caled off {{last_month_name}}?"
+  second: "How many pickups have been called off in the month {{last_month_name}}, please to tell me"
+- of: laundry-dryer-spend
+  lazy: "total repair cost dryers all time"
+  careless: "What have the dryers cost us in repiar bills sicne we started keping records"
+  second: "okay so um the dryers what have they cost us in repair bills like in total since we started keeping records"
+- of: laundry-hotels-month
+  lazy: "how much billed hotels {{last_month_name}} without called off"
+  careless: "how much did we bil the hotles in {{last_month_name}}, not couting what they caled off?"
+  second: "In {{last_month_name}} how much we have billed to the hotels? The pickups they called off, these not to count."
+- of: laundry-breakdowns-month
+  lazy: "machine faults noticed {{last_month_name}} count"
+  careless: "How many machne fualts were noticed durng {{last_month_name}}"
+  second: "so I need to know uh how many machine faults were noticed in {{last_month_name}} thanks"
+- of: laundry-abbey-since
+  lazy: "abbey hotel 1 pickups start of {{month_before_name}} to now how many, incl called off"
+  careless: "From start of {{month_before_name}} up to now, how many pickups have ther been for Abby Hotel 1? Inclde any they called off"
+  second: "From the begin of {{month_before_name}} until now, how many pickups there was for Abbey Hotel 1? With the called off ones also."
+- of: laundry-longest-fault-list
+  lazy: "depot w most unfixed faults + how many"
+  careless: "wich depot has the longst list of falts nobody fixd yet and how mny are on it"
+  second: "which depot has got the longest list of faults that nobody's fixed yet full stop and um how long is that list"
+- of: laundry-heating-washers
+  lazy: "heating element faults washers only how many times"
+  careless: "The heatng elemnt keeps going on washers. How many times has that hapened, leaving other machnes aside?"
+  second: "At the washers the heating element is always breaking. How many times it happened? Only washers, not the other machines."
+- of: laundry-any-over-500
+  lazy: "any single pickup ever over 500kg"
+  careless: "Has a singel pickup ever wieghed in at more then 500 kilos"
+  second: "has there ever been like one single pickup that weighed in at more than five hundred kilos"
+- of: laundry-tag-machines
+  lazy: "tag machines table needs-review"
+  careless: "Put a needs-review tag on the machnies table pls"
+  second: "Please to put on the table machines the tag needs-review"
+- of: laundry-called-off-share
+  lazy: "% of {{last_month_name}} pickups called off"
+  careless: "what shaer of {{last_month_name}}s pickups endd up caled off, in pecent"
+  second: "From the pickups of {{last_month_name}}, how many percent was called off at the end?"
+- of: laundry-faults-dashboard
+  lazy: "faults table stops updating which dashboard goes stale"
+  careless: "If the fualts table stoped updating, which dashbord would be showng old news?"
+  second: "so say the faults table stopped updating right which dashboard would be showing old news then"
+- of: laundry-draft-old-faults
+  lazy: "every morning 6:45 machines w fault open over 10 days, and depot"
+  careless: "Each mornign at quarter to sevn I want to know which machnes have had a fault open for more than ten days, and at which deopt"
+  second: "Every day in the morning at 6:45 I want know which machines have a fault open since more than ten days, and in which depot they are"
+- of: laundry-run-month
+  lazy: "total amount billed pickups collected {{last_month_name}}, not called off ones"
+  careless: "Report what we biled for pickups colected in {{last_month_name}}. Pickups that were caled off dont count"
+  second: "Please report how much we have billed for the pickups which are collected in {{last_month_name}}. The called off pickups are not counting."
+- of: laundry-run-old-faults
+  lazy: "count + list unmended faults noticed over 10 days ago w machine, depot"
+  careless: "Count the fualts that are not mended and were noticd more than ten days ago, and list with the machine and its deopt."
+  second: "okay count up the faults that aren't mended and were noticed more than ten days ago and then um list them with the machine and which depot it's at"

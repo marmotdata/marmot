@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/query"
+	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/rs/zerolog/log"
 )
 
@@ -44,6 +45,9 @@ type Repository interface {
 	GetMyAssets(ctx context.Context, userID string, teamIDs []string, limit, offset int) ([]*Asset, int, error)
 	Summary(ctx context.Context) (*AssetSummary, error)
 	Update(ctx context.Context, asset *Asset) error
+	UpdateKeepingWords(ctx context.Context, asset *Asset, sql bool) error
+	UpdateWords(ctx context.Context, asset *Asset) error
+	Hold(ctx context.Context, id string, do func(Repository) error) error
 	Delete(ctx context.Context, id string) error
 	DeleteByMRN(ctx context.Context, mrn string) error
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
@@ -60,6 +64,7 @@ type Repository interface {
 	AddTerms(ctx context.Context, assetID string, termIDs []string, source string, createdBy string) error
 	RemoveTerm(ctx context.Context, assetID string, termID string) error
 	GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error)
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error)
 	GetAssetsByTerm(ctx context.Context, termID string, limit, offset int) ([]*Asset, int, error)
 	GetAssetsByTermLink(ctx context.Context, termID, link string, limit, offset int) ([]*Asset, int, error)
 	GetTermLinks(ctx context.Context, termID string, assetIDs []string) ([]TermLink, error)
@@ -70,12 +75,32 @@ type Repository interface {
 	MoveMRN(ctx context.Context, assetID, newMRN, reason string) error
 	AddAlias(ctx context.Context, assetID, alias, reason string) error
 	HasRunHistory(ctx context.Context, assetID string) (bool, error)
+	AnyUnconfirmed(ctx context.Context, ids ...string) (bool, error)
 	MergeAssets(ctx context.Context, loserID, winnerID string) error
 	Aliases(ctx context.Context, assetID string) ([]string, error)
 	ListContributions(ctx context.Context, assetID string) ([]Contribution, error)
+	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
+	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
+	TakeLinksOff(ctx context.Context, assetID string, urls ...string) error
+	PutLinksBack(ctx context.Context, assetID string, urls []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
+	ContributeTag(ctx context.Context, assetID, tag string) error
+	WithdrawTag(ctx context.Context, assetID, tag string) error
+	Unprotect(ctx context.Context, assetID string) error
+	ProtectedByEarlier(ctx context.Context, ids []string) ([]string, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
-	DeleteContribution(ctx context.Context, assetID, writer string) (int, error)
+	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
+	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
+	SettleSQL(ctx context.Context, assetID string) error
+	Withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error)
+	ListRemoved(ctx context.Context, mrns []string) ([]Removed, error)
+	ListPutAway(ctx context.Context, mrns, writers []string) ([]Removed, error)
+	NoteWriter(ctx context.Context, assetID, writer string) error
+	CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string, then func(Repository) error) error
+	GiveBack(ctx context.Context, ids []string, writers ...string) ([]string, error)
+	GiveTo(ctx context.Context, from, to string) error
+	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
+	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)
@@ -100,16 +125,38 @@ type AssetSummary struct {
 	Tags      map[string]int              `json:"tags"`
 }
 
-type PostgresRepository struct {
-	db       *pgxpool.Pool
-	recorder metrics.Recorder
+// querier is what a repository reads and writes through: the pool, or one transaction while an asset is held.
+type querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *PostgresRepository {
-	return &PostgresRepository{
+type PostgresRepository struct {
+	db       querier
+	recorder metrics.Recorder
+	protects Protects
+}
+
+// RepositoryOption changes how a repository works.
+type RepositoryOption func(*PostgresRepository)
+
+func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder, options ...RepositoryOption) *PostgresRepository {
+	r := &PostgresRepository{
 		db:       db,
 		recorder: recorder,
 	}
+	for _, o := range options {
+		o(r)
+	}
+	return r
+}
+
+// within is the repository inside a transaction.
+func (r *PostgresRepository) within(tx pgx.Tx) *PostgresRepository {
+	return &PostgresRepository{db: tx, recorder: r.recorder, protects: r.protects}
 }
 
 func marshalAssetFields(asset *Asset) ([]byte, []byte, []byte, []byte, error) {
@@ -136,7 +183,18 @@ func marshalAssetFields(asset *Asset) ([]byte, []byte, []byte, []byte, error) {
 	return metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, nil
 }
 
+// Create stores an asset together with what protected one that had its MRN and is put away.
 func (r *PostgresRepository) Create(ctx context.Context, asset *Asset) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		in := r.within(tx)
+		if err := in.insert(ctx, asset); err != nil {
+			return err
+		}
+		return in.protect(ctx, asset)
+	})
+}
+
+func (r *PostgresRepository) insert(ctx context.Context, asset *Asset) error {
 	start := time.Now()
 
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
@@ -188,8 +246,8 @@ func (r *PostgresRepository) GetByMRN(ctx context.Context, qualifiedName string)
 
 func (r *PostgresRepository) GetByTypeAndName(ctx context.Context, assetType, name string) (*Asset, error) {
 	return r.scanSingleAsset(ctx,
-		baseSelectAsset+" WHERE LOWER(type) = LOWER($1) AND LOWER(name) = LOWER($2) AND is_stub = FALSE",
-		assetType, name)
+		baseSelectAsset+" WHERE LOWER(type) = LOWER($1) AND LOWER(name) = LOWER($2) AND is_stub = FALSE ORDER BY starts_with(mrn, $3) LIMIT 1",
+		assetType, name, MarmotAgentMRN(""))
 }
 
 func (r *PostgresRepository) GetByMRNs(ctx context.Context, mrns []string) ([]*Asset, error) {
@@ -212,32 +270,78 @@ func (r *PostgresRepository) ListByPattern(ctx context.Context, pattern string, 
 	return assets, nil
 }
 
+// notHeld leaves out the assets of knowledge entries that have to be looked at again or have a check that fails, as knowledge.ListFilter.NotHeld does.
+const notHeld = `NOT EXISTS (SELECT 1 FROM knowledge_entries held WHERE held.asset_id = assets.id AND ` + isHeld + `)`
+
+// isHeld says of a knowledge entry, by the name of held, that it is held back.
+const isHeld = `(held.review_reason <> '' OR EXISTS (SELECT 1 FROM knowledge_checks failing WHERE failing.entry_id = held.asset_id AND failing.state = 'false'))`
+
+// confirmedOnly leaves out the assets of knowledge entries nobody has confirmed, which are stubs, where other stubs are wanted.
+const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = assets.id AND unconfirmed.confirm_by IS NOT NULL))"
+
+// Hold runs do while nobody else can change the asset or what its writers say about it, so what do reads still stands when it writes. Do has to go through the repository it is given: another connection would wait for this one.
+func (r *PostgresRepository) Hold(ctx context.Context, id string, do func(Repository) error) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, id)
+		if err != nil {
+			return fmt.Errorf("locking asset: %w", err)
+		}
+		if held.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return do(r.within(tx))
+	})
+}
+
+// Update also reads back whether the asset is a stub, which one nobody has confirmed stays.
 func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
+	return r.update(ctx, asset, true, true)
+}
+
+// UpdateKeepingWords is Update without the description people wrote, which someone may have saved since the asset was read. It writes the SQL only when sql is set, as a run may have stored another meanwhile.
+func (r *PostgresRepository) UpdateKeepingWords(ctx context.Context, asset *Asset, sql bool) error {
+	return r.update(ctx, asset, false, sql)
+}
+
+// UpdateWords writes only the description people wrote, as a source may have sent the rest since the asset was read.
+func (r *PostgresRepository) UpdateWords(ctx context.Context, asset *Asset) error {
+	tag, err := r.db.Exec(ctx, `UPDATE assets SET user_description = $2, updated_at = $3 WHERE id = $1`, asset.ID, asset.UserDescription, asset.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("updating asset: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words, sql bool) error {
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
 	if err != nil {
 		return err
 	}
 
+	// The MRN is left out, as only MoveMRN changes it. An update that names it waits for everybody who refers to the asset, such as a new lineage edge, and with someone in line for the asset that is a deadlock.
 	query := `
    	UPDATE assets
-   	SET name = $1, description = $2, user_description = $3, metadata = $4, schema = $5,
+   	SET name = $1, description = $2, user_description = CASE WHEN $17 THEN $3 ELSE user_description END, metadata = $4, schema = $5,
    		tags = $6, updated_at = $7, sources = $8, environments = $9,
-   		external_links = $10, providers = $11, mrn = $12,
-   		type = $13, query = $14, query_language = $15, is_stub = $16
-   	WHERE id = $17`
+   		external_links = $10, providers = $11,
+   		type = $12, query = CASE WHEN $18 THEN $13 ELSE query END, query_language = CASE WHEN $18 THEN $14 ELSE query_language END, is_stub = $15
+   	WHERE id = $16
+   	RETURNING is_stub, user_description`
 
-	commandTag, err := r.db.Exec(ctx, query,
+	err = r.db.QueryRow(ctx, query,
 		asset.Name, asset.Description, asset.UserDescription, metadataJSON, asset.Schema,
 		asset.Tags, asset.UpdatedAt, sourcesJSON, environmentsJSON,
-		externalLinksJSON, asset.Providers, asset.MRN,
-		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID)
+		externalLinksJSON, asset.Providers,
+		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID, words, sql).Scan(&asset.IsStub, &asset.UserDescription)
 
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("updating asset: %w", err)
-	}
-
-	if commandTag.RowsAffected() == 0 {
-		return ErrNotFound
 	}
 
 	return nil
@@ -250,6 +354,9 @@ func (r *PostgresRepository) DeleteByMRN(ctx context.Context, mrn string) error 
 	}
 	defer tx.Rollback(ctx)
 
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM assets WHERE mrn = $1 FOR UPDATE", mrn); err != nil {
+		return fmt.Errorf("locking asset: %w", err)
+	}
 	// Delete lineage edges first (foreign key constraint)
 	_, err = tx.Exec(ctx, `
 		DELETE FROM lineage_edges 
@@ -275,41 +382,40 @@ func (r *PostgresRepository) DeleteByMRN(ctx context.Context, mrn string) error 
 }
 
 func (r *PostgresRepository) Delete(ctx context.Context, id string) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("beginning transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return deleteForGood(ctx, tx, id) })
+}
 
+// deleteForGood deletes an asset that nothing brings back, neither as it is now nor as a run removed it once. What people wrote on another that had its MRN stays put away.
+func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 	var mrn string
-	err = tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1", id).Scan(&mrn)
-	if err != nil {
+	// The lock comes before the edges go, or one that a run writes meanwhile fails the deletion.
+	if err := tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1 FOR UPDATE", id).Scan(&mrn); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("getting asset MRN: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `WITH words AS (DELETE FROM removed_rows WHERE asset_id = $1), marks AS (DELETE FROM removed_marks WHERE asset_id = $1 OR of_id = $1 AND asset_id IS NULL),
+		digests AS (`+noDigests+`),
+		kept AS (DELETE FROM removed_assets r WHERE asset_id = $1 OR mrn = $2 AND NOT `+hasRecord("r.asset_id")+` RETURNING asset_id)
+		DELETE FROM removed_lineage WHERE source_id = $1 OR target_id = $1 OR source_id IN (SELECT asset_id FROM kept) OR target_id IN (SELECT asset_id FROM kept)`, id, mrn); err != nil {
+		return fmt.Errorf("forgetting the asset: %w", err)
+	}
+	return deleteAsset(ctx, tx, id, mrn)
+}
 
-	_, err = tx.Exec(ctx, `
-   	DELETE FROM lineage_edges 
-   	WHERE source_mrn = $1 OR target_mrn = $1`, mrn)
-	if err != nil {
+// deleteAsset deletes an asset and the lineage edges at it, which name it by MRN.
+func deleteAsset(ctx context.Context, tx pgx.Tx, id, mrn string) error {
+	if _, err := tx.Exec(ctx, "DELETE FROM lineage_edges WHERE source_mrn = $1 OR target_mrn = $1", mrn); err != nil {
 		return fmt.Errorf("deleting lineage edges: %w", err)
 	}
-
 	commandTag, err := tx.Exec(ctx, "DELETE FROM assets WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("deleting asset: %w", err)
 	}
-
 	if commandTag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing transaction: %w", err)
-	}
-
 	return nil
 }
 
@@ -876,6 +982,11 @@ func (r *PostgresRepository) Summary(ctx context.Context) (*AssetSummary, error)
 		Tags:      make(map[string]int),
 	}
 
+	// As Discover counts, a partitioned table is one asset
+	folded, err := r.foldedCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT dimension, key, count
 		FROM summary_counts
@@ -899,6 +1010,9 @@ func (r *PostgresRepository) Summary(ctx context.Context) (*AssetSummary, error)
 		var count int
 		if err := rows.Scan(&dimension, &key, &count); err != nil {
 			return nil, fmt.Errorf("scanning summary row: %w", err)
+		}
+		if count -= folded[CountKey{dimension, key}]; count <= 0 {
+			continue
 		}
 
 		switch dimension {
@@ -960,7 +1074,13 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		return nil, 0, AvailableFilters{}, fmt.Errorf("%w: %v", ErrInvalidQuery, err)
 	}
 
-	baseQuery := `SELECT *, ts_rank_cd(search_text, websearch_to_tsquery('english', $1), 32) as search_rank, word_similarity($1, name) as name_similarity FROM assets`
+	// Without a text there is nothing to rank by, and the first page comes straight from the index on ids
+	baseQuery, order := `SELECT *, $1::text AS asked FROM assets`, "id"
+	if searchQuery.FreeText != "" {
+		baseQuery = `SELECT *, ts_rank_cd(search_text, websearch_to_tsquery('english', $1), 32) as search_rank, word_similarity($1, name) as name_similarity FROM assets`
+		// Any name that has the word asked for in it comes this far, so the ones that are exactly it go first
+		order = `CASE WHEN name_similarity > 0.8 THEN name_similarity * 2 ELSE search_rank END DESC, lower(name) = lower($1) DESC, id`
+	}
 	query, params, err := builder.BuildSQL(searchQuery, baseQuery)
 	if err != nil {
 		return nil, 0, AvailableFilters{}, fmt.Errorf("building query: %w", err)
@@ -972,12 +1092,17 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 	query = strings.TrimPrefix(query, "WITH search_results AS (")
 	query = strings.TrimSuffix(query, ") SELECT * FROM search_results ORDER BY search_rank DESC")
 
-	if !filter.IncludeStubs {
-		if strings.Contains(query, "WHERE") {
-			query += " AND is_stub = FALSE"
-		} else {
-			query += " WHERE is_stub = FALSE"
-		}
+	stubs := "is_stub = FALSE"
+	if filter.IncludeStubs {
+		stubs = confirmedOnly
+	}
+	if filter.NotHeld {
+		stubs += " AND " + notHeld
+	}
+	if strings.Contains(query, "WHERE") {
+		query += " AND " + stubs
+	} else {
+		query += " WHERE " + stubs
 	}
 
 	if len(filter.Types) > 0 {
@@ -1026,10 +1151,38 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		}
 	}
 
-	wrappedQuery := fmt.Sprintf("WITH search_results AS (%s)", query)
+	noPartitions := func(params []any) (string, []any) { return "", params }
+	var partitioned Fold
+	if filter.FoldPartitions {
+		tables, err := r.partitionedAmong(ctx, query, params)
+		if err != nil {
+			return nil, 0, AvailableFilters{}, err
+		}
+		fold := NewFold(filter.AskedName, searchQuery.ExactNames(), tables)
+		partitioned = fold
+		noPartitions = func(params []any) (string, []any) {
+			clause, params := fold.Clause("id", params)
+			if clause != "" {
+				clause = " AND " + clause
+			}
+			return clause, params
+		}
+	}
+	fold, params := noPartitions(params)
 
+	wrappedQuery := fmt.Sprintf("WITH search_results AS (%s)", query+fold)
+
+	availableFilters := AvailableFilters{
+		Types:     make(map[string]int),
+		Providers: make(map[string]int),
+		Tags:      make(map[string]int),
+	}
 	var total int
-	err = r.db.QueryRow(ctx, wrappedQuery+" SELECT COUNT(*) FROM search_results", params...).Scan(&total)
+	if filter.Query == "" {
+		total, availableFilters, err = r.countListed(ctx, filter, calculateCounts, partitioned)
+	} else {
+		err = r.db.QueryRow(ctx, wrappedQuery+" SELECT COUNT(*) FROM search_results", params...).Scan(&total)
+	}
 	if err != nil {
 		return nil, 0, AvailableFilters{}, fmt.Errorf("counting results: %w", err)
 	}
@@ -1041,9 +1194,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
           created_at, created_by, updated_at, last_sync_at,
           query, query_language, is_stub
       FROM search_results
-      ORDER BY
-          CASE WHEN name_similarity > 0.8 THEN name_similarity * 2
-          ELSE search_rank END DESC
+      ORDER BY ` + order + `
       LIMIT $%d OFFSET $%d
   `
 	params = append(params, filter.Limit, filter.Offset)
@@ -1054,13 +1205,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		return nil, 0, AvailableFilters{}, fmt.Errorf("executing search: %w", err)
 	}
 
-	availableFilters := AvailableFilters{
-		Types:     make(map[string]int),
-		Providers: make(map[string]int),
-		Tags:      make(map[string]int),
-	}
-
-	if calculateCounts {
+	if calculateCounts && filter.Query != "" {
 		countQuery := `
        WITH filtered_results AS (
            SELECT *
@@ -1069,14 +1214,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
        `
 		countParams := []interface{}{}
 
-		if !filter.IncludeStubs {
-			countQuery += " AND is_stub = FALSE"
-		}
+		countQuery += " AND " + stubs
 
-		if filter.Query != "" && !strings.HasPrefix(filter.Query, "@metadata") {
+		if !strings.HasPrefix(filter.Query, "@metadata") {
 			countQuery += " AND search_text @@ websearch_to_tsquery('english', $1)"
 			countParams = append(countParams, filter.Query)
-		} else if filter.Query != "" {
+		} else {
 			searchQ, err := parser.Parse(filter.Query)
 			if err == nil && searchQ.Bool != nil {
 				conditions, qParams, _ := builder.BuildConditions(searchQ.Bool)
@@ -1108,7 +1251,8 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 			countParams = append(countParams, *filter.OwnerID)
 		}
 
-		countQuery += `
+		fold, countParams := noPartitions(countParams)
+		countQuery += fold + `
        )
        SELECT 
            (
@@ -1134,8 +1278,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
                FROM (
                    SELECT tag, COUNT(*) as count 
                    FROM filtered_results,
-                   unnest(tags) as tag
-                   WHERE array_length(tags, 1) > 0
+                   LATERAL (SELECT DISTINCT t AS tag FROM unnest(tags) t WHERE t <> '') once
                    GROUP BY tag
                ) tag_counts
            ) as tags
@@ -1257,7 +1400,7 @@ func (r *PostgresRepository) GetRunHistory(ctx context.Context, assetID string, 
 			EndTime:      endTime,
 			Type:         jobType,
 			EventTime:    eventTime,
-			ErrorMessage: runErrorMessage(runFacetsJSON),
+			ErrorMessage: RunError(runFacetsJSON),
 		}
 
 		if run.StartTime != nil && run.EndTime != nil {
@@ -1377,11 +1520,44 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		author = &createdBy
 	}
 
+	// Held, so a merge moves the links made here or lets them fail. Whoever asks for a link also changes what the sources' words note, one at a time.
+	lock, asked := `FOR KEY SHARE`, source == "user" || source == "service_account"
+	if asked {
+		lock = `FOR NO KEY UPDATE`
+	}
+	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 `+lock, assetID)
+	if err != nil {
+		return fmt.Errorf("holding the asset: %w", err)
+	}
+	if held.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	// A deleted term keeps its row, and a link to it would be saved and shown nowhere
+	var gone bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::text[]) AS want(id) WHERE NOT EXISTS (SELECT 1 FROM glossary_terms t WHERE t.id::text = LOWER(want.id) AND t.deleted_at IS NULL))`, termIDs).Scan(&gone); err != nil {
+		return fmt.Errorf("checking the glossary terms: %w", err)
+	}
+	if gone {
+		return ErrTermNotFound
+	}
+
+	if asked {
+		if _, err := tx.Exec(ctx, `
+			WITH asked AS (SELECT ARRAY(SELECT LOWER(t) FROM unnest($2::text[]) t) AS ids)
+			UPDATE asset_contributions SET fields = jsonb_set(fields, '{terms_off}', (fields->'terms_off') - ids) FROM asked WHERE asset_id = $1 AND fields->'terms_off' ?| ids`, assetID, termIDs); err != nil {
+			return fmt.Errorf("linking terms again: %w", err)
+		}
+	}
+
+	// A person's link takes over a rule's or a pipeline's, so it stays when that one goes. A term taken off stays off until somebody asks for it again.
 	for _, termID := range termIDs {
 		query := `
 			INSERT INTO asset_terms (asset_id, glossary_term_id, source, created_by, created_at)
-			VALUES ($1, $2, $3, $4, NOW())
-			ON CONFLICT (asset_id, glossary_term_id) DO NOTHING`
+			SELECT $1::text, ($2::text)::uuid, $3::text, $4::uuid, NOW()
+			WHERE NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1::text AND fields->'terms_off' ? LOWER($2::text))
+			ON CONFLICT (asset_id, glossary_term_id) DO UPDATE SET source = EXCLUDED.source, created_by = EXCLUDED.created_by
+			WHERE EXCLUDED.source = 'user' AND asset_terms.source IS DISTINCT FROM 'user'`
 
 		_, err := tx.Exec(ctx, query, assetID, termID, source, author)
 		if err != nil {
@@ -1396,44 +1572,61 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 	return nil
 }
 
-// RemoveTerm removes a glossary term association from an asset
+// RemoveTerm removes a glossary term association from an asset and notes it in the sources' words, so that neither a run nor a rule links it again.
 func (r *PostgresRepository) RemoveTerm(ctx context.Context, assetID string, termID string) error {
-	query := `DELETE FROM asset_terms WHERE asset_id = $1 AND glossary_term_id = $2`
-
-	result, err := r.db.Exec(ctx, query, assetID, termID)
-	if err != nil {
-		return fmt.Errorf("removing asset term: %w", err)
-	}
-
-	if result.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-
-	return nil
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
+			return fmt.Errorf("holding the asset: %w", err)
+		}
+		result, err := tx.Exec(ctx, `DELETE FROM asset_terms WHERE asset_id = $1 AND glossary_term_id = $2`, assetID, termID)
+		if err != nil {
+			return fmt.Errorf("removing asset term: %w", err)
+		}
+		if result.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE asset_contributions c SET fields = fields || jsonb_build_object('terms_off', COALESCE(fields->'terms_off', '[]') || jsonb_build_array(LOWER($2::text)))
+			WHERE asset_id = $1 AND NOT `+edits+` AND NOT COALESCE(fields->'terms_off', '[]') ? LOWER($2::text)`, assetID, termID); err != nil {
+			return fmt.Errorf("noting the removed term: %w", err)
+		}
+		return nil
+	})
 }
 
 // GetTerms retrieves all glossary terms associated with an asset
 func (r *PostgresRepository) GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error) {
+	terms, err := r.GetTermsOf(ctx, []string{assetID})
+	if err != nil {
+		return nil, err
+	}
+	return append([]AssetTerm{}, terms[assetID]...), nil
+}
+
+// GetTermsOf reads the glossary terms of several assets in one query, by asset.
+func (r *PostgresRepository) GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error) {
 	query := `
 		SELECT
-			gt.id, gt.name, gt.definition,
+			at.asset_id, gt.id, gt.name, gt.definition,
 			at.source, at.created_at, at.created_by, u.username
 		FROM asset_terms at
 		JOIN glossary_terms gt ON at.glossary_term_id = gt.id
 		LEFT JOIN users u ON at.created_by = u.id
-		WHERE at.asset_id = $1 AND gt.deleted_at IS NULL
+		WHERE at.asset_id = ANY($1) AND gt.deleted_at IS NULL
 		ORDER BY gt.name ASC`
 
-	rows, err := r.db.Query(ctx, query, assetID)
+	rows, err := r.db.Query(ctx, query, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("querying asset terms: %w", err)
 	}
 	defer rows.Close()
 
-	terms := []AssetTerm{}
+	terms := map[string][]AssetTerm{}
 	for rows.Next() {
+		var id string
 		var term AssetTerm
 		err := rows.Scan(
+			&id,
 			&term.TermID,
 			&term.TermName,
 			&term.Definition,
@@ -1445,7 +1638,7 @@ func (r *PostgresRepository) GetTerms(ctx context.Context, assetID string) ([]As
 		if err != nil {
 			return nil, fmt.Errorf("scanning asset term: %w", err)
 		}
-		terms = append(terms, term)
+		terms[id] = append(terms[id], term)
 	}
 
 	if rows.Err() != nil {
@@ -1570,8 +1763,8 @@ func (r *PostgresRepository) GetMyAssets(ctx context.Context, userID string, tea
 // maxRunErrorLength keeps a run's error to a readable summary; the full facet stays in the run history.
 const maxRunErrorLength = 2000
 
-// runErrorMessage reads why a run failed from its merged run facets: the OpenLineage errorMessage facet, or the spark.exception facet openlineage-spark sends instead.
-func runErrorMessage(runFacetsJSON []byte) string {
+// RunError reads why a run failed from its run facets: the OpenLineage errorMessage facet, the spark.exception facet openlineage-spark sends instead or the error_message of a plugin.
+func RunError(runFacetsJSON []byte) string {
 	if len(runFacetsJSON) == 0 {
 		return ""
 	}
@@ -1599,6 +1792,10 @@ func runErrorMessage(runFacetsJSON []byte) string {
 			msg = string(r[:maxRunErrorLength]) + "…"
 		}
 		return msg
+	}
+	var words string
+	if raw, ok := facets["error_message"]; ok && json.Unmarshal(raw, &words) == nil {
+		return safetext.Truncate(strings.TrimSpace(words), maxRunErrorLength)
 	}
 	return ""
 }

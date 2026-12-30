@@ -10,8 +10,8 @@
 	import { toasts, parseApiError, isLimitExceeded } from '#lib/stores/toast.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { KNOWLEDGE_PROVIDER, kindById, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
-	import { saveEntry } from '#lib/knowledge/api.ts';
+	import { kindById, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
+	import type { KnowledgeEntry } from '#lib/knowledge/api.ts';
 	import { draftErrors, newDraft, toInput, type EntryDraft } from '#lib/knowledge/draft.ts';
 	import EntryDetailsForm from '#components/knowledge/EntryDetailsForm.svelte';
 
@@ -109,23 +109,21 @@
 		}
 
 		saving = true;
-		let createdId = '';
+		let created = false;
 		try {
-			const payload: Record<string, unknown> = {
-				name: title.trim(),
-				type: kind.type,
-				providers: [KNOWLEDGE_PROVIDER]
-			};
-			if (summary.trim()) payload.user_description = summary.trim();
-			if (owners.length)
-				payload.owners = owners.map((o) => {
-					const [type, id] = o.split(':');
-					return { type, id };
-				});
-
-			const response = await fetchApi('/assets/', {
+			const response = await fetchApi('/knowledge/entries', {
 				method: 'POST',
-				body: JSON.stringify(payload)
+				body: JSON.stringify({
+					...toInput(draft),
+					kind: kind.id,
+					title: title.trim(),
+					summary: summary.trim(),
+					content: kind.template,
+					owners: owners.map((o) => {
+						const [type, id] = o.split(':');
+						return { type, id };
+					})
+				})
 			});
 			if (!response.ok) {
 				const copy = response.clone();
@@ -139,35 +137,14 @@
 				if (isLimitExceeded(info)) toasts.warning(info.message);
 				throw new Error(info.message);
 			}
-			const created: { id: string; mrn?: string } = await response.json();
-			createdId = created.id;
-
-			try {
-				await saveEntry(created.id, toInput(draft));
-			} catch (err) {
-				// The details did not save, so the half-made entry is removed rather than left without a status.
-				await fetchApi(`/assets/${created.id}`, { method: 'DELETE' }).catch(() => {});
-				createdId = '';
-				throw err;
-			}
-
-			if (kind.template && created.mrn) {
-				const outlineRes = await fetchApi(
-					`/docs/entity/asset/pages?entity_id=${encodeURIComponent(created.mrn)}`,
-					{
-						method: 'POST',
-						body: JSON.stringify({ parent_id: null, title: title.trim(), content: kind.template })
-					}
-				).catch(() => null);
-				if (!outlineRes?.ok) toasts.warning(m.knowledge_new_outline_failed());
-			}
-
+			const entry: KnowledgeEntry = await response.json();
+			created = true;
 			toasts.success(m.knowledge_new_created({ name: title.trim() }));
-			goto(resolve('/knowledge/[id]', { id: created.id }));
+			goto(resolve('/knowledge/[id]', { id: entry.asset_id }));
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.knowledge_new_error_create();
 		} finally {
-			if (!createdId) saving = false;
+			if (!created) saving = false;
 		}
 	}
 </script>

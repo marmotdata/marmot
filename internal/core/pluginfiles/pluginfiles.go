@@ -15,8 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
@@ -36,6 +38,8 @@ type Policy struct {
 	// Allowed are files or directories an admin mounted for plugins
 	// (plugins.allowed_file_paths). Any file setting may name them.
 	Allowed []string
+	// Denied are files no setting may name, nor a directory one is in, even under a broader allowed path: the files holding the server's own secrets.
+	Denied []string
 }
 
 // CheckConfig checks every file setting in config against the policy,
@@ -50,22 +54,27 @@ func (p Policy) CheckConfig(meta pluginsdk.Meta, config map[string]any) error {
 }
 
 func (p Policy) checkLevel(spec []pluginsdk.ConfigField, config map[string]any, prefix string, errs *[]pluginsdk.ValidationError) {
-	known := make(map[string]bool, len(spec))
+	known := make(map[string]bool, len(config))
 	for _, f := range spec {
-		known[f.Name] = true
-		value, ok := config[f.Name]
-		if !ok || value == nil {
-			continue
-		}
-		name := prefix + f.Name
-		if f.Type == pluginsdk.FieldTypeObject {
-			for _, child := range objects(value) {
-				p.checkLevel(f.Fields, child, name+".", errs)
+		for _, key := range plugin.SettingKeys(config, f.Name) {
+			value := config[key]
+			known[key] = true
+			if value == nil {
+				continue
 			}
-			continue
-		}
-		if IsFileField(f) {
-			p.checkValue(name, labelOf(f), value, errs)
+			name := prefix + f.Name
+			switch {
+			case f.Type == pluginsdk.FieldTypeObject:
+				for _, child := range objects(value) {
+					p.checkLevel(f.Fields, child, name+".", errs)
+				}
+			case strings.HasSuffix(name, "git_source.path"):
+				if path, _ := value.(string); climbs(path) {
+					*errs = append(*errs, pluginsdk.ValidationError{Field: name, Message: fmt.Sprintf("%s %v: it cannot contain ..", labelOf(f), ErrNotAllowed)})
+				}
+			case IsFileField(f):
+				p.checkValue(name, labelOf(f), value, errs)
+			}
 		}
 	}
 	// A key the spec does not describe still reaches the plugin, which may
@@ -95,11 +104,18 @@ func (p Policy) checkValue(name, label string, value any, errs *[]pluginsdk.Vali
 func (p Policy) CheckPath(value string) error {
 	path, local := localPath(value)
 	if !local {
+		// Marmot puts a bucket or repository in a temporary folder, which a path within it must not lead out of.
+		if climbs(value) {
+			return fmt.Errorf("%w: a path in a bucket or repository cannot contain ..", ErrNotAllowed)
+		}
 		return nil
 	}
 	cleaned, resolved, err := resolve(path)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotAllowed, err)
+	}
+	if climbs(path) && !sameWithoutCleaning(path, resolved) {
+		return fmt.Errorf("%w: write the path without ..", ErrNotAllowed)
 	}
 	match := ""
 	for _, allowed := range p.Allowed {
@@ -116,6 +132,12 @@ func (p Policy) CheckPath(value string) error {
 	}
 	if match == "" {
 		return fmt.Errorf("%w: ask an admin to add it to plugins.allowed_file_paths", ErrNotAllowed)
+	}
+	for _, file := range p.Denied {
+		_, denied, err := resolve(file)
+		if err != nil || within(denied, resolved) {
+			return fmt.Errorf("%w: it is or holds a file with one of the server's own secrets", ErrNotAllowed)
+		}
 	}
 	// A denied directory counts as written and resolved, and the allowed path
 	// lies inside it if it lies inside either: on Alpine /var/run is a
@@ -136,6 +158,11 @@ func (p Policy) CheckPath(value string) error {
 		}
 	}
 	return nil
+}
+
+// climbs reports whether a path has a .. segment.
+func climbs(path string) bool {
+	return slices.Contains(strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' || r == '?' }), "..")
 }
 
 // IsFileField reports whether a setting holds a local file path. Plugins
@@ -197,7 +224,8 @@ func localPath(value string) (string, bool) {
 		if err != nil {
 			return v, true
 		}
-		v = filepath.Join(home, strings.TrimPrefix(v, "~"))
+		// Not joined with filepath.Join, which would strike out a .. that CheckPath must see.
+		v = home + strings.TrimPrefix(v, "~")
 	}
 	return v, true
 }
@@ -227,6 +255,19 @@ func resolve(path string) (cleaned, resolved string, err error) {
 		rest = filepath.Join(filepath.Base(dir), rest)
 		dir = parent
 	}
+}
+
+// sameWithoutCleaning reports whether the system, which follows a link before the .. after it, opens the same file as the cleaned path that is checked. A plugin is given the path as written.
+func sameWithoutCleaning(path, resolved string) bool {
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return false
+		}
+		path = wd + string(filepath.Separator) + path
+	}
+	opened, err := filepath.EvalSymlinks(path)
+	return err == nil && opened == resolved
 }
 
 // within reports whether path is dir or inside it.

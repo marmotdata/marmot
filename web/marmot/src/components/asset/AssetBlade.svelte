@@ -19,6 +19,9 @@
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import { flowNeighbourIds } from '#components/lineage/graph.ts';
+	import { whatStays } from './contents.ts';
+	import { hasPersonalColumns } from '#components/schema/columnFacts.ts';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
 		id: string;
@@ -53,8 +56,8 @@
 		assetUrl
 	}: Props = $props();
 
-	const canManageAssets = auth.hasPermission('assets', 'manage');
-	const canQuery = auth.hasPermission('assets', 'query');
+	const canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
 
 	let ownLineage = $state<LineageResponse | null>(null);
 	let lineageError = $state(false);
@@ -108,7 +111,7 @@
 			: ''
 	);
 	let about = $derived(asset?.user_description || asset?.description || '');
-	let tags = $derived((asset?.tags ?? []).filter((t) => t !== 'pii'));
+	let tags = $derived(shownTags(asset?.tags).filter((t) => t !== 'pii'));
 	let popularity = $derived(
 		asset?.popularity && asset.popularity >= 1
 			? (Math.min(Math.round(asset.popularity), 4) as 1 | 2 | 3 | 4)
@@ -211,9 +214,9 @@
 			{#if a.parent_mrn}
 				<mm-description term={m.discover_blade_parent()} mono>{a.parent_mrn}</mm-description>
 			{/if}
-			<mm-description term={m.discover_blade_created_by()}>
-				{a.created_by || m.common_unknown()}
-			</mm-description>
+			{#if a.created_by}
+				<mm-description term={m.discover_blade_created_by()}>{a.created_by}</mm-description>
+			{/if}
 			<mm-description term={m.discover_blade_created()}>
 				{a.created_at ? formatDateTime(a.created_at) : m.common_unknown()}
 			</mm-description>
@@ -343,7 +346,7 @@
 						{/if}
 					</mm-description>
 					<mm-description term={m.discover_blade_personal_data()}>
-						{#if asset.tags?.includes('pii')}
+						{#if asset.tags?.includes('pii') || hasPersonalColumns(asset)}
 							<mm-tag variant="pii"></mm-tag>
 						{:else}
 							{m.discover_blade_personal_data_none()}
@@ -430,7 +433,10 @@
 		onmm-confirm={handleDelete}
 	>
 		<div class="mm-stack" style="--mm-gap: var(--space-3)">
-			<mm-text variant="body" block>{m.discover_blade_delete_body({ name: asset.name })}</mm-text>
+			<mm-text variant="body" block>
+				{m.discover_blade_delete_body({ name: asset.name })}
+				{whatStays(shownLineage, asset.mrn)}
+			</mm-text>
 			{#if deleteError}
 				<mm-callout tone="danger" compact>{deleteError}</mm-callout>
 			{/if}

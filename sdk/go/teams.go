@@ -32,13 +32,16 @@ type CreateTeamInput struct {
 	Description string
 }
 
-// UpdateTeamInput is the input for TeamsService.Update.
+// UpdateTeamInput is the input for TeamsService.Update. Empty text and metadata are left as they are, while empty tags that are not nil clear them; TeamsService.Patch can clear either.
 type UpdateTeamInput struct {
 	Name        string
 	Description string
 	Metadata    map[string]any
 	Tags        []string
 }
+
+// TeamPatch is the input for TeamsService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and an empty slice or map clears a list.
+type TeamPatch = models.UpdateTeamRequest
 
 // TeamsService lists teams and their members.
 type TeamsService struct {
@@ -95,18 +98,22 @@ func (s *TeamsService) Create(ctx context.Context, in CreateTeamInput) (*Team, e
 	return resp.Payload, nil
 }
 
-// Update modifies an existing team. The update endpoint returns only a status
-// message, so Update re-fetches the team to return its current state.
+// Update modifies an existing team. Empty text and metadata on in are skipped; use Patch to clear them.
 func (s *TeamsService) Update(ctx context.Context, id string, in UpdateTeamInput) (*TeamSummary, error) {
-	body := &models.UpdateTeamRequest{
-		Name:        in.Name,
-		Description: in.Description,
+	patch := TeamPatch{
+		Name:        unlessEmpty(in.Name),
+		Description: unlessEmpty(in.Description),
 		Tags:        in.Tags,
 	}
 	if len(in.Metadata) > 0 {
-		body.Metadata = in.Metadata
+		patch.Metadata = in.Metadata
 	}
-	p := teams.NewPutTeamsIDParams().WithContext(ctx).WithID(id).WithTeam(body)
+	return s.Patch(ctx, id, patch)
+}
+
+// Patch changes the fields of a team that in sets, and can clear them. The endpoint returns only a status message, so Patch fetches the team again to return its current state.
+func (s *TeamsService) Patch(ctx context.Context, id string, in TeamPatch) (*TeamSummary, error) {
+	p := teams.NewPutTeamsIDParams().WithContext(ctx).WithID(id).WithTeam(&in)
 	if _, err := s.gen.Teams.PutTeamsID(p, nil); err != nil {
 		return nil, mapErr(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // Job represents a unit of work to be processed by the worker pool.
@@ -33,7 +35,6 @@ type Pool struct {
 	// Optional callbacks
 	onJobStart    func(job Job)
 	onJobComplete func(job Job, err error, duration time.Duration)
-	onJobPanic    func(job Job, recovered interface{})
 }
 
 // PoolConfig configures a worker pool.
@@ -48,8 +49,6 @@ type PoolConfig struct {
 	OnJobStart func(job Job)
 	// OnJobComplete is called when a job finishes (successfully or with error).
 	OnJobComplete func(job Job, err error, duration time.Duration)
-	// OnJobPanic is called when a job panics.
-	OnJobPanic func(job Job, recovered interface{})
 }
 
 // NewPool creates a new worker pool with the given configuration.
@@ -72,7 +71,6 @@ func NewPool(config PoolConfig) *Pool {
 		semaphore:     make(chan struct{}, config.MaxWorkers),
 		onJobStart:    config.OnJobStart,
 		onJobComplete: config.OnJobComplete,
-		onJobPanic:    config.OnJobPanic,
 	}
 }
 
@@ -165,21 +163,11 @@ func (p *Pool) dispatcher() {
 			// Spawn worker goroutine
 			go func(j Job) {
 				defer func() {
-					if r := recover(); r != nil {
-						log.Error().
-							Str("pool", p.name).
-							Str("job_id", j.ID()).
-							Interface("panic", r).
-							Msg("Worker panic recovered")
-
-						if p.onJobPanic != nil {
-							p.onJobPanic(j, r)
-						}
-					}
 					<-p.semaphore
 					p.activeWorkers.Add(-1)
 				}()
 
+				defer fault.Caught(fault.About{"pool": p.name, "job_id": j.ID()}, "A job failed")
 				p.executeJob(j)
 			}(job)
 		}

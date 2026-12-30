@@ -98,9 +98,11 @@ class TestAssetSearchResponse(unittest.TestCase):
                     types = {
                         'key' : 56
                         }, ),
+                incomplete = True,
                 limit = 56,
                 offset = 56,
-                total = 56
+                total = 56,
+                total_at_least = True
             )
         else:
             return AssetSearchResponse(

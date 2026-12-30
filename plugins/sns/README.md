@@ -20,7 +20,7 @@ The SNS plugin catalogues the Amazon SNS topics of an AWS account and region, ea
 }
 ```
 
-`sns:ListTagsForResource` is only needed with `tags_to_metadata`; a denied call logs a warning and the topic is still catalogued. A topic whose attributes cannot be read is skipped. `sns:ListSubscriptionsByTopic` is needed unless `discover_subscriptions` is off; a denied call fails the run, so the edges a run cannot read are never removed. The subscriptions tool needs `sns:ListTopics` and `sns:ListSubscriptionsByTopic`, and reads a topic only once the pipeline's `tools` settings list it.
+`sns:ListTagsForResource` is only needed with `tags_to_metadata`; a denied call logs a warning and the topic is still catalogued. A topic whose attributes cannot be read is catalogued by its name only. `sns:ListSubscriptionsByTopic` is needed unless `discover_subscriptions` is off; a denied call fails the run, so the edges a run cannot read are never removed. The subscriptions tool needs `sns:ListTopics` and `sns:ListSubscriptionsByTopic`, and reads a topic only once the pipeline's `tools` settings list it.
 
 ## Naming
 

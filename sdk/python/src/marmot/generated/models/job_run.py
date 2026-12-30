@@ -16,9 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
+
+from marmot.generated.models.missing_assets import MissingAssets
 
 
 class JobRun(BaseModel):
@@ -29,6 +31,10 @@ class JobRun(BaseModel):
     assets_created: StrictInt | None = None
     assets_deleted: StrictInt | None = None
     assets_updated: StrictInt | None = None
+    certificate_not_trusted: StrictBool | None = Field(
+        default=None,
+        description="CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.",
+    )
     claimed_at: StrictStr | None = None
     claimed_by: StrictStr | None = None
     config: dict[str, Any] | None = None
@@ -42,9 +48,18 @@ class JobRun(BaseModel):
     error_message: StrictStr | None = None
     extracting_at: StrictStr | None = None
     finished_at: StrictStr | None = None
+    found_nothing: StrictBool | None = Field(
+        default=None,
+        description="FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
+    )
     id: StrictStr | None = None
+    identity_refused: StrictBool | None = Field(
+        default=None,
+        description="IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.",
+    )
     lineage_created: StrictInt | None = None
     log: StrictStr | None = None
+    missing: MissingAssets | None = None
     pipeline_name: StrictStr | None = None
     plugin_run_id: StrictStr | None = None
     run_id: StrictStr | None = None
@@ -53,11 +68,16 @@ class JobRun(BaseModel):
     started_at: StrictStr | None = None
     status: StrictStr | None = None
     updated_at: StrictStr | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.",
+    )
     writing_at: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "assets_created",
         "assets_deleted",
         "assets_updated",
+        "certificate_not_trusted",
         "claimed_at",
         "claimed_by",
         "config",
@@ -68,9 +88,12 @@ class JobRun(BaseModel):
         "error_message",
         "extracting_at",
         "finished_at",
+        "found_nothing",
         "id",
+        "identity_refused",
         "lineage_created",
         "log",
+        "missing",
         "pipeline_name",
         "plugin_run_id",
         "run_id",
@@ -79,6 +102,7 @@ class JobRun(BaseModel):
         "started_at",
         "status",
         "updated_at",
+        "warnings",
         "writing_at",
     ]
 
@@ -114,11 +138,15 @@ class JobRun(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of missing
+        if self.missing:
+            _dict["missing"] = self.missing.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -134,6 +162,7 @@ class JobRun(BaseModel):
                 "assets_created": obj.get("assets_created"),
                 "assets_deleted": obj.get("assets_deleted"),
                 "assets_updated": obj.get("assets_updated"),
+                "certificate_not_trusted": obj.get("certificate_not_trusted"),
                 "claimed_at": obj.get("claimed_at"),
                 "claimed_by": obj.get("claimed_by"),
                 "config": obj.get("config"),
@@ -144,9 +173,14 @@ class JobRun(BaseModel):
                 "error_message": obj.get("error_message"),
                 "extracting_at": obj.get("extracting_at"),
                 "finished_at": obj.get("finished_at"),
+                "found_nothing": obj.get("found_nothing"),
                 "id": obj.get("id"),
+                "identity_refused": obj.get("identity_refused"),
                 "lineage_created": obj.get("lineage_created"),
                 "log": obj.get("log"),
+                "missing": MissingAssets.from_dict(obj["missing"])
+                if obj.get("missing") is not None
+                else None,
                 "pipeline_name": obj.get("pipeline_name"),
                 "plugin_run_id": obj.get("plugin_run_id"),
                 "run_id": obj.get("run_id"),
@@ -155,6 +189,7 @@ class JobRun(BaseModel):
                 "started_at": obj.get("started_at"),
                 "status": obj.get("status"),
                 "updated_at": obj.get("updated_at"),
+                "warnings": obj.get("warnings"),
                 "writing_at": obj.get("writing_at"),
             }
         )

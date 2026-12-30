@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -44,6 +46,11 @@ const (
 	// dropAuditInterval spaces the lines that sum dropped events.
 	dropAuditInterval = time.Minute
 	triggerMaxBackoff = time.Minute
+	// triggerReturnBackoff is the longest pause while a watch that had worked has been failing for less than triggerReturn. What it watches is most likely restarting, and nobody watches until it is tried again.
+	triggerReturnBackoff = 10 * time.Second
+	triggerReturn        = 10 * time.Minute
+	// watchSettled is how long a watch has to last to count as working.
+	watchSettled = 15 * time.Second
 )
 
 // processState is what outlives each connection: connections are replaced at every certificate renewal, and neither spent approvals nor trigger watches may reset with them.
@@ -59,12 +66,17 @@ func startProcess(ctx context.Context, opts ServeOptions) (*processState, error)
 	}
 	state := &processState{spent: newSpentApprovals(), triggers: newTriggerDispatcher(opts.AuditLog)}
 	if opts.AllowTools && opts.AuditLog != nil {
-		now := time.Now()
-		entries, err := opts.AuditLog.Since(now.Add(-maxApprovalAge - 2*envelopeSkew))
-		if err != nil {
+		n := 0
+		load := func(e AuditEntry) { n += state.spent.load([]AuditEntry{e}, time.Now()) }
+		if err := opts.AuditLog.each(load); err != nil {
 			return nil, fmt.Errorf("reading spent approvals back from the audit log: %w", err)
 		}
-		if n := state.spent.load(entries, now); n > 0 {
+		for _, path := range opts.SpentIn {
+			if err := eachAuditEntry(path, load); err != nil {
+				return nil, fmt.Errorf("reading spent approvals back from %s: %w", path, err)
+			}
+		}
+		if n > 0 {
 			log.Info().Int("approvals", n).Msg("Approvals spent before the restart stay spent")
 		}
 	}
@@ -84,13 +96,18 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 	var wg sync.WaitGroup
 	for _, src := range opts.Sources {
 		for name, tp := range opts.Policy.Sources[src.Name].Triggers {
-			w := &triggerWatch{source: src, name: name, policy: tp, watcher: opts.Watcher, dispatcher: d, audit: opts.AuditLog}
+			w := &triggerWatch{source: src, name: name, policy: tp, watcher: opts.Watcher, dispatcher: d, audit: opts.AuditLog, told: opts.OnWatch}
 			early := make(chan error, 1)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				defer fault.Caught(fault.About{"source": src.Name, "trigger": name}, "Saying that a trigger was refused failed")
 				select {
 				case err := <-early:
+					if opts.OnTriggerRefused != nil {
+						opts.OnTriggerRefused(src.Name, name, err)
+						return
+					}
 					mu.Lock()
 					failed = append(failed, fmt.Errorf("trigger %q on %q: %w", name, src.Name, err))
 					mu.Unlock()
@@ -98,6 +115,7 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 				case <-ctx.Done():
 				}
 			}()
+			// Unguarded: run ends the panics of the watch, and this is the serving process
 			go w.run(ctx, early)
 		}
 	}
@@ -116,14 +134,31 @@ type triggerWatch struct {
 	watcher    TriggerWatcher
 	dispatcher *triggerDispatcher
 	audit      *AuditLog
+	told       func(source, trigger string, err error)
 }
 
 func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 	backoff := time.Second
 	first := true
+	tell := func(err error) {
+		if w.told != nil {
+			w.told(w.source.Name, w.name, err)
+		}
+	}
+	var lastWorked time.Time
+	// failing is the reason logged last, so a host that stays away does not fill the log.
+	var failing atomic.Pointer[string]
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := w.once(ctx)
+		settled := time.AfterFunc(watchSettled, func() {
+			defer fault.Caught(fault.About{"source": w.source.Name, "trigger": w.name}, "Saying that a trigger watch works failed")
+			tell(nil)
+			if failing.Swap(nil) != nil {
+				log.Info().Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch works again")
+			}
+		})
+		err := fault.Try(fault.About{"source": w.source.Name, "trigger": w.name}, "Watching a trigger failed", func() error { return w.once(ctx) })
+		unsettled := settled.Stop()
 		if ctx.Err() != nil {
 			return
 		}
@@ -132,27 +167,42 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 			return
 		}
 		first = false
-		log.Warn().Err(err).Str("source", w.source.Name).Str("trigger", w.name).Dur("retry_in", backoff).Msg("Trigger watch ended")
+		if unsettled {
+			tell(err)
+		} else {
+			lastWorked = time.Now()
+		}
+		why := fmt.Sprint(err)
+		if last := failing.Swap(&why); last == nil || *last != why {
+			log.Warn().Err(err).Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch ended, trying again until it works")
+		}
 		if !sleep(ctx, jitter(backoff)) {
 			return
 		}
 		if time.Since(started) > triggerMaxBackoff {
 			backoff = time.Second
 		} else {
-			backoff = min(backoff*2, triggerMaxBackoff)
+			limit := triggerMaxBackoff
+			if !lastWorked.IsZero() && time.Since(lastWorked) < triggerReturn {
+				limit = triggerReturnBackoff
+			}
+			backoff = min(backoff*2, limit)
 		}
 	}
 }
 
 // once runs the watch until its stream ends. The gate checks the trigger and the policy's parameters against the manifest of the very process that will watch, and every event is checked against that same trigger spec.
-func (w *triggerWatch) once(ctx context.Context) error {
+func (w *triggerWatch) once(ctx context.Context) (err error) {
 	if w.watcher == nil {
 		return status.Error(codes.InvalidArgument, "nothing in this process can run triggers")
 	}
 	var spec pluginsdk.TriggerSpec
 	var digest string
 	params := yamlParams(w.policy.Params)
-	gate := func(specs []pluginsdk.TriggerSpec) error {
+	// What the gate says is this process's own.
+	var refusal error
+	gate := func(specs []pluginsdk.TriggerSpec) (err error) {
+		defer func() { refusal = err }()
 		i := slices.IndexFunc(specs, func(s pluginsdk.TriggerSpec) bool { return s.Name == w.name })
 		if i < 0 {
 			return status.Errorf(codes.InvalidArgument, "trigger %q is not in the plugin's manifest", w.name)
@@ -165,6 +215,9 @@ func (w *triggerWatch) once(ctx context.Context) error {
 	}
 	stream, err := w.watcher.WatchTrigger(ctx, w.source.PluginID, w.source.Config, w.name, params, gate)
 	if err != nil {
+		if refusal == nil {
+			err = w.source.redactError(err)
+		}
 		w.refused(err)
 		return err
 	}
@@ -172,12 +225,18 @@ func (w *triggerWatch) once(ctx context.Context) error {
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
+			err = w.source.redactError(err)
 			if status.Code(err) == codes.InvalidArgument {
 				w.refused(err)
 			}
 			return err
 		}
-		w.dispatcher.offer(w.source.Name, spec, digest, w.policy.Cooldown, *ev)
+		redacted, err := w.source.redactEvent(*ev)
+		if err != nil {
+			w.dispatcher.dropped(w.source.Name, err.Error())
+			continue
+		}
+		w.dispatcher.offer(w.source.Name, spec, digest, w.policy.Cooldown, redacted)
 	}
 }
 
@@ -209,6 +268,8 @@ type triggerDispatcher struct {
 	drops    map[string]*dropCount
 	// stream is the newest WatchTriggers stream's wake channel; events go only there, so the same event is never sent on two connections.
 	stream chan struct{}
+	// ended is set once the process is stopping, after which a stream ends as soon as it opens.
+	ended bool
 }
 
 type dropCount struct {
@@ -323,12 +384,28 @@ func (d *triggerDispatcher) attach() chan struct{} {
 	wake := make(chan struct{}, 1)
 	if d.stream != nil {
 		close(d.stream)
+		d.stream = nil
+	}
+	if d.ended {
+		close(wake)
+		return wake
 	}
 	d.stream = wake
 	if len(d.pending) > 0 {
 		wake <- struct{}{}
 	}
 	return wake
+}
+
+// end closes the open stream and every later one, for a process that is stopping.
+func (d *triggerDispatcher) end() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ended = true
+	if d.stream != nil {
+		close(d.stream)
+		d.stream = nil
+	}
 }
 
 func (d *triggerDispatcher) detach(wake chan struct{}) {
@@ -389,6 +466,9 @@ func (p *pluginService) WatchTriggers(signed *pb.SignedQuery, out grpc.ServerStr
 		reason := "a trigger stream request carries nothing but its envelope: what is watched is this process's decision"
 		p.record(AuditEntry{Event: AuditRefused, Operation: "watch_triggers", Reason: reason}, q)
 		return status.Error(codes.PermissionDenied, "refused by the serving process: "+reason)
+	}
+	if p.registered != nil {
+		p.registered()
 	}
 	if !p.tools || p.triggers == nil {
 		// Nothing runs, so the stream ends at once rather than idling.

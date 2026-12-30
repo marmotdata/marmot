@@ -16,15 +16,15 @@ spec:
 
   bootstrap:
     initdb:
-      database: {{ .Values.cnpg.database | default "marmot" }}
-      owner: {{ .Values.cnpg.username | default "marmot" }}
+      database: {{ .Values.cnpg.database | default "marmot" | quote }}
+      owner: {{ .Values.cnpg.username | default "marmot" | quote }}
       secret:
         name: {{ include "marmot.fullname" . }}-cnpg-auth
 
   storage:
     size: {{ .Values.cnpg.persistence.size | default "8Gi" }}
     {{- if .Values.cnpg.persistence.storageClass }}
-    storageClass: {{ .Values.cnpg.persistence.storageClass }}
+    storageClass: {{ .Values.cnpg.persistence.storageClass | quote }}
     {{- end }}
 
   {{- if .Values.cnpg.resources }}
@@ -42,6 +42,6 @@ metadata:
     {{- include "marmot.labels" . | nindent 4 }}
 type: kubernetes.io/basic-auth
 stringData:
-  username: {{ .Values.cnpg.username | default "marmot" }}
-  password: {{ .Values.cnpg.password | default "marmot-loadtest" }}
+  username: {{ .Values.cnpg.username | default "marmot" | quote }}
+  password: {{ .Values.cnpg.password | default "marmot-loadtest" | quote }}
 {{- end }}

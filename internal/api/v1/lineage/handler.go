@@ -4,19 +4,23 @@ import (
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
-	"github.com/marmotdata/marmot/pkg/config"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 type Handler struct {
 	lineageService lineage.Service
+	links          *assetlinks.Service
 	userService    user.Service
 	authService    auth.Service
 	config         *config.Config
 	lookups        lookups.Recorder
+	measured       *tablefacts.Reader
 }
 
 func NewHandler(lineageService lineage.Service, userService user.Service, authService auth.Service, config *config.Config, lookupsRecorder lookups.Recorder) *Handler {
@@ -27,6 +31,18 @@ func NewHandler(lineageService lineage.Service, userService user.Service, authSe
 		config:         config,
 		lookups:        lookupsRecorder,
 	}
+}
+
+// WithLinks has the lineage of an asset follow the links between sources too.
+func (h *Handler) WithLinks(links *assetlinks.Service) *Handler {
+	h.links = links
+	return h
+}
+
+// WithMeasured leaves what people turned off of tables out of what Ask Marmot reads.
+func (h *Handler) WithMeasured(r *tablefacts.Reader) *Handler {
+	h.measured = r
+	return h
 }
 
 func (h *Handler) Routes() []common.Route {

@@ -12,29 +12,31 @@ type FrameworkFields struct {
 // ControlFields represents Vanta control metadata fields. The owner's email address is never read.
 // +marmot:metadata
 type ControlFields struct {
-	ControlID  string   `json:"control_id" metadata:"control_id" description:"Vanta's ID for the control"`
-	ExternalID string   `json:"external_id" metadata:"external_id" description:"The control's reference, such as CRY-104"`
-	Source     string   `json:"source" metadata:"source" description:"Where the control comes from: Vanta's library, or Custom"`
-	Domains    []string `json:"domains" metadata:"domains" description:"The security domains the control belongs to, such as CRYPTOGRAPHIC_PROTECTIONS"`
-	Frameworks []string `json:"frameworks" metadata:"frameworks" description:"Short names of the catalogued frameworks the control is part of"`
-	Role       string   `json:"role" metadata:"role" description:"The control's GDPR role, for a GDPR control"`
-	CreatedAt  string   `json:"created_at" metadata:"created_at" description:"When the control was created; Vanta gives none for library controls"`
-	UpdatedAt  string   `json:"updated_at" metadata:"updated_at" description:"When the control was last changed; Vanta gives none for library controls"`
-	Owner      string   `json:"owner" metadata:"owner" description:"Display name of the control's owner"`
-	Owners     []string `json:"owners" metadata:"owners" description:"Display name of the control's owner"`
+	ControlID        string   `json:"control_id" metadata:"control_id" description:"Vanta's ID for the control"`
+	ExternalID       string   `json:"external_id" metadata:"external_id" description:"The control's reference, such as CRY-104"`
+	Source           string   `json:"source" metadata:"source" description:"Where the control comes from: Vanta's library, or Custom"`
+	Domains          []string `json:"domains" metadata:"domains" description:"The security domains the control belongs to, such as CRYPTOGRAPHIC_PROTECTIONS"`
+	Frameworks       []string `json:"frameworks" metadata:"frameworks" description:"Short names of the catalogued frameworks the control is part of"`
+	Role             string   `json:"role" metadata:"role" description:"The control's GDPR role, for a GDPR control"`
+	CreatedAt        string   `json:"created_at" metadata:"created_at" description:"When the control was created; Vanta gives none for library controls"`
+	UpdatedAt        string   `json:"updated_at" metadata:"updated_at" description:"When the control was last changed; Vanta gives none for library controls"`
+	Owner            string   `json:"owner" metadata:"owner" description:"Display name of the control's owner"`
+	Owners           []string `json:"owners" metadata:"owners" description:"Display name of the control's owner"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the control, and what opens it"`
 }
 
 // TestFields represents Vanta test metadata fields. The owner's email address and the entities a test checks are never read.
 // +marmot:metadata
 type TestFields struct {
-	TestID         string   `json:"test_id" metadata:"test_id" description:"Vanta's ID for the test, such as aws-account-access-removed-on-termination"`
-	Status         string   `json:"status" metadata:"status" description:"The test's status: OK, NEEDS_ATTENTION (failing), IN_PROGRESS, INVALID, NOT_APPLICABLE or DEACTIVATED"`
-	Category       string   `json:"category" metadata:"category" description:"The test's category, such as Account security"`
-	Integrations   []string `json:"integrations" metadata:"integrations" description:"IDs of the Vanta integrations the test reads from, such as aws"`
-	Version        string   `json:"version" metadata:"version" description:"The test's version, as major.minor"`
-	LatestFlipDate string   `json:"latest_flip_date" metadata:"latest_flip_date" description:"When the test last changed between passing and failing"`
-	Owner          string   `json:"owner" metadata:"owner" description:"Display name of the test's owner"`
-	Owners         []string `json:"owners" metadata:"owners" description:"Display name of the test's owner"`
+	TestID           string   `json:"test_id" metadata:"test_id" description:"Vanta's ID for the test, such as aws-account-access-removed-on-termination"`
+	Status           string   `json:"status" metadata:"status" description:"The test's status: OK, NEEDS_ATTENTION (failing), IN_PROGRESS, INVALID, NOT_APPLICABLE or DEACTIVATED"`
+	Category         string   `json:"category" metadata:"category" description:"The test's category, such as Account security"`
+	Integrations     []string `json:"integrations" metadata:"integrations" description:"IDs of the Vanta integrations the test reads from, such as aws"`
+	Version          string   `json:"version" metadata:"version" description:"The test's version, as major.minor"`
+	LatestFlipDate   string   `json:"latest_flip_date" metadata:"latest_flip_date" description:"When the test last changed between passing and failing"`
+	Owner            string   `json:"owner" metadata:"owner" description:"Display name of the test's owner"`
+	Owners           []string `json:"owners" metadata:"owners" description:"Display name of the test's owner"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the test, and what opens it"`
 }
 
 // PolicyFields represents Vanta policy metadata fields.

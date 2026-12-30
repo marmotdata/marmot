@@ -253,12 +253,17 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ## Upgrades
 
-The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica before a new one starts, then remove the setting:
+The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica at once, then remove the setting:
 
 ```yaml
 strategy:
-  type: Recreate
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 100%
 ```
+
+Don't use `type: Recreate` for this: Helm 4 can't switch an existing install to it.
 
 ## Chart values
 

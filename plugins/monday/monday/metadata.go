@@ -14,7 +14,7 @@ type BoardFields struct {
 	BoardID         string   `json:"board_id" metadata:"board_id" description:"monday.com board ID"`
 	Workspace       string   `json:"workspace" metadata:"workspace" description:"Name of the workspace the board is in"`
 	WorkspaceID     string   `json:"workspace_id" metadata:"workspace_id" description:"ID of the workspace the board is in"`
-	BoardKind       string   `json:"board_kind" metadata:"board_kind" description:"Who can see the board: public, private or share, which also admits guests"`
+	BoardKind       string   `json:"board_kind" metadata:"board_kind" description:"Who can see the board. Always public, the whole account, as private and shareable boards are left out"`
 	State           string   `json:"state" metadata:"state" description:"State of the board, such as active"`
 	BoardFolder     string   `json:"board_folder" metadata:"board_folder" description:"Name of the folder the board is in"`
 	BoardFolderID   string   `json:"board_folder_id" metadata:"board_folder_id" description:"ID of the folder the board is in"`

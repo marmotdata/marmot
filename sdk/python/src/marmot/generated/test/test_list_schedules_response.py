@@ -41,6 +41,8 @@ class TestListSchedulesResponse(unittest.TestCase):
                 schedules = [
                     marmot.generated.models.schedule.Schedule(
                         asset_count = 56,
+                        certificate = null,
+                        check_tables = True,
                         config = { },
                         created_at = '',
                         created_by = '',

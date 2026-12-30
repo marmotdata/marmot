@@ -15,7 +15,6 @@ type TimescaleFields struct {
 	Collate         string `json:"collate" metadata:"collate" description:"Database collation"`
 	CType           string `json:"ctype" metadata:"ctype" description:"Database character classification"`
 	ConnectionLimit int    `json:"connection_limit" metadata:"connection_limit" description:"Maximum allowed connections to the database"`
-	Size            int64  `json:"size" metadata:"size" description:"Database size in bytes"`
 }
 
 // TimescaleHypertableFields represents the metadata a table carries when

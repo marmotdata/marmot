@@ -2,7 +2,9 @@ package assetsignal
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -36,9 +38,18 @@ type cutoffs struct {
 
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
+// ParseCron parses the five field cron expression of a pipeline, which may begin with a time zone.
+func ParseCron(expr string) (cron.Schedule, error) {
+	// The parser panics at a time zone with nothing after it
+	if strings.Contains(expr, "TZ=") && !strings.Contains(strings.TrimSpace(expr), " ") {
+		return nil, errors.New("a time zone needs an expression after it")
+	}
+	return cronParser.Parse(expr)
+}
+
 // ScheduleInterval is the longest gap between the next few runs of a cron expression, so schedules that skip weekends or nights are judged by their longest pause rather than their shortest.
 func ScheduleInterval(expr string, from time.Time) (time.Duration, error) {
-	sched, err := cronParser.Parse(expr)
+	sched, err := ParseCron(expr)
 	if err != nil {
 		return 0, err
 	}

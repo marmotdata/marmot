@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/metrics"
@@ -30,6 +33,8 @@ const (
 	StatusFailed    = "failed"
 	// StatusSkipped is an attach-only asset the catalog does not hold, so nothing was written and nothing is checkpointed.
 	StatusSkipped = "skipped"
+	// StatusWaiting is an edge to an asset the catalog does not hold yet, so nothing was written; the pipeline's next run tries it again.
+	StatusWaiting = "waiting"
 )
 
 var (
@@ -58,6 +63,9 @@ type CreateAssetInput struct {
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly adds this contribution only to an asset the catalog already holds from another source; an asset it does not hold is skipped, never created.
 	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt are what the asset is reached by and what it names. They are no part of its details, so a change of them alone is no update.
+	AnswersTo []pluginsdk.Identifier `json:"-"`
+	PointsAt  []pluginsdk.Pointer    `json:"-"`
 }
 
 // GlossaryTermInput is one business term a run discovered. Identity is
@@ -104,7 +112,7 @@ type ProcessAssetsResponse struct {
 	// StaleContributionsWithdrawn are assets this run no longer found but another writer still describes, so they were kept.
 	StaleContributionsWithdrawn []string        `json:"stale_contributions_withdrawn,omitempty"`
 	Glossary                    *GlossaryResult `json:"glossary,omitempty"`
-	// Warnings are identity problems the run worked around, such as an old asset several new ones could be.
+	// Warnings are what a person should know of a run that went through: the parts it could not read, and identity problems it worked around, such as an old asset several new ones could be.
 	Warnings []string `json:"warnings,omitempty"`
 	// LineageDeleted and DocumentationDeleted count the edges and documents this run removed because it no longer sent them; each is also a deleted run entity.
 	LineageDeleted       int `json:"-"`
@@ -122,6 +130,9 @@ type AssetResult struct {
 	// MovedFrom is the MRN the asset had before this run gave it a new one.
 	MovedFrom string `json:"moved_from,omitempty"`
 }
+
+// isClosed reports whether the run named the asset only for the pipeline to let go of it. One with a name brought details for an asset no other source has.
+func (r *AssetResult) isClosed() bool { return r.Status == StatusSkipped && r.Name == "" }
 
 type LineageResult struct {
 	Source string `json:"source"`
@@ -175,6 +186,8 @@ type DestroyRunResponse struct {
 	DocumentationDeleted int      `json:"documentation_deleted"`
 	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type Service interface {
@@ -184,26 +197,41 @@ type Service interface {
 	RecordZoneBindings(ctx context.Context, runID string, bindings []asset.ZoneBinding) error
 	CompleteRun(ctx context.Context, runID string, status plugin.RunStatus, summary *plugin.RunSummary, errorMessage string) error
 	ProcessAssets(ctx context.Context, runID string, assets []CreateAssetInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
-	ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
+	// ProcessEntities writes what a run sent and removes what its pipeline's last run sent and this one did not, except from the parts in notRead.
+	ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error)
 	ProcessRunHistory(ctx context.Context, runID string, runHistory []RunHistoryInput) (int, error)
 	AddCheckpoint(ctx context.Context, runID, entityType, entityMRN, operation string, sourceFields []string) error
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName string) (map[string]*plugin.RunCheckpoint, error)
 	GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string
 	DestroyPipeline(ctx context.Context, pipelineName string) (*DestroyRunResponse, error)
-	CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error)
+	CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) (int, error)
 	ListRuns(ctx context.Context, pipelineName string, limit, offset int) ([]*plugin.Run, int, error)
 	ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error)
 	GetRun(ctx context.Context, id string) (*plugin.Run, error)
 	GetByRunID(ctx context.Context, runID string) (*plugin.Run, error)
+	HideRemoved(ctx context.Context, entities []*RunEntity) error
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
+	// RemoveMissing removes the assets a run kept because it found none of their type, on the word of the person named. It takes the run's ID, not its run ID.
+	// WaitForRemoval holds up a run while a person has removed what an earlier one of the same pipeline did not find. It returns ErrInvalidStatus once the run itself has ended, and the error of ctx when that ends first.
+	WaitForRemoval(ctx context.Context, runID string) error
+	RemoveMissing(ctx context.Context, id, by string) (*RemoveMissingResponse, error)
 	SetCompletionObserver(observer RunCompletionObserver)
+	// SetFinishObserver registers what hears of every run that ends. Call it before any run can.
+	SetFinishObserver(observer FinishObserver)
 	// SetCommunityApprovals sets where the approvals of community plugins are read from; without it every community plugin's run is refused.
 	SetCommunityApprovals(approvals CommunityApprovals)
+	// SetIdentifiers sets where what assets answer to and point at is kept; without it runs drop that.
+	SetIdentifiers(identifiers Identifiers)
 }
 
 // RunCompletionObserver is notified when runs complete.
 type RunCompletionObserver interface {
 	OnRunCompleted(ctx context.Context, run *plugin.Run)
+}
+
+// FinishObserver hears of every pipeline run that ends once that is saved, also of one that is failed because it stopped reporting and of one that failed before it could start (see ScheduleService.SetFinishObserver). It is called by whoever ends the run, so it must return at once.
+type FinishObserver interface {
+	IngestionFinished(ctx context.Context, run *plugin.Run)
 }
 
 // GlossarySyncer upserts the terms a run discovered and reports where
@@ -218,8 +246,9 @@ type GlossarySyncer interface {
 
 // DocumentationStore keeps the documents runs send, one per asset and source. It is the asset documentation service narrowed to what a run needs.
 type DocumentationStore interface {
-	Upsert(ctx context.Context, mrn, source, content string) error
-	Ensure(ctx context.Context, mrn, source, content string) error
+	Upsert(ctx context.Context, mrn, source, content string, open bool) error
+	Confirm(ctx context.Context, mrn, source, content string, open bool) error
+	Close(ctx context.Context, mrn, source string) error
 	Delete(ctx context.Context, mrn, source string) (bool, error)
 }
 
@@ -232,7 +261,9 @@ type service struct {
 	metricsRecorder    metrics.Recorder
 	validator          *validator.Validate
 	completionObserver RunCompletionObserver
+	finishObserver     FinishObserver
 	communityApprovals CommunityApprovals
+	identifiers        Identifiers
 }
 
 func NewService(repo Repository, assetService asset.Service, lineageService lineage.Service, glossaryService GlossarySyncer, docStore DocumentationStore, metricsRecorder metrics.Recorder) Service {
@@ -249,6 +280,10 @@ func NewService(repo Repository, assetService asset.Service, lineageService line
 
 func (s *service) SetCompletionObserver(observer RunCompletionObserver) {
 	s.completionObserver = observer
+}
+
+func (s *service) SetFinishObserver(observer FinishObserver) {
+	s.finishObserver = observer
 }
 
 func (s *service) ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error) {
@@ -269,6 +304,24 @@ func (s *service) StartRun(ctx context.Context, pipelineName, sourceName, create
 	return s.StartRunAs(ctx, pipelineName, sourceName, createdBy, "", config)
 }
 
+// maskedConfig is the config a run is stored and shown with. For a plugin that is not loaded there is no telling which of its settings are secret, so only the ones every plugin shares are left, the filter among them, which says what the run left out itself, and the fingerprint of the others.
+func maskedConfig(sourceName string, config plugin.RawPluginConfig) plugin.RawPluginConfig {
+	if masked := plugin.MaskConfigForPlugin(sourceName, config); masked != nil {
+		return masked
+	}
+	shared := plugin.SharedConfigFields(config)
+	// The fingerprint is a hash, so anything else sent in its place is not stored.
+	if sum, _ := config[plugin.SettingsFingerprint].(string); fingerprint.MatchString(sum) {
+		shared[plugin.SettingsFingerprint] = sum
+	}
+	if len(shared) > 0 {
+		return shared
+	}
+	return nil
+}
+
+var fingerprint = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, config plugin.RawPluginConfig) (*plugin.Run, error) {
 	if pipelineName == "" || sourceName == "" || createdBy == "" {
 		return nil, fmt.Errorf("%w: pipeline_name, source_name, and created_by are required", ErrInvalidInput)
@@ -284,7 +337,7 @@ func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, crea
 		RunID:        runID,
 		Status:       plugin.StatusRunning,
 		StartedAt:    now,
-		Config:       plugin.MaskConfigForPlugin(sourceName, config),
+		Config:       maskedConfig(sourceName, config),
 		CreatedBy:    createdBy,
 		Owner:        owner,
 	}
@@ -317,8 +370,15 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 	now := time.Now()
 	run.Status = status
 	run.CompletedAt = &now
+	var noted *plugin.MissingAssets
+	if run.Summary != nil {
+		noted = run.Summary.Missing
+	}
 	run.Summary = summary
 	run.ErrorMessage = errorMessage
+	if err := s.noteMissing(ctx, run, noted); err != nil {
+		log.Error().Err(err).Str("run_id", runID).Msg("Failed to count what a run kept, so it can't be removed from the run")
+	}
 
 	if err := s.repo.Update(ctx, run); err != nil {
 		return fmt.Errorf("updating run: %w", err)
@@ -327,14 +387,30 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 	if s.completionObserver != nil {
 		s.completionObserver.OnRunCompleted(ctx, run)
 	}
+	if s.finishObserver != nil {
+		s.finishObserver.IngestionFinished(ctx, run)
+	}
 
 	return nil
 }
 
-func (s *service) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error) {
+func (s *service) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error) {
+	if err := s.WaitForRemoval(ctx, runID); err != nil {
+		return nil, err
+	}
 	run, err := s.repo.GetByRunID(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
+	}
+	if run.Status != plugin.StatusRunning {
+		// Another may have run since, and what this one read earlier would undo what that one found.
+		return nil, fmt.Errorf("%w: this run has already ended. Run it again", ErrInvalidStatus)
+	}
+	if run.PipelineName != pipelineName || run.SourceName != sourceName {
+		// Who sends an asset decides whether it gets back what people wrote on it.
+		if !plugin.IsCommunityID(run.SourceName) && !plugin.IsCommunityID(sourceName) {
+			return nil, fmt.Errorf("%w: the run was started for pipeline %s and plugin %s, not pipeline %s and plugin %s", ErrInvalidInput, run.PipelineName, run.SourceName, pipelineName, sourceName)
+		}
 	}
 	community, err := s.communityPolicy(ctx, run, pipelineName, sourceName)
 	if err != nil {
@@ -355,13 +431,19 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 		cleanCommunityInputs(assets, lineage, docs, stats, terms)
 	}
+	stats, open := openTexts(stats)
+
+	notRead, err = checkNotRead(notRead, len(assets)+len(lineage)+len(docs)+len(terms))
+	if err != nil {
+		return nil, err
+	}
 
 	// This error must not be dropped. An empty checkpoint map reads as
 	// "this pipeline has never created anything", which switches off
 	// stale-entity removal, so a transient database error that came back
 	// as an empty map would quietly re-create the whole catalog alongside
 	// the rows already in it.
-	lastCheckpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, run.Owner)
+	lastCheckpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, run.Owner, run.ID)
 	if err != nil {
 		return nil, fmt.Errorf("getting last run checkpoints: %w", err)
 	}
@@ -379,16 +461,36 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// The glossary is synced before the assets so that an asset can be
 	// linked to its terms the moment it is written.
-	termIDsByName, sentTermIDs, glossarySynced := s.syncGlossary(ctx, sourceName, terms, response, community != nil)
+	// Written and recorded as this writer's together, so that the next run withdraws them should this one be cut short.
+	termIDsByName, sentTermIDs, glossarySynced := s.syncGlossary(context.WithoutCancel(ctx), sourceName, terms, response, community != nil)
+	if glossarySynced {
+		if err := s.glossaryService.RecordWriter(context.WithoutCancel(ctx), writer, sentTermIDs); err != nil {
+			// Without the record of what this run sent, withdrawing would remove terms it still sends.
+			log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
+			glossarySynced = false
+		}
+	}
 
 	var claimable func(*asset.Asset) bool
 	if community != nil {
 		claimable = func(a *asset.Asset) bool { return s.claimable(ctx, community, a) }
 	}
-	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response, claimable)
+	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response, claimable, writer, legacyWriter)
 	if err != nil {
 		return nil, err
 	}
+
+	var mayTake func(asset.Removed) bool
+	if community != nil {
+		mayTake = func(r asset.Removed) bool { return r.Writer == writer || r.Writer == legacyWriter }
+	}
+	// Those that are the same source as this run to what people wrote.
+	same := []string{writer, legacyWriter}
+	if id, scheduled := strings.CutPrefix(run.Owner, "schedule:"); scheduled {
+		same = append(same, asset.AsSchedule(writer, id)...)
+	}
+	s.findPutAway(ctx, assets, identities, same...)
+	s.findRemoved(ctx, assets, identities, mayTake)
 
 	// Checkpoints name assets by the MRN they had when written, which may be a legacy MRN or one the asset has since moved from, so they are compared by the asset's MRN today.
 	assetCheckpoints, err := s.currentAssetCheckpoints(ctx, lastCheckpoints)
@@ -396,34 +498,73 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		return nil, err
 	}
 
+	unreadSQL, err := s.sqlNotRead(ctx, assets, identities, lineage)
+	if err != nil {
+		return nil, err
+	}
+	known := make([]string, 0, len(assets))
+	for _, id := range identities {
+		if id.existing != nil {
+			known = append(known, id.existing.ID)
+		}
+	}
+	onRecord, err := s.assetService.SQLOnRecord(ctx, known, writer)
+	if err != nil {
+		return nil, err
+	}
+
 	currentMRNs := make([]string, 0, len(assets))
+	said, together := make([]assetlinks.Said, 0, len(assets)), saidTogether(assets, identities)
+	silent := map[string]string{}
+	found := make([]string, 0, len(assets))
+	marked := 0
+	// arrived are those that got their MRN in this run.
+	var arrived []string
 	for i, ast := range assets {
+		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		ctx := context.WithoutCancel(ctx)
 		id := identities[i]
 		assetMRN := id.mrn
+		if id.movedFrom != "" && id.existing != nil {
+			arrived = append(arrived, id.existing.ID)
+		}
 		assetHash := s.hashAsset(ast)
+		inBaseline := false
 		assetError := id.err
-		status := StatusCreated
+		status, newDays := StatusCreated, false
 		existingAsset := id.existing
 
 		if assetError != "" {
 			status = StatusFailed
 		} else if checkpoint, exists := assetCheckpoints[assetMRN]; exists && checkpoint.Operation != StatusDeleted && existingAsset != nil {
-			if len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == assetHash {
-				status = StatusUnchanged
-			} else {
-				status = StatusUpdated
+			inBaseline = true
+			status = StatusUpdated
+			if len(checkpoint.SourceFields) > 0 {
+				before, _, _ := strings.Cut(checkpoint.SourceFields[0], daysAfter)
+				now, _, _ := strings.Cut(assetHash, daysAfter)
+				if before == now {
+					status, newDays = StatusUnchanged, checkpoint.SourceFields[0] != assetHash
+				}
 			}
 		} else if existingAsset != nil {
 			status = StatusUpdated
 		}
 
+		// refused is set for an asset a community plugin may not write, unlike one that could not be written.
+		refused := false
 		if community != nil && existingAsset != nil && assetError == "" {
 			if refusal := s.communityRefusal(ctx, community, existingAsset.ID); refusal != "" {
-				assetError, status = refusal, StatusFailed
+				assetError, status, refused = refusal, StatusFailed, true
 			}
 		}
 
-		if ast.AttachOnly && status != StatusFailed {
+		if ast.AttachOnly && ast.Name == "" && status != StatusFailed {
+			// Named by its MRN alone it is closed, so this pipeline lets go of it whoever else has it.
+			status = StatusSkipped
+		} else if ast.AttachOnly && status != StatusFailed {
 			held, err := s.heldElsewhere(ctx, existingAsset, writer, legacyWriter)
 			switch {
 			case err != nil:
@@ -441,15 +582,32 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			assetID = existingAsset.ID
 		}
 		fields := contributionFields(ast)
+		if inheritedBaseline {
+			fields.Replaces = legacyWriter
+		} else if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
+			fields.Replaces = WriterKey(pipelineName, sourceName, owner)
+		}
+		sql, err := s.placeSQL(ctx, sqlOfRun{
+			asset: existingAsset, writer: writer, fields: &fields, status: &status,
+			unread: unreadSQL[i], inBaseline: inBaseline, noted: notedSQL(assetCheckpoints[assetMRN]), onRecord: onRecord,
+		})
+		if err != nil {
+			log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to store the asset's SQL")
+			assetError, status = "failed to store the asset's SQL", StatusFailed
+		}
 
+		// recorded is false when what the run says of the asset could not be put on record. The earlier owner then keeps it, or nobody would.
+		recorded := true
 		switch status {
 		case StatusUnchanged:
 			// Nothing new to say, but a writer that has never contributed to this asset, such as an owner inheriting the baseline from before owners existed, still has to be recorded as one.
 			touched, err := s.assetService.TouchContribution(ctx, assetID, writer)
-			if err == nil && !touched {
-				_, err = s.assetService.Contribute(ctx, assetID, writer, role, fields, true)
+			if err == nil && (!touched || newDays || asset.SaysMore(existingAsset, role, fields) || s.sentenceLeft(ctx, existingAsset, fields)) {
+				fields.SaidBefore = true
+				assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields)
 			}
 			if err != nil {
+				recorded, _ = s.assetService.TouchContribution(ctx, assetID, writer)
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to record the run's contribution")
 			}
 		case StatusCreated:
@@ -469,10 +627,19 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				CreatedBy:     run.CreatedBy,
 				Writer:        writer,
 				Role:          role,
+				Was:           id.was,
+				PreviousMRNs:  ast.PreviousMRNs,
 			}
 			created, err := s.assetService.Create(ctx, createInput)
 			if created != nil {
 				assetID = created.ID
+			}
+
+			if err == nil {
+				arrived = append(arrived, assetID)
+			}
+			if err == nil && id.was != nil && id.was.Marks {
+				marked++
 			}
 
 			// The asset can already exist even though this pipeline has
@@ -488,7 +655,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				err = nil
 				if community != nil {
 					if refusal := s.communityRefusal(ctx, community, assetID); refusal != "" {
-						err = errors.New(refusal)
+						err, refused = errors.New(refusal), true
 					}
 				}
 			}
@@ -501,7 +668,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status == StatusUpdated {
-			if _, err := s.assetService.Contribute(ctx, assetID, writer, role, fields, true); err != nil {
+			if assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields); err != nil {
 				log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to update asset")
 				assetError = err.Error()
 				status = StatusFailed
@@ -512,10 +679,26 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
-		if status != StatusFailed && status != StatusSkipped && inheritedBaseline && assetID != "" && writer != legacyWriter {
-			// This owner now speaks for the asset, so the contribution recorded by the baseline's owner is withdrawn. Another owner who also saw the asset keeps it alive with their own contribution.
-			if _, err := s.assetService.Withdraw(ctx, assetID, legacyWriter); err != nil {
-				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the pre-owner contribution")
+		// A run that could not read the SQL has not stored it, so the first that reads it is still the first.
+		sqlNoted := !unreadSQL[i] || notedSQL(assetCheckpoints[assetMRN])
+		if sql != nil && status != StatusFailed {
+			if stored, err := s.assetService.StoreSQL(ctx, assetID, writer, sql.query, sql.language); err != nil || !stored {
+				log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to store the asset's SQL")
+				// The next run tries again, as quietly.
+				sqlNoted = false
+			}
+		}
+
+		// An asset is no longer an earlier owner's when that owner can't come back, as the runs from before runs had owners, or when it is in this owner's zone and this is the owner's first run or the first that reads it. Otherwise the same person's other runs may read another system that shares it, so theirs stays with them.
+		earlierWriter := ""
+		if inheritedBaseline && baselineOwner == "" {
+			earlierWriter = legacyWriter
+		} else if person, zone, zoned := strings.Cut(run.Owner, "/"); zoned && isInZone(assetMRN, zone) && (inheritedBaseline || heldFor(assetCheckpoints[assetMRN]) != "") {
+			earlierWriter = WriterKey(pipelineName, sourceName, person)
+		}
+		if status != StatusFailed && status != StatusSkipped && recorded && earlierWriter != "" && assetID != "" {
+			if _, err := s.assetService.Withdraw(ctx, assetID, earlierWriter); err != nil {
+				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the earlier owner's contribution")
 			}
 		}
 
@@ -540,9 +723,25 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if assetMRN == "" {
 			continue
 		}
+		// One that is already in the catalog and could not be updated was found all the same, so it stays and the next run tries again.
+		if cp := assetCheckpoints[assetMRN]; status == StatusFailed && !refused && cp != nil && cp.Operation != StatusDeleted {
+			unresolved[assetMRN] = true
+		}
 		// A skipped asset is left out of the current set, so a contribution an earlier run attached is withdrawn like any other the run stopped sending.
 		if status != StatusFailed && status != StatusSkipped {
 			currentMRNs = append(currentMRNs, assetMRN)
+			found = append(found, assetID)
+			says := together[assetMRN]
+			says.AssetID = assetID
+			said = append(said, says)
+			if len(says.AnswersTo)+len(says.PointsAt) == 0 {
+				silent[assetMRN] = assetID
+			}
+		}
+
+		// How much is closed is not the run's to show. What the pipeline had of it shows as removed.
+		if result.isClosed() {
+			continue
 		}
 
 		entity := &RunEntity{
@@ -559,17 +758,51 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status != StatusFailed && status != StatusSkipped {
-			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
+			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, sourceFieldsOf(assetHash, sqlNoted)); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add checkpoint")
 			}
 		}
 	}
 
-	if !inheritedBaseline {
-		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
+	// Every asset the run found is asked for, so that what an earlier run could not give back is given now.
+	s.assetService.GiveBack(ctx, found, same...)
+	response.Warnings = append(response.Warnings, awayWarnings(0, 0, marked)...)
+	if tagged, err := s.assetService.ProtectedByEarlier(ctx, arrived...); err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Msg("Failed to tell which assets were tagged as sensitive")
+	} else if len(tagged) > 0 {
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Marmot put the tag `sensitive` on %s because of what somebody wrote on the earlier item. To keep it off, take the tag off on the asset's page", countItems(len(tagged))))
+	}
+
+	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
+	if inheritedBaseline && !mayTakeOver(baselineOwner) {
+		keepFrom, keepAssetsFrom = nil, nil
+	}
+	// The baseline is the same person's from before this zone.
+	otherSystem := inheritedBaseline && baselineOwner != ""
+	kept, err := s.planKept(ctx, run, notRead, keepFrom, keepAssetsFrom, lineage, otherSystem, response)
+	if err != nil {
+		return nil, err
+	}
+	emptied := false
+	if keepFrom != nil {
+		if kept, emptied, err = s.keepEmptied(ctx, run, writer, kept, keepFrom, keepAssetsFrom, lineage, len(lineage)+len(docs)+len(terms) == 0, otherSystem, response); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.recordKept(ctx, run, kept); err != nil {
+		return nil, err
+	}
+	if inheritedBaseline {
+		s.takeOver(ctx, run, kept, assetCheckpoints, baselineOwner)
+	} else {
+		if kept != nil {
+			maps.Copy(unresolved, kept.assets)
+		}
+		away, stuck := s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
+		response.Warnings = append(response.Warnings, awayWarnings(away, stuck, 0)...)
 	}
 	if glossarySynced {
-		s.trackTermWriters(ctx, writer, legacyWriter, inheritedBaseline, sentTermIDs, response)
+		s.trackTermWriters(ctx, writer, WriterKey(pipelineName, sourceName, ""), inheritedBaseline, len(notRead) > 0 || emptied, sentTermIDs, response)
 	}
 
 	owned := map[string]bool{}
@@ -577,72 +810,24 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// current holds the checkpoint keys of the edges and documents this run sent.
 	current := make(map[string]bool, len(lineage)+len(docs))
-	for _, lin := range lineage {
-		refs, err := s.assetService.ResolveMRNs(ctx, []string{lin.Source, lin.Target})
+	links := &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets, full: new([]*link)}
+	for some := range slices.Chunk(lineage, linksAtOnce) {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		links.at = len(response.Lineage)
+		results, err := s.writeLinks(ctx, links, some)
 		if err != nil {
-			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+			return nil, err
 		}
-		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
-		// Every edge the run sent counts as still sent, refused or failed ones too, so none of them reads as withdrawn.
-		current[lineageKey] = true
-		if community != nil && !s.ownsMRN(ctx, community, owned, refs[0]) && !s.ownsMRN(ctx, community, owned, refs[1]) {
-			// An edge between two assets the plugin does not own would rewire another system's lineage, so one end must be the plugin's own.
-			response.Lineage = append(response.Lineage, LineageResult{Source: refs[0], Target: refs[1], Type: lin.Type, Status: StatusFailed,
-				Error: fmt.Sprintf("community plugin %s may only add lineage to or from an asset its own pipeline describes", community.source)})
-			continue
-		}
-		edgeHash := hashLineage(lin)
-
-		status := StatusCreated
-		checkpoint, known := lastCheckpoints[lineageKey]
-		if known && checkpoint.Operation != StatusDeleted {
-			status = StatusUpdated
-		}
-
-		// Every run writes the edge, whatever the checkpoint says. An edge
-		// is rejected when either end is missing, which happens routinely:
-		// a plugin emits an edge to a table another source has not been
-		// ingested yet. The failure is still checkpointed, and a checkpoint
-		// alone used to be taken as proof the edge was already there, so
-		// the edge was never written again under that pipeline name.
-		// Writing an edge that exists returns the existing one.
-		outcome, err := s.lineageService.DeclareLineage(ctx, refs[0], refs[1], lin.Type, lin.JobMRN, pipelineName, lin.ColumnLineage)
-		switch {
-		case err != nil:
-			log.Error().Err(err).Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Failed to create lineage")
-			status = StatusFailed
-		case status == StatusUpdated && checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == edgeHash && outcome.Existed && !outcome.TookOver:
-			// The checkpoint records what the last run declared, not what the catalog holds, so an edge is unchanged only when it was still there and this pipeline was still the one that declared it.
-			status = StatusUnchanged
-		}
-
-		result := LineageResult{
-			Source: refs[0],
-			Target: refs[1],
-			Type:   lin.Type,
-			Status: status,
-		}
-		response.Lineage = append(response.Lineage, result)
-
-		entity := &RunEntity{
-			ID:         uuid.New().String(),
-			RunID:      runID,
-			EntityType: "lineage",
-			EntityMRN:  lineageKey,
-			EntityName: fmt.Sprintf("%s -> %s", refs[0], refs[1]),
-			Status:     result.Status,
-			CreatedAt:  time.Now(),
-		}
-		if err := s.repo.AddRunEntity(ctx, run.ID, entity); err != nil {
-			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage run entity")
-		}
-
-		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, result.Status, []string{edgeHash}); err != nil {
-			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage checkpoint")
-		}
+		response.Lineage = append(response.Lineage, results...)
 	}
 
 	for _, doc := range docs {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+		}
+		ctx := context.WithoutCancel(ctx)
 		docAsset := doc.AssetMRN
 		if resolved, err := s.assetService.ResolveMRN(ctx, doc.AssetMRN); err == nil && resolved != "" {
 			docAsset = resolved
@@ -669,7 +854,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			Type:     doc.Type,
 			Status:   status,
 		}
-		if err := s.storeDocumentation(ctx, docAsset, documentationSource(pipelineName, sourceName, doc.Type), doc.Content, status); err != nil {
+		if err := s.storeDocumentation(ctx, docAsset, documentationSource(pipelineName, sourceName, doc.Type), doc.Content, status, open[doc.AssetMRN]); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to store documentation")
 			result.Status = StatusFailed
 			result.Error = "failed to store documentation"
@@ -694,9 +879,16 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 	}
 
-	if !inheritedBaseline {
-		s.removeWithdrawn(ctx, run, lastCheckpoints, current, response)
+	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
+	s.writeFull(ctx, links, response.Lineage)
+	response.Warnings = append(response.Warnings, leftOut(response.Lineage)...)
+	if !inheritedBaseline && len(notRead) == 0 && !emptied {
+		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.
+		s.warnOfEarlierZones(ctx, run, response)
 	}
+
+	unread := silentParts(kept, silent)
+	s.recordIdentifiers(ctx, run, writer, community, slices.DeleteFunc(said, func(a assetlinks.Said) bool { return unread[a.AssetID] }), response)
 
 	if community != nil {
 		stats = s.ownedStatistics(ctx, community, owned, stats, response)
@@ -705,7 +897,44 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		s.processStatistics(ctx, stats)
 	}
 
+	// Not all of it may have been written, and as the baseline of the next run this one would hide that.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+	}
 	return response, nil
+}
+
+// warnOfEarlierZones says what the same person's runs under another zone, or none, still keep once they stopped running. Whether this run's zone replaced theirs or they read another system can't be told, so nothing is removed and the person gets the command that does.
+func (s *service) warnOfEarlierZones(ctx context.Context, run *plugin.Run, response *ProcessAssetsResponse) {
+	idle, err := s.repo.IdleOwners(ctx, run.PipelineName, run.SourceName, run.Owner)
+	if err != nil {
+		log.Warn().Err(err).Str("pipeline", run.PipelineName).Msg("Failed to look for runs under an earlier zone")
+		return
+	}
+	for _, owner := range slices.Sorted(maps.Keys(idle)) {
+		writer := WriterKey(run.PipelineName, run.SourceName, owner)
+		assets, err := s.assetService.AssetIDsByWriter(ctx, writer)
+		if err != nil {
+			log.Warn().Err(err).Str("writer", writer).Msg("Failed to count what an earlier zone keeps")
+			continue
+		}
+		var terms map[string][]string
+		if s.glossaryService != nil {
+			if terms, err = s.glossaryService.TermsByWriter(ctx, writer); err != nil {
+				log.Warn().Err(err).Str("writer", writer).Msg("Failed to count the terms an earlier zone keeps")
+			}
+		}
+		if len(assets)+len(terms) == 0 {
+			continue
+		}
+		_, zone, zoned := strings.Cut(owner, "/")
+		from := "without a zone"
+		if zoned {
+			from = fmt.Sprintf("with zone %q", zone)
+		}
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Runs of this pipeline %s, the last on %s, still keep assets (%d) and glossary terms (%d). If they read another system, leave them. If this run replaces them, remove what only they keep with: marmot ingest -c <pipeline file> --destroy --zone %q",
+			from, idle[owner].Format("2 January 2006"), len(assets), len(terms), zone))
+	}
 }
 
 // syncGlossary upserts the terms a run discovered and returns their ids
@@ -770,21 +999,10 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 	return result.IDsByName, sent, true
 }
 
-// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline hands over that owner's terms instead of withdrawing anything, as it does for assets.
-func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline bool, sent []string, response *ProcessAssetsResponse) {
-	if err := s.glossaryService.RecordWriter(ctx, writer, sent); err != nil {
-		// Without the record of what this run sent, withdrawing would remove terms it still sends.
-		log.Error().Err(err).Str("writer", writer).Msg("Failed to record the run's glossary terms")
-		return
-	}
-	if inheritedBaseline {
-		if writer != legacyWriter {
-			for _, termID := range sent {
-				if _, err := s.glossaryService.Withdraw(ctx, termID, legacyWriter); err != nil {
-					log.Warn().Err(err).Str("term_id", termID).Msg("Failed to hand over the pre-owner glossary term")
-				}
-			}
-		}
+// trackTermWriters records the run's writer on the terms it sent and withdraws it from the terms it sent before but not this time, the way removeStale withdraws a run's contribution from the assets it no longer finds. A term goes only when no other pipeline and no person describes it. A run that takes over an earlier owner's baseline withdraws nothing, as for assets. A run with parts it could not read withdraws no term, since nothing says which part a term came from.
+func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter string, inheritedBaseline, partlyRead bool, sent []string, response *ProcessAssetsResponse) {
+	s.handOverTerms(ctx, writer, legacyWriter, sent)
+	if inheritedBaseline || partlyRead {
 		return
 	}
 
@@ -816,6 +1034,26 @@ func (s *service) trackTermWriters(ctx context.Context, writer, legacyWriter str
 			response.Glossary = &GlossaryResult{}
 		}
 		response.Glossary.TermsRemoved = removed
+	}
+}
+
+// handOverTerms withdraws the runs from before runs had owners from the terms this run sent, as those runs can't come back. Every run does it, not only an owner's first, since that one may have found none of them.
+func (s *service) handOverTerms(ctx context.Context, writer, legacyWriter string, sent []string) {
+	if writer == legacyWriter || len(sent) == 0 {
+		return
+	}
+	legacy, err := s.glossaryService.TermsByWriter(ctx, legacyWriter)
+	if err != nil {
+		log.Warn().Err(err).Str("writer", legacyWriter).Msg("Failed to read the pre-owner glossary terms")
+		return
+	}
+	for _, termID := range sent {
+		if _, ok := legacy[termID]; !ok {
+			continue
+		}
+		if _, err := s.glossaryService.Withdraw(ctx, termID, legacyWriter); err != nil {
+			log.Warn().Err(err).Str("term_id", termID).Msg("Failed to hand over the pre-owner glossary term")
+		}
 	}
 }
 
@@ -1009,7 +1247,7 @@ func (s *service) GetLastRunCheckpoints(ctx context.Context, pipelineName, sourc
 		return nil, fmt.Errorf("%w: pipeline_name and source_name are required", ErrInvalidInput)
 	}
 
-	checkpoints, _, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, "")
+	checkpoints, _, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, "", "")
 	return checkpoints, err
 }
 
@@ -1067,17 +1305,29 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 			continue
 		}
 		for _, owner := range owners {
-			checkpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, owner)
+			checkpoints, baselineOwner, err := s.repo.GetLastRunCheckpoints(ctx, pipelineName, sourceName, owner, "")
 			if err != nil || baselineOwner != owner {
 				continue
 			}
+			settled := map[string]bool{}
 			for key, checkpoint := range checkpoints {
 				if checkpoint.Operation == StatusDeleted {
 					continue
 				}
 				switch checkpoint.EntityType {
 				case "lineage":
-					if s.deleteCheckpointedEdge(ctx, key) {
+					_, source, target, _ := parseLineageCheckpointKey(key)
+					pair := source + " -> " + target
+					if settled[pair] {
+						continue
+					}
+					settled[pair] = true
+					gone, err := s.settleLink(ctx, key, &leaving{pipeline: pipelineName, owner: owner})
+					if err != nil {
+						log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete lineage edge")
+						track("lineage", key, StatusFailed, err.Error())
+					}
+					for _, key := range gone {
 						response.LineageDeleted++
 						response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, key)
 						track("lineage", key, StatusDeleted, "")
@@ -1102,6 +1352,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	if err != nil {
 		return nil, fmt.Errorf("listing the pipeline's assets: %w", err)
 	}
+	away := 0
 	for _, assetID := range assetIDs {
 		a, err := s.assetService.Get(ctx, assetID)
 		if err != nil {
@@ -1111,21 +1362,23 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		if err != nil {
 			continue
 		}
-		deleted := false
+		var left asset.Withdrawal
 		for _, c := range contribs {
 			// The prefix also matches a pipeline whose name continues past a slash, such as "p/alice" for "p", so the pipeline is compared whole.
 			if !strings.HasPrefix(c.Writer, writerPrefix(pipelineName)) || asset.ParseWriter(c.Writer).Pipeline != pipelineName {
 				continue
 			}
-			gone, err := s.assetService.Withdraw(ctx, assetID, c.Writer)
+			left, err = s.assetService.WithdrawPipeline(ctx, assetID, c.Writer)
 			if err != nil {
 				log.Error().Err(err).Str("asset_id", assetID).Msg("Failed to withdraw the pipeline's contribution")
 				track("asset", *a.MRN, StatusFailed, err.Error())
 				break
 			}
-			deleted = deleted || gone
 		}
-		if deleted {
+		if left.PutAway {
+			away++
+		}
+		if left.Deleted() {
 			response.AssetsDeleted++
 			response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, *a.MRN)
 			track("asset", *a.MRN, StatusDeleted, "")
@@ -1142,6 +1395,9 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		}
 	}
 
+	if away > 0 {
+		response.Warnings = []string{fmt.Sprintf("People had written on %s of this pipeline. What they wrote left Marmot with it and comes back when a pipeline of the same name and plugin sends it again. `marmot put-away` lists what is away", countItems(away))}
+	}
 	completedAt := time.Now()
 	destroyRun.Status = plugin.StatusCompleted
 	destroyRun.CompletedAt = &completedAt
@@ -1150,6 +1406,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		LineageDeleted:  response.LineageDeleted,
 		TotalEntities:   len(response.DeletedEntityMRNs),
 		DurationSeconds: int(completedAt.Sub(now).Seconds()),
+		Warnings:        response.Warnings,
 	}
 	if err := s.repo.Update(ctx, destroyRun); err != nil {
 		log.Error().Err(err).Str("destroy_run_id", destroyRunID).Msg("Failed to complete destroy run")
@@ -1193,36 +1450,6 @@ func (s *service) withdrawPipelineTerms(ctx context.Context, pipelineName string
 	return deleted
 }
 
-// deleteCheckpointedEdge deletes the edge a lineage checkpoint names. Keys from before kinded MRNs mangled the MRNs inside them beyond recovery and are skipped.
-func (s *service) deleteCheckpointedEdge(ctx context.Context, key string) bool {
-	lineageType, source, target, ok := parseLineageCheckpointKey(key)
-	if !ok {
-		return false
-	}
-	sourceAsset, err := s.assetService.GetByMRN(ctx, source)
-	if err != nil {
-		return false
-	}
-	resolved, err := s.assetService.ResolveMRNs(ctx, []string{source, target})
-	if err != nil {
-		return false
-	}
-	lineageResp, err := s.lineageService.GetAssetLineage(ctx, sourceAsset.ID, 1000, "downstream")
-	if err != nil {
-		return false
-	}
-	for _, edge := range lineageResp.Edges {
-		if edge.Source == resolved[0] && edge.Target == resolved[1] && strings.EqualFold(edge.Type, lineageType) {
-			if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
-				log.Error().Err(err).Str("edge_id", edge.ID).Msg("Failed to delete lineage edge")
-				return false
-			}
-			return true
-		}
-	}
-	return false
-}
-
 func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string {
 	currentSet := make(map[string]bool)
 	for _, mrn := range currentEntityMRNs {
@@ -1249,8 +1476,17 @@ func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[stri
 	return staleEntities
 }
 
-func (s *service) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {
-	return s.repo.CleanupStaleRuns(ctx, timeout)
+func (s *service) CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) (int, error) {
+	stale, err := s.repo.CleanupStaleRuns(ctx, owner, timeout)
+	if err != nil {
+		return 0, err
+	}
+	if s.finishObserver != nil {
+		for _, run := range stale {
+			s.finishObserver.IngestionFinished(ctx, run)
+		}
+	}
+	return len(stale), nil
 }
 
 func (s *service) ListRuns(ctx context.Context, pipelineName string, limit, offset int) ([]*plugin.Run, int, error) {
@@ -1316,7 +1552,59 @@ func (s *service) ListRunEntities(ctx context.Context, runID, entityType, status
 	return s.repo.ListRunEntities(ctx, run.ID, entityType, status, limit, offset)
 }
 
-func (s *service) hashAsset(asset CreateAssetInput) string {
+// HideRemoved takes the name, MRN and error out of the entities that are not in the catalog any more, or never were, for those who do not run pipelines. The source may have closed them since.
+func (s *service) HideRemoved(ctx context.Context, entities []*RunEntity) error {
+	about := func(e *RunEntity) []string {
+		if _, source, target, ok := parseLineageCheckpointKey(e.EntityMRN); ok {
+			return []string{source, target}
+		}
+		if _, assetMRN, ok := parseDocumentationCheckpointKey(e.EntityMRN); ok {
+			return []string{assetMRN}
+		}
+		return []string{e.EntityMRN}
+	}
+	var mrns []string
+	for _, e := range entities {
+		mrns = append(mrns, about(e)...)
+	}
+	found, err := s.assetService.GetByMRNs(ctx, mrns)
+	if err != nil {
+		return fmt.Errorf("looking for what a run changed: %w", err)
+	}
+	for _, e := range entities {
+		if slices.ContainsFunc(about(e), func(m string) bool { return found[m] == nil }) {
+			e.EntityMRN, e.EntityName, e.ErrorMessage = "", "", ""
+		}
+	}
+	return nil
+}
+
+// daysAfter parts an asset's hash from that of the days its tests last passed, which are stored but say of no change to it.
+const daysAfter = ":"
+
+// sentenceLeft reports whether an asset still shows a sentence its plugin made up though no source sends it any more, as when the plugin was updated before Marmot, or a copy of one.
+func (s *service) sentenceLeft(ctx context.Context, a *asset.Asset, sent asset.ContributionFields) bool {
+	if asset.HoldsCopy(a) {
+		return true
+	}
+	if sent.Description != nil || !asset.ShowsMadeUp(a) {
+		return false
+	}
+	contribs, err := s.assetService.Contributions(ctx, a.ID)
+	return err == nil && asset.MergeContributions(contribs).Description == nil
+}
+
+func (s *service) hashAsset(ast CreateAssetInput) string {
+	metadata, dated := asset.WithoutTestDays(ast.Metadata)
+	if !dated {
+		return hashWords(ast)
+	}
+	days, _ := json.Marshal(ast.Metadata)
+	ast.Metadata = metadata
+	return hashWords(ast) + daysAfter + fmt.Sprintf("%x", sha256.Sum256(days))[:16]
+}
+
+func hashWords(asset CreateAssetInput) string {
 	// Only the names take part in the hash. Widening it to the whole source
 	// would change every existing asset's hash and mark the entire catalog
 	// as modified on the next run.
@@ -1350,6 +1638,33 @@ func (s *service) hashAsset(asset CreateAssetInput) string {
 	data, _ := json.Marshal(normalized)
 	hash := sha256.Sum256(data)
 	return fmt.Sprintf("%x", hash)
+}
+
+// waitsForAsset reports whether an edge was refused only because another source has not brought in one of its ends. An end this run sent and failed to write, or one that is no asset MRN, is a failure.
+func waitsForAsset(err error, sent []AssetResult) bool {
+	var missing *lineage.MissingAssetsError
+	if !errors.As(err, &missing) {
+		return false
+	}
+	for _, m := range missing.MRNs {
+		if _, err := asset.CanonicalMRN(m); err != nil {
+			return false
+		}
+		if slices.ContainsFunc(sent, func(a AssetResult) bool { return a.Status == StatusFailed && sentAs(a, m) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// sentAs reports whether an asset result is the asset of that MRN, which one refused before its MRN was worked out names only in what the plugin sent.
+func sentAs(a AssetResult, assetMRN string) bool {
+	sent, ok := a.Asset.(CreateAssetInput)
+	if a.MRN != "" || !ok || sent.MRN == nil {
+		return a.MRN == assetMRN
+	}
+	canonical, err := asset.CanonicalMRN(*sent.MRN)
+	return err == nil && canonical == assetMRN
 }
 
 // hashLineage hashes what a run declares about an edge beyond its ends and type, which the checkpoint key already names, so a repeat run can tell an edge it declared the same way from one whose job or column lineage changed. Checkpoints from before this hash held field names instead, so each edge reads as updated once more and unchanged after that.
@@ -1441,6 +1756,7 @@ func (s *service) ProcessRunHistory(ctx context.Context, runID string, runHistor
 			RunFacets:    rh.RunFacets,
 			JobFacets:    rh.JobFacets,
 			CreatedAt:    time.Now(),
+			SentBy:       WriterKey(run.PipelineName, run.SourceName, run.Owner),
 		}
 
 		if err := s.lineageService.StoreRunHistory(ctx, entry); err != nil {

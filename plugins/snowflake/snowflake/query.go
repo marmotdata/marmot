@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -22,117 +23,35 @@ const (
 
 var errReadOnly = errors.New("only a single SELECT or WITH query can run through Marmot")
 
-var (
-	leadingKeyword = regexp.MustCompile(`(?i)^[\s(]*(SELECT|WITH)\b`)
-	systemFunction = regexp.MustCompile(`(?i)\bSYSTEM\$`)
-	// changeKeyword finds a statement keyword that changes something, outside literals and quoted names. Snowflake reserves these words, so a plain name never trips it.
-	changeKeyword = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|CALL|COPY|PUT|UNDROP|EXECUTE)\b`)
-)
+// changeKeywords change something. No query may use one outside literals and quoted names. Snowflake reserves these words, so a plain name never trips it.
+var changeKeywords = map[string]bool{
+	"insert": true, "update": true, "delete": true, "merge": true, "create": true, "drop": true, "alter": true, "truncate": true, "grant": true,
+	"revoke": true, "call": true, "copy": true, "put": true, "undrop": true, "execute": true,
+}
+
+// syntax is Snowflake's. ->> hands the result of one statement to another, so it is refused.
+var syntax = sqlSyntax{lineComments: []string{"--", "//"}, names: `"`, texts: `'`, escapes: `'`, dollars: true, refused: []string{"->>"}}
 
 // readOnlyStatement checks that a statement is a single query and returns it without a trailing semicolon.
 func readOnlyStatement(sql string) (string, error) {
-	code, err := codeOf(sql)
+	words, err := syntax.read(sql)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	trimmed := strings.TrimRight(code, " \t\r\n")
-	cut := len(trimmed)
-	if strings.HasSuffix(trimmed, ";") {
-		trimmed = strings.TrimRight(strings.TrimSuffix(trimmed, ";"), " \t\r\n")
-		cut = len(trimmed)
-	}
-	if strings.Contains(trimmed, ";") {
+	end, single := words.single()
+	if !single {
 		return "", fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
 	}
-	if !leadingKeyword.MatchString(trimmed) {
+	if !words.first().is("select", "with") {
 		return "", errReadOnly
 	}
-	if m := changeKeyword.FindString(trimmed); m != "" {
-		return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(m))
+	if w := words.uses(changeKeywords); w != "" {
+		return "", fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(w))
 	}
-	if systemFunction.MatchString(trimmed) {
+	if slices.ContainsFunc(words, func(w sqlWord) bool { return w.kind != kindText && strings.Contains(w.text, "system$") }) {
 		return "", fmt.Errorf("%w: SYSTEM$ functions are not allowed", errReadOnly)
 	}
-	// code is the same length as sql, so the cut point carries over.
-	return strings.TrimSpace(sql[:cut]), nil
-}
-
-// codeOf returns a statement with its comments, string literals and quoted identifiers overwritten, byte for byte the same length, so what is left is only SQL keywords, names and punctuation.
-func codeOf(sql string) (string, error) {
-	out := []byte(sql)
-	// fill overwrites a span, keeping line breaks: comments become spaces, and literals and quoted names a run of one word character, so they stay one token that matches no keyword.
-	fill := func(from, to int, with byte) {
-		for i := from; i < to && i < len(out); i++ {
-			if out[i] != '\n' {
-				out[i] = with
-			}
-		}
-	}
-	blank := func(from, to int) { fill(from, to, ' ') }
-	for i := 0; i < len(sql); {
-		switch {
-		case strings.HasPrefix(sql[i:], "--"), strings.HasPrefix(sql[i:], "//"):
-			end := strings.IndexByte(sql[i:], '\n')
-			if end < 0 {
-				end = len(sql) - i
-			}
-			blank(i, i+end)
-			i += end
-		case strings.HasPrefix(sql[i:], "/*"):
-			end := strings.Index(sql[i+2:], "*/")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a comment is not closed", errReadOnly)
-			}
-			blank(i, i+end+4)
-			i += end + 4
-		case strings.HasPrefix(sql[i:], "$$"):
-			end := strings.Index(sql[i+2:], "$$")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a $$ string is not closed", errReadOnly)
-			}
-			fill(i, i+end+4, '0')
-			i += end + 4
-		case sql[i] == '\'':
-			j := i + 1
-			for ; j < len(sql); j++ {
-				if sql[j] == '\\' {
-					j++
-					continue
-				}
-				if sql[j] == '\'' {
-					if j+1 < len(sql) && sql[j+1] == '\'' {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(sql) {
-				return "", fmt.Errorf("%w: a string is not closed", errReadOnly)
-			}
-			fill(i, j+1, '0')
-			i = j + 1
-		case sql[i] == '"':
-			j := i + 1
-			for ; j < len(sql); j++ {
-				if sql[j] == '"' {
-					if j+1 < len(sql) && sql[j+1] == '"' {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(sql) {
-				return "", fmt.Errorf("%w: a quoted name is not closed", errReadOnly)
-			}
-			fill(i, j+1, 'x')
-			i = j + 1
-		default:
-			i++
-		}
-	}
-	return string(out), nil
+	return strings.TrimSpace(sql[:end]), nil
 }
 
 // planOperations are the EXPLAIN operations that read only the objects they name. A plan with any other operation, such as an external function, may read or send data the plan does not show, so it is marked incomplete.
@@ -146,6 +65,10 @@ var planOperations = map[string]bool{
 }
 
 type explainPlan struct {
+	GlobalStats struct {
+		// BytesAssigned is the size of the partitions that are left after pruning by the statement alone. Snowflake calls it an upper bound, as it may leave out more once the statement runs.
+		BytesAssigned int64 `json:"bytesAssigned"`
+	} `json:"GlobalStats"`
 	Operations [][]struct {
 		Operation string   `json:"operation"`
 		Objects   []string `json:"objects"`
@@ -178,7 +101,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, fmt.Errorf("planning statement: reading the plan: %w", err)
 	}
 
-	plan := &pluginsdk.QueryPlan{}
+	plan := &pluginsdk.QueryPlan{EstimatedBytes: explained.GlobalStats.BytesAssigned}
 	seen := map[string]bool{}
 	for _, step := range explained.Operations {
 		for _, op := range step {

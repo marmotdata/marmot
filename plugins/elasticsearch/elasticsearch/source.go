@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -25,7 +26,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "elasticsearch",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Elasticsearch",
 		Description:   "Discover indices, data streams, and aliases from Elasticsearch clusters",
 		Icon:          "elasticsearch",
@@ -112,6 +113,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// answerTimeout is how long the cluster may take to start answering a request, which nothing else limits. It does not count the time the answer takes to arrive, and it is generous because the cluster works the whole answer out before it starts. Tests shorten it.
+var answerTimeout = 60 * time.Second
+
 func (s *Source) initClient() error {
 	cfg := elasticsearch.Config{
 		Addresses: s.config.Addresses,
@@ -119,10 +123,18 @@ func (s *Source) initClient() error {
 		Username:  s.config.Username,
 		Password:  s.config.Password,
 		APIKey:    s.config.APIKey,
+		// The same node is not asked again once it has let the time run out, while another one may still answer.
+		RetryOnError: func(_ *http.Request, err error) bool {
+			var netErr net.Error
+			return len(s.config.Addresses) > 1 || !errors.As(err, &netErr) || !netErr.Timeout()
+		},
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = answerTimeout
+	cfg.Transport = transport
+
 	if s.config.TLSSkipVerify || s.config.CACertPath != "" {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
 		if transport.TLSClientConfig == nil {
 			transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		}
@@ -135,8 +147,6 @@ func (s *Source) initClient() error {
 			}
 			cfg.CACert = cert
 		}
-
-		cfg.Transport = transport
 	}
 
 	client, err := elasticsearch.NewClient(cfg)
@@ -156,6 +166,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
+	var notRead []pluginsdk.NotRead
 
 	clusterName, err := s.getClusterName(ctx)
 	if err != nil {
@@ -175,6 +186,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dsAssets, dsLineages, err := s.discoverDataStreams(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover data streams")
+			notRead = append(notRead, notListed("", "Data Stream", "data streams"))
 		} else {
 			assets = append(assets, dsAssets...)
 			lineages = append(lineages, dsLineages...)
@@ -186,6 +198,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		aliasAssets, aliasLineages, err := s.discoverAliases(ctx, clusterName)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover aliases")
+			notRead = append(notRead, notListed("", "Alias", "aliases"))
 		} else {
 			assets = append(assets, aliasAssets...)
 			lineages = append(lineages, aliasLineages...)
@@ -203,6 +216,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:       assets,
 		Lineage:      lineages,
 		Statistics:   statistics,
+		NotRead:      notRead,
 		ZoneBindings: s.zoneBindings(),
 	}, nil
 }
@@ -263,6 +277,7 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 	res, err := s.client.Cat.Indices(
 		s.client.Cat.Indices.WithContext(ctx),
 		s.client.Cat.Indices.WithFormat("json"),
+		s.client.Cat.Indices.WithBytes("b"),
 		s.client.Cat.Indices.WithH("index", "health", "status", "uuid", "pri", "rep", "docs.count", "store.size", "creation.date.string"),
 	)
 	if err != nil {
@@ -307,23 +322,20 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 			"shards":        getInt(idx, "pri"),
 			"replicas":      getInt(idx, "rep"),
 			"docs_count":    getInt64(idx, "docs.count"),
-			"store_size":    getString(idx, "store.size"),
 			"creation_date": getString(idx, "creation.date.string"),
 		}
 
 		mrnValue := s.config.AssetMRN("Table", "elasticsearch", indexName)
 		name := indexName
-		description := fmt.Sprintf("Elasticsearch index %s in cluster %s", indexName, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		a := pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Table",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Table",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),
@@ -363,6 +375,10 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 				MetricName: "docs_count",
 				Value:      float64(docsCount),
 			})
+			// The size is no metadata, because it moves as segments merge and would rewrite the asset every time. A closed index has none.
+			if getString(idx, "store.size") != "" {
+				statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(getInt64(idx, "store.size"))})
+			}
 		}
 	}
 
@@ -527,17 +543,15 @@ func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([
 
 		mrnValue := s.config.AssetMRN("Data Stream", "elasticsearch", ds.Name)
 		name := ds.Name
-		description := fmt.Sprintf("Elasticsearch data stream %s in cluster %s", ds.Name, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Data Stream",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Data Stream",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),
@@ -634,17 +648,15 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 
 		mrnValue := s.config.AssetMRN("Alias", "elasticsearch", aliasName)
 		name := aliasName
-		description := fmt.Sprintf("Elasticsearch alias %s in cluster %s", aliasName, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Alias",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Alias",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),

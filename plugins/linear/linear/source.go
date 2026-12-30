@@ -19,6 +19,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	provider    = "Linear"
 	teamType    = "Team"
@@ -45,7 +48,7 @@ type Config struct {
 	// credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Linear connection" description:"Set by Marmot when the pipeline is connected to Linear." hidden:"true" sensitive:"true"`
 
-	Teams []string `json:"teams,omitempty" label:"Teams" description:"Only catalogue these teams, by key such as ENG. Leave empty for every team you can see."`
+	Teams []string `json:"teams,omitempty" label:"Teams" description:"Only catalogue these teams, by key such as ENG. Leave empty for every public team. A private team is catalogued only when it is named here."`
 
 	IncludeProjects     bool `json:"include_projects" group:"What to include" label:"Projects" description:"Catalogue the projects of each team." default:"true"`
 	IncludeIssues       bool `json:"include_issues" group:"What to include" label:"Issues" description:"Catalogue open issues: those not completed or cancelled." default:"true"`
@@ -55,7 +58,7 @@ type Config struct {
 
 	MaxIssues int `json:"max_issues_per_team,omitempty" group:"Advanced" label:"Most issues per team" description:"Stop reading a team's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -72,14 +75,14 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "linear",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Linear",
 		Description:   "Discover teams, projects, issues and cycles from a Linear workspace",
 		Icon:          "linear",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(TeamFields{}, teamType, "Linear team metadata fields"),
@@ -151,6 +154,11 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// openTeam reports whether what a team holds may be read through Marmot. Only its members see a private team, or a team inside one, so the pipeline has to name it.
+func (c *Config) openTeam(key, visibility string) bool {
+	return visibility == "public" || slices.ContainsFunc(c.Teams, func(k string) bool { return strings.EqualFold(k, key) })
+}
+
 // Discover catalogues the workspace's teams and what they hold.
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
 	config, err := loadConfig(rawConfig)
@@ -185,11 +193,22 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	var kept []team
+	private := 0
+	var left []leftOut
 	for _, t := range teams {
+		if len(config.Teams) == 0 && !config.openTeam(t.Key, t.Visibility) {
+			private++
+			left = append(left, leftOut{config.AssetMRN(teamType, provider, t.Key), teamType, provider})
+			continue
+		}
 		if len(config.Teams) == 0 || slices.ContainsFunc(config.Teams, func(k string) bool { return strings.EqualFold(t.Key, k) }) {
 			kept = append(kept, t)
 			b.addTeam(t)
 		}
+	}
+
+	if private > 0 {
+		log.Info().Int("teams", private).Msg("Left out private teams the pipeline does not name")
 	}
 
 	if config.IncludeProjects {
@@ -206,6 +225,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			issues, err := listIssues(ctx, c, t.ID, config.IncludeClosedIssues, config.MaxIssues)
 			if err != nil {
 				log.Warn().Err(err).Str("team", t.Key).Msg("Failed to list Linear issues")
+				b.result.NotRead = append(b.result.NotRead, notListed(b.teamMRN[t.ID], issueType, "issues of some teams"))
 			}
 			for i := range issues {
 				b.addIssue(t, &issues[i])
@@ -215,12 +235,31 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			cycles, err := listCycles(ctx, c, t.ID)
 			if err != nil {
 				log.Warn().Err(err).Str("team", t.Key).Msg("Failed to list Linear cycles")
+				b.result.NotRead = append(b.result.NotRead, notListed(b.teamMRN[t.ID], cycleType, "cycles of some teams"))
 			}
 			for i := range cycles {
 				b.addCycle(t, &cycles[i])
 			}
 		}
 	}
+
+	// An issue of a private team can be in a project another team shares, where nothing tells it from one that is unread, or from one of a run that found nothing.
+	if len(left) > 0 && config.IncludeIssues && (len(b.result.NotRead) > 0 || len(b.result.Assets) == 0) && pluginsdk.AcceptsNotRead(ctx) {
+		for _, t := range teams {
+			if config.openTeam(t.Key, t.Visibility) {
+				continue
+			}
+			issues, err := listIssues(ctx, c, t.ID, true, 0)
+			if err != nil {
+				log.Warn().Err(err).Msg("Failed to list the issues of a private Linear team, so those in shared projects stay until they can be listed")
+				b.result.NotRead = append(b.result.NotRead, notListed("", issueType, "issues of some teams"))
+			}
+			for i := range issues {
+				left = append(left, leftOut{config.AssetMRN(issueType, provider, t.Key, issues[i].Identifier), issueType, provider})
+			}
+		}
+	}
+	letGo(ctx, b.result, left)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -430,6 +469,7 @@ func (b *builder) document(mrn, text string) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, maxDocBytes), Source: provider,
 	})
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 func userName(u *user) string {

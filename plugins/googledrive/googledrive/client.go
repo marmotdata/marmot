@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -46,10 +48,12 @@ type driveItem struct {
 	MD5Checksum   string
 	Version       string
 	Shared        bool
-	Trashed       bool
-	WebViewLink   string
-	ModifiedTime  time.Time
-	Owners        []string
+	// Limited says that only the people added to the folder itself may open it.
+	Limited      bool
+	Trashed      bool
+	WebViewLink  string
+	ModifiedTime time.Time
+	Owners       []string
 }
 
 const folderMimeType = "application/vnd.google-apps.folder"
@@ -105,7 +109,7 @@ func newClients(ctx context.Context, config *Config) (*clients, error) {
 		if err != nil {
 			return nil, fmt.Errorf("creating Sheets client: %w", err)
 		}
-		built.sheets = &sheetsClient{service: sheetsService}
+		built.sheets = &sheetsClient{service: sheetsService, sleep: sleep}
 	}
 
 	return built, nil
@@ -145,12 +149,23 @@ type driveClient struct {
 	service *drive.Service
 }
 
-const driveFields = "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, webViewLink, modifiedTime, owners(displayName, emailAddress))"
+const driveFields = "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, inheritedPermissionsDisabled, webViewLink, modifiedTime, owners(displayName, emailAddress))"
 
 func (d *driveClient) list(ctx context.Context, opts listOptions) ([]driveItem, error) {
 	if opts.FolderID == "" {
-		items, _, err := d.listQuery(ctx, opts, "", opts.MaxFiles)
-		return items, err
+		items, capped, err := d.listQuery(ctx, opts, "", opts.MaxFiles)
+		if err != nil || !capped || opts.DriveID != "" {
+			return items, err
+		}
+		// In a listing that was cut off, a folder that isn't in it is one nothing is known of, unless it is My Drive itself, which is never listed.
+		root, err := d.service.Files.Get("root").Fields("id").Context(ctx).Do()
+		if err != nil {
+			return nil, fmt.Errorf("reading My Drive: %w", err)
+		}
+		for i := range items {
+			items[i].Parents = slices.DeleteFunc(items[i].Parents, func(id string) bool { return id == root.Id })
+		}
+		return items, nil
 	}
 
 	// Drive's "'<id>' in parents" query returns only direct children, and folder_id promises the folder and everything under it, so subfolders are walked breadth first.
@@ -172,7 +187,8 @@ func (d *driveClient) list(ctx context.Context, opts listOptions) ([]driveItem, 
 			}
 			seen[child.ID] = true
 			items = append(items, child)
-			if child.MimeType == folderMimeType {
+			// What is in a folder with limited access is left out, so it is not read either.
+			if child.MimeType == folderMimeType && !child.Limited {
 				queue = append(queue, child.ID)
 			}
 		}
@@ -240,6 +256,7 @@ func toDriveItem(f *drive.File) driveItem {
 		Version:       fmt.Sprintf("%d", f.Version),
 		Shared:        f.Shared,
 		Trashed:       f.Trashed,
+		Limited:       f.InheritedPermissionsDisabled,
 		WebViewLink:   f.WebViewLink,
 	}
 	if f.Version == 0 {
@@ -262,14 +279,21 @@ func toDriveItem(f *drive.File) driveItem {
 
 type sheetsClient struct {
 	service *sheets.Service
+	// sleep waits between tries.
+	sleep func(context.Context, time.Duration) error
+	// gaveUp is set while reads fail on every try.
+	gaveUp atomic.Bool
+	// last is when a read last succeeded, in Unix nanoseconds.
+	last atomic.Int64
 }
 
 func (s *sheetsClient) sheets(ctx context.Context, spreadsheetID string, headerRow int) ([]sheetTab, error) {
 	// A range with no sheet name addresses only the first visible sheet, and grid data comes back only for the sheets the ranges intersect, so every sheet is listed first and its header row is then asked for by name.
-	listing, err := s.service.Spreadsheets.Get(spreadsheetID).
-		Fields("sheets.properties").
-		Context(ctx).
-		Do()
+	var listing *sheets.Spreadsheet
+	err := s.again(ctx, func() (err error) {
+		listing, err = s.service.Spreadsheets.Get(spreadsheetID).Fields("sheets.properties").Context(ctx).Do()
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -300,11 +324,11 @@ func (s *sheetsClient) sheets(ctx context.Context, spreadsheetID string, headerR
 		return tabs, nil
 	}
 
-	resp, err := s.service.Spreadsheets.Get(spreadsheetID).
-		IncludeGridData(true).
-		Ranges(ranges...).
-		Context(ctx).
-		Do()
+	var resp *sheets.Spreadsheet
+	err = s.again(ctx, func() (err error) {
+		resp, err = s.service.Spreadsheets.Get(spreadsheetID).IncludeGridData(true).Ranges(ranges...).Context(ctx).Do()
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

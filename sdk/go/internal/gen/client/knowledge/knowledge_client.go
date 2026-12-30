@@ -56,6 +56,12 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
+	// DeleteKnowledgeEntryCheck remove a check from a knowledge entry.
+	DeleteKnowledgeEntryCheck(params *DeleteKnowledgeEntryCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteKnowledgeEntryCheckNoContent, error)
+
+	// DeleteKnowledgeEntryCheckContext remove a check from a knowledge entry.
+	DeleteKnowledgeEntryCheckContext(ctx context.Context, params *DeleteKnowledgeEntryCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteKnowledgeEntryCheckNoContent, error)
+
 	// GetKnowledgeAbout list knowledge about an asset.
 	GetKnowledgeAbout(params *GetKnowledgeAboutParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeAboutOK, error)
 
@@ -92,6 +98,24 @@ type ClientService interface {
 	// GetKnowledgeKindsContext list knowledge kinds.
 	GetKnowledgeKindsContext(ctx context.Context, params *GetKnowledgeKindsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeKindsOK, error)
 
+	// PostKnowledgeEntry create a knowledge entry.
+	PostKnowledgeEntry(params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error)
+
+	// PostKnowledgeEntryContext create a knowledge entry.
+	PostKnowledgeEntryContext(ctx context.Context, params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error)
+
+	// PostKnowledgeEntryAnswer answer a suggested fact.
+	PostKnowledgeEntryAnswer(params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error)
+
+	// PostKnowledgeEntryAnswerContext answer a suggested fact.
+	PostKnowledgeEntryAnswerContext(ctx context.Context, params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error)
+
+	// PostKnowledgeEntryChecks add a check to a knowledge entry.
+	PostKnowledgeEntryChecks(params *PostKnowledgeEntryChecksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryChecksCreated, error)
+
+	// PostKnowledgeEntryChecksContext add a check to a knowledge entry.
+	PostKnowledgeEntryChecksContext(ctx context.Context, params *PostKnowledgeEntryChecksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryChecksCreated, error)
+
 	// PostKnowledgeEntryReviewed mark a knowledge entry reviewed.
 	PostKnowledgeEntryReviewed(params *PostKnowledgeEntryReviewedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryReviewedOK, error)
 
@@ -111,6 +135,69 @@ type ClientService interface {
 	PutKnowledgeEntryContext(ctx context.Context, params *PutKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutKnowledgeEntryOK, error)
 
 	SetTransport(transport runtime.ContextualTransport)
+}
+
+// DeleteKnowledgeEntryCheck removes a check from a knowledge entry.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteKnowledgeEntryCheckContext] instead.
+func (a *Client) DeleteKnowledgeEntryCheck(params *DeleteKnowledgeEntryCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteKnowledgeEntryCheckNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteKnowledgeEntryCheckContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteKnowledgeEntryCheckContext removes a check from a knowledge entry.
+//
+// Do not use the deprecated [DeleteKnowledgeEntryCheckParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteKnowledgeEntryCheckContext(ctx context.Context, params *DeleteKnowledgeEntryCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteKnowledgeEntryCheckNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteKnowledgeEntryCheckParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteKnowledgeEntryCheck",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/knowledge/entries/{asset_id}/checks/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteKnowledgeEntryCheckReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteKnowledgeEntryCheckNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteKnowledgeEntryCheck: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
 }
 
 // GetKnowledgeAbout lists knowledge about an asset.
@@ -241,6 +328,8 @@ func (a *Client) GetKnowledgeCountsContext(ctx context.Context, params *GetKnowl
 
 // GetKnowledgeEntries lists knowledge entries.
 //
+// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog..
+//
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
 //
@@ -257,6 +346,8 @@ func (a *Client) GetKnowledgeEntries(params *GetKnowledgeEntriesParams, authInfo
 }
 
 // GetKnowledgeEntriesContext lists knowledge entries.
+//
+// Lists knowledge entries. What Marmot suggested and nobody has confirmed is left out, unless a person signed in to Marmot asks for it with suggested. They get what came from themselves, and what others kept if they may edit the catalog..
 //
 // Do not use the deprecated [GetKnowledgeEntriesParams.Context] with this method: it would be ignored.
 func (a *Client) GetKnowledgeEntriesContext(ctx context.Context, params *GetKnowledgeEntriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntriesOK, error) {
@@ -488,6 +579,203 @@ func (a *Client) GetKnowledgeKindsContext(ctx context.Context, params *GetKnowle
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getKnowledgeKinds: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntry creates a knowledge entry.
+//
+// Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryContext] instead.
+func (a *Client) PostKnowledgeEntry(params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryContext creates a knowledge entry.
+//
+// Makes an entry of a kind with its title, text, status, fields, links and owners, or nothing when any of it cannot be saved. It starts as a draft and the caller owns it, unless the request says otherwise. The response's asset_id is the entry's ID..
+//
+// Do not use the deprecated [PostKnowledgeEntryParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryContext(ctx context.Context, params *PostKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntry",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntry: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntryAnswer answers a suggested fact.
+//
+// Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryAnswerContext] instead.
+func (a *Client) PostKnowledgeEntryAnswer(params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryAnswerContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryAnswerContext answers a suggested fact.
+//
+// Keeps or turns down a fact Marmot suggested from what the caller said. Kept, it is in force when they may edit the catalog. Otherwise it waits, with passed_on set, for someone who may, and until then nobody else sees it. Anyone else's suggestion is not found..
+//
+// Do not use the deprecated [PostKnowledgeEntryAnswerParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryAnswerContext(ctx context.Context, params *PostKnowledgeEntryAnswerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryAnswerOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryAnswerParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntryAnswer",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries/{asset_id}/answer",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryAnswerReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryAnswerOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntryAnswer: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntryChecks adds a check to a knowledge entry.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryChecksContext] instead.
+func (a *Client) PostKnowledgeEntryChecks(params *PostKnowledgeEntryChecksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryChecksCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryChecksContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryChecksContext adds a check to a knowledge entry.
+//
+// Do not use the deprecated [PostKnowledgeEntryChecksParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryChecksContext(ctx context.Context, params *PostKnowledgeEntryChecksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryChecksCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryChecksParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntryChecks",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries/{asset_id}/checks",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryChecksReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryChecksCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntryChecks: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -4,18 +4,23 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // UIConfigResponse UI config response
 //
 // swagger:model UIConfigResponse
 type UIConfigResponse struct {
+
+	// AdminMissing is true while the first administrator has no password and nobody else is an active administrator.
+	AdminMissing bool `json:"admin_missing,omitempty"`
 
 	// allow unencrypted
 	AllowUnencrypted bool `json:"allow_unencrypted,omitempty"`
@@ -28,6 +33,20 @@ type UIConfigResponse struct {
 
 	// encryption configured
 	EncryptionConfigured bool `json:"encryption_configured,omitempty"`
+
+	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
+	SetupCommand string `json:"setup_command,omitempty"`
+
+	// SetupPage is given only while admin_missing is true. It is open when the password can be set without a link, expired when the time to do so is over, and address when it cannot be at the address of this request.
+	// Enum: ["open","expired","address"]
+	SetupPage string `json:"setup_page,omitempty"`
+
+	// SetupRequired is true when nobody at all can get in before the setup link is used.
+	SetupRequired bool `json:"setup_required,omitempty"`
+
+	// SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.
+	// Example: ["claude.ai"]
+	SignInHosts []string `json:"sign_in_hosts"`
 }
 
 // Validate validates this UI config response
@@ -35,6 +54,10 @@ func (m *UIConfigResponse) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateBanner(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateSetupPage(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -62,6 +85,51 @@ func (m *UIConfigResponse) validateBanner(formats strfmt.Registry) error {
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+var uiConfigResponseTypeSetupPagePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["open","expired","address"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		uiConfigResponseTypeSetupPagePropEnum = append(uiConfigResponseTypeSetupPagePropEnum, v)
+	}
+}
+
+const (
+
+	// UIConfigResponseSetupPageOpen captures enum value "open"
+	UIConfigResponseSetupPageOpen string = "open"
+
+	// UIConfigResponseSetupPageExpired captures enum value "expired"
+	UIConfigResponseSetupPageExpired string = "expired"
+
+	// UIConfigResponseSetupPageAddress captures enum value "address"
+	UIConfigResponseSetupPageAddress string = "address"
+)
+
+// prop value enum
+func (m *UIConfigResponse) validateSetupPageEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, uiConfigResponseTypeSetupPagePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *UIConfigResponse) validateSetupPage(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.SetupPage) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateSetupPageEnum("setup_page", "body", m.SetupPage); err != nil {
+		return err
 	}
 
 	return nil

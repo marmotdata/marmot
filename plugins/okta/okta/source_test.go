@@ -153,8 +153,8 @@ func TestDiscoverMembers(t *testing.T) {
 	assert.NotContains(t, plat, "members_truncated")
 	raw, err := json.Marshal(r.Assets)
 	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "7700 900000", "no phone number leaves the plugin")
-	assert.NotContains(t, string(raw), "1234", "no employee number leaves the plugin")
+	assert.NotContains(t, string(raw), "770000770077 900000", "no phone number leaves the plugin")
+	assert.NotContains(t, string(raw), "123400432100", "no employee number leaves the plugin")
 	assert.NotContains(t, string(raw), "never-read", "no app credential leaves the plugin")
 }
 

@@ -17,6 +17,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { encryptionConfigured, allowUnencrypted } from '#lib/stores/encryption.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
+	import { squeezed } from '#lib/mm/room.svelte.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import PluginGallery from '#components/runs/PluginGallery.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
@@ -36,9 +37,9 @@
 	// Plugins: the pipelines already connected first, then the gallery of every plugin that could be connected
 	const PAGE_SIZE = 25;
 	const STRIP = 7;
-	const canManage = auth.hasPermission('ingestion', 'manage');
+	const canManage = $derived(auth.hasPermission('ingestion', 'manage'));
 
-	type StatusFilter = 'all' | 'failed' | 'running' | 'succeeded' | 'never';
+	type StatusFilter = 'all' | 'failed' | 'mine' | 'running' | 'succeeded' | 'never';
 
 	interface Row extends Pipeline {
 		pluginName: string;
@@ -54,7 +55,10 @@
 	let loading = $state(true);
 	let loadError = $state('');
 	let search = $state('');
-	let status = $state<StatusFilter>('all');
+	// Home leads here with mine for the failed ones that are for whoever is looking to see to
+	let status = $state<StatusFilter>(
+		page.url.searchParams.get('status') === 'mine' ? 'mine' : 'all'
+	);
 	let plugins = $state<PluginInfo[]>([]);
 	let strips = $state<Record<string, StripRun[]>>({});
 	let queryOnly = $state(page.url.searchParams.get('query') === '1');
@@ -86,12 +90,30 @@
 		}))
 	);
 
-	const lastRunCell = (r: Row) => {
+	// The plugin's logo, the name and whether the operator manages it
+	const nameCell = (r: Row) =>
+		html`<mm-provider-logo
+				provider=${pluginLogo(r.plugin_id, $pluginIcons[r.plugin_id])}
+				size="16"
+				decorative
+			></mm-provider-logo
+			>&nbsp;&nbsp;${r.name}${
+				r.managed_by === 'operator'
+					? html`&nbsp;<mm-provider-logo
+								provider="kubernetes"
+								size="14"
+								title=${m.runs_operator_managed_title()}
+							></mm-provider-logo>`
+					: nothing
+			}`;
+
+	// line lays out the state and the time where they stand side by side
+	const lastRunCell = (r: Row, line = 'flex-wrap:nowrap') => {
 		if (r.running) return html`<mm-status-pill state="running" live></mm-status-pill>`;
 		if (!r.last_run_at)
 			return html`<mm-text variant="dense" tone="tertiary">${m.plugins_never_run()}</mm-text>`;
 		const state = pillState(r.last_run_status);
-		return html`<span class="mm-cluster" style="--mm-gap:var(--space-2);flex-wrap:nowrap"
+		return html`<span class="mm-cluster" style="--mm-gap:var(--space-2);${line}"
 			>${state === 'succeeded' ? nothing : html`<mm-status-pill state=${state}></mm-status-pill>`}<mm-text
 				variant="dense"
 				tone=${state === 'succeeded' ? 'default' : 'secondary'}
@@ -106,7 +128,7 @@
 				variant="caption"
 				tone="secondary"
 				title=${m.runs_operator_managed_title()}
-				style="white-space:nowrap"
+				style=${tight ? 'white-space:normal' : 'white-space:nowrap'}
 				>${m.runs_operator_managed_short()}</mm-text
 			>`;
 		if (!canManage) return nothing;
@@ -123,9 +145,11 @@
 							size="sm"
 							variant="ghost"
 							icon="play-arrow"
+							?icon-only=${tight}
+							label=${tight ? m.plugins_run_now() : nothing}
 							?disabled=${r.running || !$encryptionConfigured}
 							@click=${() => triggerPipeline(r)}
-							>${m.plugins_run_now()}</mm-button
+							>${tight ? nothing : m.plugins_run_now()}</mm-button
 						>`
 			}
 			<mm-menu-button
@@ -156,35 +180,21 @@
 		</span>`;
 	};
 
-	let columns = $derived<DataTableColumn<Row>[]>([
+	const allColumns = $derived<DataTableColumn<Row>[]>([
 		{
 			key: 'name',
 			header: m.plugins_col_pipeline(),
 			width: 240,
 			sortable: true,
 			href: (r) => resolve('/runs/[id]', { id: r.id }),
-			render: (r) =>
-				html`<mm-provider-logo
-						provider=${pluginLogo(r.plugin_id, $pluginIcons[r.plugin_id])}
-						size="16"
-						decorative
-					></mm-provider-logo
-					>&nbsp;&nbsp;${r.name}${
-						r.managed_by === 'operator'
-							? html`&nbsp;<mm-provider-logo
-										provider="kubernetes"
-										size="14"
-										title=${m.runs_operator_managed_title()}
-									></mm-provider-logo>`
-							: nothing
-					}`
+			render: nameCell
 		},
 		{
 			key: 'last_run_at',
 			header: m.plugins_stat_last_run(),
 			width: 180,
 			sortable: true,
-			render: lastRunCell
+			render: (r) => lastRunCell(r)
 		},
 		{
 			key: 'strip',
@@ -243,6 +253,48 @@
 		}
 	]);
 
+	// Beside the open Ask Marmot panel the last run stands under the name, and the rest is on the pipeline's own page, so that Run now stays in sight
+	const narrow = $derived(squeezed(760));
+	// The name and the last run need the room that the words of Run now take
+	const tight = $derived(squeezed(480));
+	// Every row has the same height, so where a state and its time may need a line each all are that tall
+	const rowHeight = $derived.by(() => {
+		if (!narrow) return undefined;
+		const states = rows.some(
+			(r) => !r.running && r.last_run_at && pillState(r.last_run_status) !== 'succeeded'
+		);
+		return states && tight ? '92px' : '64px';
+	});
+	const stacked: DataTableColumn<Row> = {
+		key: 'name',
+		header: m.plugins_col_pipeline(),
+		minWidth: 120,
+		// All the width that the actions leave
+		width: 2000,
+		type: 'custom',
+		sortable: true,
+		render: (r) =>
+			html`<span
+				style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-inline-size:0;max-inline-size:100%"
+				><a
+					class="mm-link"
+					href=${resolve('/runs/[id]', { id: r.id })}
+					style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+					>${nameCell(r)}</a
+				>${lastRunCell(r, 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2)')}</span
+			>`
+	};
+	const columns = $derived(
+		narrow
+			? [
+					stacked,
+					...allColumns
+						.filter((c) => c.key === 'actions')
+						.map((c) => (tight ? { ...c, width: 100, minWidth: 100 } : c))
+				]
+			: allColumns
+	);
+
 	let pluginsLoading = $state(true);
 
 	async function fetchPlugins() {
@@ -265,7 +317,11 @@
 				offset: String((pageNumber - 1) * PAGE_SIZE)
 			});
 			if (search.trim()) params.set('search', search.trim());
-			if (status !== 'all') params.set('status', status);
+			if (status === 'mine') {
+				params.set('status', 'failed');
+				params.set('mine', 'true');
+				params.set('enabled', 'true');
+			} else if (status !== 'all') params.set('status', status);
 			const res = await fetchApi(`/ingestion/schedules?${params}`);
 			if (!res.ok) throw new Error(m.runs_pipelines_fetch_error());
 			const data = await res.json();
@@ -518,6 +574,7 @@
 						>
 							<mm-option value="all">{m.plugins_all_statuses()}</mm-option>
 							<mm-option value="failed">{m.runs_status_failed()}</mm-option>
+							<mm-option value="mine">{m.runs_status_failed_mine()}</mm-option>
 							<mm-option value="running">{m.runs_status_running()}</mm-option>
 							<mm-option value="succeeded">{m.runs_status_succeeded()}</mm-option>
 							<mm-option value="never">{m.plugins_never_run()}</mm-option>
@@ -529,6 +586,7 @@
 						{columns}
 						{rows}
 						{loading}
+						style:--mm-row={rowHeight}
 						error={loadError}
 						sort={{ key: 'name', direction: 'ascending' }}
 						empty-heading={m.plugins_no_match_heading()}
@@ -568,6 +626,8 @@
 	pluginName={selectedRun
 		? pluginNames[pipelines.find((p) => p.id === selectedRun?.schedule_id)?.plugin_id ?? '']
 		: undefined}
+	latest={!!selectedRun && strips[selectedRun.schedule_id ?? '']?.at(-1)?.id === selectedRun.id}
+	onremoved={() => selectedRun && openRun(selectedRun.id)}
 	onclose={() => (drawerOpen = false)}
 />
 

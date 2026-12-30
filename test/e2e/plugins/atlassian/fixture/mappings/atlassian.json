@@ -1,6 +1,143 @@
 {
   "mappings": [
     {
+      "name": "who may browse ENG",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/rest/api/3/project/ENG/permissionscheme",
+        "queryParameters": {
+          "expand": {
+            "equalTo": "permissions"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "id": 10000,
+          "name": "Default software scheme",
+          "permissions": [
+            {
+              "id": 10100,
+              "holder": {
+                "type": "applicationRole"
+              },
+              "permission": "CREATE_ISSUES"
+            },
+            {
+              "id": 10101,
+              "holder": {
+                "type": "group",
+                "parameter": "engineering",
+                "value": "9b1deb4d-0001"
+              },
+              "permission": "BROWSE_PROJECTS"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "who may view DOCS",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/spaces/98301/permissions",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "250"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "id": "501",
+              "principal": {
+                "type": "user",
+                "id": "acc-ada"
+              },
+              "operation": {
+                "key": "administer",
+                "targetType": "space"
+              }
+            },
+            {
+              "id": "502",
+              "principal": {
+                "type": "group",
+                "id": "9b1deb4d-0002"
+              },
+              "operation": {
+                "key": "read",
+                "targetType": "space"
+              }
+            }
+          ],
+          "_links": {}
+        }
+      }
+    },
+    {
+      "name": "group of every Confluence user",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/rest/api/group/by-id",
+        "queryParameters": {
+          "id": {
+            "equalTo": "9b1deb4d-0002"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "type": "group",
+          "name": "confluence-users-e2e-test",
+          "id": "9b1deb4d-0002",
+          "usageType": "USERBASE_GROUP",
+          "managedBy": "ADMINS"
+        }
+      }
+    },
+    {
       "name": "projects page 1",
       "priority": 5,
       "request": {
@@ -118,7 +255,7 @@
               "projectTypeKey": "service_desk",
               "simplified": true,
               "style": "next-gen",
-              "isPrivate": true,
+              "isPrivate": false,
               "properties": {}
             }
           ]
@@ -147,7 +284,7 @@
             "equalTo": "100"
           },
           "fields": {
-            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent,security,issuerestriction"
           }
         }
       },
@@ -299,7 +436,7 @@
             "equalTo": "100"
           },
           "fields": {
-            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent,security,issuerestriction"
           }
         }
       },
@@ -485,6 +622,37 @@
                 "editui": "",
                 "tinyui": ""
               }
+            },
+            {
+              "id": "103",
+              "status": "current",
+              "title": "Board notes",
+              "spaceId": "98301",
+              "parentId": "100",
+              "parentType": "page",
+              "position": 1,
+              "authorId": "acc-board",
+              "ownerId": "acc-board",
+              "lastOwnerId": null,
+              "createdAt": "2026-03-01T10:00:00.000Z",
+              "version": {
+                "createdAt": "2026-03-01T10:00:00.000Z",
+                "message": "",
+                "number": 1,
+                "minorEdit": false,
+                "authorId": "acc-board"
+              },
+              "body": {
+                "atlas_doc_format": {
+                  "value": "{\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Board notes body\"}]}]}",
+                  "representation": "atlas_doc_format"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS/pages/103/Board+notes",
+                "editui": "",
+                "tinyui": ""
+              }
             }
           ],
           "_links": {
@@ -616,6 +784,122 @@
             }
           ],
           "_links": {}
+        }
+      }
+    },
+    {
+      "name": "DOCS pages without limits",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPathPattern": "/wiki/api/v2/pages/(100|101|102)/restriction-state",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "state": "OPEN"
+        }
+      }
+    },
+    {
+      "name": "Board notes is for some people only",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/pages/103/restriction-state",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "state": "VIEW_RESTRICTED",
+          "createdAt": "2026-03-01T10:00:00.000Z",
+          "createdBy": "acc-ada",
+          "createdByAaid": "acc-ada"
+        }
+      }
+    },
+    {
+      "name": "folder",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/folders/300",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "id": "300",
+          "type": "folder",
+          "status": "current",
+          "title": "Plans",
+          "parentId": "100",
+          "parentType": "page",
+          "position": 0,
+          "authorId": "acc-ada",
+          "ownerId": "acc-ada",
+          "createdAt": "2025-07-15T10:00:00.000Z",
+          "spaceId": "98301",
+          "_links": {
+            "webui": "/spaces/DOCS/folder/300"
+          }
+        }
+      }
+    },
+    {
+      "name": "folder without limits",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/folders/300/restriction-state",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "state": "OPEN"
         }
       }
     }

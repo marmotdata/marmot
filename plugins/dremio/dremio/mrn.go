@@ -150,9 +150,17 @@ func str(cfg map[string]any, key string) string {
 	return ""
 }
 
+// plainHost is a host as its source writes it, cleaned only when it holds more than that.
+func plainHost(host string) string {
+	if strings.ContainsAny(host, "@?;") {
+		return cleanAddress(host, false)
+	}
+	return host
+}
+
 // hostPort is the lowercase host and port a config points at, with the default port when the config has none, or "" without a host.
 func hostPort(cfg map[string]any, hostKey, portKey string, defaultPort int) string {
-	host := strings.ToLower(str(cfg, hostKey))
+	host := strings.ToLower(plainHost(str(cfg, hostKey)))
 	if host == "" {
 		return ""
 	}
@@ -223,6 +231,11 @@ func sourceConfigMetadata(cfg map[string]any) map[string]any {
 	for _, k := range sourceConfigKeys {
 		switch v := cfg[k].(type) {
 		case string:
+			if k == "nessieEndpoint" || k == "restEndpointUri" {
+				v = cleanAddress(v, true)
+			} else if k == "hostname" {
+				v = plainHost(v)
+			}
 			if v != "" && !strings.Contains(v, "$DREMIO_") {
 				out[k] = v
 			}

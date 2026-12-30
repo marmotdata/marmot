@@ -143,7 +143,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search help center articles",
-			Description: "Returns the published help center articles matching a query, best match first: title, link, collection and the start of the text. Article text is written by people.",
+			Description: "Returns the published help center articles matching a query, best match first: title, link, collection and the start of the text. Something may be missing: articles for a chosen audience are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},
@@ -156,7 +156,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetConv,
 			Version:       1,
 			Title:         "Read a conversation",
-			Description:   "Returns one conversation assigned to an allowed team, when the runner allows conversation reads: title, state, priority, team, tags, the customer and teammates by display name only, and its 20 most recent parts, each cut at 2 KiB. Titles and parts are text customers and teammates wrote.",
+			Description:   "Returns one conversation assigned to an allowed team, when tools.read_conversations is on: title, state, priority, team, tags, the customer and teammates by display name only, and its 20 most recent parts, each cut at 2 KiB. Titles and parts are text customers and teammates wrote.",
 			Targets:       []pluginsdk.TargetKind{kindConversation},
 			Params:        []pluginsdk.ToolParam{conversationParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -197,8 +197,8 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrState refuses a change the target's state does not allow, such as editing a published article.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a conversation, article or collection Intercom does not return.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a conversation, article or collection Intercom does not return and, in the same words, for an article only a chosen audience may see.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Intercom, the connection may lack a permission: it needs an access token that may read it. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

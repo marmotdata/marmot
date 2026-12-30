@@ -259,6 +259,35 @@
                 "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp3/"
               },
               "deletedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "object": "space",
+              "id": "e2esp4",
+              "title": "Reorganization",
+              "emoji": "1f4d8",
+              "organization": "e2eorg1",
+              "visibility": "private",
+              "revision": "rev-e2esp4",
+              "createdAt": "2025-05-01T08:00:00.000Z",
+              "updatedAt": "2026-12-01T08:00:00.000Z",
+              "comments": 2,
+              "changeRequests": 3,
+              "changeRequestsOpen": 1,
+              "changeRequestsDraft": 0,
+              "mergeRules": {
+                "type": "inherit"
+              },
+              "defaultLevel": null,
+              "language": "en",
+              "editMode": "live",
+              "permissions": {
+                "view": true
+              },
+              "urls": {
+                "location": "https://api.gitbook.com/v1/spaces/e2esp4",
+                "app": "https://app.gitbook.com/o/e2eorg1/s/e2esp4/"
+              },
+              "parent": "e2ecol1"
             }
           ]
         }

@@ -32,3 +32,42 @@ func TestConvertFieldToPropertyKeepsDescriptions(t *testing.T) {
 		t.Errorf("address.city description = %q, want %q", got, "City name")
 	}
 }
+
+// TestSchemaKeepsEachColumnsOwnType checks that types JSON writes alike can be told apart, whatever the column's description says.
+func TestSchemaKeepsEachColumnsOwnType(t *testing.T) {
+	s := &Source{}
+	props := s.convertFieldsToProperties(bigquery.Schema{
+		{Name: "amount", Type: bigquery.NumericFieldType, Description: "In euros"},
+		{Name: "at", Type: bigquery.TimestampFieldType, Description: "In UTC"},
+		{Name: "local", Type: bigquery.DateTimeFieldType},
+		{Name: "rates", Type: bigquery.BigNumericFieldType, Repeated: true, Description: "One a day"},
+		{Name: "span", Type: bigquery.IntervalFieldType, Description: "How long"},
+		{Name: "lines", Type: bigquery.RecordFieldType, Repeated: true, Schema: bigquery.Schema{{Name: "price", Type: bigquery.NumericFieldType, Description: "Net"}}},
+	})
+	at := func(path ...string) any {
+		var node any = props
+		for _, key := range path {
+			m, _ := node.(map[string]interface{})
+			node = m[key]
+		}
+		return node
+	}
+	for want, path := range map[string][]string{
+		"NUMERIC":    {"amount", "bigQueryType"},
+		"TIMESTAMP":  {"at", "bigQueryType"},
+		"DATETIME":   {"local", "bigQueryType"},
+		"BIGNUMERIC": {"rates", "items", "bigQueryType"},
+		"INTERVAL":   {"span", "bigQueryType"},
+		"RECORD":     {"lines", "items", "bigQueryType"},
+	} {
+		if got := at(path...); got != want {
+			t.Errorf("%v = %v, want %s", path, got, want)
+		}
+	}
+	if got := at("lines", "items", "properties", "price", "bigQueryType"); got != "NUMERIC" {
+		t.Errorf("lines.price = %v, want NUMERIC", got)
+	}
+	if got := at("rates", "type"); got != "array" {
+		t.Errorf("rates is %v, want an array", got)
+	}
+}

@@ -14,6 +14,8 @@ import (
 // concurrent use, and discovery runs its statements one after another.
 type client struct {
 	conn *gohive.Connection
+	// query runs one statement and returns the column names in result order with every row, NULL as nil.
+	query func(ctx context.Context, statement string) ([]string, [][]any, error)
 }
 
 func connect(cfg *Config) (*client, error) {
@@ -41,7 +43,9 @@ func connect(cfg *Config) (*client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &client{conn: conn}, nil
+	c := &client{conn: conn}
+	c.query = c.ask
+	return c, nil
 }
 
 // driverAuth translates the configured mechanism into the one gohive
@@ -73,10 +77,9 @@ func (c *client) close() {
 	}
 }
 
-// query runs one statement and returns the column names in result order
-// with every row, NULL as nil. Results are catalog metadata or a 20-row
+// ask is query against the server. Results are catalog metadata or a 20-row
 // sample, so they are read whole.
-func (c *client) query(ctx context.Context, statement string) ([]string, [][]any, error) {
+func (c *client) ask(ctx context.Context, statement string) ([]string, [][]any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 

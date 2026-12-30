@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,6 +19,8 @@ import (
 	v1 "github.com/marmotdata/marmot/internal/api/v1"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/integrations/chatops"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/staticfiles"
@@ -47,6 +51,67 @@ var runCmd = &cobra.Command{
 	},
 }
 
+const (
+	// drainRequests is how long requests under way may take to finish when the server stops.
+	drainRequests = 5 * time.Second
+	// stopServices bounds stopping everything else. The local runner comes first and gives a running tool ten seconds.
+	stopServices = 18 * time.Second
+	// closeDatabaseTimeout bounds waiting for the last connections in use.
+	closeDatabaseTimeout = 2 * time.Second
+)
+
+// serveUntil runs srv with listen until ctx ends, then lets requests finish, runs stop and returns. A server that fails to listen returns its error after stop, so nothing it started is left behind.
+func serveUntil(ctx context.Context, srv *http.Server, listen func() error, stop func()) error {
+	failed := make(chan error, 1)
+	// Unguarded: net/http ends the panics of its requests, and without the listener there is no server
+	go func() { failed <- listen() }()
+	var err error
+	select {
+	case err = <-failed:
+	case <-ctx.Done():
+		log.Info().Msg("Stopping Marmot")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), drainRequests)
+		defer cancel()
+		if serr := srv.Shutdown(shutdownCtx); serr != nil {
+			// Streams such as the console's live updates never finish by themselves.
+			_ = srv.Close()
+		}
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); stop() }()
+	select {
+	case <-done:
+	case <-time.After(stopServices):
+		log.Warn().Msg("Something was still stopping when the time ran out; leaving it")
+	}
+	return err
+}
+
+// closeDatabase closes the pool, without waiting for ever for a connection something left in use.
+func closeDatabase(db *pgxpool.Pool) {
+	done := make(chan struct{})
+	// Unguarded: the server is ending and this is the last it does
+	go func() { defer close(done); db.Close() }()
+	select {
+	case <-done:
+	case <-time.After(closeDatabaseTimeout):
+	}
+}
+
+// keepKeysFromPlugins has the named variables, which hold models' API keys and chat bots' tokens, left out of what plugins and the local runner are started with. It says so once, since a plugin may have been signing in with one of them. Only a variable that is set is named, because someone may have written the key itself where its name belongs.
+func keepKeysFromPlugins(names []string) {
+	plugin.KeepFromPlugins(names)
+	var set []string
+	for _, name := range names {
+		if os.Getenv(name) != "" && !strings.HasPrefix(name, "MARMOT_") {
+			set = append(set, name)
+		}
+	}
+	if len(set) > 0 {
+		log.Info().Strs("variables", set).Msg("Plugins are not given these environment variables, which hold API keys of models or tokens of chat bots. A plugin that signed in with one needs a credential of its own in its pipeline's configuration")
+	}
+}
+
 func runMarmot(_ *cobra.Command) error {
 	cfg, err := config.Load(cfgFile)
 	if err != nil {
@@ -63,6 +128,16 @@ func runMarmot(_ *cobra.Command) error {
 		log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stdout})
 	}
 
+	keepKeysFromPlugins(append(cfg.Models.APIKeyEnvNames(), cfg.Chat.TokenEnvNames()...))
+	configModels, err := modelconn.FromConfig(cfg.Models)
+	if err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
+	chatBots, err := chatops.FromConfig(cfg.Chat, v1.ChatPlatforms()...)
+	if err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
+
 	println("Starting Marmot...")
 	ctx := context.Background()
 
@@ -70,7 +145,14 @@ func runMarmot(_ *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("Failed to initialize database: %v", err)
 	}
-	defer db.Close()
+	defer closeDatabase(db)
+	defer plugin.EndPlugins()
+	if err := useEncryptionKeyFile(ctx, cfg, db); err != nil {
+		return err
+	}
+	if err := prepareSetup(ctx, cfg, db); err != nil {
+		return err
+	}
 
 	// Telemetry
 	if cfg.Telemetry.Enabled {
@@ -100,6 +182,9 @@ func runMarmot(_ *cobra.Command) error {
 	plugin.SetHostVersion(Version)
 	mcp.Version = Version
 	server := v1.New(cfg, db, lookupsRecorder)
+	if err := server.ModelConnections().UseConfig(ctx, configModels); err != nil {
+		return err
+	}
 	server.RegisterRoutes(mux)
 
 	communityPlugins := server.CommunityPlugins()
@@ -118,6 +203,7 @@ func runMarmot(_ *cobra.Command) error {
 		},
 	}
 	collector := telemetry.NewCollector(db, telemetryCfg, lookupsStore)
+	// Unguarded: Run ends its own panics
 	go collector.Run(ctx)
 	if lookupsFlusher != nil {
 		defer lookupsFlusher.Stop()
@@ -125,6 +211,7 @@ func runMarmot(_ *cobra.Command) error {
 
 	if cfg.Metrics.Enabled {
 		metricsMux := newMetricsMux(cfg)
+		// Unguarded: net/http ends the panics of its requests
 		go func() {
 			metricsAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Metrics.Port)
 			log.Info().Str("address", metricsAddr).Bool("pprof", cfg.Metrics.Pprof.Enabled).Msg("Metrics server started")
@@ -151,10 +238,21 @@ func runMarmot(_ *cobra.Command) error {
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
+	// Until here a signal ends the process as it always does. From here the first stops the server cleanly; the handler is then removed, so a second one ends the process at once.
+	stopCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	// Unguarded: it only cancels a context
+	context.AfterFunc(stopCtx, stopSignals)
+	// Unguarded: the server is ending
+	context.AfterFunc(stopCtx, server.StopRuns)
+	server.StartAgents()
+	server.StartChat(chatBots)
+	server.StartLocalRunner()
 
 	if cfg.Server.TLS != nil {
 		tlsCfg, err := cfg.Server.TLS.ToServerTLSConfig()
 		if err != nil {
+			server.LocalRunner().Stop()
 			return fmt.Errorf("configuring server TLS: %w", err)
 		}
 
@@ -169,7 +267,7 @@ func runMarmot(_ *cobra.Command) error {
 			TLSConfig:         tlsCfg,
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		return srv.ListenAndServeTLS("", "")
+		return serveUntil(stopCtx, srv, func() error { return srv.ListenAndServeTLS("", "") }, server.Stop)
 	}
 
 	log.Info().
@@ -182,7 +280,7 @@ func runMarmot(_ *cobra.Command) error {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	return srv.ListenAndServe()
+	return serveUntil(stopCtx, srv, srv.ListenAndServe, server.Stop)
 }
 
 // newMainHandler adds the console to a mux that already holds the API routes and wraps it in the server's middleware; it never mounts pprof, which is only served on the metrics port.
@@ -191,7 +289,7 @@ func newMainHandler(mux *http.ServeMux, cfg *config.Config) (http.Handler, error
 	if err := staticHandler.SetupRoutes(mux); err != nil {
 		return nil, fmt.Errorf("failed to setup static file handler: %w", err)
 	}
-	return securityHeaders(common.LimitRequestBodies(apiPaths(mux), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
+	return securityHeaders(common.LimitRequestBodies(apiPaths(common.AnswerFaults(mux)), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
 }
 
 // bodyLimits holds every route to server.max_request_body_bytes and server.request_body_timeout except an ingestion run's batch, which carries everything the run found in one request and so has server.max_ingest_body_bytes and server.ingest_body_timeout.
@@ -283,6 +381,12 @@ func securityHeaders(next http.Handler, custom map[string]string) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
+		// The page of a link for people outside Marmot is for whoever has the link, not for search engines
+		if strings.TrimSuffix(r.URL.Path, "/") == "/p" {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+		}
+
 		for key, value := range custom {
 			w.Header().Set(key, value)
 		}
@@ -300,20 +404,34 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 	poolConfig.MaxConns = safeInt32(cfg.Database.MaxConns)
 	poolConfig.MinConns = safeInt32(cfg.Database.IdleConns)
 	poolConfig.MaxConnLifetime = time.Duration(cfg.Database.ConnLifetime) * time.Minute
+	poolConfig.ConnConfig.OnNotice = postgres.LogNotice
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, fmt.Errorf("creating connection pool: %w", err)
 	}
 
-	if err := waitForDatabase(ctx, pool); err != nil {
+	if err := waitForDatabase(ctx, pool, cfg.Database.PasswordFile); err != nil {
 		pool.Close()
 		return nil, err
 	}
 
 	setup := postgres.NewSetup(pool)
+	given, hash := firstPassword(cfg)
+	used := false
+	if hash != nil {
+		setup.WithFirstPassword(func() (string, error) { used = true; return hash() })
+	} else if cfg.SetupLinks() {
+		setup.WithoutFirstPassword()
+	}
 	if err := setup.Initialize(ctx); err != nil {
 		return nil, fmt.Errorf("initializing database: %w", err)
+	}
+	if hash != nil && !used {
+		if err := setGivenPassword(ctx, pool, given, hash); err != nil {
+			pool.Close()
+			return nil, err
+		}
 	}
 
 	return pool, nil
@@ -324,6 +442,8 @@ const (
 	databaseWaitTimeout = 2 * time.Minute
 	// pgCannotConnectNow is the SQLSTATE of a server still starting up.
 	pgCannotConnectNow = "57P03"
+	// pgInvalidPassword is the SQLSTATE of a refused password.
+	pgInvalidPassword = "28P01"
 )
 
 // waitForDatabase pings until the database answers. When Marmot and Postgres
@@ -332,7 +452,7 @@ const (
 // is up; attempts a second apart connect within a second of it. An
 // error the server reports, a wrong password or a missing database, will not
 // fix itself and fails at once, except that the server is still starting.
-func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
+func waitForDatabase(ctx context.Context, pool *pgxpool.Pool, passwordFile string) error {
 	ctx, cancel := context.WithTimeout(ctx, databaseWaitTimeout)
 	defer cancel()
 	for attempt := 1; ; attempt++ {
@@ -345,6 +465,9 @@ func waitForDatabase(ctx context.Context, pool *pgxpool.Pool) error {
 			return nil
 		}
 		var pgErr *pgconn.PgError
+		if passwordFile != "" && errors.As(err, &pgErr) && pgErr.Code == pgInvalidPassword {
+			return fmt.Errorf("the database refused the password in %s: put the password it was set up with in that file, or change the database's own password to the one in it: %w", passwordFile, err)
+		}
 		if errors.As(err, &pgErr) && pgErr.Code != pgCannotConnectNow {
 			return fmt.Errorf("pinging database: %w", err)
 		}

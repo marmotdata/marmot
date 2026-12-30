@@ -29,7 +29,10 @@
 
 	// What it is for comes from the URL, so only a known kind gets words and the name is only ever text
 	const purposeWords = new Map<string, (name: string) => string>([
-		['password', () => m.step_up_for_password()]
+		['password', () => m.step_up_for_password()],
+		['chat_token', () => m.step_up_for_chat_token()],
+		['chat_link', () => m.step_up_for_chat_link()],
+		['approve', (name) => (name ? m.assistant_confirm_approve({ name }) : '')]
 	]);
 
 	const params = page.url.searchParams;
@@ -314,6 +317,18 @@
 	}
 	.block {
 		display: flex;
+	}
+	/* The provider's name is the operator's own and may be long */
+	.block::part(button) {
+		block-size: auto;
+		min-block-size: var(--mm-control, var(--control-h));
+		padding-block: var(--space-2);
+		line-height: 1.3;
+		white-space: normal;
+	}
+	.block::part(label) {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
 	}
 	.divider {
 		display: grid;

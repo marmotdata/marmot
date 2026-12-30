@@ -15,6 +15,7 @@ func TestReadOnlyStatement(t *testing.T) {
 	allowed := map[string]string{
 		"SELECT 1":                                       "SELECT 1",
 		"  select * from t;  ":                           "select * from t",
+		"SELECT 1;;":                                     "SELECT 1",
 		"WITH x AS (SELECT 1) SELECT * FROM x":           "WITH x AS (SELECT 1) SELECT * FROM x",
 		"(SELECT 1) UNION ALL (SELECT 2)":                "(SELECT 1) UNION ALL (SELECT 2)",
 		"-- note\nSELECT 'a;b' AS \"drop\"":              "-- note\nSELECT 'a;b' AS \"drop\"",
@@ -31,7 +32,7 @@ func TestReadOnlyStatement(t *testing.T) {
 		"", "DELETE FROM t", "SELECT 1; DROP TABLE t", "INSERT INTO t SELECT 1", "CALL p()",
 		"WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x", "SELECT SYSTEM$CANCEL_ALL_QUERIES(1)",
 		"SELECT 'open", "SELECT /* open", "SHOW TABLES", "CREATE TABLE t AS SELECT 1",
-		"SELECT * FROM t; ", "SELECT 1;;", "EXECUTE IMMEDIATE 'DROP TABLE T'", "GRANT SELECT ON t TO ROLE r",
+		"SELECT * FROM t; ", "SELECT 1;;SELECT 2", "EXECUTE IMMEDIATE 'DROP TABLE T'", "GRANT SELECT ON t TO ROLE r",
 	}
 	for _, in := range refused {
 		_, err := readOnlyStatement(in)
@@ -43,7 +44,7 @@ func TestReadOnlyStatement(t *testing.T) {
 	}
 }
 
-const explainJSON = `{"GlobalStats":{"partitionsTotal":2},"Operations":[[{"id":0,"operation":"Result","expressions":["O.ID"]},{"id":1,"parent":0,"operation":"InnerJoin"},{"id":2,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.ORDERS"]},{"id":3,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.\"Big Orders\""]}]]}`
+const explainJSON = `{"GlobalStats":{"partitionsTotal":2,"partitionsAssigned":2,"bytesAssigned":1024},"Operations":[[{"id":0,"operation":"Result","expressions":["O.ID"]},{"id":1,"parent":0,"operation":"InnerJoin"},{"id":2,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.ORDERS"]},{"id":3,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.\"Big Orders\""]}]]}`
 
 func TestPlanQueryMapsObjectsToMRNs(t *testing.T) {
 	f := newFake(t)
@@ -62,6 +63,7 @@ func TestPlanQueryMapsObjectsToMRNs(t *testing.T) {
 	plan, err := testSource().PlanQuery(context.Background(), f.config(map[string]any{"zone": "prod"}), pluginsdk.QueryRequest{Statement: "SELECT o.id FROM shop.sales.orders o JOIN shop.sales.\"Big Orders\" b ON b.id = o.id"})
 	require.NoError(t, err)
 	assert.False(t, plan.Incomplete)
+	assert.Equal(t, int64(1024), plan.EstimatedBytes)
 	assert.Equal(t, []string{"mrn://asset/table/snowflake@prod/shop.sales.orders", "mrn://asset/view/snowflake@prod/shop.sales.big-orders"}, plan.ReferencedMRNs)
 	reqs := f.requests()
 	assert.True(t, strings.HasPrefix(reqs[0].SQL, "/* marmot:explain */ EXPLAIN USING JSON SELECT o.id"))
@@ -73,6 +75,7 @@ func TestPlanQueryMarksUnknownOperationsIncomplete(t *testing.T) {
 	plan, err := testSource().PlanQuery(context.Background(), f.config(nil), pluginsdk.QueryRequest{Statement: "SELECT ext(1)"})
 	require.NoError(t, err)
 	assert.True(t, plan.Incomplete)
+	assert.Zero(t, plan.EstimatedBytes, "a plan that doesn't say how much leaves it unknown")
 }
 
 func TestPlanQueryRefusesWrites(t *testing.T) {
@@ -132,4 +135,25 @@ func TestFetchSampleData(t *testing.T) {
 
 	_, _, err = testSource().FetchSampleData(context.Background(), f.config(nil), &pluginsdk.Asset{Type: typeTask})
 	assert.Error(t, err)
+}
+
+func TestReadOnlyStatementRefusesACommentThatMayEndEarlier(t *testing.T) {
+	_, err := readOnlyStatement("SELECT 1 --'\r, 2 AS b --'")
+	assert.ErrorIs(t, err, errReadOnly)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\nFROM t")
+	assert.NoError(t, err)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\n; DROP TABLE t")
+	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestReadOnlyStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool {
+		_, err := readOnlyStatement(statement)
+		return err != nil
+	}
+	refusesEveryVariation(t, syntax, refused, "select {system$abort_session} ( # )", "select 'it\\'s' , \"x'y\" , $$'$$ , {system$wait} ( # )", "select # ; drop table t", "with a as ( select # ) insert into t select * from a", "select # ->> drop table t", "call p ( )", "create table t as select #", "delete from t")
+	for _, s := range []string{"SELECT 1 AS a$$, 2 AS b$$ ; DROP TABLE t", "SELECT 1 /* /* */ ' */ ; DROP TABLE t --'"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, "SELECT /* see /data/*.csv */ 1", `SELECT "it's", 'it\'s', $$it's$$, a$$b, v:a.b[0]::STRING, $1 FROM @stage/x // it's one`, "SELECT * FROM t QUALIFY ROW_NUMBER() OVER (ORDER BY a) = 1")
 }

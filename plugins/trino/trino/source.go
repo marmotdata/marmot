@@ -6,21 +6,25 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
-	_ "github.com/trinodb/trino-go-client/trino"
+	trinoclient "github.com/trinodb/trino-go-client/trino"
 )
 
 // Meta describes the plugin to the Marmot host.
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "trino",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Trino",
 		Description:   "Discover catalogs, schemas, and tables from Trino clusters",
 		Icon:          "trino",
@@ -50,7 +54,7 @@ type Config struct {
 	Host        string `json:"host" validate:"required" description:"Trino coordinator hostname"`
 	Port        int    `json:"port" validate:"omitempty,min=1,max=65535" description:"Trino coordinator port; left empty it is 8443 with secure on and 8080 with secure off"`
 	User        string `json:"user" validate:"required" description:"Username for authentication"`
-	Password    string `json:"password,omitempty" sensitive:"true" description:"Password (requires HTTPS)"`
+	Password    string `json:"password,omitempty" sensitive:"true" description:"Password; it is sent over HTTPS only, so it needs secure on"`
 	Secure      bool   `json:"secure,omitempty" group:"Authentication" default:"true" description:"Use HTTPS"`
 	SSLCertPath string `json:"ssl_cert_path,omitempty" group:"Authentication" label:"SSL Cert Path" description:"Path to TLS certificate file"`
 	AccessToken string `json:"access_token,omitempty" group:"Authentication" sensitive:"true" description:"JWT bearer token"`
@@ -150,6 +154,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
+	if strings.ContainsAny(config.Host, "/@?#") {
+		return nil, errors.New("host must be a host name or IP address: turn secure on for HTTPS, and the login goes in user and password")
+	}
 
 	return config, nil
 }
@@ -180,6 +187,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	log.Debug().Int("count", len(catalogs)).Msg("Discovered catalogs")
 
+	var unread []unreadPart
+	// withoutColumns are the tables whose columns could not be read, without which the SQL of a view doesn't tell that it reads them.
+	var notRead, withoutColumns []pluginsdk.NotRead
 	for _, catalogName := range catalogs {
 		connector := s.catalogConnectors[catalogName]
 		if reason := s.config.unmappedReason(catalogName, connector); reason != "" {
@@ -196,6 +206,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		schemas, err := s.discoverSchemas(ctx, catalogName)
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalogName).Msg("Failed to discover schemas")
+			unread = append(unread, unreadPart{catalogName, "the catalog " + catalogName, whyUnread(err)})
 			continue
 		}
 
@@ -205,17 +216,23 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			tableAssets, err := s.discoverTables(ctx, catalogName, schemaName, connector)
 			if err != nil {
 				log.Warn().Err(err).Str("catalog", catalogName).Str("schema", schemaName).Msg("Failed to discover tables")
+				unread = append(unread, unreadPart{catalogName, "the schema " + catalogName + "." + schemaName, whyUnread(err)})
 				continue
 			}
 
 			log.Debug().Str("catalog", catalogName).Str("schema", schemaName).Int("count", len(tableAssets)).Msg("Discovered tables")
 
 			if s.config.IncludeColumns && len(tableAssets) > 0 {
-				s.attachColumns(ctx, catalogName, schemaName, tableAssets)
+				if err := s.attachColumns(ctx, catalogName, schemaName, tableAssets); err != nil {
+					log.Warn().Err(err).Str("catalog", catalogName).Str("schema", schemaName).Msg("Failed to query columns")
+					for _, assetType := range []string{"Table", "View"} {
+						withoutColumns = append(withoutColumns, linksNotRead(tableAssets, assetType, "columns of the schema "+catalogName+"."+schemaName)...)
+					}
+				}
 			}
 
 			s.attachDDL(ctx, catalogName, schemaName, tableAssets)
-			s.collectViewDefinitions(ctx, catalogName, schemaName, tableAssets, viewSQL)
+			notRead = append(notRead, s.collectViewDefinitions(ctx, catalogName, schemaName, tableAssets, viewSQL)...)
 
 			// Catalog -> Table/View lineage
 			if s.config.IncludeCatalogs {
@@ -237,6 +254,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	// Views can read tables in other catalogs, so they are parsed once
 	// every catalog is in.
 	lineages = append(lineages, viewLineage(ctx, assets, viewSQL)...)
+	if len(viewSQL) > 0 {
+		notRead = append(notRead, withoutColumns...)
+	}
 
 	if s.config.IncludeStats {
 		s.collectStats(ctx, assets)
@@ -249,6 +269,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:  assets,
 		Lineage: lineages,
+		NotRead: append(s.notReadParts(unread), notRead...),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: trinoProvider,
 			Host:     fmt.Sprintf("%s:%d", strings.ToLower(s.config.Host), s.config.Port),
@@ -268,36 +289,42 @@ func (s *Source) initConnection(ctx context.Context) error {
 	return nil
 }
 
+// driverConfig holds the connection settings, which go to the driver as they are and not as a string.
+func (c *Config) driverConfig() *trinoclient.Config {
+	server := url.URL{
+		Scheme: "http",
+		User:   url.User(c.User),
+		Host:   net.JoinHostPort(strings.Trim(c.Host, "[]"), strconv.Itoa(c.Port)),
+	}
+	if c.Secure {
+		server.Scheme = "https"
+		// Trino takes a password over HTTPS only, and an access token signs in instead of one
+		if c.Password != "" && c.AccessToken == "" {
+			server.User = url.UserPassword(c.User, c.Password)
+		}
+	}
+	return &trinoclient.Config{
+		ServerURI:   server.String(),
+		SSLCertPath: c.SSLCertPath,
+		AccessToken: c.AccessToken,
+	}
+}
+
 // openDB opens and pings a Trino connection for the given config.
 func openDB(ctx context.Context, config *Config) (*sql.DB, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	scheme := "http"
-	if config.Secure {
-		scheme = "https"
+	unsent := ""
+	if config.Password != "" && !config.Secure {
+		unsent = "the password isn't sent, as Trino takes one over HTTPS only; turn secure on to sign in with it"
+		log.Warn().Msg(unsent)
 	}
-
-	dsn := fmt.Sprintf("%s://%s@%s:%d", scheme, config.User, config.Host, config.Port)
-
-	params := []string{}
-	if config.SSLCertPath != "" {
-		params = append(params, "SSLCertPath="+config.SSLCertPath)
-	}
-	if config.AccessToken != "" {
-		params = append(params, "accessToken="+config.AccessToken)
-	}
-	if config.Password != "" {
-		params = append(params, "custom_auth="+config.User+":"+config.Password)
-	}
-	if len(params) > 0 {
-		dsn += "?" + strings.Join(params, "&")
-	}
-
-	db, err := sql.Open("trino", dsn)
+	connector, err := trinoclient.NewConnector(config.driverConfig())
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
+	db := sql.OpenDB(connector)
 
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(1)
@@ -306,6 +333,9 @@ func openDB(ctx context.Context, config *Config) (*sql.DB, error) {
 
 	if err := db.PingContext(timeoutCtx); err != nil {
 		db.Close()
+		if unsent != "" {
+			return nil, fmt.Errorf("pinging Trino: %w (%s)", err, unsent)
+		}
 		return nil, fmt.Errorf("pinging Trino: %w", err)
 	}
 
@@ -339,8 +369,7 @@ func (s *Source) discoverCatalogs(ctx context.Context) ([]string, error) {
 	for rows.Next() {
 		var name, connector string
 		if err := rows.Scan(&name, &connector); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan catalog row")
-			continue
+			return nil, fmt.Errorf("reading a catalog: %w", err)
 		}
 
 		if s.config.Catalog != "" && name != s.config.Catalog {
@@ -397,8 +426,7 @@ func (s *Source) discoverSchemas(ctx context.Context, catalog string) ([]string,
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to scan schema row")
-			continue
+			return nil, fmt.Errorf("reading a schema: %w", err)
 		}
 		schemas = append(schemas, name)
 	}
@@ -430,8 +458,7 @@ func (s *Source) discoverTables(ctx context.Context, catalog, schema, connector 
 	for rows.Next() {
 		var tableName, tableType string
 		if err := rows.Scan(&tableName, &tableType); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Str("schema", schema).Msg("Failed to scan table row")
-			continue
+			return nil, fmt.Errorf("reading a table: %w", err)
 		}
 
 		a := s.createTableAsset(catalog, schema, tableName, tableType, connector)
@@ -445,7 +472,7 @@ func (s *Source) discoverTables(ctx context.Context, catalog, schema, connector 
 	return assets, nil
 }
 
-func (s *Source) attachColumns(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset) {
+func (s *Source) attachColumns(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset) error {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -460,8 +487,7 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
-		log.Warn().Err(err).Str("catalog", catalog).Str("schema", schema).Msg("Failed to query columns")
-		return
+		return err
 	}
 	defer rows.Close()
 
@@ -483,10 +509,6 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 		columnMap[tableName] = append(columnMap[tableName], col)
 	}
 
-	if err := rows.Err(); err != nil {
-		log.Warn().Err(err).Msg("Error iterating column rows")
-	}
-
 	for i := range assets {
 		tName, ok := assets[i].Metadata["table_name"].(string)
 		if !ok {
@@ -504,6 +526,7 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 			assets[i].Schema["columns"] = string(jsonBytes)
 		}
 	}
+	return rows.Err()
 }
 
 func (s *Source) attachTableComments(ctx context.Context, catalog string, assets []pluginsdk.Asset) {

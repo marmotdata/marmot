@@ -14,8 +14,10 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -50,13 +52,25 @@ type Scheduler struct {
 
 	schedulerTask *background.SingletonTask
 
+	// running holds the ids of the runs this server is at. It never takes one of them for abandoned, however late it is to renew it.
+	running sync.Map
+
 	// workerID names this server on the runs it claims, which the run page shows as the worker.
 	workerID string
 
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	// ctx ends once Stop is called, and with it every run that is not writing to the catalog yet. writing ends when one that is has had its time.
+	ctx           context.Context
+	cancel        context.CancelFunc
+	writing       context.Context
+	cancelWriting context.CancelFunc
+	finishWriting time.Duration
+	wg            sync.WaitGroup
+	workers       sync.WaitGroup
+	stopOnce      sync.Once
 }
+
+// finishWriting is how long a run that is writing may take to finish once the server is told to stop. Docker kills a container after ten seconds, and the rest of the server stops in what is left.
+const finishWriting = 7 * time.Second
 
 type SchedulerConfig struct {
 	MaxWorkers        int
@@ -136,6 +150,7 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		workerID:          schedulerWorkerID(),
 		jobQueue:          make(chan *JobRun, 100),
 		semaphore:         make(chan struct{}, maxWorkers),
+		finishWriting:     finishWriting,
 	}
 }
 
@@ -150,6 +165,7 @@ func schedulerWorkerID() string {
 
 func (s *Scheduler) Start(ctx context.Context) error {
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.writing, s.cancelWriting = context.WithCancel(context.WithoutCancel(ctx))
 
 	if !s.loadState.Ready() {
 		log.Info().Msg("Scheduler waiting for plugin loading to complete before dispatching jobs")
@@ -200,16 +216,39 @@ func (s *Scheduler) Start(ctx context.Context) error {
 	return nil
 }
 
-func (s *Scheduler) Stop() {
+// Stop stops the scheduler and ends the runs this server is at, so that the pipelines can run again at once. One that is writing to the catalog gets finishWriting to finish. Calling it again waits for the first call.
+func (s *Scheduler) Stop() { s.stopOnce.Do(s.stop) }
+
+func (s *Scheduler) stop() {
+	if s.cancel == nil {
+		return
+	}
 	log.Info().Msg("Stopping ingestion scheduler...")
 
-	if s.cancel != nil {
-		s.cancel()
+	s.cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.schedulerTask.Stop()
+		s.wg.Wait()
+		s.workers.Wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(s.finishWriting):
 	}
-
-	s.schedulerTask.Stop()
-	close(s.jobQueue)
-	s.wg.Wait()
+	s.cancelWriting()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		// Whatever does not listen goes with the process, and its runs are ended for it.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		s.running.Range(func(id, _ any) bool {
+			s.endRun(ctx, id.(string), stoppedRun)
+			return true
+		})
+	}
 
 	log.Info().Msg("Ingestion scheduler stopped")
 }
@@ -224,22 +263,21 @@ func (s *Scheduler) jobDispatcher() {
 				return
 			}
 
-			s.semaphore <- struct{}{}
+			select {
+			case s.semaphore <- struct{}{}:
+			case <-s.ctx.Done():
+				return
+			}
 			s.activeWorkers.Add(1)
 
+			s.workers.Add(1)
 			go func(j *JobRun) {
+				defer s.workers.Done()
 				defer func() {
-					if r := recover(); r != nil {
-						log.Error().
-							Interface("panic", r).
-							Str("run_id", j.ID).
-							Msg("Worker panic recovered")
-						errorMsg := fmt.Sprintf("Worker panic: %v", r)
-						_ = s.service.CompleteJobRun(context.Background(), j.ID, false, &errorMsg, 0, 0, 0, 0, 0)
-					}
 					<-s.semaphore
 					s.activeWorkers.Add(-1)
 				}()
+				defer fault.Caught(fault.About{"run_id": j.ID}, "A pipeline run failed", func() { s.endRun(context.Background(), j.ID, fault.Err.Error()) })
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets)
 				worker.versions = s.pluginVersions
@@ -247,6 +285,11 @@ func (s *Scheduler) jobDispatcher() {
 				worker.identity = s.identity
 				worker.connections = s.connections
 				worker.id = s.workerID
+				worker.running = &s.running
+				worker.writing = s.writing
+				worker.endStopped = func(id string) { s.endRun(context.Background(), id, stoppedRun) }
+				// Four may fail before another server takes the run for abandoned.
+				worker.renewInterval = s.leaseExpiry / 5
 				if err := worker.executeJob(s.ctx, j); err != nil {
 					log.Error().
 						Err(err).
@@ -255,6 +298,21 @@ func (s *Scheduler) jobDispatcher() {
 				}
 			}(job)
 		}
+	}
+}
+
+// endPluginRun ends the plugin run of a job whose worker no longer can, if it had started one.
+func (s *Scheduler) endPluginRun(ctx context.Context, jobRunID string, status plugin.RunStatus, errorMsg string) {
+	job, err := s.service.GetJobRun(ctx, jobRunID)
+	if err != nil || job.PluginRunID == nil {
+		return
+	}
+	run, err := s.runsService.GetRun(ctx, *job.PluginRunID)
+	if err != nil || run.Status != plugin.StatusRunning {
+		return
+	}
+	if err := s.runsService.CompleteRun(ctx, run.RunID, status, nil, errorMsg); err != nil {
+		log.Warn().Err(err).Str("run_id", jobRunID).Msg("Failed to end the plugin run of a job that ended")
 	}
 }
 
@@ -269,40 +327,59 @@ func (s *Scheduler) processSchedules(ctx context.Context) error {
 	}
 
 	for _, schedule := range schedules {
-		run, err := s.service.CreateJobRun(ctx, &schedule.ID, "scheduler")
-		if err != nil {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Str("schedule_name", schedule.Name).
-				Msg("Failed to create job run")
-			continue
-		}
+		s.runDue(ctx, schedule)
+	}
 
+	return nil
+}
+
+// runDue starts the run of a schedule that is due and sets its next time.
+func (s *Scheduler) runDue(ctx context.Context, schedule *Schedule) {
+	var nextRun time.Time
+	defer fault.Caught(fault.About{"schedule_id": schedule.ID, "schedule_name": schedule.Name}, "Starting a scheduled run failed", func() {
+		if !nextRun.IsZero() {
+			_ = s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun)
+		}
+	})
+	// Before the run, since a schedule without a next time would start another at every look
+	nextRun, err := s.service.CalculateNextRun(schedule.CronExpression, time.Now())
+	if err != nil {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Msg("Failed to calculate next run time")
+		return
+	}
+
+	run, err := s.service.CreateJobRun(ctx, &schedule.ID, "scheduler")
+	going := errors.Is(err, ErrJobRunGoing)
+	if err != nil && !going {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Str("schedule_name", schedule.Name).
+			Msg("Failed to create job run")
+		return
+	}
+
+	if !going {
 		log.Info().
 			Str("schedule_id", schedule.ID).
 			Str("schedule_name", schedule.Name).
 			Str("run_id", run.ID).
 			Msg("Created job run for schedule")
-
-		nextRun, err := s.service.CalculateNextRun(schedule.CronExpression, time.Now())
-		if err != nil {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Msg("Failed to calculate next run time")
-			continue
-		}
-
-		if err := s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun); err != nil {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Msg("Failed to update next run time")
-		}
 	}
 
-	return nil
+	if err := s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun); err != nil {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Msg("Failed to update next run time")
+		return
+	}
+	if going {
+		log.Info().Str("schedule_name", schedule.Name).Time("next_run", nextRun).Msg("Skipped a scheduled run because the one before is still going. The pipeline runs again at its next time")
+	}
 }
 
 func (s *Scheduler) pendingJobsPoller() {
@@ -320,6 +397,7 @@ func (s *Scheduler) pendingJobsPoller() {
 }
 
 func (s *Scheduler) checkPendingJobs() {
+	defer fault.Caught(nil, "Looking for waiting runs failed")
 	if !s.loadState.Ready() {
 		return
 	}
@@ -351,15 +429,83 @@ func (s *Scheduler) leaseCleanupLoop() {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
-			ctx := context.Background()
-			released, err := s.service.ReleaseExpiredClaims(ctx, s.leaseExpiry)
-			if err != nil {
-				log.Error().Err(err).Msg("Error releasing expired claims")
-			} else if released > 0 {
-				log.Warn().Int("count", released).Msg("Released expired job claims")
-			}
+			s.cleanUpLeases()
 		}
 	}
+}
+
+func (s *Scheduler) cleanUpLeases() {
+	defer fault.Caught(nil, "Ending the runs of servers that stopped failed")
+	ctx := context.Background()
+	released, err := s.service.ReleaseExpiredClaims(ctx, s.leaseExpiry)
+	if err != nil {
+		log.Error().Err(err).Msg("Error releasing expired claims")
+	} else if released > 0 {
+		log.Warn().Int("count", released).Msg("Released expired job claims")
+	}
+	s.endAbandonedRuns(ctx)
+	if err := s.service.ForgetRemovedAssets(ctx); err != nil {
+		log.Error().Err(err).Msg("Error clearing assets that were removed long ago")
+	}
+}
+
+// stoppedRun is what a run says whose server was told to stop while it was running.
+const stoppedRun = "The Marmot server that ran this was stopped. Run the pipeline again, or wait for its next scheduled run"
+
+// abandonedRun is what a run says whose server stopped while it was running.
+const abandonedRun = "The Marmot server that ran this stopped before it was done. Run the pipeline again, or wait for its next scheduled run"
+
+// silentRun is what a run from outside says of which nothing more was heard.
+const silentRun = "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again"
+
+// EndedBySilence reports whether a run from outside was ended because nothing more was heard of it.
+func EndedBySilence(run *plugin.Run) bool {
+	return run.Status == plugin.StatusFailed && run.ErrorMessage == silentRun
+}
+
+// endAbandonedRuns fails the runs whose server, or whose marmot ingest, no longer says that it is there, so that they do not hold up the pipeline's next run and it knows what they wrote.
+func (s *Scheduler) endAbandonedRuns(ctx context.Context) {
+	ids, err := s.service.AbandonedJobRuns(ctx, s.leaseExpiry)
+	if err != nil {
+		log.Error().Err(err).Msg("Error looking for abandoned runs")
+		return
+	}
+	for _, id := range ids {
+		if _, ours := s.running.Load(id); ours {
+			continue
+		}
+		reason := abandonedRun
+		if run, err := s.service.GetJobRun(ctx, id); err == nil && run.ScheduleID == nil {
+			reason = silentRun
+		}
+		old, err := s.service.EndOldJobRun(ctx, id, reason)
+		if err != nil {
+			log.Error().Err(err).Str("run_id", id).Msg("Error ending an old run")
+		}
+		if err == nil && !old {
+			s.endRun(ctx, id, reason)
+		}
+	}
+}
+
+// endRun ends a run that nobody is at any more, unless it has ended.
+func (s *Scheduler) endRun(ctx context.Context, id, reason string) {
+	status := plugin.StatusFailed
+	err := s.service.CompleteJobRun(ctx, id, false, &reason, 0, 0, 0, 0, 0)
+	if errors.Is(err, ErrJobRunNotActive) {
+		run, getErr := s.service.GetJobRun(ctx, id)
+		// Another server was faster, or the run ended well after all.
+		if getErr != nil || run.Status != JobStatusCancelled {
+			return
+		}
+		status, reason, err = plugin.StatusCancelled, "", nil
+	}
+	if err != nil {
+		log.Error().Err(err).Str("run_id", id).Msg("Error ending a run nobody is at")
+		return
+	}
+	s.endPluginRun(ctx, id, status, reason)
+	log.Warn().Str("run_id", id).Msg("Ended a run that nobody was at any more")
 }
 
 type worker struct {
@@ -375,6 +521,14 @@ type worker struct {
 	community   CommunityRuns
 	// watchInterval is how often the worker checks that the run it executes has not been cancelled or deleted with its pipeline.
 	watchInterval time.Duration
+	// running is where the server keeps the ids of the runs it is at.
+	running *sync.Map
+	// writing ends when a run that is writing has to stop as well. Nil never does.
+	writing context.Context
+	// endStopped ends a run that its server's stop cut short.
+	endStopped func(id string)
+	// renewInterval is how often the worker says that it is still at its run. Zero never does.
+	renewInterval time.Duration
 }
 
 // PluginVersions installs core plugins and keeps each at the version the cluster chose for it. *updates.Manager satisfies it.
@@ -425,9 +579,36 @@ func (w *worker) watchRun(ctx context.Context, stop context.CancelCauseFunc, id 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !w.runWanted(ctx, id) {
+			wanted := true
+			_ = fault.Try(fault.About{"run_id": id}, "Looking whether a run is still wanted failed", func() error { wanted = w.runWanted(ctx, id); return nil })
+			if !wanted {
 				stop(errJobRunStopped)
 				return
+			}
+		}
+	}
+}
+
+// renewRun says until ctx ends that this server is still at the run. Should another server have ended it meanwhile, as after this machine slept, it calls stop, because the next run may have begun.
+func (w *worker) renewRun(ctx context.Context, stop context.CancelFunc, id string) {
+	ticker := time.NewTicker(w.renewInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			// A connection that died without a word must not hold up the attempts after this one.
+			attempt, cancel := context.WithTimeout(ctx, w.renewInterval)
+			err := fault.Try(fault.About{"run_id": id}, "Renewing a run failed", func() error { return w.service.RenewJobRun(attempt, id) })
+			cancel()
+			if errors.Is(err, ErrJobRunNotActive) {
+				log.Warn().Str("run_id", id).Msg("Another server ended this run, so it stops here")
+				stop()
+				return
+			}
+			if err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Str("run_id", id).Msg("Failed to renew a job run")
 			}
 		}
 	}
@@ -446,9 +627,16 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("job run has no schedule_id")
 	}
 
+	// Told to stop before it began, so it is left for another server or the next start.
+	if ctx.Err() != nil {
+		return nil
+	}
+	// What a run saves about itself is saved whatever ends it.
+	server, stopping := context.WithoutCancel(ctx), ctx
+
 	// The poller hands the same pending run over again until it starts, and every replica polls, so only the worker whose claim lands runs it.
 	if w.id != "" {
-		if _, err := w.service.ClaimJobRun(ctx, run.ID, w.id); err != nil {
+		if _, err := w.service.ClaimJobRun(server, run.ID, w.id); err != nil {
 			if errors.Is(err, ErrJobRunNotClaimable) {
 				return nil
 			}
@@ -461,13 +649,44 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		Str("schedule_id", *run.ScheduleID).
 		Msg("Executing job run")
 
-	if err := w.service.StartJobRun(ctx, run.ID); err != nil {
+	if err := w.service.StartJobRun(server, run.ID); err != nil {
 		// Cancelled, or deleted with its pipeline, between the claim and the start: nothing has run yet, so there is nothing to undo.
 		if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
 			log.Info().Str("run_id", run.ID).Msg("Job run cancelled before it started")
 			return nil
 		}
 		return fmt.Errorf("starting job run: %w", err)
+	}
+	if w.running != nil {
+		w.running.Store(run.ID, nil)
+		defer w.running.Delete(run.ID)
+	}
+	var pluginRun *plugin.Run
+	if w.endStopped != nil {
+		defer func() {
+			if stopping.Err() == nil {
+				return
+			}
+			w.endStopped(run.ID)
+			// Deleted with its pipeline, it can't say which plugin run was its own.
+			if _, err := w.service.GetJobRun(server, run.ID); errors.Is(err, ErrJobRunNotFound) && pluginRun != nil {
+				w.abandonRun(server, run.ID, pluginRun.RunID)
+			}
+		}()
+	}
+
+	// Until it writes, a run ends with whichever comes first of work and stopping. From then on only work ends it.
+	work, stop := context.WithCancel(server)
+	defer stop()
+	if w.writing != nil {
+		defer context.AfterFunc(w.writing, stop)()
+	}
+	ctx, stopReading := context.WithCancel(ctx)
+	defer stopReading()
+	// Unguarded: it only cancels a context
+	defer context.AfterFunc(work, stopReading)()
+	if w.renewInterval > 0 {
+		go w.renewRun(work, stop, run.ID)
 	}
 
 	schedule, err := w.service.GetSchedule(ctx, *run.ScheduleID)
@@ -558,7 +777,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("preparing pipeline identity: %w", err)
 	}
 
-	pluginRun, err := w.runsService.StartRunAs(ctx, schedule.Name, schedule.PluginID, run.CreatedBy, "schedule:"+schedule.ID, validatedConfig)
+	pluginRun, err = w.runsService.StartRunAs(work, schedule.Name, schedule.PluginID, run.CreatedBy, "schedule:"+schedule.ID, validatedConfig)
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to start run: %v", err)
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
@@ -566,7 +785,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	}
 
 	// Link the plugin run to the job run for entity tracking
-	if err := w.service.SetJobRunPluginRunID(ctx, run.ID, pluginRun.ID); err != nil {
+	if err := w.service.SetJobRunPluginRunID(work, run.ID, pluginRun.ID); err != nil {
 		log.Warn().Err(err).Msg("Failed to set plugin run ID on job run")
 	}
 
@@ -574,23 +793,38 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if w.watchInterval > 0 {
 		go w.watchRun(runCtx, stopRun, run.ID)
 	}
-	result, err := source.Discover(discoverCtx, validatedConfig)
+	result, err := source.Discover(plugin.WithRun(pluginsdk.AcceptNotRead(discoverCtx), schedule.Name, run.ID), validatedConfig)
+	if err == nil {
+		// Here and not once it writes, as until then a cancel still stops the run.
+		if waitErr := w.runsService.WaitForRemoval(runCtx, pluginRun.RunID); waitErr != nil && runCtx.Err() == nil {
+			log.Warn().Err(waitErr).Str("run_id", run.ID).Msg("Failed to look for a removal before writing")
+		}
+	}
 	if errors.Is(context.Cause(runCtx), errJobRunStopped) {
-		w.abandonRun(ctx, run.ID, pluginRun.RunID)
+		w.abandonRun(server, run.ID, pluginRun.RunID)
 		return nil
 	}
 	stopRun(nil)
+	if stopping.Err() != nil {
+		return nil
+	}
 	if err != nil {
 		errorMsg := redact(fmt.Sprintf("Plugin discovery failed: %v", err))
+		// Before the run ends, since pages read it again when it does.
+		if untrustedCertificate(err) != nil {
+			if markErr := w.service.MarkJobRunCertificate(ctx, run.ID); markErr != nil {
+				log.Warn().Err(markErr).Str("job_run_id", run.ID).Msg("Failed to record that a run stopped at a certificate")
+			}
+		}
 		if errors.Is(w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0), ErrJobRunNotActive) {
-			w.abandonRun(ctx, run.ID, pluginRun.RunID)
+			w.abandonRun(server, run.ID, pluginRun.RunID)
 			return nil
 		}
-		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusFailed, nil, redact(err.Error()))
+		_ = w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusFailed, nil, redact(err.Error()))
 		return fmt.Errorf("executing plugin: %s", errorMsg)
 	}
 
-	plugin.FilterDiscoveryResult(result, validatedConfig)
+	leftOut := plugin.FilterDiscoveryResult(result, validatedConfig)
 
 	assetsInput := make([]CreateAssetInput, 0, len(result.Assets))
 	for _, a := range result.Assets {
@@ -619,6 +853,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 			MRN:           a.MRN,
 			PreviousMRNs:  a.PreviousMRNs,
 			AttachOnly:    a.AttachOnly,
+			AnswersTo:     a.AnswersTo,
+			PointsAt:      a.PointsAt,
 			Type:          a.Type,
 			Providers:     a.Providers,
 			Description:   a.Description,
@@ -678,10 +914,16 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		})
 	}
 
+	notRead := make([]NotReadInput, 0, len(result.NotRead))
+	for _, p := range result.NotRead {
+		notRead = append(notRead, NotReadInput{Under: p.Under, Type: p.Type, Reason: redact(p.Reason)})
+	}
+
 	// Entering the writing phase only succeeds while the run is still running, in one statement, so a cancel lands either before it (and nothing is written) or after it (and whoever cancelled can see the run is writing and wait for it). Once writing starts it finishes, so a run never leaves half its entities behind.
+	ctx = work
 	if err := w.service.BeginJobRunWrite(ctx, run.ID); err != nil {
 		if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
-			w.abandonRun(ctx, run.ID, pluginRun.RunID)
+			w.abandonRun(server, run.ID, pluginRun.RunID)
 			return nil
 		}
 		log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to record job run phase")
@@ -689,8 +931,15 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if err := w.runsService.RecordZoneBindings(ctx, pluginRun.RunID, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
+	processCtx, nothing := executedHere(ctx, result.ReachedAt), ""
+	if entry, err := w.registry.Get(schedule.PluginID); err == nil {
+		if plugin.SaysNotRead(entry.Meta) {
+			processCtx = ReadInFull(processCtx)
+		}
+		nothing = redact(plugin.FoundNothing(entry.Meta, validatedConfig, result, leftOut))
+	}
 	response, err := w.runsService.ProcessEntities(
-		ctx,
+		processCtx,
 		pluginRun.RunID,
 		assetsInput,
 		lineageInput,
@@ -699,11 +948,15 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		termsInput,
 		schedule.Name,
 		schedule.PluginID,
+		notRead...,
 	)
+	if err != nil && stopping.Err() != nil && ctx.Err() != nil {
+		return nil
+	}
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to process entities: %v", err)
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
-		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusFailed, nil, err.Error())
+		_ = w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusFailed, nil, err.Error())
 		return fmt.Errorf("processing entities: %w", err)
 	}
 
@@ -761,13 +1014,16 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		log.Debug().Int("run_history_stored", runHistoryStored).Msg("Processed run history")
 	}
 
+	warnings, foundNothing := WithNothing(response.Warnings, nothing, leftOut > 0 && len(plugin.Catalogued(result)) == 0)
 	summary := &plugin.RunSummary{
 		AssetsCreated:      assetsCreated,
 		AssetsUpdated:      assetsUpdated,
 		AssetsDeleted:      len(response.StaleEntitiesRemoved),
 		LineageCreated:     lineageCreated,
 		DocumentationAdded: docsAdded,
-		TotalEntities:      len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+		TotalEntities:      len(plugin.Catalogued(result)) + len(result.Lineage) + len(result.Documentation),
+		Warnings:           warnings,
+		FoundNothing:       foundNothing,
 	}
 	if response.Glossary != nil {
 		summary.GlossaryTermsCreated = response.Glossary.TermsCreated
@@ -786,25 +1042,19 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		}
 	}
 
-	err = w.service.CompleteJobRun(
-		ctx,
-		run.ID,
-		true,
-		nil,
-		assetsCreated,
-		assetsUpdated,
-		len(response.StaleEntitiesRemoved),
-		lineageCreated,
-		docsAdded,
-	)
+	err = w.service.SucceedJobRun(server, run.ID, summary)
 
 	// The plugin run finishes last: whoever cancelled the run waits on it, and its status decides the notification, so a cancel that landed while the run was writing stands and is reported as a cancellation, with the summary of what was written.
 	if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
 		log.Info().Str("run_id", run.ID).Msg("Job run cancelled while writing, leaving it cancelled")
-		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusCancelled, summary, "")
+		if err := w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCancelled, summary, ""); err != nil {
+			log.Error().Err(err).Str("run_id", run.ID).Msg("Failed to save the end of a cancelled run")
+		}
 		return nil
 	}
-	_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusCompleted, summary, "")
+	if err := w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCompleted, summary, ""); err != nil {
+		log.Error().Err(err).Str("run_id", run.ID).Msg("Failed to save the end of a run")
+	}
 	if err != nil {
 		return fmt.Errorf("completing job run: %w", err)
 	}

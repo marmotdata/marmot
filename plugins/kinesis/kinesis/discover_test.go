@@ -435,14 +435,16 @@ func TestDiscoverStreams_AddressesConsumersByTheStreamARN(t *testing.T) {
 	assert.Equal(t, "arn:aws:kinesis:us-east-1:123456789012:stream/orders", *f.listStreamConsumersCalls[0].StreamARN)
 }
 
-func TestDiscoverStreams_SkipsAStreamThatCannotBeDescribed(t *testing.T) {
+// A stream the login may list but not describe is still there, so it is sent by its name.
+func TestDiscoverStreams_SendsTheNameOfAStreamThatCannotBeDescribed(t *testing.T) {
 	f := ordersAPI()
 	f.listStreams = func(*kinesis.ListStreamsInput) (*kinesis.ListStreamsOutput, error) {
 		return &kinesis.ListStreamsOutput{StreamNames: []string{"orders", "broken"}}, nil
 	}
+	refusal := errors.New("AccessDeniedException")
 	f.describeStreamSummary = func(in *kinesis.DescribeStreamSummaryInput) (*kinesis.DescribeStreamSummaryOutput, error) {
 		if *in.StreamName == "broken" {
-			return nil, errors.New("ResourceNotFoundException")
+			return nil, refusal
 		}
 		return &kinesis.DescribeStreamSummaryOutput{StreamDescriptionSummary: ordersSummary()}, nil
 	}
@@ -450,8 +452,21 @@ func TestDiscoverStreams_SkipsAStreamThatCannotBeDescribed(t *testing.T) {
 	assets, err := newSource(f).discoverStreams(t.Context())
 	require.NoError(t, err)
 
-	require.Len(t, assets, 1)
+	require.Len(t, assets, 2)
 	assert.Equal(t, "orders", *assets[0].Name)
+	assert.Equal(t, "mrn://asset/stream/kinesis/broken", *assets[1].MRN)
+	assert.Empty(t, assets[1].Metadata)
+
+	refusal = &types.ResourceNotFoundException{}
+	assets, err = newSource(f).discoverStreams(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, assets, 1, "one deleted during the run is gone")
+
+	f.describeStreamSummary = func(*kinesis.DescribeStreamSummaryInput) (*kinesis.DescribeStreamSummaryOutput, error) {
+		return nil, errors.New("AccessDeniedException")
+	}
+	_, err = newSource(f).discoverStreams(t.Context())
+	require.Error(t, err, "a run that read no stream at all has read nothing")
 }
 
 func TestDiscoverStreams_KeepsTheStreamWhenShardsCannotBeListed(t *testing.T) {

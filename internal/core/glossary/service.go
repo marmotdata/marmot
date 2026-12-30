@@ -9,6 +9,8 @@ import (
 
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/marmotdata/marmot/internal/taglist"
 )
 
 type Owner struct {
@@ -18,6 +20,8 @@ type Owner struct {
 	Type           string  `json:"type"` // "user" or "team"
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether the account of a person who owns it is closed.
+	Closed bool `json:"-"`
 } // @name GlossaryOwner
 
 type GlossaryTerm struct {
@@ -27,6 +31,8 @@ type GlossaryTerm struct {
 	MRN string `json:"mrn,omitempty"`
 	// Source is the plugin that created the term when a community plugin did, and empty for every other term. Only that plugin's runs may rewrite the term.
 	Source string `json:"-"`
+	// Writers are the runs and people that describe the term. Only a search by Name fills them in.
+	Writers []string `json:"-"`
 	// Definition is what the last run wrote. On a term a person has
 	// worded themselves the read path serves UserDefinition here instead,
 	// so a caller always gets the wording the catalog stands behind.
@@ -99,7 +105,9 @@ type UpdateTermInput struct {
 }
 
 type SearchFilter struct {
-	Query        string   `json:"query,omitempty"`
+	Query string `json:"query,omitempty"`
+	// Name keeps only the terms of exactly this name, in any case, and has each come with its Writers.
+	Name         string   `json:"-"`
 	ParentTermID *string  `json:"parent_term_id,omitempty"`
 	OwnerIDs     []string `json:"owner_ids,omitempty"`
 	Limit        int      `json:"limit,omitempty" validate:"omitempty,gte=0,lte=100"`
@@ -199,6 +207,15 @@ func (s *service) SetSearchObserver(observer SearchObserver) {
 	s.searchObserver = observer
 }
 
+// reindex tells the search index of a changed term. The term is saved by then, so an observer that breaks takes nothing from it.
+func (s *service) reindex(ctx context.Context, termID string) {
+	if s.searchObserver == nil {
+		return
+	}
+	defer fault.Caught(fault.About{"term_id": termID}, "Telling of a changed glossary term failed")
+	s.searchObserver.OnEntityChanged(ctx, "glossary", termID)
+}
+
 func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryTerm, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
@@ -227,7 +244,7 @@ func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryT
 		Description:  input.Description,
 		ParentTermID: input.ParentTermID,
 		Metadata:     input.Metadata,
-		Tags:         input.Tags,
+		Tags:         taglist.Clean(input.Tags),
 		CreatedBy:    input.CreatedBy,
 		CreatedAt:    time.Now().UTC(),
 		UpdatedAt:    time.Now().UTC(),
@@ -252,9 +269,7 @@ func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryT
 		return nil, err
 	}
 
-	if s.searchObserver != nil {
-		s.searchObserver.OnEntityChanged(ctx, "glossary", term.ID)
-	}
+	s.reindex(ctx, term.ID)
 
 	return s.Get(ctx, term.ID)
 }
@@ -341,7 +356,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateTermInput) 
 		existing.Metadata = input.Metadata
 	}
 	if input.Tags != nil {
-		existing.Tags = input.Tags
+		existing.Tags = taglist.Clean(input.Tags)
 	}
 
 	if input.ParentTermID != nil {
@@ -396,9 +411,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateTermInput) 
 		return nil, err
 	}
 
-	if s.searchObserver != nil {
-		s.searchObserver.OnEntityChanged(ctx, "glossary", id)
-	}
+	s.reindex(ctx, id)
 
 	return s.Get(ctx, id)
 }
@@ -433,6 +446,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	}
 
 	if s.searchObserver != nil {
+		defer fault.Caught(fault.About{"term_id": id}, "Telling of a deleted glossary term failed")
 		s.searchObserver.OnEntityDeleted(ctx, "glossary", id)
 	}
 

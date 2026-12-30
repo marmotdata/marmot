@@ -97,6 +97,9 @@ type foreignKey struct {
 	TargetOwner string
 	TargetTable string
 	DeleteRule  string
+	// Columns pair with TargetColumns by position.
+	Columns       []string
+	TargetColumns []string
 }
 
 // primaryKeyColumns returns, per table, the set of columns in its primary
@@ -125,9 +128,12 @@ func primaryKeyColumns(rows []constraintRow) map[string]map[string]bool {
 func resolveForeignKeys(rows []constraintRow) []foreignKey {
 	type constraintKey struct{ owner, name string }
 	tableByConstraint := make(map[constraintKey]string)
+	columns := make(map[constraintKey][]string)
 	for _, r := range rows {
+		id := constraintKey{r.Owner, r.Name}
+		columns[id] = append(columns[id], r.Column)
 		if r.Type == "P" || r.Type == "U" {
-			tableByConstraint[constraintKey{r.Owner, r.Name}] = r.Table
+			tableByConstraint[id] = r.Table
 		}
 	}
 
@@ -143,7 +149,8 @@ func resolveForeignKeys(rows []constraintRow) []foreignKey {
 		}
 		seen[id] = struct{}{}
 
-		target, ok := tableByConstraint[constraintKey{r.ROwner.String, r.RConstraint.String}]
+		referenced := constraintKey{r.ROwner.String, r.RConstraint.String}
+		target, ok := tableByConstraint[referenced]
 		if !ok {
 			continue
 		}
@@ -154,6 +161,9 @@ func resolveForeignKeys(rows []constraintRow) []foreignKey {
 			TargetOwner: r.ROwner.String,
 			TargetTable: target,
 			DeleteRule:  r.DeleteRule.String,
+
+			Columns:       columns[id],
+			TargetColumns: columns[referenced],
 		})
 	}
 	return keys

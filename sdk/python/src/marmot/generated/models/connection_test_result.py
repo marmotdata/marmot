@@ -16,9 +16,12 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
+
+from marmot.generated.models.less_safe_setting import LessSafeSetting
+from marmot.generated.models.untrusted_certificate import UntrustedCertificate
 
 
 class ConnectionTestResult(BaseModel):
@@ -28,21 +31,41 @@ class ConnectionTestResult(BaseModel):
 
     asset_types: dict[str, StrictInt] | None = None
     assets: StrictInt | None = None
+    certificate: UntrustedCertificate | None = Field(
+        default=None,
+        description="Certificate is set when the test stopped at a certificate that is not trusted.",
+    )
     duration_ms: StrictInt | None = None
     error: StrictStr | None = None
+    identity_refused: StrictBool | None = Field(
+        default=None,
+        description="IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.",
+    )
+    less_safe: LessSafeSetting | None = Field(
+        default=None,
+        description="LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.",
+    )
     lineage: StrictInt | None = None
     succeeded: StrictBool | None = None
     tables: StrictInt | None = None
     timed_out: StrictBool | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what the person should settle before relying on settings that work, such as which of several databases queries run in.",
+    )
     __properties: ClassVar[list[str]] = [
         "asset_types",
         "assets",
+        "certificate",
         "duration_ms",
         "error",
+        "identity_refused",
+        "less_safe",
         "lineage",
         "succeeded",
         "tables",
         "timed_out",
+        "warnings",
     ]
 
     model_config = ConfigDict(
@@ -77,11 +100,18 @@ class ConnectionTestResult(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of certificate
+        if self.certificate:
+            _dict["certificate"] = self.certificate.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of less_safe
+        if self.less_safe:
+            _dict["less_safe"] = self.less_safe.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -96,11 +126,19 @@ class ConnectionTestResult(BaseModel):
             {
                 "asset_types": obj.get("asset_types"),
                 "assets": obj.get("assets"),
+                "certificate": UntrustedCertificate.from_dict(obj["certificate"])
+                if obj.get("certificate") is not None
+                else None,
                 "duration_ms": obj.get("duration_ms"),
                 "error": obj.get("error"),
+                "identity_refused": obj.get("identity_refused"),
+                "less_safe": LessSafeSetting.from_dict(obj["less_safe"])
+                if obj.get("less_safe") is not None
+                else None,
                 "lineage": obj.get("lineage"),
                 "succeeded": obj.get("succeeded"),
                 "tables": obj.get("tables"),
                 "timed_out": obj.get("timed_out"),
+                "warnings": obj.get("warnings"),
             }
         )

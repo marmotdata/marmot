@@ -68,6 +68,12 @@
 			label: m.notifpref_access_expiry_label(),
 			description: m.notifpref_access_expiry_description(),
 			icon: 'timer'
+		},
+		{
+			type: 'agent_result',
+			label: m.notifpref_agent_result_label(),
+			description: m.notifpref_agent_result_description(),
+			icon: 'smart-toy'
 		}
 	];
 
@@ -84,15 +90,18 @@
 			<mm-list-item secondary={t.description}>
 				<mm-icon slot="start" name={t.icon} aria-hidden="true"></mm-icon>
 				{t.label}
-				<mm-switch
-					slot="end"
-					label={t.label}
-					hide-label
-					checked={$notificationPreferences[t.type]}
-					disabled={!ready}
-					onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
-						notificationPreferences.setPreference(t.type, e.detail.checked)}
-				></mm-switch>
+				<!-- Made afresh once the choices are read, since a switch that was disabled can stay disabled -->
+				{#key ready}
+					<mm-switch
+						slot="end"
+						label={t.label}
+						hide-label
+						checked={$notificationPreferences[t.type]}
+						disabled={!ready}
+						onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
+							notificationPreferences.setPreference(t.type, e.detail.checked)}
+					></mm-switch>
+				{/key}
 			</mm-list-item>
 		{/each}
 	</mm-list>

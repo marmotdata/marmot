@@ -52,9 +52,9 @@ type Config struct {
 	// LoginURL, ClientID, Username, PrivateKey and ClientSecret are asked for only without a connection: connected, Marmot sets AccessToken and InstanceURL before every call.
 	LoginURL     string `json:"login_url,omitempty" label:"Login URL" description:"Where to sign in: https://login.salesforce.com, https://test.salesforce.com for a sandbox, or the org's My Domain address, such as https://example.my.salesforce.com. Signing in with a client secret needs the My Domain address." default:"https://login.salesforce.com" show_when:"connection:unset"`
 	ClientID     string `json:"client_id,omitempty" group:"Authentication" label:"Consumer key" description:"Consumer key of the connected app or external client app Marmot signs in through." show_when:"connection:unset"`
-	Username     string `json:"username,omitempty" group:"Authentication" label:"Username" description:"Salesforce user the JWT bearer flow signs in as. The user must be pre-authorized for the app." show_when:"connection:unset"`
+	Username     string `json:"username,omitempty" group:"Authentication" label:"Username" description:"Salesforce user the JWT bearer flow signs in as. The user must be pre-authorized for the app. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." show_when:"connection:unset"`
 	PrivateKey   string `json:"private_key,omitempty" group:"Authentication" label:"Private key" description:"PEM private key whose certificate is uploaded to the app, for the JWT bearer flow." sensitive:"true" show_when:"connection:unset"`
-	ClientSecret string `json:"client_secret,omitempty" group:"Authentication" label:"Consumer secret" description:"Consumer secret of the app, for the client credentials flow, which signs in as the app's run-as user." sensitive:"true" show_when:"connection:unset"`
+	ClientSecret string `json:"client_secret,omitempty" group:"Authentication" label:"Consumer secret" description:"Consumer secret of the app, for the client credentials flow, which signs in as the app's run-as user. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 
 	// AccessToken and InstanceURL are what Marmot sets from the Salesforce connection before every call; the token response names the org's instance.
 	AccessToken string `json:"access_token,omitempty" label:"Access token" description:"Set by Marmot from the Salesforce connection." hidden:"true" sensitive:"true"`
@@ -68,15 +68,17 @@ type Config struct {
 	IncludeRelationships bool     `json:"include_relationships" group:"Discovery" label:"Relationships" description:"Record lookup and master-detail relationships between catalogued objects as lineage." default:"true"`
 	IncludeRecordTypes   bool     `json:"include_record_types" group:"Discovery" label:"Record types" description:"Record each object's active record types." default:"true"`
 	IncludeKnowledge     bool     `json:"include_knowledge" group:"Discovery" label:"Knowledge articles" description:"Catalog the latest published version of each Knowledge article as a document." default:"false"`
-	KnowledgeObject      string   `json:"knowledge_object,omitempty" group:"Discovery" label:"Knowledge object" description:"API name of the org's Knowledge article version object." default:"Knowledge__kav"`
-	KnowledgeBodyField   string   `json:"knowledge_body_field,omitempty" group:"Discovery" label:"Knowledge body field" description:"API name of the rich text field that holds an article's body. Empty uses the object's first custom rich text field."`
-	KnowledgeLanguage    string   `json:"knowledge_language,omitempty" group:"Discovery" label:"Knowledge language" description:"Language of the articles to read, such as en_US. An org with more than one Knowledge language must set it."`
-	IncludeReports       bool     `json:"include_reports" group:"Discovery" label:"Reports and dashboards" description:"Catalog reports and dashboards, with the objects each report reads. This reads each report and dashboard's description, one request each." default:"false"`
+
+	IncludeLimited     bool   `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts of articles outside the public knowledge base to search and assistants although Salesforce does not say who may see them. Turn it on when the account sees only what everyone may." default:"false"`
+	KnowledgeObject    string `json:"knowledge_object,omitempty" group:"Discovery" label:"Knowledge object" description:"API name of the org's Knowledge article version object." default:"Knowledge__kav"`
+	KnowledgeBodyField string `json:"knowledge_body_field,omitempty" group:"Discovery" label:"Knowledge body field" description:"API name of the rich text field that holds an article's body. Empty uses the object's first custom rich text field."`
+	KnowledgeLanguage  string `json:"knowledge_language,omitempty" group:"Discovery" label:"Knowledge language" description:"Language of the articles to read, such as en_US. An org with more than one Knowledge language must set it."`
+	IncludeReports     bool   `json:"include_reports" group:"Discovery" label:"Reports and dashboards" description:"Catalog reports and dashboards, with the objects each report reads. This reads each report and dashboard's description, one request each." default:"false"`
 
 	APIVersion        string `json:"api_version,omitempty" group:"Advanced" label:"API version" description:"REST API version to call." default:"62.0"`
 	MaxPicklistValues int    `json:"max_picklist_values,omitempty" group:"Advanced" label:"Most picklist values" description:"Picklist values kept for each field." default:"50" validate:"omitempty,min=1,max=500"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"What tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"What tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -374,6 +376,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	sayWhoMaySee(b.result, b.config.IncludeLimited, func(mrn string) string {
+		if b.public[mrn] {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

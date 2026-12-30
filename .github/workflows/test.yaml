@@ -10,25 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Server + Frontend
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    # The database tests run real SQL. Without a database they skip, which would leave the Postgres path uncovered.
-    # This job runs them on the newest PostgreSQL major; db-compat runs them on the oldest supported one.
-    services:
-      postgres:
-        image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 # postgres:19.0-alpine
-        env:
-          POSTGRES_USER: marmot
-          POSTGRES_PASSWORD: marmot
-          POSTGRES_DB: marmot_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,18 +55,23 @@ jobs:
       - name: Run actionlint
         run: make actionlint
 
-      - name: Run Go tests
-        run: make test
-        env:
-          MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
-
-  db-compat:
-    name: Go tests on PostgreSQL 15
+  go-tests:
+    name: Go tests on PostgreSQL ${{ matrix.postgres.version }} (${{ matrix.part }} of 4)
     runs-on: ubuntu-latest
-    # PostgreSQL 15 is the oldest version the docs support, so the Go tests run on it too.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+        # The newest PostgreSQL major and the oldest one the docs support.
+        postgres:
+          - version: 19
+            image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 # postgres:19.0-alpine
+          - version: 15
+            image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1 # postgres:15.20-alpine
+    # The database tests run real SQL. Without a database they skip, which would leave the Postgres path uncovered.
     services:
       postgres:
-        image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1 # postgres:15.20-alpine
+        image: ${{ matrix.postgres.image }}
         env:
           POSTGRES_USER: marmot
           POSTGRES_PASSWORD: marmot
@@ -94,6 +83,21 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # Only a real one tells what a search finds.
+      elasticsearch:
+        image: elasticsearch:9.6.0@sha256:48b1ab981c4d6b5589eece05dcb26269fd4957105adcfadfca07a2c54b3f5b68 # elasticsearch:9.6.0
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          cluster.routing.allocation.disk.threshold_enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fs localhost:9200/_cluster/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,10 +110,37 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run Go tests
-        run: make test
+      # A database that lives for one job needs nothing on disk, and the tests of several packages each open their own connections.
+      - name: Set up Postgres for tests
+        run: |
+          docker exec "$POSTGRES" psql -U marmot -d marmot_test \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET max_connections = 500"
+          docker restart "$POSTGRES"
+          for _ in $(seq 60); do docker exec "$POSTGRES" pg_isready -h 127.0.0.1 -U marmot && exit 0; sleep 1; done
+          exit 1
         env:
+          POSTGRES: ${{ job.services.postgres.id }}
+
+      - name: Run Go tests
+        run: make test-part PART="$PART" PARTS=4
+        env:
+          PART: ${{ matrix.part }}
           MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+          MARMOT_TEST_ELASTICSEARCH_URL: http://localhost:9200
+
+  # The one check that main requires, so it fails unless everything it stands for passed. One that is skipped would count as passed.
+  test:
+    name: Server + Frontend
+    runs-on: ubuntu-latest
+    needs: [checks, go-tests]
+    if: always()
+    steps:
+      - name: Require the checks and the Go tests
+        run: test "$CHECKS" = success && test "$GO_TESTS" = success
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          GO_TESTS: ${{ needs.go-tests.result }}
 
   sandbox:
     name: Plugin sandbox (adversarial)

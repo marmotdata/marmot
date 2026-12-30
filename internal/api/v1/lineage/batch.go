@@ -2,6 +2,7 @@ package lineage
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -59,7 +60,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 	seenEdges := make(map[string]struct{})
 
 	for _, edge := range edges {
-		edgeKey := edge.Source + "->" + edge.Target
+		edgeKey := edge.Source + "->" + edge.Target + ":" + lineage.Relation(edge.Type)
 		if _, exists := seenEdges[edgeKey]; exists {
 			results = append(results, BatchLineageResult{
 				Edge:   edge,
@@ -69,28 +70,23 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 		}
 		seenEdges[edgeKey] = struct{}{}
 
-		exists, err := h.lineageService.EdgeExists(r.Context(), edge.Source, edge.Target)
+		// Existing edges are written too, so a re-sent edge refreshes its column lineage and declarer.
+		outcome, err := h.lineageService.DeclareLineage(sending(r), edge.Source, edge.Target, edge.Type, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
 		if err != nil {
 			log.Error().Err(err).
 				Str("source", edge.Source).
 				Str("target", edge.Target).
-				Msg("Failed to check lineage edge")
-			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to check lineage edge"})
-			continue
-		}
-
-		// Existing edges are written too, so a re-sent edge refreshes its column lineage and declarer.
-		if _, err := h.lineageService.CreateDeclaredLineage(r.Context(), edge.Source, edge.Target, edge.Type, edge.JobMRN, declarerOf(r), edge.ColumnLineage); err != nil {
-			log.Error().Err(err).
-				Str("source", edge.Source).
-				Str("target", edge.Target).
 				Msg("Failed to create lineage edge")
-			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to create lineage edge"})
+			reason := "Failed to create lineage edge"
+			if errors.Is(err, lineage.ErrManyRelations) {
+				reason = tooManyRelations
+			}
+			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: reason})
 			continue
 		}
 
 		status := "created"
-		if exists {
+		if outcome.Existed {
 			status = "existing"
 		}
 		results = append(results, BatchLineageResult{

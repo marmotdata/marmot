@@ -43,6 +43,7 @@ func (s *Source) listNamespacesRecursive(ctx context.Context, parent table.Ident
 		if s.config.CatalogType != "glue" {
 			if err := s.listNamespacesRecursive(ctx, ns, assets, nsMap); err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Failed to list child namespaces")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "Namespace", "child namespaces of some namespaces"))
 			}
 		}
 	}
@@ -62,7 +63,7 @@ func (s *Source) createNamespaceAsset(ctx context.Context, ns table.Identifier) 
 		log.Warn().Err(err).Str("namespace", nsPath).Msg("Failed to load namespace properties")
 	} else {
 		if loc, ok := props["location"]; ok {
-			metadata["location"] = loc
+			metadata["location"] = addressName(loc)
 		}
 		for k, v := range props {
 			if k == "description" {
@@ -70,7 +71,9 @@ func (s *Source) createNamespaceAsset(ctx context.Context, ns table.Identifier) 
 				description = &desc
 				continue
 			}
-			metadata["property."+k] = v
+			if clean := cleanAddressesIn(v); clean != "" || v == "" {
+				metadata["property."+k] = clean
+			}
 		}
 	}
 

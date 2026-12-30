@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createNATSSubject(doc *asyncapi3.Document, channelName string, 
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("NATS subject for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Subject", "NATS", name)
@@ -51,7 +45,7 @@ func (s *Source) createNATSSubject(doc *asyncapi3.Document, channelName string, 
 		MRN:         &mrnValue,
 		Type:        "Subject",
 		Providers:   []string{"NATS"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

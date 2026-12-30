@@ -1529,6 +1529,43 @@
               "type": "textarea",
               "unique": false,
               "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 0,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": true,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Visible In Public Knowledge Base",
+              "length": 0,
+              "name": "IsVisibleInPkb",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:boolean",
+              "sortable": true,
+              "type": "boolean",
+              "unique": false,
+              "updateable": true
             }
           ],
           "keyPrefix": "ka0",
@@ -1575,7 +1612,7 @@
         },
         "queryParameters": {
           "q": {
-            "equalTo": "SELECT Id, KnowledgeArticleId, ArticleNumber, Title, Summary, UrlName, Owner.Name, Answer__c, (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName) FROM Knowledge__kav WHERE PublishStatus = 'Online' AND IsLatestVersion = true ORDER BY KnowledgeArticleId"
+            "equalTo": "SELECT Id, KnowledgeArticleId, ArticleNumber, Title, Summary, UrlName, Owner.Name, Answer__c, IsVisibleInPkb, (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName) FROM Knowledge__kav WHERE PublishStatus = 'Online' AND IsLatestVersion = true ORDER BY KnowledgeArticleId"
           }
         }
       },
@@ -1620,7 +1657,8 @@
                     "DataCategoryName": "Portal"
                   }
                 ]
-              }
+              },
+              "IsVisibleInPkb": false
             },
             {
               "attributes": {
@@ -1641,7 +1679,8 @@
                 "Name": "Lee Billing"
               },
               "Answer__c": "<p>Refunds &amp; credits are issued within thirty days of the request.</p><script>track()</script>",
-              "DataCategorySelections": null
+              "DataCategorySelections": null,
+              "IsVisibleInPkb": true
             }
           ]
         }

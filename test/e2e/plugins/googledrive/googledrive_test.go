@@ -68,7 +68,7 @@ func TestGoogleDrive(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, hosts...))
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, hosts[1:]...))
 
 	// Removal: Drive stops listing notes.txt; its asset and its CONTAINS edge go.
 	px.Load(t, fx.Path("fixture/remove"), nil)

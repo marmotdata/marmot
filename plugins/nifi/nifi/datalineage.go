@@ -168,9 +168,17 @@ func (d *discovery) kafkaHost(ctx context.Context, p processorComponent) string 
 	return hostWithDefault(first, "9092")
 }
 
+// plainHost is a host as its source writes it, cleaned only when it holds more than that.
+func plainHost(host string) string {
+	if strings.ContainsAny(host, "@?;") {
+		return cleanAddress(host, false)
+	}
+	return host
+}
+
 // hostWithDefault lowercases an address and adds the port when it has none.
 func hostWithDefault(address, defaultPort string) string {
-	address = strings.ToLower(strings.TrimSpace(address))
+	address = strings.ToLower(plainHost(strings.TrimSpace(address)))
 	if address == "" {
 		return ""
 	}
@@ -193,6 +201,9 @@ func (d *discovery) jdbcTable(ctx context.Context, p processorComponent, table s
 	}
 
 	jdbcURL := stringProperty(pool.Properties, "Database Connection URL")
+	if strings.Contains(jdbcURL, "@") && cleanAddress(jdbcURL, true) == "" {
+		return "", nil, ""
+	}
 	nativeProvider := jdbcProvider(jdbcURL)
 	endpoint := parseJDBCURL(jdbcURL)
 	host := hostWithDefault(endpoint.host, endpoint.port)

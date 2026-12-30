@@ -24,8 +24,9 @@ type AlationFields struct {
 	SourceURL     string         `json:"alation.source_url" metadata:"alation.source_url" description:"Path to a BI report on its BI server"`
 }
 
-// CurationFields holds the people Alation records on an object.
+// CurationFields holds the people Alation records on an object, and what keeps its text closed.
 // +marmot:metadata
 type CurationFields struct {
-	Owners []string `json:"owners" metadata:"owners" description:"Display names of the users and groups in the object's Steward field. A name that is an email address is left out, and no user ID or email is recorded"`
+	Owners           []string `json:"owners" metadata:"owners" description:"Display names of the users and groups in the object's Steward field. A name that is an email address is left out, and no user ID or email is recorded"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the asset, and what opens it"`
 }

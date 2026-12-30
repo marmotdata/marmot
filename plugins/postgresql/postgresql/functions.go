@@ -22,13 +22,13 @@ var safeFunctions = toSet(
 	"substring", "substr", "trim", "btrim", "ltrim", "rtrim", "replace", "concat", "concat_ws",
 	"left", "right", "lpad", "rpad", "position", "strpos", "split_part", "initcap", "md5", "repeat",
 	"reverse", "translate", "starts_with", "regexp_replace", "regexp_match", "regexp_matches",
-	"regexp_split_to_array", "regexp_split_to_table", "regexp_like", "regexp_count", "ascii", "chr", "to_hex",
+	"regexp_split_to_array", "regexp_split_to_table", "regexp_like", "regexp_count", "ascii", "chr", "to_hex", "format",
 	// numbers
 	"abs", "ceil", "ceiling", "floor", "round", "trunc", "mod", "power", "pow", "sqrt", "cbrt", "exp",
 	"ln", "log", "log10", "sign", "div", "pi", "degrees", "radians", "width_bucket", "random",
 	// dates and times
 	"now", "clock_timestamp", "statement_timestamp", "transaction_timestamp", "date_trunc", "date_part",
-	"date_bin", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
+	"date_bin", "date", "age", "to_char", "to_date", "to_timestamp", "to_number", "make_date", "make_time",
 	"make_timestamp", "make_timestamptz", "make_interval", "justify_days", "justify_hours",
 	"justify_interval", "isfinite", "timezone",
 	// json
@@ -46,6 +46,7 @@ var safeFunctions = toSet(
 	// keywords and type names that deparse like calls
 	"coalesce", "nullif", "greatest", "least", "row", "exists", "array", "extract", "cast",
 	"character", "varying", "varchar", "char", "numeric", "decimal", "bit", "time", "timestamp", "interval", "float",
+	"timestamptz", "timetz", "money", "xml",
 )
 
 func toSet(names ...string) map[string]bool {
@@ -85,11 +86,23 @@ func isSafeFunction(name string) bool {
 	return safeFunctions[strings.ToLower(name)]
 }
 
-// stripLiterals removes the contents of single-quoted string literals, which may contain anything including text that looks like a call, and reports false if a literal is not terminated. E'...' literals honour backslash escapes.
+var quotedPart = regexp.MustCompile(`^"(?:[^"]|"")*"`)
+
+// stripLiterals removes the contents of single-quoted string literals, which may contain anything including text that looks like a call, and reports false if a literal or a quoted name is not terminated. E'...' literals honour backslash escapes.
 func stripLiterals(expr string) (string, bool) {
 	var b strings.Builder
 	for i := 0; i < len(expr); i++ {
 		c := expr[i]
+		if c == '"' {
+			// A quoted name may hold anything too, and a quote in it begins no literal
+			name := quotedPart.FindString(expr[i:])
+			if name == "" {
+				return "", false
+			}
+			b.WriteString(name)
+			i += len(name) - 1
+			continue
+		}
 		if c != '\'' {
 			b.WriteByte(c)
 			continue

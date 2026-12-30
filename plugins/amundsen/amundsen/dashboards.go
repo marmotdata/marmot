@@ -130,9 +130,9 @@ func (c *collector) addDashboard(dashboard dashboardRow, use usage) (bool, int) 
 	putIf(provenance, "key", dashboard.Key)
 	putIf(provenance, "cluster", dashboard.Cluster)
 	putIf(provenance, "group", dashboard.GroupName)
-	putIf(provenance, "group_url", dashboard.GroupURL)
+	putIf(provenance, "group_url", webLink(dashboard.GroupURL))
 	putIf(provenance, "product", dashboard.Product)
-	putIf(provenance, "url", dashboard.URL)
+	putIf(provenance, "url", webLink(dashboard.URL))
 	putIf(provenance, "query_names", dashboard.QueryNames)
 	putIf(provenance, "tags", dashboard.Tags)
 	putIf(provenance, "badges", dashboard.Badges)
@@ -191,18 +191,18 @@ func (c *collector) addChart(dashboard dashboardRow, chart chartRow, provider, d
 	putIf(provenance, "group", dashboard.GroupName)
 	putIf(provenance, "dashboard", dashboard.Name)
 	putIf(provenance, "chart_id", chart.ID)
-	putIf(provenance, "url", chart.URL)
+	putIf(provenance, "url", webLink(chart.URL))
 	putIf(provenance, "product", dashboard.Product)
 
 	metadata := map[string]any{"amundsen": provenance}
 	putIf(metadata, "chart_type", chart.Type)
 
 	asset := c.newAsset("Chart", provider, chartID, "", c.assetTags(dashboard.Tags), metadata)
-	if chart.URL != "" {
+	if link := webLink(chart.URL); link != "" {
 		asset.ExternalLinks = append([]pluginsdk.AssetExternalLink{{
 			Name: "Open in " + provider,
 			Icon: "mdi:open-in-new",
-			URL:  chart.URL,
+			URL:  link,
 		}}, asset.ExternalLinks...)
 	}
 
@@ -247,11 +247,11 @@ func (c *collector) discoverDashboardLineage(ctx context.Context, r reader) erro
 func (c *collector) dashboardLinks(dashboard dashboardRow, provider string) []pluginsdk.AssetExternalLink {
 	var links []pluginsdk.AssetExternalLink
 
-	if dashboard.URL != "" {
+	if link := webLink(dashboard.URL); link != "" {
 		links = append(links, pluginsdk.AssetExternalLink{
 			Name: "Open in " + provider,
 			Icon: "mdi:open-in-new",
-			URL:  dashboard.URL,
+			URL:  link,
 		})
 	}
 	if link := c.dashboardURL(dashboard.Key); link != "" {

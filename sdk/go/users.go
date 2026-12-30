@@ -35,7 +35,7 @@ type CreateUserInput struct {
 	ProfilePicture string
 }
 
-// UpdateUserInput is the input for UsersService.Update.
+// UpdateUserInput is the input for UsersService.Update. Empty text is left as it is; UsersService.Patch can clear it, and can deactivate a user.
 type UpdateUserInput struct {
 	Name string
 	// Deprecated: Marmot has no separate email field and ignores this; the username is the email.
@@ -44,6 +44,9 @@ type UpdateUserInput struct {
 	RoleNames      []string
 	ProfilePicture string
 }
+
+// UserPatch is the input for UsersService.Patch. A nil field is left as it is; anything else is written, empty values included: new("") clears a text and new(false) deactivates the user. The server ignores Preferences here, and refuses an empty Password or RoleNames.
+type UserPatch = models.UpdateUserInput
 
 // UsersService exposes user listing and identity queries.
 type UsersService struct {
@@ -113,15 +116,19 @@ func (s *UsersService) Create(ctx context.Context, in CreateUserInput) (*User, e
 	return resp.Payload, nil
 }
 
-// Update modifies an existing user.
+// Update modifies an existing user. Empty text on in is skipped; use Patch to clear it.
 func (s *UsersService) Update(ctx context.Context, id string, in UpdateUserInput) (*User, error) {
-	body := &models.UpdateUserInput{
-		Name:           in.Name,
-		Password:       in.Password,
+	return s.Patch(ctx, id, UserPatch{
+		Name:           unlessEmpty(in.Name),
+		Password:       unlessEmpty(in.Password),
 		RoleNames:      in.RoleNames,
-		ProfilePicture: in.ProfilePicture,
-	}
-	p := users.NewPutUsersIDParams().WithContext(ctx).WithID(id).WithUser(body)
+		ProfilePicture: unlessEmpty(in.ProfilePicture),
+	})
+}
+
+// Patch changes the fields of a user that in sets, and can clear them.
+func (s *UsersService) Patch(ctx context.Context, id string, in UserPatch) (*User, error) {
+	p := users.NewPutUsersIDParams().WithContext(ctx).WithID(id).WithUser(&in)
 	resp, err := s.gen.Users.PutUsersID(p, nil)
 	if err != nil {
 		return nil, mapErr(err)

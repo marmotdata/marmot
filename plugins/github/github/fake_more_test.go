@@ -2,6 +2,7 @@ package github
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -47,6 +48,18 @@ func (f *fakeGitHub) resolve(r *fakeRepo, ref string) (string, bool) {
 	return ref, ok
 }
 
+func parentsJSON(shas []string) []map[string]any {
+	out := []map[string]any{}
+	for _, sha := range shas {
+		out = append(out, map[string]any{"sha": sha})
+	}
+	return out
+}
+
+func (f *fakeGitHub) sameTree(a, b string) bool {
+	return maps.Equal(f.trees[f.commits[a].tree], f.trees[f.commits[b].tree])
+}
+
 // ancestors is sha and every commit before it.
 func (f *fakeGitHub) ancestors(sha string) map[string]bool {
 	seen := map[string]bool{}
@@ -66,8 +79,14 @@ func (f *fakeGitHub) ancestors(sha string) map[string]bool {
 // prCommits counts the commits on a pull request's head that its base
 // does not have.
 func (f *fakeGitHub) prCommits(repo string, pr *fakePR) int {
-	base := f.ancestors(f.repos[repo].branches[pr.base])
 	n := 0
+	if pr.start != "" {
+		for c := pr.headSHA; c != pr.start; c = f.commits[c].parents[0] {
+			n++
+		}
+		return n
+	}
+	base := f.ancestors(f.repos[repo].branches[pr.base])
 	for c := range f.ancestors(pr.headSHA) {
 		if !base[c] {
 			n++
@@ -250,8 +269,20 @@ func (f *fakeGitHub) servePullExtras(w http.ResponseWriter, req *http.Request, n
 	}
 	m := req.Method
 	switch {
+	case m == "GET" && len(rest) == 3 && rest[2] == "commits":
+		// Oldest first, as on GitHub.
+		start, out := pr.start, []map[string]any{}
+		for c := pr.headSHA; c != start; c = f.commits[c].parents[0] {
+			out = append([]map[string]any{{"sha": c, "parents": parentsJSON(f.commits[c].parents), "commit": map[string]any{"message": f.commits[c].message, "tree": map[string]any{"sha": f.commits[c].tree}}}}, out...)
+		}
+		writeJSON(w, 200, out)
 	case m == "GET" && len(rest) == 3 && rest[2] == "files":
-		files := f.diffFiles(r.branches[pr.base], pr.headSHA)
+		// A pull request's files are what it changed since it branched, also once it is merged.
+		from := r.branches[pr.base]
+		if pr.start != "" {
+			from = pr.start
+		}
+		files := f.diffFiles(from, pr.headSHA)
 		if files == nil {
 			files = []map[string]any{}
 		}
@@ -266,6 +297,10 @@ func (f *fakeGitHub) servePullExtras(w http.ResponseWriter, req *http.Request, n
 			return true
 		}
 		base := r.branches[pr.base]
+		pr.start = pr.headSHA
+		for set := f.ancestors(base); !set[pr.start]; {
+			pr.start = f.commits[pr.start].parents[0]
+		}
 		message, _ := body["commit_message"].(string)
 		var sha string
 		switch body["merge_method"] {
@@ -281,6 +316,10 @@ func (f *fakeGitHub) servePullExtras(w http.ResponseWriter, req *http.Request, n
 			baseSet := f.ancestors(base)
 			var chain []string
 			for c := pr.headSHA; !baseSet[c]; c = f.commits[c].parents[0] {
+				// GitHub drops merge commits and those that were empty to begin with.
+				if ps := f.commits[c].parents; len(ps) > 1 || f.sameTree(ps[0], c) {
+					continue
+				}
 				chain = append([]string{c}, chain...)
 			}
 			sha = base

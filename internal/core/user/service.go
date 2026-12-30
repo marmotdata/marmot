@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"github.com/marmotdata/plugin-sdk/mrn"
+	"slices"
 	"time"
 
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -84,10 +86,10 @@ type CreateUserInput struct {
 } // @name CreateUserInput
 
 type UpdateUserInput struct {
-	Name           *string                `json:"name,omitempty"`
-	ProfilePicture *string                `json:"profile_picture,omitempty"`
-	Password       *string                `json:"password,omitempty" validate:"omitempty,min=8"`
-	Active         *bool                  `json:"active,omitempty"`
+	Name           *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	ProfilePicture *string                `json:"profile_picture,omitempty" extensions:"x-isnullable"`
+	Password       *string                `json:"password,omitempty" validate:"omitempty,min=8" extensions:"x-isnullable"`
+	Active         *bool                  `json:"active,omitempty" extensions:"x-isnullable"`
 	Preferences    map[string]interface{} `json:"preferences,omitempty"`
 	RoleNames      []string               `json:"role_names,omitempty" validate:"omitempty,min=1"`
 } // @name UpdateUserInput
@@ -203,15 +205,84 @@ func (s *service) UpdatePreferences(ctx context.Context, userID string, preferen
 	return nil
 }
 
+// checkRoles refuses role names that no role has, before anything is written, since assigning them would leave the person with no role.
+func (s *service) checkRoles(ctx context.Context, roleNames []string) error {
+	if len(roleNames) == 0 {
+		return nil
+	}
+	unknown, err := s.repo.UnknownRoles(ctx, roleNames)
+	if err != nil {
+		return err
+	}
+	if len(unknown) > 0 {
+		return &InvalidInputError{Fields: []FieldError{{Field: "role_names", Message: "names a role that does not exist"}}}
+	}
+	return nil
+}
+
+// Create adds a user with the roles named, all of which must exist.
 func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, error) {
+	return s.create(ctx, input, true)
+}
+
+// createFromSSO adds a user who signed in with single sign-on. A role deleted since it was chosen is left out rather than refused, so new people can still sign in, with no role when none is left: another role would give them access nobody chose.
+func (s *service) createFromSSO(ctx context.Context, input CreateUserInput) (*User, error) {
+	wanted := input.RoleNames
+	known, missing, err := s.existingRoles(ctx, wanted)
+	if err != nil {
+		return nil, err
+	}
+	input.RoleNames = known
+	u, err := s.create(ctx, input, false)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case len(wanted) == 0:
+		log.Warn().Str("user_id", u.ID).Msg("A new member signed in with no role, because no default role is set. Set one under Settings, Authentication, and give this member a role under Settings, Members")
+	case len(missing) > 0:
+		log.Warn().Str("user_id", u.ID).Strs("missing_roles", missing).Strs("roles", known).Msg("A new member signed in without the default role, because it no longer exists. Choose another under Settings, Authentication, and give this member a role under Settings, Members")
+	}
+	return u, nil
+}
+
+// existingRoles splits role names into those a role has and those none has, because it was deleted or never existed.
+func (s *service) existingRoles(ctx context.Context, roleNames []string) (known, missing []string, err error) {
+	known = []string{}
+	if len(roleNames) == 0 {
+		return known, nil, nil
+	}
+	missing, err = s.repo.UnknownRoles(ctx, roleNames)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, n := range roleNames {
+		if !slices.Contains(missing, n) {
+			known = append(known, n)
+		}
+	}
+	return known, missing, nil
+}
+
+func (s *service) create(ctx context.Context, input CreateUserInput, knownRoles bool) (*User, error) {
 	if input.OAuthProvider == "" {
 		if err := s.validator.Struct(input); err != nil {
 			return nil, invalidInput(err)
 		}
 	} else {
-		// s.validator, not a fresh one, so the json field names survive here.
-		if err := s.validator.StructExcept(input, "Password"); err != nil {
+		// s.validator, not a fresh one, so the json field names survive here. Someone signing in may have no role, see createFromSSO.
+		except := []string{"Password"}
+		if !knownRoles {
+			except = append(except, "RoleNames")
+		}
+		if err := s.validator.StructExcept(input, except...); err != nil {
 			return nil, invalidInput(err)
+		}
+	}
+
+	if knownRoles {
+		if err := s.checkRoles(ctx, input.RoleNames); err != nil {
+			return nil, err
 		}
 	}
 
@@ -287,6 +358,9 @@ func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, err
 func (s *service) Update(ctx context.Context, id string, input UpdateUserInput) (*User, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, invalidInput(err)
+	}
+	if err := s.checkRoles(ctx, input.RoleNames); err != nil {
+		return nil, err
 	}
 
 	updates := make(map[string]interface{})

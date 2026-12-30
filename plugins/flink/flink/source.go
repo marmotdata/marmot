@@ -136,11 +136,16 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
+	unread := 0
+	var lastErr error
 
 	for _, job := range jobs {
 		jobAssets, jobLineages, runs, err := s.discoverJob(ctx, job, names[job.JID], cluster.FlinkVersion)
 		if err != nil {
-			log.Warn().Err(err).Str("jid", job.JID).Str("name", job.Name).Msg("Failed to discover job")
+			log.Warn().Err(err).Str("jid", job.JID).Str("name", job.Name).Msg("Failed to read job, cataloguing its name only")
+			unread++
+			lastErr = err
+			assets = append(assets, s.listedJob(names[job.JID]))
 			continue
 		}
 		assets = append(assets, jobAssets...)
@@ -148,6 +153,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		if runs != nil {
 			runHistory = append(runHistory, *runs)
 		}
+	}
+
+	// With no job read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no job could be read: %w", lastErr)
 	}
 
 	log.Info().
@@ -532,4 +542,16 @@ func zoneBindings(cfg *Config) []pluginsdk.ZoneBinding {
 		}
 	}
 	return []pluginsdk.ZoneBinding{{Provider: provider, Host: net.JoinHostPort(strings.ToLower(u.Hostname()), port), Zone: cfg.Zone}}
+}
+
+// listedJob is a job the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedJob(name string) pluginsdk.Asset {
+	mrnValue := s.pipelineMRN(name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Pipeline",
+		Providers: []string{provider},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }

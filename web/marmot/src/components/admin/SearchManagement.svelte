@@ -87,21 +87,27 @@
 	}
 
 	async function startReindex() {
+		const before = { status, indexed, errors, total };
+		const notStarted = (reason: string) => {
+			({ status, indexed, errors, total } = before);
+			running = false;
+			error = reason;
+		};
+		// Before the request, as the news that it failed can be here before the answer
 		error = null;
+		status = 'running';
+		running = true;
+		indexed = 0;
+		errors = 0;
+		total = 0;
 		try {
 			const response = await fetchApi('/admin/search/reindex', { method: 'POST' });
 			if (!response.ok) {
 				const data = await response.json();
-				error = data.error || m.admin_reindex_start_error();
-				return;
+				notStarted(data.error || m.admin_reindex_start_error());
 			}
-			status = 'running';
-			running = true;
-			indexed = 0;
-			errors = 0;
-			total = 0;
 		} catch (err) {
-			error = err instanceof Error ? err.message : m.admin_reindex_start_error();
+			notStarted(err instanceof Error ? err.message : m.admin_reindex_start_error());
 		}
 	}
 

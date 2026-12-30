@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/opensearch
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/opensearch-project/opensearch-go/v5 v5.2.3
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1

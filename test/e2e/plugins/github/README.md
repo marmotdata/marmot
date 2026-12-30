@@ -9,8 +9,10 @@ REST mappings match `Authorization`, `Accept: application/vnd.github+json` and `
 | Endpoint | Fixture |
 |---|---|
 | `GET /users/e2e-org` | an Organization |
-| `GET /orgs/e2e-org/repos?type=all&per_page=100`, then the `rel="next"` Link `GET /organizations/9000001/repos?...&page=2` | catalog (public, topics, licence), legacy (archived, out of scope), secret (private, out of scope); then tools (a fork) |
-| `POST /graphql`, the plugin's repository details query for both node ids | README and CODEOWNERS blobs by alias, branches, one open pull request, two closed ones (one from a `marmot/` branch, kept; one not, dropped) and one open issue |
+| `GET /orgs/e2e-org/repos?type=all&per_page=100`, then the `rel="next"` Link `GET /organizations/9000001/repos?...&page=2` | catalog (public, topics, licence), legacy (archived, out of scope), secret (private, out of scope); then tools (a fork) and shop |
+| `POST /graphql`, the plugin's repository details query for the three node ids | README and CODEOWNERS blobs by alias, branches, one open pull request, two closed ones (one from a `marmot/` branch, kept; one not, dropped) and one open issue |
+| `GET /repos/e2e-org/{catalog,shop}/git/trees/main?recursive=1` | the file names of both; shop has a `docker-compose.yml`, and a `.env` that no mapping serves |
+| `POST /graphql` for shop's `docker-compose.yml` by its blob id | a Compose file with PostgreSQL, Redis, a service built from the repository and a planted password |
 
 GraphQL reports `hasNextPage: true` for tools' branches, so the plugin reads them through REST:
 `GET /repos/e2e-org/tools/branches?per_page=100` returns main with a `Link` `rel="next"` to
@@ -27,14 +29,16 @@ plugin retries only 403 and 429, so it falls back to REST endpoints the fake doe
 `fixture/tools` (`testTools`, through `fixture/toolcall`) serves `GET /repos/e2e-org/catalog`, a failed run
 `GET .../actions/runs/30433642` with its latest attempt's jobs, `POST .../rerun-failed-jobs`, the `deploy.yml` workflow,
 the `main` ref and the workflow file at that commit for `dispatch_workflow`, its `POST .../dispatches` matched on the exact
-body, and issue 9, the `needs-triage` label and `POST .../issues/9/labels` for `add_label`. It answers the trigger polls
+body, and issue 9, the `needs-triage` label and `POST .../issues/9/labels` for `add_label`. For the pull request tools it serves the commits, trees and blobs of three
+commits, pull request 20 to open and close, merged pull request 21 (a squash of two commits) to revert, and the writes
+to `git/trees`, `git/commits`, `git/refs` and `pulls`, matched on their bodies. It answers the trigger polls
 (`GET .../actions/runs?status=failure|timed_out`, `GET .../issues?state=all&sort=created`) with nothing. `fixture/watch`,
 loaded once both watches have started, returns a failed run and an opened issue stamped `${UPDATED_AT}`, the moment it
 is loaded, so they fall after each watch's start.
 
 Sources: GitHub's OpenAPI description, https://github.com/github/rest-api-description
 (`descriptions/api.github.com/api.github.com.json`, API version 2022-11-28, main, info 1.1.4, read 2026-12-08), for the users, org repositories and
-pagination Link header, and for the workflow run, jobs, workflow, re-run, dispatch, git ref, contents, issue, label and
-issue labels shapes in `fixture/tools` and `fixture/watch`. GitHub's public GraphQL schema, https://docs.github.com/public/fpt/schema.docs.graphql, for
+pagination Link header, and for the workflow run, jobs, workflow, re-run, dispatch, git ref, contents, issue, label,
+issue labels, git commit, tree and blob, compare and pull request shapes in `fixture/tools` and `fixture/watch`. GitHub's public GraphQL schema, https://docs.github.com/public/fpt/schema.docs.graphql, for
 the `nodes`, `Repository.object`, `refs`, `pullRequests` and `issues` fields the query selects. Check these when
 updating the fake.

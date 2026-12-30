@@ -34,6 +34,17 @@ type Result struct {
 	// LinkedAssetCount is how many assets a glossary term is linked to.
 	LinkedAssetCount int64 `json:"linked_asset_count,omitempty"`
 
+	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
+	MatchedColumn string `json:"matched_column,omitempty"`
+
+	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
+	MatchedComment string `json:"matched_comment,omitempty"`
+
+	// MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.
+	MatchedPassage struct {
+		SearchMatchedPassage
+	} `json:"matched_passage,omitempty"`
+
 	// MemberCount is how many people are in a team.
 	MemberCount int64 `json:"member_count,omitempty"`
 
@@ -46,14 +57,27 @@ type Result struct {
 	// Owners are the people and teams that own an asset, glossary term or data product.
 	Owners []*SearchResultOwner `json:"owners"`
 
+	// Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.
+	Partitions int64 `json:"partitions,omitempty"`
+
 	// Popularity is an asset's level from 0 to 4, from its views over the last 30 days.
 	Popularity int64 `json:"popularity,omitempty"`
 
 	// rank
 	Rank float64 `json:"rank,omitempty"`
 
+	// Replaced is the table that somebody said replaces this one.
+	Replaced struct {
+		AssetReplaced
+	} `json:"replaced,omitempty"`
+
 	// RowCount is an asset's row count where its source reports one.
 	RowCount int64 `json:"row_count,omitempty"`
+
+	// Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.
+	Span struct {
+		SearchResultSpan
+	} `json:"span,omitempty"`
 
 	// Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.
 	Stale bool `json:"stale,omitempty"`
@@ -72,7 +96,19 @@ type Result struct {
 func (m *Result) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateMatchedPassage(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateOwners(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReplaced(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateSpan(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -83,6 +119,14 @@ func (m *Result) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Result) validateMatchedPassage(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.MatchedPassage) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -116,6 +160,22 @@ func (m *Result) validateOwners(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *Result) validateReplaced(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Replaced) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+func (m *Result) validateSpan(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Span) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *Result) validateType(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Type) { // not required
 		return nil
@@ -141,7 +201,19 @@ func (m *Result) validateType(formats strfmt.Registry) error {
 func (m *Result) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateMatchedPassage(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateOwners(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReplaced(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateSpan(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -152,6 +224,11 @@ func (m *Result) ContextValidate(ctx context.Context, formats strfmt.Registry) e
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Result) contextValidateMatchedPassage(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 
@@ -180,6 +257,16 @@ func (m *Result) contextValidateOwners(ctx context.Context, formats strfmt.Regis
 		}
 
 	}
+
+	return nil
+}
+
+func (m *Result) contextValidateReplaced(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *Result) contextValidateSpan(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

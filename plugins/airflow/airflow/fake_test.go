@@ -210,6 +210,11 @@ func (f *fakeAirflow) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var lines []any
+		if strings.HasPrefix(text, "[{") {
+			// A log given in the shape Airflow 3 sends.
+			_ = json.Unmarshal([]byte(text), &lines)
+			text = ""
+		}
 		for _, l := range strings.Split(text, "\n") {
 			lines = append(lines, map[string]any{"timestamp": "2026-12-20T09:00:02Z", "level": "info", "event": l})
 		}

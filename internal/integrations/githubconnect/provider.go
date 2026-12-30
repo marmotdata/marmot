@@ -43,6 +43,14 @@ type Error struct {
 	Message string
 	// Missing names the GitHub permissions the App lacks for what was asked, such as contents write; Message then says how to grant them.
 	Missing []string
+	// Reason is why a tool gets no token, empty for anything else.
+	Reason Reason
+	// Person is who connected GitHub, by their login there, for those who manage pipelines only.
+	Person string
+	// Account is whose installation of the App it is about.
+	Account string
+	// RetryAfter is how long GitHub asked to be left alone, zero when it did not say.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {

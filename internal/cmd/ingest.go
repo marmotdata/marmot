@@ -5,20 +5,27 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/marmotdata/plugin-sdk/mrn"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/marmotdata/plugin-sdk/mrn"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/rs/zerolog"
@@ -29,6 +36,7 @@ import (
 const (
 	apiRunsStart        = "/api/v1/runs/start"
 	apiRunsComplete     = "/api/v1/runs/complete"
+	apiRunsRenew        = "/api/v1/runs/renew"
 	apiRunsAssetsBatch  = "/api/v1/runs/assets/batch"
 	apiPipelineTemplate = "/api/v1/pipelines/%s"
 	apiLineageBatch     = "/api/v1/lineage/batch"
@@ -62,9 +70,10 @@ const (
 )
 
 var (
-	configFile string
-	quiet      bool
-	destroy    bool
+	configFile  string
+	quiet       bool
+	destroy     bool
+	destroyZone string
 )
 
 type StartRunRequest struct {
@@ -88,7 +97,15 @@ type BatchCreateRequest struct {
 	RunHistory    []CreateRunHistoryRequest   `json:"run_history"`
 	GlossaryTerms []CreateGlossaryTermRequest `json:"glossary_terms,omitempty"`
 	// ZoneBindings are the hosts the plugin connected to and the zone each belongs to.
-	ZoneBindings []asset.ZoneBinding    `json:"zone_bindings,omitempty"`
+	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
+	// NotRead are the parts of the source the plugin could not read, which the server keeps.
+	NotRead []plugin.NotRead `json:"not_read,omitempty"`
+	// ReachedAt are the addresses the plugin reached the source at. A server that predates them and the identifiers of assets ignores both.
+	ReachedAt []pluginsdk.Identifier `json:"reached_at,omitempty"`
+	// ReadInFull says that whatever is missing, apart from NotRead, is really gone from the source.
+	ReadInFull bool `json:"read_in_full,omitempty"`
+	// RemoveAll removes everything earlier runs of the pipeline sent.
+	RemoveAll    bool                   `json:"remove_all,omitempty"`
 	Config       plugin.RawPluginConfig `json:"config"`
 	PipelineName string                 `json:"pipeline_name"`
 	SourceName   string                 `json:"source_name"`
@@ -118,7 +135,10 @@ type CreateAssetRequest struct {
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset, so the server moves it rather than replacing it.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly adds the asset's details only to an asset the server already holds, which never creates it. A server that predates it ignores it and creates the asset.
-	AttachOnly  bool                   `json:"attach_only,omitempty"`
+	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt are what the asset is reached by and what it names.
+	AnswersTo   []pluginsdk.Identifier `json:"answers_to,omitempty"`
+	PointsAt    []pluginsdk.Pointer    `json:"points_at,omitempty"`
 	Type        string                 `json:"type"`
 	Providers   []string               `json:"providers"`
 	Description *string                `json:"description"`
@@ -254,12 +274,15 @@ type DestroyRunResponse struct {
 	DocumentationDeleted int      `json:"documentation_deleted"`
 	GlossaryTermsDeleted int      `json:"glossary_terms_deleted"`
 	DeletedEntityMRNs    []string `json:"deleted_entity_mrns"`
+	// Warnings are what a person should know of it, such as assets kept because people wrote on them.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func init() {
 	ingestCmd.Flags().StringVarP(&configFile, "config", "c", "", "Path to ingestion config file (required)")
 	ingestCmd.Flags().BoolVarP(&quiet, "quiet", "q", true, "Hide info logs, show errors only")
 	ingestCmd.Flags().BoolVarP(&destroy, "destroy", "d", false, "Delete all resources for this pipeline (requires confirmation)")
+	ingestCmd.Flags().StringVar(&destroyZone, "zone", "", "With --destroy, delete only what your runs of this pipeline under this zone keep; \"\" is the runs without a zone")
 	ingestCmd.Flags().StringArrayVar(&ingestAllowHosts, "allow-host", nil, "Allow the pipeline's community plugins to connect to this private endpoint, as host:port or unix:/path; repeat for more")
 	ingestCmd.Flags().StringArrayVar(&ingestAllowPaths, "allow-path", nil, "Allow the pipeline's community plugins to open this local path; repeat for more")
 	ingestCmd.Flags().BoolVarP(&ingestYes, "yes", "y", false, "Allow the pipeline's community plugins every private endpoint and local path their settings name, without being asked")
@@ -273,7 +296,7 @@ var ingestCmd = &cobra.Command{
 	Aliases: []string{"plugin"},
 	Short:   "Ingest data from sources into Marmot",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runIngestion(cmd.Context())
+		return runIngestion(cmd.Context(), cmd.Flags().Changed("zone"))
 	},
 }
 
@@ -282,6 +305,23 @@ type apiClient struct {
 	token     string
 	isSAToken bool
 	client    *http.Client
+	// renewEvery is how often a run says that it is still going.
+	renewEvery time.Duration
+}
+
+// statusError is a request the server refused.
+type statusError struct {
+	code   int
+	reason string
+	// name is the code the server gave the refusal, which newer ones do for what a client acts on.
+	name string
+}
+
+func (e *statusError) Error() string {
+	if e.reason == "" {
+		return fmt.Sprintf("request failed with status %d", e.code)
+	}
+	return fmt.Sprintf("request failed with status %d: %s", e.code, e.reason)
 }
 
 func newAPIClient(baseURL, token string, isSAToken bool) (*apiClient, error) {
@@ -294,6 +334,8 @@ func newAPIClient(baseURL, token string, isSAToken bool) (*apiClient, error) {
 		token:     token,
 		isSAToken: isSAToken,
 		client:    httpClient,
+
+		renewEvery: time.Minute,
 	}, nil
 }
 
@@ -320,18 +362,138 @@ func (c *apiClient) completeRun(ctx context.Context, request CompleteRunRequest)
 	return c.do(req, nil)
 }
 
-func (c *apiClient) batchCreateAssets(ctx context.Context, request BatchCreateRequest) (*BatchCreateResponse, error) {
-	req, err := c.newRequest(ctx, http.MethodPost, apiRunsAssetsBatch, request)
+// batchAgain is how long an ingest waits before it sends a batch again that the server told to wait.
+var batchAgain = 2 * time.Second
+
+// errRunEnded is why an ingest stops whose run Marmot has ended.
+var errRunEnded = errors.New("This run has already ended in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
+
+// errRunSilent is why an ingest stops whose run Marmot ended for want of a sign.
+var errRunSilent = errors.New("Marmot heard nothing from this run for 15 minutes, such as while this machine slept, and ended it. Run it again") //nolint:staticcheck // ST1005: shown as it is
+
+// errRunCancelled is why an ingest stops whose run somebody cancelled.
+var errRunCancelled = errors.New("Somebody cancelled this run in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
+
+// ended is why Marmot takes nothing more for a run, or nil when it refused for another reason.
+func (e *statusError) ended() error {
+	switch {
+	case e.code != http.StatusConflict:
+		return nil
+	case e.name == "cancelled":
+		return errRunCancelled
+	case e.name == "silent":
+		return errRunSilent
+	}
+	return errRunEnded
+}
+
+// keepRun tells Marmot every minute that the run is still going, so that it ends one that nobody is at any more. The context it returns ends when Marmot has ended the run. A signal ends the run at once and then this process. An older server knows no signs, which changes nothing.
+func (c *apiClient) keepRun(parent context.Context, runID string) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(parent)
+	signals, unstopped := make(chan os.Signal, 1), make(chan struct{})
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		// One started with nohup or in the background was told to ignore some.
+		if !signal.Ignored(s) {
+			signal.Notify(signals, s)
+		}
+	}
+	// Unguarded: this is the command's own process
+	go func() {
+		defer close(unstopped)
+		s, ok := <-signals
+		if !ok {
+			return
+		}
+		// A second one ends the process as it always does.
+		signal.Stop(signals)
+		printWarning("Stopping, and telling Marmot that this run was cancelled")
+		telling, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		_ = c.completeRun(telling, CompleteRunRequest{RunID: runID, Status: plugin.StatusCancelled})
+		plugin.EndPlugins()
+		code := 1
+		if number, ok := s.(syscall.Signal); ok {
+			code = 128 + int(number)
+		}
+		os.Exit(code) //nolint:gocritic // exitAfterDefer: the process goes, and with it the timer
+	}()
+	say := func() (wait time.Duration) {
+		err, refused := c.renewRun(ctx, runID), (*statusError)(nil)
+		switch known := errors.As(err, &refused); {
+		case known && refused.ended() != nil:
+			cancel(refused.ended())
+		case err != nil && (!known || refused.code >= http.StatusInternalServerError):
+			// A server that is back after a while soon ends the runs it did not hear of.
+			return min(c.renewEvery, 5*time.Second)
+		}
+		return c.renewEvery
+	}
+	// The first goes out before anything is sent, as it also tells Marmot that this run sends all it finds.
+	wait := say()
+	// Unguarded: this is the command's own process
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+				wait = say()
+			}
+		}
+	}()
+	return ctx, sync.OnceFunc(func() {
+		signal.Stop(signals)
+		close(signals)
+		// A run that was stopped goes no further, not even to say that it went well.
+		<-unstopped
+		cancel(nil)
+	})
+}
+
+// whyStopped is err, or that Marmot has ended the run when that is the reason for it.
+func (c *apiClient) whyStopped(ctx context.Context, runID string, err error) error {
+	refused := (*statusError)(nil)
+	if errors.As(c.renewRun(ctx, runID), &refused) && refused.ended() != nil {
+		return refused.ended()
+	}
+	return err
+}
+
+func (c *apiClient) renewRun(ctx context.Context, runID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := c.newRequest(ctx, http.MethodPost, apiRunsRenew, map[string]string{"run_id": runID})
 	if err != nil {
-		return nil, err
+		return err
 	}
+	return c.do(req, nil)
+}
 
-	var response BatchCreateResponse
-	if err := c.do(req, &response); err != nil {
-		return nil, err
+func (c *apiClient) batchCreateAssets(ctx context.Context, request BatchCreateRequest) (*BatchCreateResponse, error) {
+	for waited := false; ; waited = true {
+		req, err := c.newRequest(ctx, http.MethodPost, apiRunsAssetsBatch, request)
+		if err != nil {
+			return nil, err
+		}
+
+		var response BatchCreateResponse
+		err = c.do(req, &response)
+		if refused := (*statusError)(nil); !errors.As(err, &refused) || refused.name != "wait" {
+			if err != nil {
+				return nil, err
+			}
+			return &response, nil
+		}
+		// Nothing of the batch was taken in while somebody has the assets removed that an earlier run did not find.
+		if !waited {
+			printStep("Waiting until what an earlier run didn't find is removed...")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(batchAgain):
+		}
 	}
-
-	return &response, nil
 }
 
 func (c *apiClient) destroyPipeline(ctx context.Context, pipelineName string) (*DestroyRunResponse, error) {
@@ -382,11 +544,12 @@ func (c *apiClient) do(req *http.Request, v interface{}) error {
 	if resp.StatusCode >= 400 {
 		var body struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body) == nil && body.Error != "" {
-			return fmt.Errorf("request failed with status %d: %s", resp.StatusCode, body.Error)
+			return &statusError{code: resp.StatusCode, reason: body.Error, name: body.Code}
 		}
-		return fmt.Errorf("request failed with status %d", resp.StatusCode)
+		return &statusError{code: resp.StatusCode}
 	}
 
 	if v != nil {
@@ -395,7 +558,7 @@ func (c *apiClient) do(req *http.Request, v interface{}) error {
 	return nil
 }
 
-func runIngestion(ctx context.Context) error {
+func runIngestion(ctx context.Context, oneZone bool) error {
 	if quiet {
 		zerolog.SetGlobalLevel(zerolog.ErrorLevel)
 	}
@@ -429,13 +592,24 @@ func runIngestion(ctx context.Context) error {
 		return err
 	}
 
+	if oneZone && !destroy {
+		return fmt.Errorf("--zone only applies with --destroy; set a zone for a run in the pipeline file")
+	}
 	if destroy {
 		if serve {
 			return fmt.Errorf("--serve cannot be combined with --destroy")
 		}
+		if oneZone {
+			return runDestroyZone(ctx, config, client, destroyZone)
+		}
 		return runDestroy(ctx, config, client)
 	}
 
+	// A plugin that is killed leaves its socket behind. The folder goes with this process, or with the next Marmot when this one is stopped. Without one, plugins use the temp folder itself.
+	if sockets, err := plugin.NewSocketDir(); err == nil {
+		plugin.UseSocketDir(sockets)
+		defer sockets.Remove()
+	}
 	// Only the plugins this pipeline names are downloaded, not every core plugin.
 	if err := loadPlugins(ctx, pluginInstallOptions(), sourceNames(config)); err != nil {
 		return err
@@ -496,20 +670,9 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 	fmt.Printf("   This includes all assets, lineage, and documentation created by any source in this pipeline.\n")
 	fmt.Printf("\n")
 
-	fmt.Printf("This action cannot be undone. Are you sure you want to continue? (y/N): ")
-	reader := bufio.NewReader(os.Stdin)
-	response, err := reader.ReadString('\n')
-	if err != nil {
-		return fmt.Errorf("reading confirmation: %w", err)
+	if ok, err := confirmDestroy(); err != nil || !ok {
+		return err
 	}
-
-	response = strings.TrimSpace(strings.ToLower(response))
-	if response != confirmY && response != confirmYes {
-		fmt.Println("Operation cancelled.")
-		return nil
-	}
-
-	fmt.Println()
 
 	printStep("Destroying pipeline resources...")
 	destroyResp, err := client.destroyPipeline(ctx, config.Name)
@@ -520,8 +683,11 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 
 	totalDeleted := destroyResp.AssetsDeleted + destroyResp.LineageDeleted + destroyResp.DocumentationDeleted + destroyResp.GlossaryTermsDeleted
 
+	for _, warning := range destroyResp.Warnings {
+		printWarning(warning)
+	}
 	if totalDeleted == 0 {
-		printWarning("No resources found to delete")
+		printWarning("Nothing was deleted")
 	} else {
 		printSuccess(fmt.Sprintf("Deleted %d assets, %d lineage edges, %d documentation entries",
 			destroyResp.AssetsDeleted, destroyResp.LineageDeleted, destroyResp.DocumentationDeleted))
@@ -541,6 +707,71 @@ func runDestroy(ctx context.Context, config plugin.Config, client *apiClient) er
 	fmt.Println()
 	printDestroySummary(destroyResp, totalDeleted, config.Name)
 	fmt.Println()
+	return nil
+}
+
+// confirmDestroy asks before anything is deleted and reports whether the answer was yes.
+func confirmDestroy() (bool, error) {
+	fmt.Printf("This action cannot be undone. Are you sure you want to continue? (y/N): ")
+	reader := bufio.NewReader(os.Stdin)
+	response, err := reader.ReadString('\n')
+	if err != nil {
+		return false, fmt.Errorf("reading confirmation: %w", err)
+	}
+
+	response = strings.TrimSpace(strings.ToLower(response))
+	if response != confirmY && response != confirmYes {
+		fmt.Println("Operation cancelled.")
+		return false, nil
+	}
+
+	fmt.Println()
+	return true, nil
+}
+
+// runDestroyZone deletes what this person's runs of a pipeline under one zone keep, by recording a run of each source that found nothing there. What another zone, pipeline or person also describes stays.
+func runDestroyZone(ctx context.Context, config plugin.Config, client *apiClient, zone string) error {
+	from := "without a zone"
+	if zone != "" {
+		from = fmt.Sprintf("with zone %q", zone)
+	}
+	fmt.Printf("Pipeline: %s\n\n", config.Name)
+	fmt.Printf("⚠️  WARNING: This will permanently delete what only your runs %s keep, including anything your other runs could not read\n\n", from)
+	if ok, err := confirmDestroy(); err != nil || !ok {
+		return err
+	}
+
+	deleted, kept := 0, 0
+	for _, sourceName := range slices.Compact(sourceNames(config)) {
+		zoneConfig := plugin.RawPluginConfig{}
+		if zone != "" {
+			zoneConfig[pluginsdk.ZoneKey] = zone
+		}
+		run, err := client.startRun(ctx, StartRunRequest{PipelineName: config.Name, SourceName: sourceName, Config: zoneConfig})
+		if err != nil {
+			printError(fmt.Sprintf("Failed to start run: %v", err))
+			return err
+		}
+		_ = client.renewRun(ctx, run.RunID)
+		result, err := client.batchCreateAssets(ctx, BatchCreateRequest{RemoveAll: true, Config: zoneConfig, PipelineName: config.Name, SourceName: sourceName, RunID: run.RunID})
+		if err != nil {
+			printError(fmt.Sprintf("Failed to delete: %v", err))
+			_ = client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusFailed, Error: err.Error()})
+			return err
+		}
+		for _, mrn := range result.StaleEntitiesRemoved {
+			printChange(symbolDelete, "asset", "", mrn, statusDeleted)
+		}
+		for _, warning := range result.Warnings {
+			printWarning(warning)
+		}
+		deleted += len(result.StaleEntitiesRemoved)
+		kept += len(result.StaleContributionsWithdrawn)
+		if err := client.completeRun(ctx, CompleteRunRequest{RunID: run.RunID, Status: plugin.StatusCompleted, Summary: &plugin.RunSummary{AssetsDeleted: len(result.StaleEntitiesRemoved), Warnings: result.Warnings}}); err != nil {
+			return err
+		}
+	}
+	printSuccess(fmt.Sprintf("Deleted %d assets; %d stay because another source still describes them", deleted, kept))
 	return nil
 }
 
@@ -607,6 +838,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	maskedConfig := plugin.MaskSensitiveFieldsFromSpec(rawConfig, meta.ConfigSpec)
+	if sum := plugin.Fingerprint(rawConfig, meta.ConfigSpec); sum != "" && maskedConfig != nil {
+		maskedConfig[plugin.SettingsFingerprint] = sum
+	}
 	// The server stores the error a run reports and shows it to everyone who can see the run, so the secrets this config holds are swept out of it first.
 	redactSecrets := plugin.SecretRedactor(plugin.SecretValues(rawConfig, meta.ConfigSpec))
 
@@ -626,14 +860,27 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	printSuccess(fmt.Sprintf("Run started (ID: %s)", ingestionRun.RunID))
+	command := ctx
+	ctx, stopKeeping := client.keepRun(ctx, ingestionRun.RunID)
+	defer stopKeeping()
 
 	printStep("Discovering assets...")
-	result, err := source.Discover(ctx, rawConfig)
+	discoverCtx := plugin.WithRun(ctx, pipeline, ingestionRun.RunID)
+	if ingestionRun.KeepsNotRead {
+		discoverCtx = pluginsdk.AcceptNotRead(discoverCtx)
+	}
+	result, err := source.Discover(discoverCtx, rawConfig)
 	discoveryTime := time.Since(startTime)
+	// A result from the dev container was read before the server was asked, and an older server would remove what it could not read.
+	if err == nil && len(result.NotRead) > 0 && !ingestionRun.KeepsNotRead {
+		err = fmt.Errorf("this Marmot server can't keep what a run could not read: %s", result.NotRead[0].Reason)
+	}
 
 	if err != nil {
+		stopKeeping()
+		err = client.whyStopped(command, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Discovery failed: %v", err))
-		_ = client.completeRun(ctx, CompleteRunRequest{
+		_ = client.completeRun(command, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
 			Status: plugin.StatusFailed,
 			Error:  redactSecrets(err.Error()),
@@ -641,26 +888,31 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
-	plugin.FilterDiscoveryResult(result, rawConfig)
+	leftOut := plugin.FilterDiscoveryResult(result, rawConfig)
+	nothing := plugin.FoundNothing(meta, rawConfig, result, leftOut)
 
-	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and a run that finds nothing at all withdraws what the pipeline described before.
-	if len(result.Assets) == 0 {
+	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and the server says what it kept when a run finds nothing at all.
+	totalAssets := len(plugin.Catalogued(result))
+	if totalAssets == 0 {
 		printWarning("No assets discovered")
 	} else {
-		printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
+		printSuccess(fmt.Sprintf("Discovered %d assets in %v", totalAssets, discoveryTime))
 	}
 
 	runSummary := &plugin.RunSummary{
-		TotalEntities: len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+		TotalEntities: totalAssets + len(result.Lineage) + len(result.Documentation),
 	}
 
 	printStep("Syncing assets...")
 
-	totalAssets := len(result.Assets)
 	assets := make([]CreateAssetRequest, 0, len(result.Assets))
 
-	for i, asset := range result.Assets {
-		printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
+	prepared := 0
+	for _, asset := range result.Assets {
+		if !plugin.IsClosed(asset) {
+			prepared++
+			printProgress(fmt.Sprintf("Preparing assets (%d/%d)", prepared, totalAssets))
+		}
 
 		name := ""
 		if asset.Name != nil {
@@ -687,6 +939,8 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 			MRN:           asset.MRN,
 			PreviousMRNs:  asset.PreviousMRNs,
 			AttachOnly:    asset.AttachOnly,
+			AnswersTo:     asset.AnswersTo,
+			PointsAt:      asset.PointsAt,
 			Type:          asset.Type,
 			Providers:     asset.Providers,
 			Description:   asset.Description,
@@ -751,6 +1005,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		})
 	}
 
+	for i := range result.NotRead {
+		result.NotRead[i].Reason = redactSecrets(result.NotRead[i].Reason)
+	}
+
 	batchReq := BatchCreateRequest{
 		Assets:        assets,
 		Lineage:       lineageBatch,
@@ -759,6 +1017,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		RunHistory:    runHistory,
 		GlossaryTerms: glossaryTerms,
 		ZoneBindings:  result.ZoneBindings,
+		NotRead:       result.NotRead,
+		ReachedAt:     result.ReachedAt,
+		ReadInFull:    plugin.SaysNotRead(meta),
 		Config:        maskedConfig,
 		PipelineName:  pipeline,
 		SourceName:    sourceName,
@@ -769,8 +1030,10 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	assetResponse, err := client.batchCreateAssets(ctx, batchReq)
 	if err != nil {
 		clearProgress()
+		stopKeeping()
+		err = client.whyStopped(command, ingestionRun.RunID, err)
 		printError(fmt.Sprintf("Asset sync failed: %v", err))
-		_ = client.completeRun(ctx, CompleteRunRequest{
+		_ = client.completeRun(command, CompleteRunRequest{
 			RunID:  ingestionRun.RunID,
 			Status: plugin.StatusFailed,
 			Error:  redactSecrets(err.Error()),
@@ -778,6 +1041,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
+	runSummary.Warnings, runSummary.FoundNothing = runs.WithNothing(assetResponse.Warnings, redactSecrets(nothing), leftOut > 0 && totalAssets == 0)
 	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
 	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
 	processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
@@ -792,7 +1056,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
 		printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
 	}
-	for _, warning := range assetResponse.Warnings {
+	for _, warning := range runSummary.Warnings {
 		printWarning(warning)
 	}
 
@@ -806,7 +1070,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		status = plugin.StatusFailed
 	}
 
-	err = client.completeRun(ctx, CompleteRunRequest{
+	// No more signs, as one that crosses with the end would be told that the run is over.
+	stopKeeping()
+	err = client.completeRun(command, CompleteRunRequest{
 		RunID:   ingestionRun.RunID,
 		Status:  status,
 		Summary: runSummary,
@@ -849,6 +1115,10 @@ func processAssetResults(results []AssetResult, runSummary *plugin.RunSummary, o
 				overallSummary.AssetsUnchanged++
 				printChange(symbolUnchange, result.Type, result.Provider, result.Name, statusUnchanged)
 			case statusSkipped:
+				// How much is closed is not shown.
+				if result.Name == "" {
+					continue
+				}
 				// An attach-only asset the catalog does not hold yet: nothing was written, and a later run attaches it once the asset exists.
 				overallSummary.AssetsSkipped++
 				printChange(symbolSkip, result.Type, result.Provider, result.Name, statusSkipped)
@@ -1099,6 +1369,6 @@ func printDestroySummary(response *DestroyRunResponse, totalDeleted int, pipelin
 		fmt.Printf("Deleted: %s\n", strings.Join(changes, ", "))
 		fmt.Printf("\n%s✅ All pipeline resources have been permanently deleted%s\n", colorGreen, colorReset)
 	} else {
-		fmt.Printf("\n%s⚠️  No resources were found to delete%s\n", colorYellow, colorReset)
+		fmt.Printf("\n%s⚠️  Nothing was deleted%s\n", colorYellow, colorReset)
 	}
 }

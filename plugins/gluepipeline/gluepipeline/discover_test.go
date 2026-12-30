@@ -2,6 +2,7 @@ package gluepipeline
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -328,6 +329,26 @@ func TestDiscover_SkipsRunHistoryWhenDisabled(t *testing.T) {
 	result := discover(t, source)
 
 	assert.Empty(t, result.RunHistory)
+}
+
+// A workflow Glue lists but whose definition can't be read is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfAWorkflowThatCannotBeRead(t *testing.T) {
+	fake := seededGlue()
+	fake.workflows = append(fake.workflows, types.Workflow{Name: aws.String("payroll")})
+	for i := range batchSize - 1 {
+		fake.workflows = append(fake.workflows, types.Workflow{Name: aws.String(fmt.Sprintf("other-%d", i))})
+	}
+	fake.refused = *fake.workflows[len(fake.workflows)-1].Name
+
+	result := discover(t, newSource(fake))
+	for _, w := range fake.workflows {
+		assetByMRN(t, result, "mrn://asset/pipeline/glue/"+*w.Name)
+	}
+
+	fake.workflows = fake.workflows[:1]
+	fake.refused = *fake.workflows[0].Name
+	_, err := newSource(fake).discover(context.Background())
+	require.Error(t, err, "a run that read no workflow at all has read nothing")
 }
 
 func TestDiscover_SkipsWorkflowsWhenDisabled(t *testing.T) {

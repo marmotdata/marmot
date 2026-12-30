@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ const provider = "PostgreSQL"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "timescale",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "TimescaleDB",
 		Description:   "Discover databases, tables, hypertables and continuous aggregates from TimescaleDB instances",
 		Icon:          "postgresql",
@@ -74,7 +75,10 @@ type Config struct {
 	IncludeChunks               bool `json:"include_chunks" group:"Discovery" description:"Whether to read the oldest and newest chunk range. Off by default because a busy hypertable has thousands of chunks" default:"false"`
 
 	// Data query configuration
-	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries" default:"postgres"`
+	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the database discovery is limited to, or the only one that holds tables. With tables in several databases, set it, or queries run against postgres."`
+
+	// queryDatabaseSet is whether the config settles the query database, by naming it or by limiting discovery to one, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 }
 
 // Example configuration for the plugin
@@ -98,6 +102,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -121,15 +127,13 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	pluginsdk.ApplyDefaults(config, rawConfig)
 
-	// Queries need one database to connect to. Left unset, they run against
-	// whatever discovery was pointed at, or "postgres" when discovery reads
-	// every database on the server.
-	if _, set := rawConfig["query_database"]; !set {
-		if config.Database != "" {
-			config.QueryDatabase = config.Database
-		} else {
-			config.QueryDatabase = "postgres"
-		}
+	// Queries need one database to connect to. Left unset, they run against whatever discovery was pointed at, or against the one queryConfig finds when discovery reads every database on the server.
+	if config.QueryDatabase == "" {
+		config.QueryDatabase = config.Database
+	}
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
+		config.QueryDatabase = defaultQueryDatabase
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -162,17 +166,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	defer s.disconnect()
 
-	databaseAssets, err := s.discoverDatabases(ctx)
+	databaseAssets, statistics, err := s.discoverDatabases(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering databases: %w", err)
 	}
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
-	var statistics []pluginsdk.Statistic
+	var notRead []pluginsdk.NotRead
 
 	assets = append(assets, databaseAssets...)
 
+	var unread []string
 	for _, dbAsset := range databaseAssets {
 		dbName := *dbAsset.Name
 
@@ -182,12 +187,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		if err != nil {
 			// One unreachable database must not lose the rest of the server.
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover database")
+			unread = append(unread, dbName)
 			continue
 		}
 
 		assets = append(assets, result.Assets...)
 		lineages = append(lineages, result.Lineage...)
 		statistics = append(statistics, result.Statistics...)
+		notRead = append(notRead, result.NotRead...)
+	}
+	if gone := s.droppedMeanwhile(ctx, bootstrap, unread); len(gone) > 0 {
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
+		statistics = slices.DeleteFunc(statistics, func(st pluginsdk.Statistic) bool { return gone[st.AssetMRN] })
 	}
 
 	log.Info().
@@ -200,6 +211,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -217,20 +229,25 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 
 	log.Debug().Str("database", dbName).Msg("Starting object discovery")
 
-	objects, err := s.discoverObjects(ctx, dbName)
+	objects, err := readAgain(func() ([]object, error) { return s.discoverObjects(ctx, dbName) })
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables and views: %w", err)
 	}
 
 	// TimescaleDB is an extension, so an instance can hold databases that do
 	// not have it installed. Those are discovered as plain PostgreSQL.
-	ts, err := s.readTimescale(ctx)
-	if err != nil {
-		log.Warn().Err(err).Str("database", dbName).Msg("Failed to read the TimescaleDB catalog, continuing with PostgreSQL metadata only")
+	ts, tsErr := s.readTimescale(ctx)
+	if tsErr != nil {
+		log.Warn().Err(tsErr).Str("database", dbName).Msg("Failed to read the TimescaleDB catalog, continuing with PostgreSQL metadata only")
 		ts = nil
 	}
 
 	assets := s.buildAssets(objects, ts)
+	var notRead []pluginsdk.NotRead
+	if tsErr != nil {
+		// A continuous aggregate reads a hidden table, and only the TimescaleDB catalog says which one a person knows.
+		notRead = linksNotRead(assets, "View", "TimescaleDB catalog", dbName, tsErr)
+	}
 
 	var lineages []pluginsdk.LineageEdge
 	for i := range assets {
@@ -241,13 +258,21 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 		})
 	}
 
-	lineages = append(lineages, viewLineage(ctx, s.config, objects, ts)...)
+	viewLineages, late, err := s.discoverViewLineage(ctx, dbName, objects, ts)
+	if err != nil {
+		log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view lineage")
+		notRead = append(notRead, linksNotRead(assets, "View", "views", dbName, err)...)
+	}
+	lineages = append(lineages, viewLineages...)
+	notRead = append(notRead, viewsNotRead(late)...)
 
 	if s.config.DiscoverForeignKeys {
-		fkLineages, err := s.discoverForeignKeys(ctx, dbName)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(assets, "Table", "foreign keys", dbName, err)...)
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -262,6 +287,7 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 	}, nil
 }
 
@@ -294,14 +320,13 @@ func (s *Source) buildAssets(objects []object, ts *timescaleInfo) []pluginsdk.As
 		}
 
 		mrnValue := objectMRN(s.config, obj)
-		description := fmt.Sprintf("%s %s.%s in database %s", describeKind(metadata), obj.Schema, obj.Name, obj.Database)
 
 		asset := pluginsdk.Asset{
 			Name:        &obj.Name,
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{provider},
-			Description: &description,
+			Description: written(obj.Comment),
 			Metadata:    metadata,
 			Schema:      make(map[string]string),
 			Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
@@ -331,24 +356,6 @@ func (s *Source) buildAssets(objects []object, ts *timescaleInfo) []pluginsdk.As
 	return assets
 }
 
-// describeKind names the object in prose for the asset description.
-func describeKind(metadata map[string]interface{}) string {
-	if metadata["continuous_aggregate"] == true {
-		return "TimescaleDB continuous aggregate"
-	}
-	if metadata["hypertable"] == true {
-		return "TimescaleDB hypertable"
-	}
-	switch metadata["object_type"] {
-	case "view":
-		return "PostgreSQL view"
-	case "materialized_view":
-		return "PostgreSQL materialized view"
-	default:
-		return "PostgreSQL table"
-	}
-}
-
 // assetMRN is the single place a TimescaleDB MRN is built. Object discovery, foreign keys and view lineage all go through it so the three can never drift into addressing the same table differently. The path runs from the database down under the PostgreSQL provider, byte for byte what the PostgreSQL plugin produces, so a run of either plugin against the same server updates the same assets instead of duplicating them.
 func assetMRN(cfg *Config, assetType string, path ...string) string {
 	return cfg.AssetMRN(assetType, provider, path...)
@@ -361,4 +368,12 @@ func objectMRN(cfg *Config, obj object) string {
 		assetType = "View"
 	}
 	return assetMRN(cfg, assetType, obj.Database, obj.Schema, obj.Name)
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

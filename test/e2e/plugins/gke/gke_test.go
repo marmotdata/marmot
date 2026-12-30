@@ -41,19 +41,13 @@ func kubectl(t *testing.T, args []string, file string) {
 // requireProxiedMarmot skips as SKIP-INFRA unless the running Marmot was started with the proxy's HTTPS_PROXY, so the plugin can never reach the real Google APIs with the test key.
 func requireProxiedMarmot(t *testing.T, c *harness.Client, px *harness.Proxy) {
 	t.Helper()
-	pidFile := filepath.Join(filepath.Dir(c.T.Bin), "marmot.pid")
-	pid, err := os.ReadFile(pidFile)
+	file := filepath.Join(filepath.Dir(c.T.Bin), "marmot.https_proxy")
+	proxy, err := os.ReadFile(file)
 	if err != nil {
-		t.Skipf("%s cannot read %s to check Marmot's proxy settings: %v", harness.InfraPrefix, pidFile, err)
+		t.Skipf("%s cannot read %s to check Marmot's proxy settings: %v", harness.InfraPrefix, file, err)
 	}
-	env, err := os.ReadFile("/proc/" + strings.TrimSpace(string(pid)) + "/environ")
-	if err != nil {
-		t.Skipf("%s cannot read Marmot's environment: %v", harness.InfraPrefix, err)
-	}
-	for _, kv := range strings.Split(string(env), "\x00") {
-		if kv == "HTTPS_PROXY="+px.URL {
-			return
-		}
+	if strings.TrimSpace(string(proxy)) == px.URL {
+		return
 	}
 	t.Skipf("%s Marmot was not started with HTTPS_PROXY=%s; pass the proxy's proxy.env to stack.sh up through E2E_EXTRA_ENV", harness.InfraPrefix, px.URL)
 }
@@ -139,7 +133,7 @@ func TestGKE(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, googleHosts...))
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, googleHosts[1:]...))
 
 	// Removal: delete the cron job; its asset and edge go.
 	kubectl(t, []string{"delete", "-f", "-"}, "fixture/remove.yaml")

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,11 +43,11 @@ type Config struct {
 	DiscoverForeignKeys bool `json:"discover_foreign_keys" group:"Discovery" description:"Whether to discover foreign key relationships" default:"true"`
 	IncludeStatistics   bool `json:"include_statistics" group:"Advanced" description:"Whether to include row counts, column counts and table sizes" default:"true"`
 
-	// QueryDatabase is the database data queries connect to. It defaults to
-	// Database when discovery is scoped to one database, or to defaultdb when
-	// discovery spans the whole cluster, since that default mirrors the
-	// bootstrap database listDatabases itself falls back to.
-	QueryDatabase string `json:"query_database,omitempty" group:"Discovery" label:"Query Database" description:"Database that data queries run against when this source answers queries. Defaults to the configured database, or defaultdb when every database is discovered" default:"defaultdb"`
+	// QueryDatabase is the database data queries connect to. It defaults to Database when discovery is scoped to one database, or to the one queryConfig finds when discovery spans the whole cluster.
+	QueryDatabase string `json:"query_database,omitempty" group:"Discovery" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the database discovery is limited to, or the only one that holds tables. With tables in several databases, set it, or queries run against defaultdb."`
+
+	// queryDatabaseSet is whether the config settles the query database, by naming it or by limiting discovery to one, which then always wins over the one found on the server.
+	queryDatabaseSet bool
 }
 
 // Example configuration for the plugin
@@ -94,6 +95,8 @@ type Source struct {
 
 	// query is the connection pool data queries share across calls.
 	query queryPools
+	// defaults is the database queries run in for each config that names none.
+	defaults queryDefaults
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -118,11 +121,12 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	pluginsdk.ApplyDefaults(config, rawConfig)
 
-	// The static default tag cannot express "fall back to Database", so a
-	// single-database setup is handled here once the tag has already filled
-	// in defaultdb for the common, cluster-wide case.
-	if _, ok := rawConfig["query_database"]; !ok && config.Database != "" {
+	if config.QueryDatabase == "" {
 		config.QueryDatabase = config.Database
+	}
+	config.queryDatabaseSet = config.QueryDatabase != ""
+	if !config.queryDatabaseSet {
+		config.QueryDatabase = defaultQueryDatabase
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -154,6 +158,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
 
+	var unread []string
+	var notRead []pluginsdk.NotRead
 	for _, db := range databases {
 		dbAsset := s.databaseAsset(db, serverVersion)
 		assets = append(assets, dbAsset)
@@ -161,10 +167,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		result, err := s.discoverDatabase(ctx, db.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("database", db.Name).Msg("Failed to discover database")
+			unread = append(unread, db.Name)
 			continue
 		}
 
 		assets = append(assets, result.assets...)
+		notRead = append(notRead, result.notRead...)
 		for _, a := range result.assets {
 			lineages = append(lineages, pluginsdk.LineageEdge{
 				Source: *dbAsset.MRN,
@@ -181,6 +189,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			Int("lineages", len(result.lineage)).
 			Msg("Discovered database")
 	}
+	if gone := s.droppedMeanwhile(ctx, unread); len(gone) > 0 {
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
+	}
 
 	log.Info().
 		Int("assets", len(assets)).
@@ -192,6 +203,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),

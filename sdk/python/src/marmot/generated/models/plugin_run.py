@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -34,6 +34,10 @@ class PluginRun(BaseModel):
     created_by: StrictStr | None = None
     error_message: StrictStr | None = None
     id: StrictStr | None = None
+    keeps_not_read: StrictBool | None = Field(
+        default=None,
+        description="KeepsNotRead is set on a run just started through the API: this server keeps the parts a batch says it could not read. A server that predates them leaves it out, and would remove those parts instead.",
+    )
     owner: StrictStr | None = Field(
         default=None,
         description="Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.",
@@ -50,6 +54,7 @@ class PluginRun(BaseModel):
         "created_by",
         "error_message",
         "id",
+        "keeps_not_read",
         "owner",
         "pipeline_name",
         "run_id",
@@ -117,6 +122,7 @@ class PluginRun(BaseModel):
                 "created_by": obj.get("created_by"),
                 "error_message": obj.get("error_message"),
                 "id": obj.get("id"),
+                "keeps_not_read": obj.get("keeps_not_read"),
                 "owner": obj.get("owner"),
                 "pipeline_name": obj.get("pipeline_name"),
                 "run_id": obj.get("run_id"),

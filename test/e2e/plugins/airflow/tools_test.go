@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/marmotdata/marmot/test/e2e/harness"
 )
 
 // The tools and the trigger run over the plugin protocol through fixture/toolcall, because the OSS server has no endpoint for them. Each test drives the DAG orders_report, which discovery has already catalogued by the time it runs and which the break step leaves alone. No scheduler runs, so a triggered run stays queued until the test sets its states through the REST API.
@@ -342,4 +344,35 @@ func testTools(t *testing.T, base string, rest restCall, prefix string) {
 	if again.Code != "FailedPrecondition" {
 		t.Errorf("clearing again answered %q (%s), want FailedPrecondition with nothing left to clear", again.Code, again.Error)
 	}
+}
+
+// TestAirflowRunError has a scheduler run orders_etl with a task that fails, and finds the exception the task raised on the run. It comes last, as the scheduler leaves runs behind.
+func TestAirflowRunError(t *testing.T) {
+	c, base := setup(t)
+	const dag, runID = "/api/v1/dags/orders_etl", "e2e-fail"
+	if s := api(t, http.MethodPost, base+dag+"/dagRuns", `{"dag_run_id": "`+runID+`"}`); s != http.StatusOK {
+		t.Fatalf("triggering a run: status %d", s)
+	}
+	if s := api(t, http.MethodPatch, base+dag, `{"is_paused": false}`); s != http.StatusOK {
+		t.Fatalf("unpausing orders_etl: status %d", s)
+	}
+	fx.Exec(t, "airflow", nil, "bash", "-c", "touch /tmp/e2e-fail; nohup airflow scheduler >/tmp/scheduler.log 2>&1 &")
+	rest := rest2(base)
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
+		s, b := rest(t, http.MethodGet, dag+"/dagRuns/"+runID, "")
+		var run struct {
+			State string `json:"state"`
+		}
+		if s == http.StatusOK && json.Unmarshal(b, &run) == nil && run.State == "failed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run %s has not failed: status %d: %s", runID, s, b)
+		}
+	}
+	z := harness.UniqueName("e2e-airflow-error")
+	p := c.CreatePipeline(t, z, "airflow", map[string]any{"host": base, "username": "admin", "password": "admin", "zone": z})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+	harness.RequireSucceeded(t, c.RunPipeline(t, p.ID, 3*time.Minute))
+	harness.AssertRunError(t, c, "mrn://asset/pipeline/airflow@"+z+"/orders_etl", runID, "airflow.exceptions.AirflowException: Bash command failed. The command returned a non-zero exit code 1.")
 }

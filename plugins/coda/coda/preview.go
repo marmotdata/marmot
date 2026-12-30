@@ -48,6 +48,9 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := visible(ctx, c, config, docID, status.Errorf(codes.NotFound, "doc %s is not one the token can reach", docID)); err != nil {
+		return nil, nil, wireError(err)
+	}
 	cols, err := readColumns(ctx, c, docID, columnsOf)
 	if err != nil {
 		return nil, nil, err

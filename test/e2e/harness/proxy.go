@@ -29,6 +29,8 @@ type Proxy struct {
 	CAFile string
 	since  time.Time
 	http   *http.Client
+	// loaded are the ids of the mappings this test loaded.
+	loaded []string
 }
 
 // ProxyEnvPath is the proxy.env that fakes/proxy/proxy.sh writes beside the target's env file.
@@ -151,6 +153,7 @@ func (p *Proxy) Load(t testing.TB, dir string, vars map[string]string) {
 				t.Fatalf("proxy did not return an id for %s mapping %d: %v", filepath.Base(file), i, err)
 			}
 			id := created.ID
+			p.loaded = append(p.loaded, id)
 			t.Cleanup(func() { p.remove(id) })
 		}
 	}

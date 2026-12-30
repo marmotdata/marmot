@@ -33,6 +33,7 @@ class TestUIConfigResponse(unittest.TestCase):
         model = UIConfigResponse()
         if include_optional:
             return UIConfigResponse(
+                admin_missing = True,
                 allow_unencrypted = True,
                 banner = marmot.generated.models.banner_response.BannerResponse(
                     dismissible = True,
@@ -41,7 +42,11 @@ class TestUIConfigResponse(unittest.TestCase):
                     message = '',
                     variant = '', ),
                 default_language = '',
-                encryption_configured = True
+                encryption_configured = True,
+                setup_command = '',
+                setup_page = 'open',
+                setup_required = True,
+                sign_in_hosts = ["claude.ai"]
             )
         else:
             return UIConfigResponse(

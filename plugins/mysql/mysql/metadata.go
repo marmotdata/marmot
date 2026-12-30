@@ -33,16 +33,11 @@ type MySQLColumnFields struct {
 	Generated     string `json:"generated,omitempty" metadata:"generated" description:"virtual or stored, only on a generated column"`
 }
 
-// MySQLForeignKeyFields represents MySQL foreign key relationship fields
+// MySQLForeignKeyFields describes one entry of a table's foreign_keys metadata.
 // +marmot:metadata
 type MySQLForeignKeyFields struct {
-	ConstraintName string `json:"constraint_name" metadata:"constraint_name" description:"Foreign key constraint name"`
-	SourceSchema   string `json:"source_schema" metadata:"source_schema" description:"Schema of the referencing table"`
-	SourceTable    string `json:"source_table" metadata:"source_table" description:"Name of the referencing table"`
-	SourceColumn   string `json:"source_column" metadata:"source_column" description:"Column in the referencing table"`
-	TargetSchema   string `json:"target_schema" metadata:"target_schema" description:"Schema of the referenced table"`
-	TargetTable    string `json:"target_table" metadata:"target_table" description:"Name of the referenced table"`
-	TargetColumn   string `json:"target_column" metadata:"target_column" description:"Column in the referenced table"`
-	UpdateRule     string `json:"update_rule" metadata:"update_rule" description:"Update rule (CASCADE, RESTRICT, etc.)"`
-	DeleteRule     string `json:"delete_rule" metadata:"delete_rule" description:"Delete rule (CASCADE, RESTRICT, etc.)"`
+	Name              string   `json:"name" metadata:"name" description:"Constraint name"`
+	Columns           []string `json:"columns" metadata:"columns" description:"Referencing columns"`
+	ReferencedTable   string   `json:"referenced_table" metadata:"referenced_table" description:"Table the key references, with its database when that is another one"`
+	ReferencedColumns []string `json:"referenced_columns" metadata:"referenced_columns" description:"Referenced columns, in the same order"`
 }

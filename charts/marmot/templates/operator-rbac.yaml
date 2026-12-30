@@ -13,7 +13,7 @@ metadata:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ .Values.config.operator.service_account | default "marmot-ingest" }}
+  name: {{ .Values.config.operator.service_account | default "marmot-ingest" | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: ingest
@@ -25,7 +25,7 @@ kind: {{ if $watch }}Role{{ else }}ClusterRole{{ end }}
 metadata:
   name: {{ include "marmot.fullname" . }}-operator
   {{- if $watch }}
-  namespace: {{ $watch }}
+  namespace: {{ $watch | quote }}
   {{- end }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
@@ -67,7 +67,7 @@ kind: {{ if $watch }}RoleBinding{{ else }}ClusterRoleBinding{{ end }}
 metadata:
   name: {{ include "marmot.fullname" . }}-operator
   {{- if $watch }}
-  namespace: {{ $watch }}
+  namespace: {{ $watch | quote }}
   {{- end }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
@@ -79,7 +79,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ include "marmot.fullname" . }}-operator
-    namespace: {{ .Release.Namespace }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- if .Values.operator.leaderElect }}
 ---
 # Leader election keeps its Lease, and the Events it records, in the operator's own namespace
@@ -87,7 +87,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ include "marmot.fullname" . }}-operator-leader-election
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
@@ -108,7 +108,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: {{ include "marmot.fullname" . }}-operator-leader-election
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
@@ -119,7 +119,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ include "marmot.fullname" . }}-operator
-    namespace: {{ .Release.Namespace }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}
 ---
 # TokenReview is cluster scoped, so the Marmot server needs a ClusterRole to validate ingestion ServiceAccount tokens
@@ -148,6 +148,6 @@ roleRef:
   name: {{ include "marmot.fullname" . }}-tokenreview
 subjects:
   - kind: ServiceAccount
-    name: {{ include "marmot.serviceAccountName" . }}
-    namespace: {{ .Release.Namespace }}
+    name: {{ include "marmot.serviceAccountName" . | quote }}
+    namespace: {{ .Release.Namespace | quote }}
 {{- end }}

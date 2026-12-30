@@ -174,6 +174,13 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:clickup",
   },
   {
+    id: "cloudflare",
+    name: "Cloudflare",
+    description:
+      "Discover domains, DNS records, tunnels and Access applications from Cloudflare, and see which of your services are open to the internet and to whom",
+    icon: "simple-icons:cloudflare",
+  },
+  {
     id: "clickhouse",
     name: "ClickHouse",
     description: "Discover databases, tables, and views from ClickHouse instances",
@@ -308,6 +315,12 @@ export const plugins: Plugin[] = [
     name: "Discourse",
     description: "Discover categories, tags, groups and wiki or pinned topics from a Discourse forum, with each topic's first post as documentation",
     icon: "simple-icons:discourse",
+  },
+  {
+    id: "docker",
+    name: "Docker",
+    description: "Discover containers, compose projects, images, networks and volumes from a Docker host",
+    icon: "logos:docker-icon",
   },
   {
     id: "doris",
@@ -834,6 +847,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:clipboard-text-outline",
   },
   {
+    id: "proxmox",
+    name: "Proxmox VE",
+    description: "Discover nodes, virtual machines, containers and storage from Proxmox VE, linked to the Docker hosts inside them",
+    icon: "simple-icons:proxmox",
+  },
+  {
     id: "qdrant",
     name: "Qdrant",
     description: "Discover collections, their vector and payload index settings and aliases from Qdrant",
@@ -1044,6 +1063,13 @@ export const plugins: Plugin[] = [
     icon: "logos:tableau-icon",
   },
   {
+    id: "tailscale",
+    name: "Tailscale",
+    description:
+      "Discover the devices, routes and access policy of a Tailscale network, linked to the Docker hosts and Proxmox nodes they run on",
+    icon: "simple-icons:tailscale",
+  },
+  {
     id: "temporal",
     name: "Temporal",
     description:
@@ -1072,11 +1098,25 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Trino",
   },
   {
+    id: "truenas",
+    name: "TrueNAS",
+    description:
+      "Discover the pools, datasets, disks, shares, apps and virtual machines of a TrueNAS server, with links from the data to what uses it",
+    icon: "simple-icons:truenas",
+  },
+  {
     id: "unitycatalog",
     name: "Unity Catalog",
     description: "Discover catalogs, tables, views, volumes, functions and models from Unity Catalog servers",
     icon: "simple-icons:databricks",
     docId: "Plugins/Unity Catalog",
+  },
+  {
+    id: "unraid",
+    name: "Unraid",
+    description:
+      "Discover the disks, shares, containers and virtual machines of an Unraid server, and see which disk needs attention and which containers use a share",
+    icon: "simple-icons:unraid",
   },
   {
     id: "vanta",

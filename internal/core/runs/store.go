@@ -46,21 +46,45 @@ type Repository interface {
 	ListWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error)
 	AddCheckpoint(ctx context.Context, runDBID string, checkpoint *plugin.RunCheckpoint) error
 	DeleteCheckpoints(ctx context.Context, pipelineName, sourceName string) error
-	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner string) (map[string]*plugin.RunCheckpoint, string, error)
+	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner, runID string) (map[string]*plugin.RunCheckpoint, string, error)
 	ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error)
+	// IdleOwners returns when each other owner of the same person last ran a pipeline's source, leaving out one that ran in the last 30 days and since this owner's first run, which is another system still in use.
+	IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error)
 	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
 	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
-	CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error)
+	// CleanupStaleRuns fails the runs of owner, in any zone, that started longer ago than timeout and never ended, and returns them.
+	CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) ([]*plugin.Run, error)
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
+	// QueueRecord queues an entity and its checkpoint, to be written with what they are about.
+	QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint)
+	// RecordKept notes on a run that goes on what it kept for a person to say whether it is gone. KeptAssets lists what is left of that, and KeptBefore what is left of that of several runs, by their run IDs, as far as it was kept because its whole type was missing.
+	RecordKept(ctx context.Context, runDBID string, missing *plugin.MissingAssets, mrns, names []string) error
+	KeptAssets(ctx context.Context, runDBID string) ([]string, error)
+	KeptBefore(ctx context.Context, runIDs []string) (map[string]bool, error)
+	// HoldRuns holds up later runs of the same pipeline, source and owner, and gives nil when somebody else has them held up or a run is just looking. RemovalGoesOn tells a run whether it has to wait.
+	HoldRuns(ctx context.Context, run *plugin.Run) (RemovalHold, error)
+	RemovalGoesOn(ctx context.Context, run *plugin.Run) (bool, error)
+	// ClaimMissing notes who has what a run kept removed, and reports false when that is settled or a later run of the same pipeline, source and owner has looked again or is looking now. NoteRemoval gives a sign of the work, or notes that it stopped, and FinishRemoval ends it.
+	ClaimMissing(ctx context.Context, runDBID, by string) (bool, error)
+	NoteRemoval(ctx context.Context, runDBID string, missing *plugin.MissingAssets, going bool) error
+	FinishRemoval(ctx context.Context, run *plugin.Run) error
+	// NotRemoved lists which of some assets the run does not record as removed.
+	NotRemoved(ctx context.Context, runDBID string, mrns []string) ([]string, error)
+	// ForgetLinks notes that links and documents a run kept are gone.
+	ForgetLinks(ctx context.Context, runDBID string, keys []string) error
+	// SettledAsEmpty gives the pipeline's last run whose missing assets a person had removed, or nil when a run has created an asset since.
+	SettledAsEmpty(ctx context.Context, run *plugin.Run) (*plugin.Run, error)
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 }
 
 type PostgresRepository struct {
 	db *pgxpool.Pool
+	// removals has a place for each removal that may go on at once.
+	removals chan struct{}
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
-	return &PostgresRepository{db: db}
+	return &PostgresRepository{db: db, removals: make(chan struct{}, removalsAtOnce(db))}
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, run *plugin.Run) error {
@@ -225,16 +249,34 @@ func (r *PostgresRepository) List(ctx context.Context, pipelineName string, limi
 	return runs, total, nil
 }
 
-func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, checkpoint *plugin.RunCheckpoint) error {
-	query := `
+const (
+	addCheckpointQuery = `
 		INSERT INTO run_checkpoints (id, run_id, entity_type, entity_mrn, operation, source_fields, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (run_id, entity_type, entity_mrn) 
+		ON CONFLICT (run_id, entity_type, entity_mrn)
 		DO UPDATE SET operation = $5, source_fields = $6, created_at = $7`
+	addRunEntityQuery = `
+		INSERT INTO run_entities (id, run_id, entity_type, entity_mrn, entity_name, status, error_message, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (run_id, entity_type, entity_mrn)
+		DO UPDATE SET status = $6, error_message = $7, created_at = $8`
+)
 
-	_, err := r.db.Exec(ctx, query,
-		checkpoint.ID, runDBID, checkpoint.EntityType, checkpoint.EntityMRN,
-		checkpoint.Operation, checkpoint.SourceFields, checkpoint.CreatedAt)
+func checkpointValues(runDBID string, c *plugin.RunCheckpoint) []any {
+	return []any{c.ID, runDBID, c.EntityType, c.EntityMRN, c.Operation, c.SourceFields, c.CreatedAt}
+}
+
+func entityValues(runDBID string, e *RunEntity) []any {
+	return []any{e.ID, runDBID, e.EntityType, e.EntityMRN, e.EntityName, e.Status, e.ErrorMessage, e.CreatedAt}
+}
+
+func (r *PostgresRepository) QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint) {
+	b.Queue(addRunEntityQuery, entityValues(runDBID, entity)...)
+	b.Queue(addCheckpointQuery, checkpointValues(runDBID, checkpoint)...)
+}
+
+func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, checkpoint *plugin.RunCheckpoint) error {
+	_, err := r.db.Exec(ctx, addCheckpointQuery, checkpointValues(runDBID, checkpoint)...)
 
 	if err != nil {
 		return fmt.Errorf("inserting checkpoint: %w", err)
@@ -243,9 +285,19 @@ func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, 
 	return nil
 }
 
+// sendsAll holds for a run that is known to send all it finds: a server's own, or one of a marmot ingest that gave signs of life.
+func sendsAll(run string) string {
+	return `(` + run + `.owner LIKE 'schedule:%' OR EXISTS (SELECT 1 FROM ingestion_job_runs j WHERE j.plugin_run_id = ` + run + `.id AND j.claimed_by IS NOT NULL))`
+}
+
 // lastRunCheckpointsQuery reads the checkpoints of the run that forms the
-// baseline for staleness and for the deletion guard.
-const lastRunCheckpointsQuery = `
+// baseline for staleness and for the deletion guard, and over them what the
+// owner's runs that ended since then began wrote before they were cut short.
+// One of marmot ingest that dies ends only minutes later, and may see the
+// next one come and go before. Such a run counts only between runs that send
+// all they find: a script may send a part at a time, and the parts another run
+// leaves out are not gone. $4 is the run that asks, or empty for all there is.
+var lastRunCheckpointsQuery = `
 		WITH last_successful_run AS (
 			SELECT r.id, r.run_id, r.owner
 			FROM runs r
@@ -262,14 +314,34 @@ const lastRunCheckpointsQuery = `
 			  AND EXISTS (SELECT 1 FROM run_checkpoints c WHERE c.run_id = r.id)
 			ORDER BY (r.owner = $3) DESC, (r.owner <> '') DESC, r.completed_at DESC
 			LIMIT 1
+		), known AS (
+			SELECT id, run_id, owner FROM last_successful_run
+			UNION ALL
+			(SELECT r.id, r.run_id, r.owner FROM runs r
+			WHERE r.pipeline_name = $1 AND r.source_name = $2 AND r.owner = $3 AND r.status IN ('failed', 'cancelled')
+			  AND NOT EXISTS (SELECT 1 FROM last_successful_run l JOIN runs b ON b.id = l.id WHERE l.owner <> $3 OR b.started_at >= COALESCE(r.completed_at, r.started_at))
+			  AND EXISTS (SELECT 1 FROM run_checkpoints c WHERE c.run_id = r.id)
+			  AND ($4 = '' OR (` + sendsAll("r") + ` AND EXISTS (SELECT 1 FROM runs asks WHERE asks.id = NULLIF($4, '')::uuid AND ` + sendsAll("asks") + `)))
+			-- A pipeline that has failed for months has many, and each that got as far as writing goes over what the ones before wrote.
+			ORDER BY r.started_at DESC LIMIT 10)
+		), scripted AS MATERIALIZED (
+			-- What a script sent too in a run it never completed is not gone because a run that died sent it last. Of links only the owner's own scripts matter, as settling a link asks what everybody else says of it. Read once, as an asset has a checkpoint in every run there ever was.
+			SELECT DISTINCT c.entity_type, c.entity_mrn FROM runs s JOIN run_checkpoints c ON c.run_id = s.id
+			WHERE s.pipeline_name = $1 AND s.source_name = $2 AND s.status <> 'completed' AND c.operation NOT IN ('deleted', 'failed') AND NOT ` + sendsAll("s") + `
+			  AND (c.entity_type <> 'lineage' OR s.owner = $3)
+			  AND EXISTS (SELECT 1 FROM known WHERE $4 <> '' AND id IS DISTINCT FROM (SELECT id FROM last_successful_run))
 		)
-		SELECT c.id, c.entity_type, c.entity_mrn, c.operation, c.source_fields, c.created_at, r.run_id, r.owner
-		FROM run_checkpoints c
-		JOIN last_successful_run r ON c.run_id = r.id`
+		SELECT DISTINCT ON (c.entity_type, c.entity_mrn) c.id, c.entity_type, c.entity_mrn, c.operation, c.source_fields, c.created_at, k.run_id, k.owner
+		FROM known k
+		-- One run at a time by the index: the planner expects many runs here and would read the whole table.
+		CROSS JOIN LATERAL (SELECT * FROM run_checkpoints WHERE run_id = k.id OFFSET 0) c
+		LEFT JOIN scripted x ON x.entity_type = c.entity_type AND x.entity_mrn = c.entity_mrn
+		WHERE k.id = (SELECT id FROM last_successful_run) OR c.operation = 'deleted' OR x.entity_mrn IS NULL
+		ORDER BY c.entity_type, c.entity_mrn, c.created_at DESC`
 
 // GetLastRunCheckpoints reads the checkpoints of the run that is the owner's baseline, and reports whose run that was: the owner's own, or "" when the owner has no runs yet and inherits the baseline from before runs had owners.
-func (r *PostgresRepository) GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner string) (map[string]*plugin.RunCheckpoint, string, error) {
-	rows, err := r.db.Query(ctx, lastRunCheckpointsQuery, pipelineName, sourceName, owner)
+func (r *PostgresRepository) GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName, owner, runID string) (map[string]*plugin.RunCheckpoint, string, error) {
+	rows, err := r.db.Query(ctx, lastRunCheckpointsQuery, pipelineName, sourceName, owner, runID)
 	if err != nil {
 		return nil, "", fmt.Errorf("querying checkpoints: %w", err)
 	}
@@ -293,13 +365,53 @@ func (r *PostgresRepository) GetLastRunCheckpoints(ctx context.Context, pipeline
 			return nil, "", fmt.Errorf("scanning checkpoint: %w", err)
 		}
 
-		checkpoints[checkpoint.EntityMRN] = &checkpoint
+		// An earlier release may have noted a link under two spellings of its type, one of them as deleted.
+		key := checkpoint.EntityMRN
+		if checkpoint.EntityType == "lineage" {
+			key = linkKeyNow(key)
+		}
+		if had := checkpoints[key]; had == nil || had.Operation == StatusDeleted {
+			checkpoints[key] = &checkpoint
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, "", fmt.Errorf("reading checkpoints: %w", err)
 	}
 
 	return checkpoints, baselineOwner, nil
+}
+
+// overtakenRun is a run, r, that ended only after a later one of the same pipeline, source and owner had gone well.
+const overtakenRun = `EXISTS (
+	SELECT 1 FROM runs later
+	WHERE later.pipeline_name = r.pipeline_name AND later.source_name = r.source_name AND later.owner = r.owner
+	  AND later.status = 'completed' AND later.started_at > r.started_at AND later.completed_at <= r.completed_at)`
+
+// Overtaken reports whether a later run of the same pipeline, source and owner had gone well by the time that this one ended.
+func (r *PostgresRepository) Overtaken(ctx context.Context, run *plugin.Run) (bool, error) {
+	var overtaken bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs r WHERE id = $1 AND `+overtakenRun+`)`, run.ID).Scan(&overtaken); err != nil {
+		return false, fmt.Errorf("reading whether a later run went well: %w", err)
+	}
+	return overtaken, nil
+}
+
+// FailedBefore reports whether the run of the same pipeline, source and owner that ended before run failed. One that was cancelled says nothing about the pipeline, so it is passed over, as is a failure that a later run had made good.
+func (r *PostgresRepository) FailedBefore(ctx context.Context, run *plugin.Run) (bool, error) {
+	var status plugin.RunStatus
+	err := r.db.QueryRow(ctx, `
+		SELECT status FROM runs r
+		WHERE pipeline_name = $1 AND source_name = $2 AND owner = $3 AND id <> $4
+		  AND (status = 'completed' OR status = 'failed' AND NOT `+overtakenRun+`)
+		  AND completed_at < (SELECT completed_at FROM runs WHERE id = $4)
+		ORDER BY completed_at DESC LIMIT 1`, run.PipelineName, run.SourceName, run.Owner, run.ID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading how the run before ended: %w", err)
+	}
+	return status == plugin.StatusFailed, nil
 }
 
 // ListOwners returns everyone who has run a pipeline's source, including "" for runs from before runs had owners.
@@ -309,6 +421,30 @@ func (r *PostgresRepository) ListOwners(ctx context.Context, pipelineName, sourc
 		return nil, fmt.Errorf("listing run owners: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (r *PostgresRepository) IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT owner, MAX(started_at) FROM runs
+		WHERE pipeline_name = $1 AND source_name = $2 AND owner <> $3 AND split_part(owner, '/', 1) = split_part($3, '/', 1)
+		GROUP BY owner
+		HAVING MAX(started_at) < GREATEST(NOW() - INTERVAL '30 days', (
+			SELECT MIN(started_at) FROM runs WHERE pipeline_name = $1 AND source_name = $2 AND owner = $3 AND status = 'completed'))`,
+		pipelineName, sourceName, owner)
+	if err != nil {
+		return nil, fmt.Errorf("listing idle run owners: %w", err)
+	}
+	defer rows.Close()
+	idle := map[string]time.Time{}
+	for rows.Next() {
+		var other string
+		var last time.Time
+		if err := rows.Scan(&other, &last); err != nil {
+			return nil, fmt.Errorf("scanning idle run owner: %w", err)
+		}
+		idle[other] = last
+	}
+	return idle, rows.Err()
 }
 
 func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error) {
@@ -337,7 +473,7 @@ func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityTy
 	return found, nil
 }
 
-func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {
+func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) ([]*plugin.Run, error) {
 	cutoffTime := time.Now().Add(-timeout)
 
 	query := `
@@ -346,26 +482,21 @@ func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.
 		    completed_at = NOW(), 
 		    error_message = 'Run timed out - CLI may have been terminated'
 		WHERE status = 'running' 
-		  AND started_at < $1`
+		  AND started_at < $1
+		  AND (owner = $2 OR starts_with(owner, $2 || '/'))
+		RETURNING id, pipeline_name, source_name, run_id, status, started_at,
+		          completed_at, error_message, config, summary, created_by, owner`
 
-	commandTag, err := r.db.Exec(ctx, query, cutoffTime)
+	stale, err := r.scanMultipleRuns(ctx, query, cutoffTime, owner)
 	if err != nil {
-		return 0, fmt.Errorf("cleaning up stale runs: %w", err)
+		return nil, fmt.Errorf("cleaning up stale runs: %w", err)
 	}
 
-	return int(commandTag.RowsAffected()), nil
+	return stale, nil
 }
 
 func (r *PostgresRepository) AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error {
-	query := `
-		INSERT INTO run_entities (id, run_id, entity_type, entity_mrn, entity_name, status, error_message, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (run_id, entity_type, entity_mrn) 
-		DO UPDATE SET status = $6, error_message = $7, created_at = $8`
-
-	_, err := r.db.Exec(ctx, query,
-		entity.ID, runDBID, entity.EntityType, entity.EntityMRN,
-		entity.EntityName, entity.Status, entity.ErrorMessage, entity.CreatedAt)
+	_, err := r.db.Exec(ctx, addRunEntityQuery, entityValues(runDBID, entity)...)
 
 	if err != nil {
 		return fmt.Errorf("inserting run entity: %w", err)
@@ -472,6 +603,9 @@ func (r *PostgresRepository) scanMultipleRuns(ctx context.Context, query string,
 		}
 		runs = append(runs, run)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading runs: %w", err)
+	}
 
 	return runs, nil
 }
@@ -509,7 +643,7 @@ func (r *PostgresRepository) scanRun(ctx context.Context, row pgx.Row) (*plugin.
 			run.Config = make(plugin.RawPluginConfig)
 		}
 		// Runs started before secrets were masked on write still hold them in plaintext.
-		run.Config = plugin.MaskConfigForPlugin(run.SourceName, run.Config)
+		run.Config = maskedConfig(run.SourceName, run.Config)
 	}
 
 	if len(summaryJSON) > 0 {

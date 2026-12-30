@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import UnlinksChatNote from '#components/chat/UnlinksChatNote.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -165,6 +166,7 @@
 					oninput={(e: Event) => (code = valueOf(e))}
 				></mm-text-field>
 			{/if}
+			{#if !enrollmentToken && action !== 'recovery'}<UnlinksChatNote />{/if}
 			<div class="mm-cluster" style="--mm-gap: var(--space-3)">
 				<mm-button
 					variant={action === 'disable' && !setup

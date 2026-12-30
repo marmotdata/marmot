@@ -4,6 +4,8 @@ Each table and view lists its columns in order with `column_name`, `data_type` (
 
 Tables and views are identified in their MRN by `database.table`, for example `mrn://asset/table/mysql/shop.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table in another database is written `database.table`. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs read access to the information schema:
@@ -14,11 +16,19 @@ GRANT SELECT ON your_database.* TO 'marmot_reader'@'%';
 GRANT SELECT ON information_schema.* TO 'marmot_reader'@'%';
 ```
 
+MySQL shows a view's SQL only to a user with `SHOW VIEW`. Without it a view is catalogued with neither its SQL nor its lineage, and if the grant is taken away later, Marmot keeps the links it had. To have both:
+
+```sql
+GRANT SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';
+```
+
+SQL that shows a password, a token or a decryption key in one of the usual forms is left out.
+
 ## Querying
 
-Marmot can run read-only SQL against this source. Each statement runs alone in a `START TRANSACTION READ ONLY` transaction that is always rolled back. The plugin refuses anything that is not a read, along with `INTO OUTFILE`, `INTO DUMPFILE`, `FOR SHARE`, `LOCK IN SHARE MODE` and any use of a user variable (`@name`), and never reuses an idle connection, so one caller's session state cannot reach another.
+Marmot can run read-only SQL against this source. Each statement runs alone in a `START TRANSACTION READ ONLY` transaction that is always rolled back. The plugin refuses anything that is not a read, along with `INTO OUTFILE`, `INTO DUMPFILE`, `FOR SHARE`, `LOCK IN SHARE MODE`, any use of a user variable (`@name`) and functions that read files, wait, lock or reach another server, such as `LOAD_FILE` and `SLEEP`. It never reuses an idle connection, so one caller's session state cannot reach another.
 
-The tables a statement reads are found from its plan, so a grant on a catalogued table applies to queries too. A statement that calls a stored function, or a `SHOW` or `DESCRIBE`, needs a grant on the whole source. The connecting user's own privileges are the real boundary on what can be read: give `marmot_reader` only `SELECT`.
+Before a statement runs, MySQL prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace, so a grant on a catalogued table applies to queries too. A statement that calls a stored function or one the plugin does not know, or a `SHOW` or `DESCRIBE`, needs a grant on the whole source. So does one on a `MERGE` or `FEDERATED` table, and one on a view, unless the view has `SQL SECURITY INVOKER` and `marmot_reader` has `SHOW VIEW` on it and `SELECT` on the tables under it. The connecting user's own privileges are the real boundary on what can be read: give `marmot_reader` only `SELECT`.
 
 ## Sign in with Marmot's identity
 

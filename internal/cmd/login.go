@@ -184,6 +184,7 @@ func browserLogin(host, contextName string, status io.Writer, in io.Reader, laun
 	})
 
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	// Unguarded: this is the command's own process
 	go func() { _ = server.Serve(listener) }()
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -200,6 +201,7 @@ func browserLogin(host, contextName string, status io.Writer, in io.Reader, laun
 		fmt.Fprintf(status, "Open this URL in a browser to sign in to %s:\n\n%s\n\n", contextName, authURL)
 		fmt.Fprintln(status, "If the browser runs on another machine, paste the URL it lands on here and press enter.")
 	}
+	// Unguarded: this is the command's own process
 	go readPastedCallback(in, resultCh)
 
 	select {

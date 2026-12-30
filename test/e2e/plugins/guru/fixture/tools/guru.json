@@ -606,6 +606,51 @@
           "favorited": false
         }
       }
+    },
+    {
+      "name": "who may see People",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/collections/e2e0c012-0000-4000-8000-000000000002/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "groupId": "e2e06001-0000-4000-8000-000000000001",
+            "groupName": "All Members",
+            "role": "MEMBER",
+            "group": {
+              "id": "e2e06001-0000-4000-8000-000000000001",
+              "name": "All Members",
+              "modifiable": false,
+              "numberOfMembers": 40,
+              "members": [
+                {
+                  "user": {
+                    "id": "alan@e2e-private.example",
+                    "firstName": "Alan",
+                    "lastName": "Turing",
+                    "email": "alan@e2e-private.example"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
     }
   ]
 }

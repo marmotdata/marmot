@@ -9,6 +9,7 @@ import (
 )
 
 func TestDeletingAPipelineClearsWhatItAllowedCommunityPlugins(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	name := "orders-" + uuid.NewString()[:8]

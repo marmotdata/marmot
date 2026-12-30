@@ -1,0 +1,5 @@
+{
+  "plugin": "redshift",
+  "schemes": ["redshift"],
+  "terraform_resources": ["aws_redshift_cluster", "aws_redshiftserverless_workgroup"]
+}

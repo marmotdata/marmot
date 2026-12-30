@@ -1,0 +1,17 @@
+# A figure across three tables or more.
+- id: boats-dutch-skipton
+  group: figures-joins
+  question: We get a lot of Dutch visitors at Skipton. How many nights have hirers from the Netherlands spent on boats kept there, on hires that are finished?
+  expect_figure: ["{{dutch_skipton_nights}}"]
+
+- id: boats-premier-wifi
+  group: figures-joins
+  question: how much has wifi brought in on the Premier boats, refunded ones not included
+  expect_figure: ["{{premier_wifi_charged}}"]
+
+- id: boats-departed-earnings
+  group: figures-joins
+  question: Take the boats that have already left the fleet. What did their completed hires bring in altogether?
+  expect_figure: ["{{left_boats_charged}}"]
+  holdout: true
+  note: One boat has a leaving date that is still ahead, and has not left.

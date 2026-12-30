@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -37,11 +36,6 @@ func (s *Source) createIBMMQAssets(doc *asyncapi3.Document, channelName string, 
 
 func (s *Source) createIBMMQQueue(doc *asyncapi3.Document, channelName string, channel *asyncapi3.Channel, binding *ibmmq.ChannelBinding) pluginsdk.Asset {
 	name := binding.Queue.ObjectName
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("IBM MQ queue for channel %s", channelName)
-	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Queue", "IBMMQ", name)
 
@@ -81,7 +75,7 @@ func (s *Source) createIBMMQQueue(doc *asyncapi3.Document, channelName string, c
 		MRN:         &mrnValue,
 		Type:        "Queue",
 		Providers:   []string{"IBMMQ"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -101,11 +95,6 @@ func (s *Source) createIBMMQTopic(doc *asyncapi3.Document, channelName string, c
 	name := binding.Topic.String
 	if name == "" {
 		name = binding.Topic.ObjectName
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("IBM MQ topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "IBMMQ", name)
@@ -150,7 +139,7 @@ func (s *Source) createIBMMQTopic(doc *asyncapi3.Document, channelName string, c
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"IBMMQ"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -170,11 +159,6 @@ func (s *Source) createIBMMQGenericQueue(doc *asyncapi3.Document, channelName st
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("IBM MQ queue for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Queue", "IBMMQ", name)
@@ -207,7 +191,7 @@ func (s *Source) createIBMMQGenericQueue(doc *asyncapi3.Document, channelName st
 		MRN:         &mrnValue,
 		Type:        "Queue",
 		Providers:   []string{"IBMMQ"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -227,11 +211,6 @@ func (s *Source) createIBMMQGenericTopic(doc *asyncapi3.Document, channelName st
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("IBM MQ topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "IBMMQ", name)
@@ -264,7 +243,7 @@ func (s *Source) createIBMMQGenericTopic(doc *asyncapi3.Document, channelName st
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"IBMMQ"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

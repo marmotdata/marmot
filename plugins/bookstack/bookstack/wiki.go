@@ -27,10 +27,18 @@ type wiki struct {
 	shelves  []*shelf
 	chapters map[int64]*chapter
 	pages    []*page
+	// notRead names what the run stopped short of, or was shown nothing of.
+	notRead []pluginsdk.NotRead
+	limits  *limits
+	// left holds what only some may see. A book in closedBooks is still read, as a page in it can be open to everyone.
+	left []leftOut
+	// unknown holds the MRNs of what BookStack does not say that every role may see.
+	unknown     map[string]bool
+	closedBooks map[int64]bool
 }
 
 func newWiki(config *Config, c *client) *wiki {
-	return &wiki{config: config, c: c, base: c.base, bookByID: map[int64]*book{}, chapters: map[int64]*chapter{}}
+	return &wiki{config: config, c: c, base: c.base, bookByID: map[int64]*book{}, chapters: map[int64]*chapter{}, limits: newLimits(c), unknown: map[string]bool{}, closedBooks: map[int64]bool{}}
 }
 
 // host is the wiki's host as the config names it, the first part of every MRN.
@@ -96,6 +104,24 @@ func resolveBooks(field string, slugs []string, all []listedEntity) ([]listedEnt
 	return out, nil
 }
 
+// leaveOut reports whether the run leaves out an item because only some may see it, and notes it.
+func (w *wiki) leaveOut(ctx context.Context, assetType string, items []item) (bool, error) {
+	if w.config.IncludeLimited {
+		return false, nil
+	}
+	mrn := w.mrn(assetType, items[0].id)
+	s, err := w.limits.of(ctx, items)
+	switch {
+	case err != nil:
+		return false, err
+	case s == limited:
+		w.left = append(w.left, leftOut{mrn, assetType})
+	case s != open:
+		w.unknown[mrn] = true
+	}
+	return s == limited, nil
+}
+
 func (w *wiki) readBooks(ctx context.Context) error {
 	all, err := w.listBooks(ctx)
 	if err != nil {
@@ -110,6 +136,9 @@ func (w *wiki) readBooks(ctx context.Context) error {
 		var b book
 		if err := w.c.get(ctx, "/api/books/"+strconv.FormatInt(l.ID, 10), nil, &b); err != nil {
 			return fmt.Errorf("reading book %s: %w", l.Slug, err)
+		}
+		if w.closedBooks[b.ID], err = w.leaveOut(ctx, bookType, bookItems(b.ID)); err != nil {
+			return err
 		}
 		w.books = append(w.books, &b)
 		w.bookByID[b.ID] = &b
@@ -135,6 +164,11 @@ func (w *wiki) readShelves(ctx context.Context) error {
 		if len(w.config.Books) > 0 && !slices.ContainsFunc(s.Books, func(b entityRef) bool { return w.bookByID[b.ID] != nil }) {
 			continue
 		}
+		if left, err := w.leaveOut(ctx, shelfType, []item{{kindBookshelf, s.ID}}); err != nil {
+			return err
+		} else if left {
+			continue
+		}
 		w.shelves = append(w.shelves, &s)
 	}
 	return nil
@@ -148,29 +182,43 @@ func (w *wiki) wanted(p contentItem) bool {
 // readContents reads each book's chapters and the pages worth cataloguing, in the book's order.
 func (w *wiki) readContents(ctx context.Context) error {
 	for _, b := range w.books {
-		var pageIDs []int64
+		var pages []contentItem
 		for _, item := range b.Contents {
 			switch item.Type {
 			case "chapter":
-				var ch chapter
-				if err := w.c.get(ctx, "/api/chapters/"+strconv.FormatInt(item.ID, 10), nil, &ch); err != nil {
-					return fmt.Errorf("reading chapter %d of book %s: %w", item.ID, b.Slug, err)
+				left, err := w.leaveOut(ctx, chapterType, chapterItems(item.ID, b.ID))
+				if err != nil {
+					return err
 				}
-				w.chapters[ch.ID] = &ch
+				if !left {
+					var ch chapter
+					if err := w.c.get(ctx, "/api/chapters/"+strconv.FormatInt(item.ID, 10), nil, &ch); err != nil {
+						return fmt.Errorf("reading chapter %d of book %s: %w", item.ID, b.Slug, err)
+					}
+					w.chapters[ch.ID] = &ch
+				}
 				for _, p := range item.Pages {
 					if w.wanted(p) {
-						pageIDs = append(pageIDs, p.ID)
+						p.ChapterID = item.ID
+						pages = append(pages, p)
 					}
 				}
 			case "page":
 				if w.wanted(item) {
-					pageIDs = append(pageIDs, item.ID)
+					pages = append(pages, item)
 				}
 			}
 		}
-		for _, id := range pageIDs {
+		for _, listed := range pages {
+			id := listed.ID
 			if len(w.pages) >= w.config.MaxPages {
+				w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages), chapterType, pageType)
 				return nil
+			}
+			if left, err := w.leaveOut(ctx, pageType, pageItems(id, listed.ChapterID, b.ID)); err != nil {
+				return err
+			} else if left {
+				continue
 			}
 			var p page
 			if err := w.c.get(ctx, "/api/pages/"+strconv.FormatInt(id, 10), nil, &p); err != nil {
@@ -182,7 +230,75 @@ func (w *wiki) readContents(ctx context.Context) error {
 			w.pages = append(w.pages, &p)
 		}
 	}
+	w.nameHidden()
 	return nil
+}
+
+// pastMax gives the chapters and pages the run did not get to because of max_pages, whose limits are not known. Where something was left out they go too, as one of them may have become limited.
+func (w *wiki) pastMax() []leftOut {
+	if len(w.pages) < w.config.MaxPages {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, l := range w.left {
+		known[l.mrn] = true
+	}
+	for id := range w.chapters {
+		known[w.mrn(chapterType, id)] = true
+	}
+	for _, p := range w.pages {
+		known[w.mrn(pageType, p.ID)] = true
+	}
+	var out []leftOut
+	add := func(assetType string, id int64) {
+		if mrn := w.mrn(assetType, id); !known[mrn] {
+			out = append(out, leftOut{mrn, assetType})
+		}
+	}
+	for _, b := range w.books {
+		for _, i := range b.Contents {
+			if i.Type == "page" {
+				add(pageType, i.ID)
+				continue
+			}
+			add(chapterType, i.ID)
+			for _, p := range i.Pages {
+				add(pageType, p.ID)
+			}
+		}
+	}
+	return out
+}
+
+// nameHidden names the kinds of thing of which nothing came though what holds them did. BookStack leaves out what the token's user may not see without saying so, and its roles set shelves, books, chapters and pages apart.
+func (w *wiki) nameHidden() {
+	const right = " The token's user may have lost the right to view them."
+	if len(w.books) == 0 {
+		if len(w.shelves) > 0 {
+			w.unread("BookStack listed shelves but no book."+right, bookType, chapterType, pageType)
+		}
+		return
+	}
+	hasContents, hasPages := false, false
+	for _, b := range w.books {
+		for _, item := range b.Contents {
+			hasContents = true
+			hasPages = hasPages || item.Type == "page" || len(item.Pages) > 0
+		}
+	}
+	switch {
+	case !hasContents:
+		w.unread("BookStack listed books but no chapter or page."+right, chapterType, pageType)
+	case !hasPages:
+		w.unread("BookStack listed chapters but no page."+right, pageType)
+	}
+}
+
+// unread names the assets of these types that the run did not send as not read.
+func (w *wiki) unread(reason string, types ...string) {
+	for _, t := range types {
+		w.notRead = append(w.notRead, pluginsdk.NotRead{Type: t, Reason: reason})
+	}
 }
 
 func (w *wiki) mrn(assetType string, id int64) string {
@@ -267,7 +383,7 @@ func pageText(p *page) string {
 }
 
 func (w *wiki) build() *pluginsdk.DiscoveryResult {
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: w.notRead}
 	seenEdge := map[string]bool{}
 	edge := func(from, to, kind string) {
 		if from == "" || to == "" || from == to {
@@ -282,7 +398,9 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 
 	bookMRN := map[int64]string{}
 	for _, b := range w.books {
-		bookMRN[b.ID] = w.mrn(bookType, b.ID)
+		if !w.closedBooks[b.ID] {
+			bookMRN[b.ID] = w.mrn(bookType, b.ID)
+		}
 	}
 	for _, s := range w.shelves {
 		mrn := w.mrn(shelfType, s.ID)
@@ -298,6 +416,9 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 
 	for _, b := range w.books {
 		mrn := bookMRN[b.ID]
+		if mrn == "" {
+			continue
+		}
 		link := w.bookURL(b.Slug)
 		metadata := w.common(b.owned, b.Tags, link)
 		metadata["book_id"] = b.ID
@@ -318,7 +439,9 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			metadata := w.common(ch.owned, ch.Tags, link)
 			metadata["chapter_id"] = ch.ID
 			metadata["slug"] = ch.Slug
-			metadata["book"] = oneLine(b.Name)
+			if !w.closedBooks[b.ID] {
+				metadata["book"] = oneLine(b.Name)
+			}
 			metadata["book_id"] = b.ID
 			metadata["priority"] = ch.Priority
 			result.Assets = append(result.Assets, w.asset(chapterType, oneLine(ch.Name), mrn, ch.Description, link, metadata))
@@ -346,7 +469,7 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 		metadata["priority"] = p.Priority
 		metadata["draft"] = p.Draft
 		metadata["template"] = p.Template
-		if b := w.bookByID[p.BookID]; b != nil {
+		if b := w.bookByID[p.BookID]; b != nil && !w.closedBooks[b.ID] {
 			metadata["book"] = oneLine(b.Name)
 		}
 		if ed := oneLine(p.Editor); ed != "" {
@@ -358,7 +481,19 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			metadata["chapter_id"] = ch.ID
 			parent = chapterMRN[ch.ID]
 		}
-		result.Assets = append(result.Assets, w.asset(pageType, oneLine(p.Name), mrn, body.firstParagraph(), link, metadata))
+		text, description, closed := pageText(p), body.firstParagraph(), ""
+		switch {
+		case w.config.IncludeLimited || text == "":
+		case w.unknown[mrn]:
+			closed = closedReason
+		case p.Draft:
+			closed = "It is a draft, which only its author sees. include_limited opens it."
+		}
+		if closed != "" {
+			// The description is the start of the text.
+			metadata["text_closed_reason"], description = closed, ""
+		}
+		result.Assets = append(result.Assets, w.asset(pageType, oneLine(p.Name), mrn, description, link, metadata))
 		edge(parent, mrn, "CONTAINS")
 		if w.config.IncludeLinks {
 			for _, href := range body.links() {
@@ -370,8 +505,11 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			}
 		}
 		if w.config.IncludeContent {
-			if md := pageText(p); md != "" {
-				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
+			if text != "" {
+				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
+				if closed == "" {
+					result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+				}
 			}
 		}
 	}

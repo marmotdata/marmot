@@ -10,6 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 type MetricType string
@@ -233,6 +236,9 @@ func (s *PostgresStore) RecordMetrics(ctx context.Context, metrics []Metric) err
 // READ METHODS (From pre-computed aggregates)
 // =============================================================================
 
+// viewsInCatalog leaves out, in SQL, the views of assets that are gone, as they are kept with the asset's name, which may be closed to whoever asks.
+const viewsInCatalog = `(metric_name <> 'asset_views_total' OR EXISTS (SELECT 1 FROM assets a WHERE a.id = labels->>'asset_id'))`
+
 // GetMetrics returns raw metric data points by unnesting arrays.
 func (s *PostgresStore) GetMetrics(ctx context.Context, opts QueryOptions) ([]Metric, error) {
 	query := `
@@ -242,7 +248,7 @@ func (s *PostgresStore) GetMetrics(ctx context.Context, opts QueryOptions) ([]Me
 		WHERE day >= $1::date AND day <= $2::date
 		  AND hour >= date_trunc('hour', $1::timestamptz)
 		  AND hour <= date_trunc('hour', $2::timestamptz)
-		  AND t >= $1 AND t <= $2`
+		  AND t >= $1 AND t <= $2 AND ` + viewsInCatalog
 
 	args := []interface{}{opts.TimeRange.Start, opts.TimeRange.End}
 	argNum := 3
@@ -320,7 +326,7 @@ func (s *PostgresStore) GetAggregatedMetrics(ctx context.Context, opts QueryOpti
 		FROM metrics_timeseries
 		WHERE day >= $1::date AND day <= $2::date
 		  AND hour >= date_trunc('hour', $1::timestamptz)
-		  AND hour <= $2::timestamptz`,
+		  AND hour <= $2::timestamptz AND `+viewsInCatalog,
 		bucketExpr, bucketExpr)
 
 	args := []interface{}{opts.TimeRange.Start, opts.TimeRange.End, bucketSize}
@@ -435,7 +441,7 @@ func (s *PostgresStore) topQueries(ctx context.Context, metricName string, timeR
 	return results, rows.Err()
 }
 
-// GetTopAssets returns the most viewed assets.
+// GetTopAssets returns the most viewed of the assets that are in the catalog, as the names of others may be closed to whoever asks.
 func (s *PostgresStore) GetTopAssets(ctx context.Context, timeRange TimeRange, limit int) ([]AssetCount, error) {
 	query := `
 		SELECT
@@ -447,7 +453,7 @@ func (s *PostgresStore) GetTopAssets(ctx context.Context, timeRange TimeRange, l
 		FROM metrics_timeseries
 		WHERE metric_name = 'asset_views_total'
 		  AND day >= $1::date AND day <= $2::date
-		  AND labels->>'asset_id' IS NOT NULL
+		  AND EXISTS (SELECT 1 FROM assets a WHERE a.id = labels->>'asset_id')
 		GROUP BY labels->>'asset_id', labels->>'asset_type', labels->>'asset_name', labels->>'asset_provider'
 		ORDER BY count DESC
 		LIMIT $3`
@@ -634,7 +640,7 @@ func (s *PostgresStore) GetAssetsWithSchemas(ctx context.Context) (int64, error)
 	return count, err
 }
 
-// GetAssetsByOwner counts catalogued assets per owning user or team, by the owner's name, so it agrees with GetAssetsOwned. Like GetAssetsOwned it reads asset owners directly, because the statistics snapshot tracks metadata owner fields.
+// GetAssetsByOwner counts catalogued assets per owning user or team, by the owner's name, so it agrees with GetAssetsOwned. Like GetAssetsOwned it reads asset owners directly, because the statistics snapshot tracks metadata owner fields. The assistant is not given people whose account is closed.
 func (s *PostgresStore) GetAssetsByOwner(ctx context.Context) (map[string]int64, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT COALESCE(NULLIF(t.name, ''), NULLIF(u.name, ''), u.username) AS owner, COUNT(DISTINCT a.id)
@@ -642,8 +648,8 @@ func (s *PostgresStore) GetAssetsByOwner(ctx context.Context) (map[string]int64,
 		JOIN assets a ON a.id = o.asset_id AND a.is_stub = FALSE
 		LEFT JOIN users u ON u.id = o.user_id
 		LEFT JOIN teams t ON t.id = o.team_id
-		WHERE u.id IS NOT NULL OR t.id IS NOT NULL
-		GROUP BY 1`)
+		WHERE (u.id IS NOT NULL OR t.id IS NOT NULL) AND NOT ($1 AND `+ownership.ClosedSQL+`)
+		GROUP BY 1`, origin.IsAssistant(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("counting assets by owner: %w", err)
 	}

@@ -103,6 +103,9 @@ func endpointKey(r *http.Request) string {
 	return path.Clean("/" + r.URL.Path)
 }
 
+// ClientAddress is the address a request came from, for what counts visitors apart.
+func ClientAddress(r *http.Request) string { return clientAddress(r) }
+
 // callerKey is who a request counts against: a signed-in member or other credential by its identity, and a request without credentials by the address it came from.
 func callerKey(r *http.Request) string {
 	if u, ok := GetAuthenticatedUser(r.Context()); ok {

@@ -33,6 +33,9 @@ const (
 	// reported, not slept through.
 	maxRetries = 3
 	maxBackoff = 60 * time.Second
+	// answerBackoff bounds it for a tool's read, which someone waits for:
+	// they are told when to ask again instead.
+	answerBackoff = 2 * time.Second
 )
 
 // apiError is a GitHub response outside 2xx. Its message is GitHub's own,
@@ -42,6 +45,10 @@ type apiError struct {
 	Method  string
 	Path    string
 	Message string
+	// Limited says that the answer is a rate limit, also one too long to wait for.
+	Limited bool
+	// RetryAfter is the wait a rate limit asks for, zero when it names none.
+	RetryAfter time.Duration
 }
 
 func (e *apiError) Error() string {
@@ -68,6 +75,10 @@ type client struct {
 	app       *appAuth
 	userAgent string
 	http      *http.Client
+	// maxResponse is the largest response body read, maxResponseBytes unless a caller sets less.
+	maxResponse int64
+	// patience is the longest wait for a rate limit, maxBackoff unless a caller sets less.
+	patience time.Duration
 }
 
 func newClient(baseURL, token, userAgent string) (*client, error) {
@@ -88,10 +99,12 @@ func newClientAuth(baseURL, token string, app *appAuth, userAgent string) (*clie
 		return nil, err
 	}
 	return &client{
-		base:      base,
-		token:     token,
-		app:       app,
-		userAgent: userAgent,
+		maxResponse: maxResponseBytes,
+		patience:    maxBackoff,
+		base:        base,
+		token:       token,
+		app:         app,
+		userAgent:   userAgent,
 		http: &http.Client{
 			Timeout: requestTimeout,
 			// A redirect to another host would carry the request on
@@ -169,7 +182,7 @@ func (c *client) doURL(ctx context.Context, method, target, label string, body, 
 	retryable := method == http.MethodGet || label == "/graphql"
 	for attempt := 0; ; attempt++ {
 		header, wait, err := c.send(ctx, method, target, label, data, out)
-		if wait <= 0 || !retryable || attempt == maxRetries {
+		if wait <= 0 || wait > c.patience || !retryable || attempt == maxRetries {
 			return header, err
 		}
 		log.Warn().Str("path", label).Dur("wait", wait).Msg("GitHub rate limit, waiting before retrying")
@@ -188,6 +201,17 @@ func rateLimitWait(resp *http.Response) time.Duration {
 		return 0
 	}
 	return headerWait(resp.Header, resp.StatusCode == http.StatusTooManyRequests)
+}
+
+// askedWait is the wait a rate-limited answer's headers ask for however long, or zero when they name none.
+func askedWait(h http.Header) time.Duration {
+	if s, err := strconv.Atoi(h.Get("Retry-After")); err == nil && s > 0 {
+		return time.Duration(s) * time.Second
+	}
+	if reset, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && h.Get("X-RateLimit-Remaining") == "0" {
+		return max(time.Until(time.Unix(reset, 0)), 0)
+	}
+	return 0
 }
 
 // headerWait is the wait a rate-limited answer's headers ask for: Retry-After, else the time until X-RateLimit-Reset when no requests remain, else a minute when the answer is known to be a rate limit, else zero. A wait over maxBackoff is zero too.
@@ -278,18 +302,23 @@ func (c *client) sendAuth(ctx context.Context, auth, method, target, label strin
 		if msg.Message == "" {
 			msg.Message = http.StatusText(resp.StatusCode)
 		}
-		return nil, rateLimitWait(resp), &apiError{Status: resp.StatusCode, Method: method, Path: label, Message: capText(stripControl(msg.Message), maxErrorMessage)}
+		answer := &apiError{Status: resp.StatusCode, Method: method, Path: label, Message: capText(stripControl(msg.Message), maxErrorMessage),
+			Limited: resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusForbidden && (resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0" || strings.Contains(strings.ToLower(msg.Message), "rate limit")))}
+		if answer.Limited {
+			answer.RetryAfter = askedWait(resp.Header)
+		}
+		return nil, rateLimitWait(resp), answer
 	}
 	if out == nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		return resp.Header, 0, nil
 	}
-	respData, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	respData, err := io.ReadAll(io.LimitReader(resp.Body, c.maxResponse+1))
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading GitHub %s %s: %w", method, label, err)
 	}
-	if len(respData) > maxResponseBytes {
-		return nil, 0, fmt.Errorf("GitHub %s %s: the response is over %d MiB", method, label, maxResponseBytes>>20)
+	if int64(len(respData)) > c.maxResponse {
+		return nil, 0, fmt.Errorf("GitHub %s %s: the response is over %d MiB", method, label, c.maxResponse>>20)
 	}
 	if err := json.Unmarshal(respData, out); err != nil {
 		return nil, 0, fmt.Errorf("decoding GitHub %s %s: %w", method, label, err)
@@ -419,10 +448,14 @@ type gitCommit struct {
 type commitInfo struct {
 	SHA    string `json:"sha"`
 	Commit struct {
-		Tree struct {
+		Message string `json:"message"`
+		Tree    struct {
 			SHA string `json:"sha"`
 		} `json:"tree"`
 	} `json:"commit"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
 }
 
 type treeEntry struct {

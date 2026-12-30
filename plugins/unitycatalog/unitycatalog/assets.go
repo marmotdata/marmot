@@ -49,7 +49,7 @@ func (d *discovery) tableAsset(table tableInfo) pluginsdk.Asset {
 	}
 	setString(metadata, "table_type", table.TableType)
 	setString(metadata, "data_source_format", table.DataSourceFormat)
-	setString(metadata, "storage_location", table.StorageLocation)
+	setString(metadata, "storage_location", addressName(table.StorageLocation))
 	setString(metadata, "owner", table.Owner)
 	setString(metadata, "comment", table.Comment)
 	setString(metadata, "table_id", table.TableID)
@@ -94,7 +94,7 @@ func (d *discovery) volumeAsset(volume volumeInfo) pluginsdk.Asset {
 		"volume_name": volume.Name,
 	}
 	setString(metadata, "volume_type", volume.VolumeType)
-	setString(metadata, "storage_location", volume.StorageLocation)
+	setString(metadata, "storage_location", addressName(volume.StorageLocation))
 	setString(metadata, "comment", volume.Comment)
 	setString(metadata, "owner", volume.Owner)
 	setString(metadata, "volume_id", volume.VolumeID)
@@ -149,7 +149,7 @@ func (d *discovery) modelAsset(model registeredModelInfo, versions []modelVersio
 	}
 	setString(metadata, "comment", model.Comment)
 	setString(metadata, "owner", model.Owner)
-	setString(metadata, "storage_location", model.StorageLocation)
+	setString(metadata, "storage_location", addressName(model.StorageLocation))
 	setString(metadata, "model_id", model.ID)
 	setTime(metadata, "created_at", model.CreatedAt)
 	setTime(metadata, "updated_at", model.UpdatedAt)
@@ -302,8 +302,14 @@ func setString(metadata map[string]any, key, value string) {
 }
 
 func setProperties(metadata map[string]any, properties map[string]string) {
-	if len(properties) > 0 {
-		metadata["properties"] = properties
+	kept := make(map[string]string, len(properties))
+	for name, value := range properties {
+		if clean := cleanAddressesIn(value); clean != "" || value == "" {
+			kept[name] = clean
+		}
+	}
+	if len(kept) > 0 {
+		metadata["properties"] = kept
 	}
 }
 

@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createHTTPEndpoint(doc *asyncapi3.Document, channelName string,
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("HTTP endpoint for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Endpoint", "HTTP", name)
@@ -57,7 +51,7 @@ func (s *Source) createHTTPEndpoint(doc *asyncapi3.Document, channelName string,
 		MRN:         &mrnValue,
 		Type:        "Endpoint",
 		Providers:   []string{"HTTP"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

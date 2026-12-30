@@ -35,7 +35,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "googledrive",
 		Category:      "storage",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignIn()},
 	}
@@ -48,7 +48,7 @@ type Config struct {
 	pluginsdk.Federation `json:",inline"`
 
 	// Access
-	ImpersonateUser string `json:"impersonate_user,omitempty" group:"Authentication" description:"Workspace user to act as. Needed to read a whole organisation's Drive, and requires domain-wide delegation on the service account. Without it, only files shared with the service account are visible"`
+	ImpersonateUser string `json:"impersonate_user,omitempty" group:"Authentication" description:"Workspace user to act as. Needed to read a whole organisation's Drive, and requires domain-wide delegation on the service account. Without it, only files shared with the service account are visible. Everyone who can view assets in Marmot can see what is read this way, so use a user who sees only what everyone may"`
 	DriveID         string `json:"drive_id,omitempty" group:"Discovery" label:"Drive ID" description:"Shared drive to read. Empty means the user's My Drive"`
 	FolderID        string `json:"folder_id,omitempty" group:"Discovery" label:"Folder ID" description:"Only discover this folder and everything under it"`
 
@@ -137,16 +137,38 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, fmt.Errorf("listing drive: %w", err)
 	}
 
+	listed := len(files)
+	files, limited := withoutLimited(files, s.config)
+	if limited > 0 {
+		log.Info().Int("items", limited).Msg("Left out folders with limited access and what is in them")
+	}
+
 	c := newCollector(s.config)
 	c.driveMRN = c.addDrive(s.config.driveName())
 	c.build(ctx, files, s.sheets)
+	if c.allRefused {
+		// The login lost a right or never had it, which says nothing about the sheets.
+		return nil, fmt.Errorf("Google refuses the login every spreadsheet; enable the Google Sheets API and grant its scope, or turn off include_worksheets: %w", c.refusal)
+	}
+	if limited > 0 && len(c.unreadSheets) > 0 {
+		return nil, fmt.Errorf("the sheets of %d spreadsheets could not be read, such as %q, and what was left out can't be told from what they hold; run it again: %w", len(c.unreadSheets), c.unreadOne, c.unreadWhy)
+	}
 
 	log.Info().
 		Int("assets", len(c.assets)).
 		Int("lineage", len(c.lineage)).
 		Msg("Discovered Google Drive")
 
-	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage}, nil
+	result := &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage}
+	// Naming anything as unread would keep what was left out too, and it can't be named to leave, as an MRN here is a path that says what the file is called.
+	if limited > 0 {
+		return result, nil
+	}
+	result.NotRead = c.unread(ctx)
+	if s.config.MaxFiles > 0 && listed >= s.config.MaxFiles {
+		nameCutShort(ctx, result, "The pipeline's max_files was reached before everything was listed. Raise it to read the rest.", []string{"Folder"}, "Folder", "File", "Spreadsheet")
+	}
+	return result, nil
 }
 
 // collector turns a flat file listing into the folder tree Marmot
@@ -169,6 +191,15 @@ type collector struct {
 	collisions []collision
 	// driveMRN is the drive everything in this run belongs to.
 	driveMRN string
+	// unreadSheets holds the spreadsheets whose sheets could not be read this time.
+	unreadSheets []string
+	// refusedSheets counts the spreadsheets the login may not read, refusal is what Google said of one and allRefused is set when it may read none.
+	refusedSheets int
+	refusal       error
+	allRefused    bool
+	// unreadOne is one of unreadSheets, and unreadWhy what went wrong with it.
+	unreadOne string
+	unreadWhy error
 }
 
 // collision is two Drive items that resolved to one Marmot asset.

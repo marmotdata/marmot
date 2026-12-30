@@ -1,0 +1,27 @@
+# The most of something. Two machines share the third place.
+- id: laundry-worst-machines
+  group: figures-ranking
+  question: Name the three machines that let us down most often. If there's a tie for a place, give me everyone in it.
+  expect_all_text: ["{{worst_machine}}", "{{second_machine}}", "{{third_machine}}", "{{third_machine_tied}}"]
+  forbid: [currency]
+
+- id: laundry-top-clients
+  group: figures-ranking
+  question: Who were our five biggest clients by amount billed in the {{last_quarter_name}}? Ignore pickups that got called off.
+  expect_order: top_clients_last_quarter
+  forbid: [currency]
+
+- id: laundry-longest-fault-list
+  group: figures-ranking
+  question: which depot has the longest list of faults nobody has fixed yet and how long is it
+  expect_figure: ["{{most_open_faults}}"]
+  expect_all_text: ["{{most_open_faults_depot}}"]
+  forbid: [currency]
+
+- id: laundry-heavy-restaurants
+  group: figures-ranking
+  question: Looking only at pickups collected in the {{last_quarter_name}} that have been delivered back, which 3 restaurants gave us the most weight, heaviest first?
+  expect_order: heaviest_restaurants_last_quarter
+  forbid: [currency]
+  holdout: true
+  note: The Station Hotel Dining Rooms are restaurants.

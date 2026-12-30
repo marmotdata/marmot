@@ -3,9 +3,11 @@ package guru
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -54,12 +56,16 @@ type fake struct {
 	mu  sync.Mutex
 
 	requests []recorded
+	// found is what a search finds when it is not the usual cards.
+	found []map[string]any
 	// fail maps a path to the statuses it answers with, one per request, before answering normally.
 	fail map[string][]int
 	// cards holds the cards /cards/{id}/extended serves; writes change them.
 	cards map[string]map[string]any
 	// unverified is what /cards/verificationmgr serves.
 	unverified []any
+	// access holds the groups that may see each collection. A collection without an entry is open to everyone.
+	access map[string][]any
 	// nextLink replaces the Link header of the first folders page; tests use it to forge one.
 	nextLink string
 	// before runs under the lock before each request is answered; tests use it to change what the fake serves.
@@ -122,6 +128,18 @@ func item(kind string, v map[string]any) map[string]any {
 		out[k] = val
 	}
 	return out
+}
+
+func groupJSON(id string, members int) map[string]any {
+	name := "E2E-GROUP " + id
+	if id == "g-all" {
+		name = "All Members"
+	}
+	return map[string]any{"id": id, "name": name, "modifiable": id != "g-all", "numberOfMembers": members, "members": []any{map[string]any{"user": user("Alan", "Turing", trapGroupEmail)}}}
+}
+
+func accessJSON(id string, members int) map[string]any {
+	return map[string]any{"groupId": id, "groupName": "E2E-GROUP " + id, "role": "MEMBER", "group": groupJSON(id, members)}
 }
 
 func newFake(t *testing.T) *fake {
@@ -213,6 +231,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && path == "/collections":
 		f.writeJSON(w, 200, []any{collectionJSON(col1, "Engineering"), collectionJSON(col2, "Sales")})
+	case r.Method == http.MethodGet && path == "/groups":
+		f.writeJSON(w, 200, []any{groupJSON("g-all", 20), groupJSON("g-staff", 11), groupJSON("g-half", 10)})
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/collections/") && strings.HasSuffix(path, "/groups"):
+		access, ok := f.access[strings.TrimSuffix(strings.TrimPrefix(path, "/collections/"), "/groups")]
+		if !ok {
+			access = []any{accessJSON("g-half", 10), accessJSON("g-all", 20)}
+		}
+		f.writeJSON(w, 200, access)
 	case r.Method == http.MethodGet && path == "/folders":
 		if q.Get("collection") != col1 {
 			f.writeJSON(w, 200, []any{})
@@ -249,6 +275,19 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/search/query":
 		if q.Get("q") == "boardCount = 0" {
 			f.writeJSON(w, 200, []any{f.cards[c5], f.cards[c9]})
+			return
+		}
+		if f.found != nil {
+			most, _ := strconv.Atoi(q.Get("maxResults"))
+			from, _ := strconv.Atoi(q.Get("token"))
+			to := min(from+most, len(f.found))
+			if link := f.nextLink; to < len(f.found) {
+				if link == "" {
+					link = fmt.Sprintf(`<%s/api/v1/search/query?maxResults=%d&token=%d>; rel="next-page"`, f.srv.URL, most, to)
+				}
+				w.Header().Set("Link", link)
+			}
+			f.writeJSON(w, 200, f.found[from:to])
 			return
 		}
 		f.writeJSON(w, 200, []any{f.cards[c1], f.cards[c9], f.cards[c2]})

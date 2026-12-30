@@ -23,3 +23,32 @@ func TestValidateIncludeFlags(t *testing.T) {
 		t.Errorf("explicit false: include_partition_info=%v include_topic_config=%v, want both false", s.config.IncludePartitionInfo, s.config.IncludeTopicConfig)
 	}
 }
+
+func TestTLSIsOnUnlessTheConfigSaysOtherwise(t *testing.T) {
+	for name, tt := range map[string]struct {
+		tls  any
+		want bool
+	}{
+		"null":                     {nil, true},
+		"empty":                    {map[string]any{}, false},
+		"only blanks":              {map[string]any{"ca_cert_path": "", "skip_verify": false}, false},
+		"a CA certificate":         {map[string]any{"ca_cert_path": "/ca.pem"}, true},
+		"skip_verify":              {map[string]any{"skip_verify": true}, true},
+		"off":                      {map[string]any{"enabled": false}, false},
+		"off with a certificate":   {map[string]any{"enabled": false, "ca_cert_path": "/ca.pem"}, false},
+		"off, spelled in capitals": {map[string]any{"ENABLED": false, "ca_cert_path": "/ca.pem"}, false},
+		"on":                       {map[string]any{"enabled": true}, true},
+	} {
+		config, err := loadConfig(pluginsdk.RawConfig{"bootstrap_servers": "localhost:9092", "tls": tt.tls})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if config.TLS.Enabled != tt.want {
+			t.Errorf("%s: TLS on is %v, want %v", name, config.TLS.Enabled, tt.want)
+		}
+	}
+	config, err := loadConfig(pluginsdk.RawConfig{"bootstrap_servers": "localhost:9092"})
+	if err != nil || !config.TLS.Enabled {
+		t.Errorf("without tls: on is %v, %v", config.TLS.Enabled, err)
+	}
+}

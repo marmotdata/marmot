@@ -313,7 +313,7 @@ var knowledgeUpdateCmd = &cobra.Command{
 		}
 		if cmd.Flags().Changed("summary") {
 			summary, _ := cmd.Flags().GetString("summary")
-			if _, err := c.Assets.Update(ctx, a.ID, marmot.UpdateAssetInput{UserDescription: summary}); err != nil {
+			if _, err := c.Assets.Patch(ctx, a.ID, marmot.AssetPatch{UserDescription: &summary}); err != nil {
 				return fmt.Errorf("entry saved, but the summary wasn't: %w", err)
 			}
 		}

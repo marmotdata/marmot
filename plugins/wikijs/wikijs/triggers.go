@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// One trigger polls the wiki's most recently changed pages: page_updated reports each page created or changed under the watched paths after the watch starts, once for each new updatedAt. It reads the page list only, never page text, history or comments. Marmot never sends a trigger or its parameters: they come from the runner's own policy.
+// One trigger polls the wiki's most recently changed pages: page_updated reports each page created or changed under the watched paths after the watch starts, once for each new updatedAt. It reads the page list, and the page rules of groups to leave out what only some may see, never page text, history or comments. Marmot never sends a trigger or its parameters: they come from the runner's own policy.
 
 const (
 	triggerPageUpdated = "page_updated"
@@ -29,7 +29,7 @@ const (
 func TriggerSpecs() []pluginsdk.TriggerSpec {
 	return []pluginsdk.TriggerSpec{{
 		Name: triggerPageUpdated, Version: 1, Title: "Page updated",
-		Description: "Fires once for each change to a page at or under a watched path after the watch starts, a new page included, by the page's last change time. Wiki.js also counts a page as changed when a page it links to is created or deleted. Polls the 200 most recently changed pages every poll_seconds, and leaves out unpublished and private pages unless the config includes them. The page's title travels only as untrusted detail.",
+		Description: "Fires once for each change to a page at or under a watched path after the watch starts, a new page included, by the page's last change time. Wiki.js also counts a page as changed when a page it links to is created or deleted. Polls the 200 most recently changed pages every poll_seconds, and leaves out unpublished and private pages and those only some people may see unless the config includes them. The page's title travels only as untrusted detail.",
 		Targets:     []pluginsdk.TargetKind{kindPage},
 		Params: []pluginsdk.ToolParam{
 			{Name: "paths", Description: "Paths to watch, such as engineering/runbooks; each covers the pages below it", Type: pluginsdk.ParamStringList, Required: true, MaxItems: 64, MaxLength: 255, Pattern: pathChars},
@@ -97,6 +97,8 @@ type watchItem struct {
 	IsPrivate   bool   `json:"isPrivate"`
 	CreatedAt   string `json:"createdAt"`
 	UpdatedAt   string `json:"updatedAt"`
+
+	Tags []string `json:"tags"`
 }
 
 type watch struct {
@@ -111,7 +113,7 @@ type watch struct {
 	last map[int64]string
 }
 
-const watchQuery = `query($limit: Int) { pages { list(limit: $limit, orderBy: UPDATED, orderByDirection: DESC) { id path locale title isPublished isPrivate createdAt updatedAt } } }`
+const watchQuery = `query($limit: Int) { pages { list(limit: $limit, orderBy: UPDATED, orderByDirection: DESC) { id path locale title isPublished isPrivate createdAt updatedAt tags } } }`
 
 func (w *watch) poll(ctx context.Context) error {
 	var resp struct {
@@ -122,6 +124,14 @@ func (w *watch) poll(ctx context.Context) error {
 	if err := w.client.query(ctx, watchQuery, map[string]any{"limit": watchWindow}, &resp); err != nil {
 		return fmt.Errorf("listing recently changed pages: %w", err)
 	}
+	// Who may see a page is read again in each poll.
+	var limits *limits
+	if !w.config.IncludeLimited {
+		var err error
+		if limits, err = readLimits(ctx, w.client); err != nil {
+			return err
+		}
+	}
 	items := resp.Pages.List
 	// Report oldest first.
 	sort.SliceStable(items, func(i, j int) bool { return items[i].UpdatedAt < items[j].UpdatedAt })
@@ -131,7 +141,7 @@ func (w *watch) poll(ctx context.Context) error {
 		}
 		w.last[it.ID] = it.UpdatedAt
 		t, err := time.Parse(time.RFC3339, it.UpdatedAt)
-		if err != nil || !t.After(w.start) || !w.watched(&it) {
+		if err != nil || !t.After(w.start) || !w.watched(&it) || limits.limited(it.Locale, it.Path, it.Tags) {
 			continue
 		}
 		if err := w.fire(&it, t); err != nil {

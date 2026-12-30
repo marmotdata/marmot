@@ -180,7 +180,7 @@ func TestDiscoverPagesBoards(t *testing.T) {
 	// The plugin asks for 25 boards a page, so 35 boards take two pages.
 	for i := range 30 {
 		id := strconv.Itoa(6000 + i)
-		f.boards = append(f.boards, map[string]any{"id": id, "name": "Board " + id, "type": "board", "state": "active", "workspace_id": "1001", "columns": []any{}, "groups": []any{}, "owners": []any{}})
+		f.boards = append(f.boards, map[string]any{"id": id, "name": "Board " + id, "board_kind": "public", "type": "board", "state": "active", "workspace_id": "1001", "columns": []any{}, "groups": []any{}, "owners": []any{}})
 	}
 	r := discover(t, f, pluginsdk.RawConfig{"token": testToken})
 	assert.Equal(t, []string{"MarmotWorkspaces", "MarmotBoards", "MarmotBoards"}, f.ops())

@@ -32,7 +32,7 @@
           "Content-Type": "application/json; charset=utf-8"
         },
         "jsonBody": {
-          "count": 1,
+          "count": 2,
           "value": [
             {
               "id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
@@ -49,6 +49,24 @@
               "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service",
               "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Retail/orders-service",
               "webUrl": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+              "isDisabled": false,
+              "isInMaintenance": false
+            },
+            {
+              "id": "c4b7a9d1-3e6f-4b28-9a50-7d8e1f2a3b4c",
+              "name": "payroll",
+              "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_apis/git/repositories/c4b7a9d1-3e6f-4b28-9a50-7d8e1f2a3b4c",
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "state": "wellFormed",
+                "visibility": "private"
+              },
+              "defaultBranch": "refs/heads/main",
+              "size": 48213,
+              "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/payroll",
+              "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Retail/payroll",
+              "webUrl": "https://dev.azure.com/marmot-e2e/Retail/_git/payroll",
               "isDisabled": false,
               "isInMaintenance": false
             }

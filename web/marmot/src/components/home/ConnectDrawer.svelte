@@ -9,8 +9,10 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import FoundSources from '#components/runs/FoundSources.svelte';
 	import AgentClientSnippet from './AgentClientSnippet.svelte';
 
 	let { tab = 'agent', onClose }: { tab?: ConnectTab; onClose: () => void } = $props();
@@ -23,8 +25,8 @@
 	}
 
 	const DOCS = 'https://marmotdata.io/docs';
-	const canManageIngestion = auth.hasPermission('ingestion', 'manage');
-	const isAdmin = auth.hasRole('admin');
+	const canManageIngestion = $derived(auth.hasPermission('ingestion', 'manage'));
+	const isAdmin = $derived(auth.hasRole('admin'));
 
 	const origin =
 		typeof window === 'undefined' ? 'https://marmot.example.com' : window.location.origin;
@@ -42,7 +44,10 @@
 		[...plugins].sort((a, b) => Number(!!b.supports_query) - Number(!!a.supports_query)).slice(0, 5)
 	);
 
-	onMount(async () => {
+	onMount(loadPlugins);
+	onAccessChange(loadPlugins);
+
+	async function loadPlugins() {
 		if (!canManageIngestion) return;
 		try {
 			const res = await fetchApi('/plugins');
@@ -53,7 +58,7 @@
 		} catch {
 			// The list is a shortcut; Browse all plugins still works without it
 		}
-	});
+	}
 </script>
 
 <mm-drawer open dismissible heading={m.home_connect_title()} onmm-close={onClose}>
@@ -91,6 +96,7 @@
 		<mm-tab-panel value="source">
 			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				{#if canManageIngestion}
+					<FoundSources menu={false} allows={(id) => plugins.some((p) => p.id === id)} />
 					{#if featured.length > 0}
 						<mm-list aria-label={m.home_connect_tab_source()}>
 							{#each featured as p (p.id)}

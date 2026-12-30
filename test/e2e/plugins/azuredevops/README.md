@@ -14,8 +14,9 @@ The response shapes follow the Azure DevOps REST API 7.1 reference on Microsoft 
 | feeds | artifacts: Feed Management - Get Feeds on `feeds.dev.azure.com`, project and organization scope |
 | wikis, pages | wiki: Wikis - List, Pages - Get (`recursionLevel=full`, `includeContent`) |
 | pull requests | git: Pull Requests - Get Pull Requests By Project (`searchCriteria.status=active`) |
+| access control lists | security: Access Control Lists - Query (`token`, `recurse`), Security Namespaces - Query (GenericRead is 2 in Git Repositories) |
 | token | Microsoft identity platform: OAuth 2.0 client credentials grant, `/{tenant}/oauth2/v2.0/token` |
 
-The organization holds two projects. Platform has one repository with a README. Retail has two repositories, a YAML pipeline whose file declares a repository in Platform and one on GitHub, a classic pipeline, an environment it deployed to, a classic release pipeline with a build and a Git artifact, a project feed, a project wiki with a nested page and an active pull request with an active and an inactive label. An organization feed sits outside both projects.
+The organization holds two projects. Platform has one repository with a README. Retail has two repositories, a YAML pipeline whose file declares a repository in Platform and one on GitHub, a classic pipeline, an environment it deployed to, a classic release pipeline with a build and a Git artifact, a project feed, a project wiki with a nested page and an active pull request with an active and an inactive label. Retail also has a `payroll` repository that Readers may not read; it must not arrive, and no mapping answers a read inside it. An organization feed sits outside both projects.
 
-`fixture/remove` lists Retail's repositories without dbt-models. `fixture/break` changes Retail's description, so `E2E_BREAK_FIXTURE=1` must fail the catalog check.
+`fixture/remove` lists Retail's repositories without dbt-models. `fixture/limit` denies Readers the repository of Retail's wiki, so the wiki goes with its pages. `fixture/break` changes Retail's description, so `E2E_BREAK_FIXTURE=1` must fail the catalog check.

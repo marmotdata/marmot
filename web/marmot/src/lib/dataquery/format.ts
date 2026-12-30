@@ -3,6 +3,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatNumber } from '#lib/utils/format.ts';
 import { assetRouteParams as mrnRouteParams, type AssetRouteParams } from '#lib/mrn.ts';
 import type {
+	QueryAssetContext,
 	QueryDecision,
 	QueryRecord,
 	QueryRecordStatus,
@@ -59,6 +60,8 @@ export function outcomeReasonLabel(reason: string | undefined): string {
 
 // The audit row names an agent by the client it identified itself as, with the service account or person it acted as alongside
 export function actorName(query: QueryRecord): string {
+	// Ask Marmot connects under a name of its own that no one reads it by
+	if (query.client === 'assistant') return clientLabel(query.client);
 	return query.agent || subjectParts(query.audit_subject).name;
 }
 
@@ -81,6 +84,17 @@ export function formatRowCount(n: number): string {
 export function durationMs(query: QueryRecord): number | undefined {
 	if (!query.completed_at || !isRealTime(query.completed_at)) return undefined;
 	return new Date(query.completed_at).getTime() - new Date(query.started_at).getTime();
+}
+
+// What a query read, with what the catalog said of it then. Partitions of one table are given as the table when it was read as a whole
+export function resourcesRead(query: QueryRecord): { mrn: string; context?: QueryAssetContext }[] {
+	const read = new Map<string, QueryAssetContext | undefined>();
+	for (const mrn of query.referenced_mrns ?? []) {
+		const known = (query.context ?? []).filter((c) => c.mrn === mrn || c.partitions?.includes(mrn));
+		for (const c of known) read.set(c.mrn, c);
+		if (known.length === 0) read.set(mrn, undefined);
+	}
+	return [...read].map(([mrn, context]) => ({ mrn, context }));
 }
 
 // Tables a query read, without the source-level pseudo MRN that stands for a whole source
@@ -134,6 +148,8 @@ export function decisionClasses(decision: QueryDecision): string {
 }
 
 export function clientLabel(client: string): string {
+	if (client === 'assistant') return m.assistant_open();
+	if (client === 'page') return m.nav_pages();
 	if (client === 'mcp') return m.dataquery_client_mcp();
 	if (client === 'api') return m.dataquery_client_api();
 	if (client === 'cli') return m.dataquery_client_cli();

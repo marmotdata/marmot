@@ -56,6 +56,11 @@ func statusOf(err error) int {
 	return 0
 }
 
+// refused reports whether GitLab said that the token may not read something or that it isn't there, and not that it could not answer now.
+func refused(err error) bool {
+	return statusOf(err) == http.StatusForbidden || isNotFound(err)
+}
+
 func isNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 
 type client struct {
@@ -261,31 +266,52 @@ var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 // run out. A next link is followed only on the instance's own API, so a
 // forged header cannot send the token elsewhere.
 func getPaged[T any](ctx context.Context, c *client, path string, query url.Values, limit int) ([]T, error) {
+	out, _, err := getPages[T](ctx, c, path, query, limit)
+	return out, err
+}
+
+// getAll is getPaged for a caller that must not miss an item: a next link it cannot follow is an error.
+func getAll[T any](ctx context.Context, c *client, path string, query url.Values, limit int) ([]T, error) {
+	out, foreign, err := getPages[T](ctx, c, path, query, limit)
+	if err == nil && foreign {
+		return nil, fmt.Errorf("GitLab gives the next page of %s at another address than instance_url, so not all of it can be read; set instance_url to GitLab's external URL", path)
+	}
+	return out, err
+}
+
+func getPages[T any](ctx context.Context, c *client, path string, query url.Values, limit int) (out []T, foreign bool, err error) {
 	if query == nil {
 		query = url.Values{}
 	}
 	query.Set("per_page", strconv.Itoa(min(max(limit, 1), pageSize)))
 	target := c.url(path, query)
-	var out []T
 	for target != "" && len(out) < limit {
 		var page []T
 		header, _, err := c.getURL(ctx, target, path, &page, false)
 		if err != nil {
-			return out, err
+			return out, false, err
 		}
 		out = append(out, page...)
 		target = ""
 		if m := nextLink.FindStringSubmatch(header.Get("Link")); m != nil && len(page) > 0 {
 			next, err := url.Parse(m[1])
-			if err == nil && next.Scheme == c.base.Scheme && next.Host == c.base.Host && strings.HasPrefix(next.Path, c.base.Path+"/") {
+			if err == nil && next.Scheme == c.base.Scheme && plainHost(next) == plainHost(c.base) && strings.HasPrefix(next.Path, c.base.Path+"/") {
 				target = next.String()
+			} else {
+				foreign = true
 			}
 		}
 	}
 	if len(out) > limit {
 		out = out[:limit]
 	}
-	return out, nil
+	return out, foreign, nil
+}
+
+// plainHost is a URL's host as another spelling of it compares: lower case, without the scheme's own port.
+func plainHost(u *url.URL) string {
+	host := strings.ToLower(u.Host)
+	return strings.TrimSuffix(host, map[string]string{"https": ":443", "http": ":80"}[u.Scheme])
 }
 
 // escapeID escapes a group or project path for use as an :id, which

@@ -181,7 +181,7 @@ func TestEscapeProcessLimit(t *testing.T) {
 							peak <- most
 							return
 						case <-time.After(5 * time.Millisecond):
-							most = max(most, groupSize(launch.Cmd))
+							most = max(most, groupSize(launch.started.Load()))
 						}
 					}
 				}()

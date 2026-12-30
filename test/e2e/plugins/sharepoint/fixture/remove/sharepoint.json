@@ -50,6 +50,19 @@
                 "driveId": "b!FinanceDocs01",
                 "path": "/drives/b!FinanceDocs01/root:"
               }
+            },
+            {
+              "id": "01FOLDER0002",
+              "name": "Layoffs",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Layoffs",
+              "folder": {
+                "childCount": 2
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              }
             }
           ],
           "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/items/root/children?$top=200&$skiptoken=UGFnZWQ9VFJVRQ"

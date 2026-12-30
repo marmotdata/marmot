@@ -13,6 +13,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 // user is a person as Outline embeds them. Only the display name is kept: the email and avatar are left out.
 type user struct {
 	ID   string `json:"id"`
@@ -32,6 +35,21 @@ type collection struct {
 	UpdatedAt   string  `json:"updatedAt"`
 	ArchivedAt  *string `json:"archivedAt"`
 	DeletedAt   *string `json:"deletedAt"`
+}
+
+// open reports whether everyone in the workspace may read the collection.
+func (c *collection) open() bool {
+	return c.Permission != nil && (*c.Permission == "read" || *c.Permission == "read_write")
+}
+
+// named reports whether a list of collection IDs holds one.
+func named(ids []string, id string) bool {
+	return slices.ContainsFunc(ids, func(n string) bool { return strings.EqualFold(n, id) })
+}
+
+// mayRead reports whether the pipeline may read a collection. A private one has members of its own, so it is read only when the pipeline names it.
+func (c *Config) mayRead(col *collection) bool {
+	return col.open() || named(c.Collections, col.ID)
 }
 
 type document struct {
@@ -82,6 +100,12 @@ type workspace struct {
 	collections []collection
 	documents   []document
 	groups      []group
+	// private holds the MRNs of the private collections left out.
+	private []string
+	// cut holds the MRNs of the collections whose every document is past max_documents.
+	cut []string
+	// unpublished holds the MRNs of the documents left out because they are not published.
+	unpublished []string
 }
 
 // read lists the collections, their published documents and the groups. A configured collection the key cannot see fails the run.
@@ -106,10 +130,17 @@ func (w *workspace) read(ctx context.Context) error {
 		if c.ArchivedAt != nil && *c.ArchivedAt != "" || c.DeletedAt != nil && *c.DeletedAt != "" {
 			continue
 		}
-		if len(w.config.Collections) > 0 && !slices.ContainsFunc(w.config.Collections, func(id string) bool { return strings.EqualFold(id, c.ID) }) {
+		if len(w.config.Collections) > 0 && !named(w.config.Collections, c.ID) {
+			continue
+		}
+		if !w.config.mayRead(&c) {
+			w.private = append(w.private, w.config.AssetMRN(collectionType, provider, c.ID))
 			continue
 		}
 		w.collections = append(w.collections, c)
+	}
+	if len(w.private) > 0 {
+		log.Info().Int("collections", len(w.private)).Msg("Left out private collections the pipeline does not name")
 	}
 	for _, id := range w.config.Collections {
 		if !slices.ContainsFunc(w.collections, func(c collection) bool { return strings.EqualFold(c.ID, id) }) {
@@ -122,15 +153,35 @@ func (w *workspace) read(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("listing the documents of collection %s: %w", oneLine(c.Name), err)
 		}
+		docs = slices.DeleteFunc(docs, func(d document) bool { return d.CollectionID != c.ID })
+		unpublished := map[string]bool{}
 		for _, d := range docs {
-			if !d.published() || d.CollectionID != c.ID {
+			if !d.published() {
+				unpublished[d.ID] = true
+				w.unpublished = append(w.unpublished, w.config.AssetMRN(documentType, provider, d.ID))
+			}
+		}
+		full, kept := false, 0
+		for _, d := range docs {
+			if unpublished[d.ID] {
 				continue
 			}
-			if len(w.documents) >= w.config.MaxDocuments {
-				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
-				break
+			if len(w.documents) < w.config.MaxDocuments {
+				kept++
+				w.documents = append(w.documents, d)
+				continue
 			}
-			w.documents = append(w.documents, d)
+			if !full {
+				full = true
+				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
+				if kept == 0 {
+					w.cut = append(w.cut, w.config.AssetMRN(collectionType, provider, c.ID))
+				}
+			}
+			// Marmot lets go of an unpublished document with what was in it, so what is published in one is catalogued past the limit.
+			if unpublished[d.ParentDocumentID] {
+				w.documents = append(w.documents, d)
+			}
 		}
 	}
 
@@ -198,6 +249,7 @@ func (w *workspace) build() *pluginsdk.DiscoveryResult {
 		}
 		if cfg.IncludeContent && strings.TrimSpace(d.Text) != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(d.Text, maxContentBytes), Source: provider})
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 		}
 	}
 	for _, g := range w.groups {

@@ -3,6 +3,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -30,7 +31,7 @@ type Config struct {
 	IncludePartitionInfo bool `json:"include_partition_info" group:"Discovery" description:"Whether to include partition information in metadata" default:"true"`
 	IncludeTopicConfig   bool `json:"include_topic_config" group:"Discovery" description:"Whether to include topic configuration in metadata" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics, consumer groups and Schema Registry subjects tools may change. Tools run only in a runner that allows them, and reads need no entry"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics, consumer groups and Schema Registry subjects tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Reads need no entry"`
 }
 
 // AuthConfig defines Kafka client authentication.
@@ -43,7 +44,7 @@ type AuthConfig struct {
 
 // TLSConfig defines TLS options for the Kafka client.
 type TLSConfig struct {
-	Enabled    bool   `json:"enabled" description:"Whether to enable TLS"`
+	Enabled    bool   `json:"enabled" description:"Whether to enable TLS" default:"true"`
 	CertPath   string `json:"cert_path,omitempty" description:"Path to TLS certificate file"`
 	KeyPath    string `json:"key_path,omitempty" description:"Path to TLS key file"`
 	CACertPath string `json:"ca_cert_path,omitempty" description:"Path to TLS CA certificate file"`
@@ -107,11 +108,30 @@ func (c *Config) ApplyDefaults(rawConfig pluginsdk.RawConfig) {
 		c.TLS = &TLSConfig{
 			Enabled: true,
 		}
+	} else if *c.TLS != (TLSConfig{}) && !namesTLSEnabled(rawConfig) {
+		// Someone who gives a certificate wants TLS. An empty tls stays off, as the form of earlier versions wrote it for a pipeline without TLS.
+		c.TLS.Enabled = true
 	}
 
 	if c.Tools.MaxPartitions == 0 {
 		c.Tools.MaxPartitions = defaultMaxPartitions
 	}
+}
+
+// namesTLSEnabled reports whether the config says itself if TLS is on, in any case of letters, as the config is read.
+func namesTLSEnabled(rawConfig pluginsdk.RawConfig) bool {
+	given, err := pluginsdk.UnmarshalConfig[struct {
+		TLS map[string]any `json:"tls"`
+	}](rawConfig)
+	if err != nil {
+		return true
+	}
+	for key := range given.TLS {
+		if strings.EqualFold(key, "enabled") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -179,13 +199,24 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	var assets []pluginsdk.Asset
+	unread := 0
+	var lastErr error
 	for _, topic := range topics {
 		asset, err := s.createTopicAsset(ctx, topic)
-		if err != nil {
-			log.Warn().Err(err).Str("topic", topic).Msg("Failed to create asset for topic")
+		if errors.Is(err, errNoTopic) {
 			continue
 		}
+		if err != nil {
+			log.Warn().Err(err).Str("topic", topic).Msg("Failed to read topic, cataloguing its name only")
+			unread++
+			lastErr = err
+			asset = s.listedTopic(topic)
+		}
 		assets = append(assets, asset)
+	}
+	// With no topic read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no topic could be read: %w", lastErr)
 	}
 
 	return &pluginsdk.DiscoveryResult{
@@ -227,4 +258,16 @@ func normaliseBroker(broker string) string {
 		return net.JoinHostPort(strings.Trim(broker, "[]"), "9092")
 	}
 	return broker
+}
+
+// listedTopic is a topic the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTopic(topic string) pluginsdk.Asset {
+	mrnValue := s.topicMRN(topic)
+	return pluginsdk.Asset{
+		Name:      &topic,
+		MRN:       &mrnValue,
+		Type:      "Topic",
+		Providers: []string{"Kafka"},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }

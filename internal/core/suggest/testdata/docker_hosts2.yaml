@@ -1,0 +1,338 @@
+# Twenty more Docker hosts with what a sensible person would want offered on each, for a second and blind round. Written and committed before any of it was run and before the engine's changes since the first round were read.
+# The form is that of docker_hosts.yaml. shared says that Marmot shares a network with other containers there.
+
+- host: homebox
+  who: Home server, the quick start with the filter and the sample, apps with databases of their own, and two databases for the whole house
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "postgres:5432", connected: [{plugin: postgresql, config: {host: sample, port: 5432}}]}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["127.0.0.1:8080:8080"], networks: [marmot-up_default, marmot-up_sample, marmot-up_docker], project: marmot-up, service: marmot}
+    - {name: marmot-up-postgres-1, image: "postgres:18", networks: [marmot-up_default], project: marmot-up, service: postgres}
+    - {name: marmot-up-sample-1, image: "postgres:18", networks: [marmot-up_sample], project: marmot-up, service: sample}
+    - {name: marmot-up-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot-up_docker], project: marmot-up, service: docker-proxy}
+    - {name: gitea, image: "gitea/gitea:latest", ports: ["3001:3000", "2222:22"], networks: [gitea_default], project: gitea, service: server}
+    - {name: gitea-db-1, image: "postgres:16", networks: [gitea_default], project: gitea, service: db}
+    - {name: n8n-n8n-1, image: "n8nio/n8n:latest", ports: ["5678:5678"], networks: [n8n_default], project: n8n, service: n8n}
+    - {name: n8n-postgres-1, image: "postgres:16", networks: [n8n_default], project: n8n, service: postgres}
+    - {name: pg, image: "postgres:17", ports: ["5432:5432"]}
+    - {name: mariadb, image: "mariadb:11", ports: ["3306:3306"]}
+    - {name: homeassistant, image: "homeassistant/home-assistant:stable", networks: [host]}
+  want:
+    - {of: [pg], plugin: [postgresql], at: ["host.docker.internal:5432"]}
+    - {of: [mariadb], plugin: [mariadb], at: ["host.docker.internal:3306"]}
+
+- host: shop-prod
+  shared: true
+  who: Marmot added to a shop's own Compose file, which has a database for orders and one for customers, all of one image, and a migration that has ended
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "marmot-db:5432"}
+  containers:
+    - {name: shop-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8080:8080"], networks: [shop_default], project: shop, service: marmot}
+    - {name: shop-marmot-db-1, image: "postgres:16", networks: [shop_default], project: shop, service: marmot-db}
+    - {name: shop-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [shop_default], project: shop, service: docker-proxy}
+    - {name: shop-orders-db-1, image: "postgres:16", networks: [shop_default], project: shop, service: orders-db}
+    - {name: shop-customers-db-1, image: "postgres:16", networks: [shop_default], project: shop, service: customers-db}
+    - {name: shop-migrate-1, image: "postgres:16", networks: [shop_default], project: shop, service: migrate, state: exited}
+    - {name: shop-api-1, image: "ghcr.io/shop/api:5.1", ports: ["80:3000"], networks: [shop_default], project: shop, service: api}
+  want:
+    - {of: [shop-orders-db-1], plugin: [postgresql], at: ["shop-orders-db-1:5432", "orders-db:5432"]}
+    - {of: [shop-customers-db-1], plugin: [postgresql], at: ["shop-customers-db-1:5432", "customers-db:5432"]}
+
+- host: framework13
+  who: A developer's Linux laptop with two Compose projects, each with a database and a cache, Marmot as a binary
+  marmot: {endpoint: "unix:///var/run/docker.sock", contained: false, db: "localhost:5440"}
+  containers:
+    - {name: marmot-pg, image: "postgres:17", ports: ["5440:5432"]}
+    - {name: blog-db-1, image: "postgres:16-alpine", ports: ["5432:5432"], networks: [blog_default], project: blog, service: db}
+    - {name: blog-redis-1, image: "redis:7-alpine", ports: ["6379:6379"], networks: [blog_default], project: blog, service: redis}
+    - {name: shop-db-1, image: "postgres:16-alpine", ports: ["5433:5432"], networks: [shop_default], project: shop, service: db}
+    - {name: shop-redis-1, image: "redis:7-alpine", ports: ["6380:6379"], networks: [shop_default], project: shop, service: redis}
+    - {name: shop-web-1, image: shop-web, ports: ["3000:3000"], networks: [shop_default], project: shop, service: web}
+  want:
+    - {of: [blog-db-1], plugin: [postgresql], at: ["localhost:5432"]}
+    - {of: [blog-redis-1], plugin: [redis], at: ["localhost:6379"]}
+    - {of: [shop-db-1], plugin: [postgresql], at: ["localhost:5433"]}
+    - {of: [shop-redis-1], plugin: [redis], at: ["localhost:6380"]}
+
+- host: web01
+  shared: true
+  who: A small company's web server, everything with a web page on Traefik's network and Marmot too, the sites' databases on networks of their own, one database put on Traefik's by hand
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "postgres:5432"}
+  containers:
+    - {name: marmot-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default, web], project: marmot, service: marmot}
+    - {name: marmot-postgres-1, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: postgres}
+    - {name: marmot-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: traefik, image: "traefik:v3.1", ports: ["80:80", "443:443"], networks: [web]}
+    - {name: site-wordpress-1, image: "wordpress:latest", networks: [site_default, web], project: site, service: wordpress}
+    - {name: site-db-1, image: "mariadb:11", networks: [site_default], project: site, service: db}
+    - {name: kb-wordpress-1, image: "wordpress:latest", networks: [kb_default, web], project: kb, service: wordpress}
+    - {name: kb-db-1, image: "mysql:8", networks: [kb_default], project: kb, service: db}
+    - {name: crm-db, image: "postgres:15", networks: [web]}
+    - {name: backup, image: "offen/docker-volume-backup:v2"}
+  want:
+    - {of: [crm-db], plugin: [postgresql], at: ["crm-db:5432"]}
+
+- host: analytics
+  shared: true
+  who: Metabase, its own database, a warehouse and ClickHouse in one Compose file with Marmot
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "marmot-db:5432"}
+  containers:
+    - {name: analytics-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8080:8080"], networks: [analytics_default], project: analytics, service: marmot}
+    - {name: analytics-marmot-db-1, image: "postgres:16", networks: [analytics_default], project: analytics, service: marmot-db}
+    - {name: analytics-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [analytics_default], project: analytics, service: docker-proxy}
+    - {name: analytics-metabase-1, image: "metabase/metabase:latest", ports: ["3000:3000"], networks: [analytics_default], project: analytics, service: metabase, env: [MB_DB_TYPE, MB_DB_HOST]}
+    - {name: analytics-metabase-db-1, image: "postgres:16", networks: [analytics_default], project: analytics, service: metabase-db}
+    - {name: analytics-warehouse-1, image: "postgres:16", networks: [analytics_default], project: analytics, service: warehouse}
+    - {name: analytics-clickhouse-1, image: "clickhouse/clickhouse-server:24.8", networks: [analytics_default], project: analytics, service: clickhouse}
+  want:
+    - {of: [analytics-metabase-1], plugin: [metabase], at: ["analytics-metabase-1:3000", "metabase:3000", "host.docker.internal:3000"]}
+    - {of: [analytics-metabase-db-1], plugin: [postgresql], at: ["analytics-metabase-db-1:5432", "metabase-db:5432"]}
+    - {of: [analytics-warehouse-1], plugin: [postgresql], at: ["analytics-warehouse-1:5432", "warehouse:5432"]}
+    - {of: [analytics-clickhouse-1], plugin: [clickhouse], at: ["analytics-clickhouse-1:9000", "clickhouse:9000"]}
+
+- host: db1
+  who: A database server read over TLS from another machine, three MySQLs of one image and a container that dumps them each night
+  marmot: {endpoint: "tcp://db1.internal.example:2376", contained: false, db: "10.1.0.4:5432"}
+  containers:
+    - {name: mysql-erp, image: "mysql:8.4", ports: ["3306:3306"]}
+    - {name: mysql-hr, image: "mysql:8.4", ports: ["3307:3306"]}
+    - {name: mysql-web, image: "mysql:8.4", ports: ["3308:3306"]}
+    - {name: mysql-dump, image: "mysql:8.4", env: [MYSQL_HOST, MYSQL_PWD]}
+    - {name: node-exporter, image: "prom/node-exporter:latest", networks: [host]}
+  want:
+    - {of: [mysql-erp], plugin: [mysql], at: ["db1.internal.example:3306"]}
+    - {of: [mysql-hr], plugin: [mysql], at: ["db1.internal.example:3307"]}
+    - {of: [mysql-web], plugin: [mysql], at: ["db1.internal.example:3308"]}
+
+- host: swarm1
+  shared: true
+  who: A one-node Swarm where Marmot is a stack of its own and has joined the network of the databases
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "db:5432"}
+  containers:
+    - {name: marmot_marmot.1.a1s2d3f4g5h6j7k8l9z0x1c2v, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default, data], labels: {com.docker.swarm.service.name: marmot_marmot, com.docker.swarm.task.id: a1s2d3f4g5h6j7k8l9z0x1c2v, com.docker.stack.namespace: marmot}}
+    - {name: marmot_db.1.b2n3m4q5w6e7r8t9y0u1i2o3p, image: "postgres:16", networks: [marmot_default], labels: {com.docker.swarm.service.name: marmot_db, com.docker.swarm.task.id: b2n3m4q5w6e7r8t9y0u1i2o3p, com.docker.stack.namespace: marmot}}
+    - {name: marmot_docker-proxy.1.c3v4b5n6m7a8s9d0f1g2h3j4k, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], labels: {com.docker.swarm.service.name: marmot_docker-proxy, com.docker.swarm.task.id: c3v4b5n6m7a8s9d0f1g2h3j4k, com.docker.stack.namespace: marmot}}
+    - {name: shop_orders-db.1.d4f5g6h7j8k9l0q1w2e3r4t5y, image: "postgres:16", networks: [data], labels: {com.docker.swarm.service.name: shop_orders-db, com.docker.swarm.task.id: d4f5g6h7j8k9l0q1w2e3r4t5y, com.docker.stack.namespace: shop}}
+    - {name: shop_reporting-db.1.e5r6t7y8u9i0o1p2a3s4d5f6g, image: "postgres:16", networks: [data], labels: {com.docker.swarm.service.name: shop_reporting-db, com.docker.swarm.task.id: e5r6t7y8u9i0o1p2a3s4d5f6g, com.docker.stack.namespace: shop}}
+    - {name: shop_cache.1.f6g7h8j9k0l1z2x3c4v5b6n7m, image: "redis:7", networks: [data], labels: {com.docker.swarm.service.name: shop_cache, com.docker.swarm.task.id: f6g7h8j9k0l1z2x3c4v5b6n7m, com.docker.stack.namespace: shop}}
+    - {name: shop_web.1.g7h8j9k0l1q2w3e4r5t6y7u8i, image: "nginx:alpine", networks: [data, ingress], labels: {com.docker.swarm.service.name: shop_web, com.docker.stack.namespace: shop}}
+    - {name: shop_web.2.h8j9k0l1m2n3b4v5c6x7z8a9s, image: "nginx:alpine", networks: [data, ingress], labels: {com.docker.swarm.service.name: shop_web, com.docker.stack.namespace: shop}}
+  want:
+    - {of: [shop_orders-db.1.d4f5g6h7j8k9l0q1w2e3r4t5y], plugin: [postgresql], at: ["shop_orders-db.1.d4f5g6h7j8k9l0q1w2e3r4t5y:5432", "shop_orders-db:5432"]}
+    - {of: [shop_reporting-db.1.e5r6t7y8u9i0o1p2a3s4d5f6g], plugin: [postgresql], at: ["shop_reporting-db.1.e5r6t7y8u9i0o1p2a3s4d5f6g:5432", "shop_reporting-db:5432"]}
+    - {of: [shop_cache.1.f6g7h8j9k0l1z2x3c4v5b6n7m], plugin: [redis], at: ["shop_cache.1.f6g7h8j9k0l1z2x3c4v5b6n7m:6379", "shop_cache:6379"]}
+  # marmot_db is Marmot's own, reached as db.
+
+- host: nuc
+  who: A home server where Marmot was started with docker run and reaches the machine by Docker's gateway
+  marmot: {endpoint: "tcp://172.17.0.1:2375", contained: true, db: "172.17.0.1:5433"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8080:8080"]}
+    - {name: marmot-db, image: "postgres:17", ports: ["5433:5432"]}
+    - {name: docker-proxy, image: "ghcr.io/marmotdata/marmot:latest", ports: ["172.17.0.1:2375:2375"]}
+    - {name: teslamate-db, image: "postgres:17", ports: ["5432:5432"]}
+    - {name: teslamate, image: "teslamate/teslamate:latest", ports: ["4000:4000"]}
+    - {name: influxdb, image: "influxdb:2", ports: ["8086:8086"]}
+    - {name: mosquitto, image: "eclipse-mosquitto:2", ports: ["1883:1883"]}
+  want:
+    - {of: [teslamate-db], plugin: [postgresql], at: ["172.17.0.1:5432", "host.docker.internal:5432"]}
+
+- host: etl
+  shared: true
+  who: Airflow with a warehouse beside its own database, all in one Compose file, and Marmot in a container on its network
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "marmot-db:5432"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8090:8080"], networks: [marmot_default, etl_default], project: marmot, service: marmot}
+    - {name: marmot-db, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: marmot-db}
+    - {name: docker-proxy, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: etl-airflow-webserver-1, image: "registry.acme.example/data/airflow:2.10.5-acme3", from: "apache/airflow:2.10.5", ports: ["8080:8080"], networks: [etl_default], project: etl, service: airflow-webserver}
+    - {name: etl-airflow-scheduler-1, image: "registry.acme.example/data/airflow:2.10.5-acme3", from: "apache/airflow:2.10.5", networks: [etl_default], project: etl, service: airflow-scheduler}
+    - {name: etl-airflow-triggerer-1, image: "registry.acme.example/data/airflow:2.10.5-acme3", from: "apache/airflow:2.10.5", networks: [etl_default], project: etl, service: airflow-triggerer}
+    - {name: etl-postgres-1, image: "postgres:13", networks: [etl_default], project: etl, service: postgres}
+    - {name: etl-warehouse-1, image: "postgres:17", ports: ["5432:5432"], networks: [etl_default], project: etl, service: warehouse}
+  want:
+    - {of: [etl-airflow-webserver-1], plugin: [airflow], at: ["etl-airflow-webserver-1:8080", "airflow-webserver:8080", "host.docker.internal:8080"]}
+    - {of: [etl-postgres-1], plugin: [postgresql], at: ["etl-postgres-1:5432", "postgres:5432"]}
+    - {of: [etl-warehouse-1], plugin: [postgresql], at: ["etl-warehouse-1:5432", "warehouse:5432", "host.docker.internal:5432"]}
+
+- host: bi02
+  shared: true
+  who: Superset behind Traefik, so that it publishes nothing itself, and Marmot on its network
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "postgres:5432"}
+  containers:
+    - {name: marmot-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default, bi_default], project: marmot, service: marmot}
+    - {name: marmot-postgres-1, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: postgres}
+    - {name: marmot-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: traefik, image: "traefik:v3.1", ports: ["80:80", "443:443"], networks: [bi_default]}
+    - {name: superset, image: "apache/superset:5.0.0", networks: [bi_default], project: bi, service: superset}
+    - {name: superset-worker, image: "apache/superset:5.0.0", networks: [bi_default], project: bi, service: superset-worker}
+    - {name: superset-beat, image: "apache/superset:5.0.0", networks: [bi_default], project: bi, service: superset-beat}
+    - {name: superset-db, image: "postgres:16", networks: [bi_default], project: bi, service: superset-db}
+    - {name: superset-redis, image: "redis:7", networks: [bi_default], project: bi, service: superset-redis}
+  want:
+    - {of: [superset], plugin: [superset], at: ["superset:8088"]}
+    - {of: [superset-db], plugin: [postgresql], at: ["superset-db:5432"]}
+    - {of: [superset-redis], plugin: [redis], at: ["superset-redis:6379"]}
+
+- host: worker03
+  who: A company's server read from another machine, two databases from the company's own Postgres image, built under another name, and one with a public name
+  marmot: {endpoint: "tcp://worker03.acme.example:2376", contained: true, db: "pg-main.acme.example:5432"}
+  containers:
+    - {name: billing-db, image: "registry.acme.example/base/pg-ext:15.4", from: "postgres:15", ports: ["5432:5432"], networks: [billing_default], project: billing, service: db}
+    - {name: crm-db, image: "registry.acme.example/base/pg-ext:15.4", from: "postgres:15", ports: ["5433:5432"], networks: [crm_default], project: crm, service: db}
+    - {name: billing-app, image: "registry.acme.example/billing/app:88", ports: ["8080:8080"], networks: [billing_default], project: billing, service: app}
+    - {name: search, image: "elasticsearch:8.15.0", ports: ["9200:9200"]}
+  want:
+    - {of: [billing-db], plugin: [postgresql], at: ["worker03.acme.example:5432"]}
+    - {of: [crm-db], plugin: [postgresql], at: ["worker03.acme.example:5433"]}
+
+- host: docker-desktop
+  who: A developer's Mac with one Kafka and two MongoDBs of one image, Marmot as a binary
+  os: Docker Desktop
+  marmot: {endpoint: "unix:///Users/kim/.docker/run/docker.sock", contained: false, db: "localhost:5433"}
+  containers:
+    - {name: marmot-pg, image: "postgres:17", ports: ["5433:5432"]}
+    - {name: platform-kafka-1, image: "apache/kafka:3.9.1", ports: ["9092:9092"], networks: [platform_default], project: platform, service: kafka}
+    - {name: platform-catalog-mongo-1, image: "mongo:7", ports: ["27017:27017"], networks: [platform_default], project: platform, service: catalog-mongo}
+    - {name: platform-sessions-mongo-1, image: "mongo:7", ports: ["27018:27017"], networks: [platform_default], project: platform, service: sessions-mongo}
+    - {name: platform-mongo-express-1, image: "mongo-express:latest", ports: ["8081:8081"], networks: [platform_default], project: platform, service: mongo-express}
+    - {name: platform-kafka-ui-1, image: "provectuslabs/kafka-ui:latest", ports: ["8080:8080"], networks: [platform_default], project: platform, service: kafka-ui}
+  want:
+    - {of: [platform-kafka-1], plugin: [kafka], at: ["localhost:9092"]}
+    - {of: [platform-catalog-mongo-1], plugin: [mongodb], at: ["localhost:27017"]}
+    - {of: [platform-sessions-mongo-1], plugin: [mongodb], at: ["localhost:27018"]}
+
+- host: app07
+  shared: true
+  who: Marmot in the Compose file of an application, one of its two Postgres and its cache connected already
+  marmot:
+    endpoint: "tcp://docker-proxy:2375"
+    contained: true
+    db: "marmot-db:5432"
+    connected:
+      - {plugin: postgresql, config: {host: orders-db, port: 5432}}
+      - {plugin: redis, config: {host: host.docker.internal, port: 6379}}
+  containers:
+    - {name: app-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8080:8080"], networks: [app_default], project: app, service: marmot}
+    - {name: app-marmot-db-1, image: "postgres:16", networks: [app_default], project: app, service: marmot-db}
+    - {name: app-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [app_default], project: app, service: docker-proxy}
+    - {name: app-orders-db-1, image: "postgres:16", networks: [app_default], project: app, service: orders-db}
+    - {name: app-customers-db-1, image: "postgres:16", networks: [app_default], project: app, service: customers-db}
+    - {name: app-cache-1, image: "redis:7", ports: ["6379:6379"], networks: [app_default], project: app, service: cache}
+  want:
+    - {of: [app-customers-db-1], plugin: [postgresql], at: ["app-customers-db-1:5432", "customers-db:5432"]}
+
+- host: xps15
+  who: An analyst's laptop on which the company's warehouse, on another machine, is connected, and a database of her own runs
+  marmot:
+    endpoint: "unix:///var/run/docker.sock"
+    contained: false
+    db: "localhost:5444"
+    connected:
+      - {plugin: postgresql, config: {host: 10.20.0.7, port: 5432}}
+  containers:
+    - {name: marmot-pg, image: "postgres:17", ports: ["5444:5432"]}
+    - {name: scratch-db, image: "postgres:17", ports: ["5432:5432"]}
+    - {name: jupyter, image: "quay.io/jupyter/scipy-notebook:latest", ports: ["8888:8888"]}
+  want:
+    - {of: [scratch-db], plugin: [postgresql], at: ["localhost:5432"]}
+
+- host: cloudbox
+  who: Nextcloud's all-in-one, whose database and cache stay inside, and Marmot by the quick start beside it
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "postgres:5432"}
+  containers:
+    - {name: marmot-up-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["127.0.0.1:8090:8080"], networks: [marmot-up_default, marmot-up_sample, marmot-up_docker], project: marmot-up, service: marmot}
+    - {name: marmot-up-postgres-1, image: "postgres:18", networks: [marmot-up_default], project: marmot-up, service: postgres}
+    - {name: marmot-up-sample-1, image: "postgres:18", networks: [marmot-up_sample], project: marmot-up, service: sample}
+    - {name: marmot-up-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot-up_docker], project: marmot-up, service: docker-proxy}
+    - {name: nextcloud-aio-mastercontainer, image: "ghcr.io/nextcloud-releases/all-in-one:latest", ports: ["80:80", "8080:8080", "8443:8443"]}
+    - {name: nextcloud-aio-apache, image: "nextcloud/aio-apache:latest", ports: ["443:443"], networks: [nextcloud-aio]}
+    - {name: nextcloud-aio-nextcloud, image: "nextcloud/aio-nextcloud:latest", networks: [nextcloud-aio]}
+    - {name: nextcloud-aio-database, image: "nextcloud/aio-postgresql:latest", networks: [nextcloud-aio]}
+    - {name: nextcloud-aio-redis, image: "nextcloud/aio-redis:latest", networks: [nextcloud-aio]}
+  want: []
+
+- host: supa
+  shared: true
+  who: Supabase on a server of one's own, where only its pooler publishes a port, and Marmot on its network
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "postgres:5432"}
+  containers:
+    - {name: marmot-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8090:8080"], networks: [marmot_default, supabase_default], project: marmot, service: marmot}
+    - {name: marmot-postgres-1, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: postgres}
+    - {name: marmot-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: supabase-db, image: "supabase/postgres:15.8.1.085", networks: [supabase_default], project: supabase, service: db}
+    - {name: supabase-pooler, image: "supabase/supavisor:2.5.7", ports: ["5432:5432", "6543:6543"], networks: [supabase_default], project: supabase, service: supavisor}
+    - {name: supabase-auth, image: "supabase/gotrue:v2.177.0", networks: [supabase_default], project: supabase, service: auth}
+    - {name: supabase-rest, image: "postgrest/postgrest:v12.2.12", networks: [supabase_default], project: supabase, service: rest}
+    - {name: supabase-kong, image: "kong:2.8.1", ports: ["8000:8000"], networks: [supabase_default], project: supabase, service: kong}
+  want:
+    - {of: [supabase-db], plugin: [postgresql], at: ["supabase-db:5432", "db:5432"]}
+
+- host: jobs01
+  shared: true
+  who: A Python application with Celery, RabbitMQ with its management and a Redis that publish nothing, and Marmot on its network
+  marmot: {endpoint: "tcp://docker-proxy:2375", contained: true, db: "marmot-db:5432"}
+  containers:
+    - {name: marmot, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8090:8080"], networks: [marmot_default, jobs_default], project: marmot, service: marmot}
+    - {name: marmot-db, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: marmot-db}
+    - {name: docker-proxy, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: jobs-api-1, image: jobs-api, ports: ["8000:8000"], networks: [jobs_default], project: jobs, service: api}
+    - {name: jobs-worker-1, image: jobs-worker, networks: [jobs_default], project: jobs, service: worker}
+    - {name: jobs-worker-2, image: jobs-worker, networks: [jobs_default], project: jobs, service: worker}
+    - {name: jobs-flower-1, image: "mher/flower:latest", ports: ["5555:5555"], networks: [jobs_default], project: jobs, service: flower}
+    - {name: jobs-rabbitmq-1, image: "rabbitmq:4-management", networks: [jobs_default], project: jobs, service: rabbitmq}
+    - {name: jobs-redis-1, image: "redis:7-alpine", networks: [jobs_default], project: jobs, service: redis}
+  want:
+    - {of: [jobs-rabbitmq-1], plugin: [rabbitmq], at: ["jobs-rabbitmq-1:15672", "rabbitmq:15672"]}
+    - {of: [jobs-redis-1], plugin: [redis], at: ["jobs-redis-1:6379", "redis:6379"]}
+
+- host: devbox
+  who: A shared development machine with two separate single-broker Kafkas, and a Rails project with one Redis for its cache and one for its queue, Marmot as a binary
+  marmot: {endpoint: "unix:///var/run/docker.sock", contained: false, db: "db.marmot.example:5432"}
+  containers:
+    - {name: orders-kafka-1, image: "apache/kafka:3.9.1", ports: ["9092:9092"], networks: [orders_default], project: orders, service: kafka}
+    - {name: logs-kafka-1, image: "apache/kafka:3.9.1", ports: ["9093:9092"], networks: [logs_default], project: logs, service: kafka}
+    - {name: rails-cache-1, image: "redis:7", ports: ["6379:6379"], networks: [rails_default], project: rails, service: cache}
+    - {name: rails-queue-1, image: "redis:7", ports: ["6380:6379"], networks: [rails_default], project: rails, service: queue}
+    - {name: rails-mail-1, image: "axllent/mailpit:latest", ports: ["8025:8025"], networks: [rails_default], project: rails, service: mail}
+  want:
+    - {of: [orders-kafka-1], plugin: [kafka], at: ["localhost:9092"]}
+    - {of: [logs-kafka-1], plugin: [kafka], at: ["localhost:9093"]}
+    - {of: [rails-cache-1], plugin: [redis], at: ["localhost:6379"]}
+    - {of: [rails-queue-1], plugin: [redis], at: ["localhost:6380"]}
+
+- host: dash
+  shared: true
+  who: Two teams' applications, each with a database service called db, and Marmot on the networks of both, with one of the two connected by its container's name
+  marmot:
+    endpoint: "tcp://docker-proxy:2375"
+    contained: true
+    db: "postgres:5432"
+    connected:
+      - {plugin: postgresql, config: {host: team-a-db-1, port: 5432}}
+  containers:
+    - {name: marmot-marmot-1, image: "ghcr.io/marmotdata/marmot:latest", ports: ["8080:8080"], networks: [marmot_default, team-a_default, team-b_default], project: marmot, service: marmot}
+    - {name: marmot-postgres-1, image: "postgres:16-alpine", networks: [marmot_default], project: marmot, service: postgres}
+    - {name: marmot-docker-proxy-1, image: "ghcr.io/marmotdata/marmot:latest", networks: [marmot_default], project: marmot, service: docker-proxy}
+    - {name: team-a-db-1, image: "postgres:16", networks: [team-a_default], project: team-a, service: db}
+    - {name: team-a-app-1, image: team-a-app, ports: ["3001:3000"], networks: [team-a_default], project: team-a, service: app}
+    - {name: team-b-db-1, image: "postgres:16", networks: [team-b_default], project: team-b, service: db}
+    - {name: team-b-app-1, image: team-b-app, ports: ["3002:3000"], networks: [team-b_default], project: team-b, service: app}
+  want:
+    - {of: [team-b-db-1], plugin: [postgresql], at: ["team-b-db-1:5432"]}
+
+- host: sites
+  who: An agency's server read by its address from the office, a MariaDB for each of three sites, one kept to the machine and one connected already by the server's name
+  marmot:
+    endpoint: "tcp://192.168.30.8:2375"
+    contained: true
+    db: "marmot-db:5432"
+    connected:
+      - {plugin: mariadb, config: {host: sites, port: 3306}}
+  containers:
+    - {name: bakery-db-1, image: "mariadb:11", ports: ["3306:3306"], networks: [bakery_default], project: bakery, service: db}
+    - {name: bakery-wordpress-1, image: "wordpress:latest", ports: ["8001:80"], networks: [bakery_default], project: bakery, service: wordpress}
+    - {name: florist-db-1, image: "mariadb:11", ports: ["3307:3306"], networks: [florist_default], project: florist, service: db}
+    - {name: florist-wordpress-1, image: "wordpress:latest", ports: ["8002:80"], networks: [florist_default], project: florist, service: wordpress}
+    - {name: garage-db-1, image: "mariadb:11", ports: ["127.0.0.1:3308:3306"], networks: [garage_default], project: garage, service: db}
+    - {name: garage-wordpress-1, image: "wordpress:latest", ports: ["8003:80"], networks: [garage_default], project: garage, service: wordpress}
+  want:
+    - {of: [florist-db-1], plugin: [mariadb], at: ["192.168.30.8:3307"]}

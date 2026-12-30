@@ -27,7 +27,7 @@ It shows:
 - The most viewed assets, top searches, top owners, asset types and top data providers.
 - **Searches that found nothing**: each entry is something people looked for and the catalog couldn't answer. It's the list most worth acting on, by adding the asset, a [glossary term](glossary.md) or a tag people search for.
 
-Seeing the catalog view needs `metrics:view`.
+If you cannot see the catalog view, ask an administrator for access to it.
 
 ## Data queries view
 

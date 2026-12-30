@@ -70,7 +70,7 @@ type GetDocsEntityTypeSearchParams struct {
 
 	// EntityID.
 	//
-	// Asset MRN or data product ID
+	// Asset ID or MRN, or data product ID
 	EntityID string
 
 	// Limit.

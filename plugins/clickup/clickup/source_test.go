@@ -92,7 +92,7 @@ func TestDiscover(t *testing.T) {
 		"space_id": "90010", "workspace": "Acme Analytics", "workspace_id": "9001", "private": false, "archived": false,
 		"multiple_assignees": true, "statuses": []string{"to do", "in progress", "complete"}, "features": []string{"custom_fields", "due_dates"},
 	}, assets[dp].Metadata)
-	assert.Equal(t, true, assets[fin].Metadata["private"])
+	assert.Equal(t, false, assets[fin].Metadata["private"])
 
 	assert.Equal(t, map[string]any{
 		"folder_id": "301", "space": "Data Platform", "space_id": "90010", "hidden": true, "archived": false,

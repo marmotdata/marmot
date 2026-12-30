@@ -1,0 +1,627 @@
+{
+	"case": "cards-agent-draft",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Tell the growers each morning what needs water.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "aa4a0d61-928f-53c5-8bba-c5c54571db04",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:7b4214a9-ff1a-5830-a8e8-996208a10283",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:7b4214a9-ff1a-5830-a8e8-996208a10283",
+						"details": {
+							"kind": "agent_draft",
+							"version": "ecb6ef116851584f8ae701a5a2789a1eecb6ef116851584f8ae701a5a2789a1e",
+							"edit_url": "/agents/new?draft=7b4214a9-ff1a-5830-a8e8-996208a10283",
+							"draft": {
+								"id": "7b4214a9-ff1a-5830-a8e8-996208a10283",
+								"model": "invented",
+								"name": "Morning watering report",
+								"summary": "Every weekday morning it counts the plants that need water and posts the list to the growers.",
+								"steps": [
+									"Count the dry plants",
+									"Post the list"
+								],
+								"prompt": "Count the plants in nursery.public.plants whose last_watered is over three days ago. Write one sentence with the count, then a table with each glasshouse and its count.",
+								"trigger": {
+									"type": "schedule",
+									"cron": "0 8 * * 1-5"
+								},
+								"reads": [
+									{
+										"binding": {
+											"source": "greenhouse",
+											"action": "get_reading",
+											"approvals": 0,
+											"approvers": [],
+											"any_target": false,
+											"risk": 0,
+											"reversibility": "read_only",
+											"title": "Read a sensor's values",
+											"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5"
+										},
+										"plugin": "mqtt",
+										"reason": "To see what is dry.",
+										"delivers_results": false
+									}
+								],
+								"writes": [
+									{
+										"binding": {
+											"source": "nursery-slack",
+											"action": "post_message",
+											"approvals": 0,
+											"approvers": [],
+											"any_target": false,
+											"risk": 1,
+											"reversibility": "irreversible",
+											"title": "Post a message",
+											"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5",
+											"params": {
+												"channel": {
+													"values": [
+														"growers"
+													]
+												}
+											}
+										},
+										"plugin": "slack",
+										"reason": "To tell the growers.",
+										"delivers_results": true
+									},
+									{
+										"binding": {
+											"source": "greenhouse",
+											"action": "open_valve",
+											"approvals": 1,
+											"approvers": [
+												{
+													"type": "team",
+													"id": "719ea23a-61b9-5034-a02c-c11a72e824c3",
+													"name": "Growers"
+												}
+											],
+											"any_target": false,
+											"risk": 2,
+											"reversibility": "reversible",
+											"title": "Open a watering valve",
+											"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5"
+										},
+										"plugin": "mqtt",
+										"reason": "To water what is dry.",
+										"delivers_results": false
+									}
+								],
+								"assumptions": [
+									"Dry means not watered for three days."
+								],
+								"questions": [],
+								"dropped": [],
+								"needs_switching_on": [],
+								"runs_on": {
+									"id": "c87793b8-a905-52c3-9314-d8cc85ae3ab3",
+									"name": "Local Ollama",
+									"default": true
+								},
+								"reports_to": {
+									"type": "team",
+									"id": "719ea23a-61b9-5034-a02c-c11a72e824c3",
+									"name": "Growers"
+								}
+							},
+							"saves_paused": false
+						},
+						"display": {
+							"title": "Save the agent \"Morning watering report\"",
+							"done_title": "Saved the agent \"Morning watering report\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 54,
+					"role": "action",
+					"body": {
+						"action_id": "aa4a0d61-928f-53c5-8bba-c5c54571db04"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Watch the frost sensor.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "f27021e4-dd26-51f9-ae8a-cf8266a1fbce",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:daa7496d-ce91-5494-afae-120fade96585",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:daa7496d-ce91-5494-afae-120fade96585",
+						"details": {
+							"kind": "agent_draft",
+							"version": "ecb6ef116851584f8ae701a5a2789a1eecb6ef116851584f8ae701a5a2789a1e",
+							"edit_url": "/agents/new?draft=daa7496d-ce91-5494-afae-120fade96585",
+							"draft": {
+								"id": "daa7496d-ce91-5494-afae-120fade96585",
+								"model": "invented",
+								"name": "Frost watch",
+								"summary": "When the frost sensor reports it says which glasshouse is cold.",
+								"steps": [
+									"Count the dry plants",
+									"Post the list"
+								],
+								"prompt": "Count the plants in nursery.public.plants whose last_watered is over three days ago. Write one sentence with the count, then a table with each glasshouse and its count.",
+								"trigger": {
+									"type": "event",
+									"on": {
+										"source_kind": "alert",
+										"plugin": "grafana",
+										"events": [
+											"alert.firing"
+										],
+										"sources": [
+											"glasshouse-alerts"
+										],
+										"filter": {}
+									},
+									"repeat": "after_cooldown",
+									"cooldown_seconds": 3600,
+									"concurrency": "coalesce"
+								},
+								"reads": [
+									{
+										"binding": {
+											"source": "greenhouse",
+											"action": "get_reading",
+											"approvals": 0,
+											"approvers": [],
+											"any_target": false,
+											"risk": 0,
+											"reversibility": "read_only",
+											"title": "Read a sensor's values",
+											"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5"
+										},
+										"plugin": "mqtt",
+										"reason": "To see what is dry.",
+										"delivers_results": false
+									}
+								],
+								"writes": [],
+								"assumptions": [],
+								"questions": [],
+								"dropped": [
+									"Nothing here can turn on the heaters, so the agent only reports."
+								],
+								"needs_switching_on": [
+									{
+										"pipeline": "greenhouse",
+										"pipeline_id": "3709ea1f-7e9e-5764-b8d3-b3ad428bbd77",
+										"kind": "tool",
+										"name": "get_reading",
+										"title": "Read a sensor's values"
+									}
+								],
+								"runs_on": {
+									"id": "c87793b8-a905-52c3-9314-d8cc85ae3ab3",
+									"name": "Local Ollama",
+									"default": true
+								}
+							},
+							"saves_paused": true
+						},
+						"display": {
+							"title": "Save the agent \"Frost watch\"",
+							"done_title": "Saved the agent \"Frost watch\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 55,
+					"role": "action",
+					"body": {
+						"action_id": "f27021e4-dd26-51f9-ae8a-cf8266a1fbce"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Order compost when it runs low.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "ae036baa-3620-593d-8c5d-05e8715f1486",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:47fe8de6-3311-5960-aea0-0b1db7e86b50",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:47fe8de6-3311-5960-aea0-0b1db7e86b50",
+						"details": {
+							"kind": "agent_draft",
+							"version": "ecb6ef116851584f8ae701a5a2789a1eecb6ef116851584f8ae701a5a2789a1e",
+							"edit_url": "/agents/new?draft=47fe8de6-3311-5960-aea0-0b1db7e86b50",
+							"draft": {
+								"id": "47fe8de6-3311-5960-aea0-0b1db7e86b50",
+								"model": "invented",
+								"name": "Compost orders",
+								"summary": "It orders compost when there is little left.",
+								"steps": [
+									"Count the dry plants",
+									"Post the list"
+								],
+								"prompt": "Count the plants in nursery.public.plants whose last_watered is over three days ago. Write one sentence with the count, then a table with each glasshouse and its count.",
+								"trigger": {
+									"type": "manual"
+								},
+								"reads": [],
+								"writes": [
+									{
+										"binding": {
+											"source": "greenhouse",
+											"action": "open_valve",
+											"approvals": 1,
+											"approvers": [
+												{
+													"type": "team",
+													"id": "719ea23a-61b9-5034-a02c-c11a72e824c3",
+													"name": "Growers"
+												}
+											],
+											"any_target": false,
+											"risk": 2,
+											"reversibility": "reversible",
+											"title": "Open a watering valve",
+											"manifest_digest": "sha256:9ccb5c92d30f5e2a96bd78051c08afa5"
+										},
+										"plugin": "mqtt",
+										"reason": "To water what is dry.",
+										"delivers_results": false
+									}
+								],
+								"assumptions": [],
+								"questions": [],
+								"dropped": [],
+								"needs_switching_on": [],
+								"runs_on": {
+									"id": "c87793b8-a905-52c3-9314-d8cc85ae3ab3",
+									"name": "Local Ollama",
+									"default": true
+								}
+							},
+							"saves_paused": false,
+							"does_not_save": "An agent that changes something needs a person who may approve it."
+						},
+						"display": {
+							"title": "Save the agent \"Compost orders\"",
+							"done_title": "Saved the agent \"Compost orders\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 56,
+					"role": "action",
+					"body": {
+						"action_id": "ae036baa-3620-593d-8c5d-05e8715f1486"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Report on gloves.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "51f8a7f9-73d5-5fa1-a295-905af1c69b85",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:9f71c1c6-a69b-51e9-8570-b85396b14602",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "pending",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:9f71c1c6-a69b-51e9-8570-b85396b14602",
+						"details": {
+							"kind": "agent_draft",
+							"version": "ecb6ef116851584f8ae701a5a2789a1eecb6ef116851584f8ae701a5a2789a1e",
+							"edit_url": "/agents/new?draft=9f71c1c6-a69b-51e9-8570-b85396b14602",
+							"draft": {
+								"id": "9f71c1c6-a69b-51e9-8570-b85396b14602",
+								"model": "invented",
+								"name": "Glove report",
+								"summary": "Every weekday morning it counts the plants that need water and posts the list to the growers.",
+								"steps": [
+									"Count the dry plants",
+									"Post the list"
+								],
+								"prompt": "Count the plants in nursery.public.plants whose last_watered is over three days ago. Write one sentence with the count, then a table with each glasshouse and its count.",
+								"trigger": {
+									"type": "once",
+									"run_at": "2026-03-13T08:00:00Z"
+								},
+								"reads": [],
+								"writes": [],
+								"assumptions": [],
+								"questions": [],
+								"dropped": [],
+								"needs_switching_on": [],
+								"model_warning": "This model has room for 8,192 tokens, which may be too little for the tools the agent uses."
+							},
+							"saves_paused": false
+						},
+						"display": {
+							"title": "Save the agent \"Glove report\"",
+							"done_title": "Saved the agent \"Glove report\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 57,
+					"role": "action",
+					"body": {
+						"action_id": "51f8a7f9-73d5-5fa1-a295-905af1c69b85"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Save it.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "1d1a4740-84d6-5f71-a013-68ebc9f84e16",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:7b4214a9-ff1a-5830-a8e8-996208a10283",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:7b4214a9-ff1a-5830-a8e8-996208a10283",
+						"details": {
+							"kind": "agent_draft",
+							"saves_paused": false,
+							"agent": {
+								"id": "196812ad-46e6-5bc6-8f5d-0f23b26b02b6",
+								"name": "Morning watering report",
+								"url": "/agents/196812ad-46e6-5bc6-8f5d-0f23b26b02b6",
+								"enabled": true
+							}
+						},
+						"display": {
+							"title": "Save the agent \"Morning watering report\"",
+							"done_title": "Saved the agent \"Morning watering report\"",
+							"verb": "Save agent"
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 58,
+					"role": "action",
+					"body": {
+						"action_id": "1d1a4740-84d6-5f71-a013-68ebc9f84e16"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Save that too.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "b9ef4e9d-d92a-5255-a81a-c2bf6e51181c",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:daa7496d-ce91-5494-afae-120fade96585",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "done",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:daa7496d-ce91-5494-afae-120fade96585",
+						"details": {
+							"kind": "agent_draft",
+							"saves_paused": false,
+							"agent": {
+								"id": "469c32e2-08e4-5f9d-ac7f-22d9fd769eda",
+								"name": "Frost watch",
+								"url": "/agents/469c32e2-08e4-5f9d-ac7f-22d9fd769eda",
+								"enabled": false
+							}
+						},
+						"display": {
+							"title": "Save the agent \"Frost watch\"",
+							"done_title": "Saved the agent \"Frost watch\"",
+							"verb": "Save agent"
+						},
+						"response_status": 200,
+						"decided_at": "2026-03-12T09:29:00Z"
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 59,
+					"role": "action",
+					"body": {
+						"action_id": "b9ef4e9d-d92a-5255-a81a-c2bf6e51181c"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Never mind.",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "7a4d80d2-b6c9-5744-9e26-0bdb7336c1fa",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:f9817b67-80f0-5b88-8c07-1581473be184",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "rejected",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:f9817b67-80f0-5b88-8c07-1581473be184",
+						"details": {
+							"kind": "agent_draft",
+							"version": "ecb6ef116851584f8ae701a5a2789a1eecb6ef116851584f8ae701a5a2789a1e",
+							"edit_url": "/agents/new?draft=f9817b67-80f0-5b88-8c07-1581473be184",
+							"draft": {
+								"id": "f9817b67-80f0-5b88-8c07-1581473be184",
+								"model": "invented",
+								"name": "Bulb count",
+								"summary": "Every weekday morning it counts the plants that need water and posts the list to the growers.",
+								"steps": [
+									"Count the dry plants",
+									"Post the list"
+								],
+								"prompt": "Count the plants in nursery.public.plants whose last_watered is over three days ago. Write one sentence with the count, then a table with each glasshouse and its count.",
+								"trigger": {
+									"type": "schedule",
+									"cron": "0 8 * * 1-5"
+								},
+								"reads": [],
+								"writes": [],
+								"assumptions": [],
+								"questions": [],
+								"dropped": [],
+								"needs_switching_on": [],
+								"runs_on": {
+									"id": "c87793b8-a905-52c3-9314-d8cc85ae3ab3",
+									"name": "Local Ollama",
+									"default": true
+								}
+							},
+							"saves_paused": false
+						},
+						"display": {
+							"title": "Save the agent \"Bulb count\"",
+							"done_title": "Saved the agent \"Bulb count\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 60,
+					"role": "action",
+					"body": {
+						"action_id": "7a4d80d2-b6c9-5744-9e26-0bdb7336c1fa"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "And the one from last week?",
+			"steps": [],
+			"events": [
+				{
+					"name": "action",
+					"data": {
+						"id": "66140f65-7770-5fa8-9939-7c13173e59ec",
+						"conversation_id": "923c8177-abe2-531f-9e2f-42f7bba0f3ed",
+						"operation": "draft_agent",
+						"method": "TOOL",
+						"path": "agent_draft:f9817b67-80f0-5b88-8c07-1581473be184",
+						"summary": "Save an agent",
+						"reason": "The person asked for it.",
+						"destructive": false,
+						"status": "expired",
+						"created_at": "2026-03-12T09:30:00Z",
+						"expires_at": "2026-03-12T10:00:00Z",
+						"ref": "agent_draft:f9817b67-80f0-5b88-8c07-1581473be184",
+						"display": {
+							"title": "Save the agent \"Bulb count\"",
+							"done_title": "Saved the agent \"Bulb count\"",
+							"verb": "Save agent"
+						}
+					}
+				}
+			],
+			"stored": [
+				{
+					"id": 61,
+					"role": "action",
+					"body": {
+						"action_id": "66140f65-7770-5fa8-9939-7c13173e59ec"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

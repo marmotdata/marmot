@@ -35,7 +35,7 @@ func TestManifestsAreValid(t *testing.T) {
 }
 
 func (f *fake) searchable() {
-	f.on(`files/search_v2 {"query":"expense","options":{"path":"/Policies","max_results":20,"file_status":"active","filename_only":false}}`, 200, `{"matches":[
+	f.on(`files/search_v2 {"query":"expense","options":{"path":"/Policies","max_results":100,"file_status":"active","filename_only":false}}`, 200, `{"matches":[
 		{"match_type":{".tag":"filename"},"metadata":{".tag":"metadata","metadata":{".tag":"file","name":"guide.md","path_lower":"/policies/guide.md","path_display":"/Policies/guide.md","id":"id:guide00000000000000001","server_modified":"2026-03-01T09:00:05Z","rev":"a1","size":64,"sharing_info":{"read_only":false,"parent_shared_folder_id":"1","modified_by":"`+trapModifier+`"}}}},
 		{"match_type":{".tag":"content"},"metadata":{".tag":"metadata","metadata":{".tag":"folder","name":"Expenses","path_lower":"/policies/expenses","path_display":"/Policies/Expenses","id":"id:expfolder"}}},
 		{"match_type":{".tag":"content"},"metadata":{".tag":"metadata","metadata":{".tag":"file","name":"leak.md","path_lower":"/private/leak.md","path_display":"/Private/leak.md","id":"id:leak","server_modified":"2026-03-01T09:00:05Z","rev":"a2","size":1}}}],"has_more":false}`)

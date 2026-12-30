@@ -25,7 +25,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "clickhouse",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "ClickHouse",
 		Description:   "Discover databases, tables, and views from ClickHouse instances",
 		Icon:          "clickhouse",
@@ -187,22 +187,24 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	assets = append(assets, databases...)
 	log.Debug().Int("count", len(databases)).Msg("Discovered databases")
 
+	var unread []unreadDatabase
 	for _, dbAsset := range databases {
 		if dbAsset.Type != "Database" {
 			continue
 		}
 		dbName := *dbAsset.Name
 
-		tableAssets, err := s.discoverTables(ctx, dbName)
+		tableAssets, sizes, err := s.discoverTables(ctx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover tables")
+			unread = append(unread, unreadDatabase{dbName, whyUnread(err)})
 			continue
 		}
 		assets = append(assets, tableAssets...)
 		log.Debug().Str("database", dbName).Int("count", len(tableAssets)).Msg("Discovered tables")
 
 		if s.config.EnableMetrics {
-			tableStats := s.collectTableStatistics(ctx, dbName, tableAssets)
+			tableStats := s.collectTableStatistics(ctx, dbName, tableAssets, sizes)
 			statistics = append(statistics, tableStats...)
 		}
 
@@ -225,6 +227,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    s.notReadParts(unread),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: "ClickHouse",
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -287,8 +290,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	for rows.Next() {
 		var name, engine, comment string
 		if err := rows.Scan(&name, &engine, &comment); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan database row")
-			continue
+			return nil, fmt.Errorf("reading a database: %w", err)
 		}
 
 		metadata := map[string]interface{}{
@@ -328,7 +330,8 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	return assets, nil
 }
 
-func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk.Asset, error) {
+// discoverTables returns one asset per table and view, and the bytes each table takes by its MRN. A size is no metadata, because it moves as ClickHouse merges parts and would rewrite the asset every time.
+func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk.Asset, map[string]int64, error) {
 	query := `
 		SELECT
 			name,
@@ -349,20 +352,20 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 
 	rows, err := s.conn.Query(ctx, query, dbName)
 	if err != nil {
-		return nil, fmt.Errorf("querying tables: %w", err)
+		return nil, nil, fmt.Errorf("querying tables: %w", err)
 	}
 	defer rows.Close()
 
 	var assets []pluginsdk.Asset
 	var tableNames []string
+	sizes := map[string]int64{}
 
 	for rows.Next() {
 		var name, engine, comment, createQuery string
 		var totalRows, totalBytes sql.NullInt64
 
 		if err := rows.Scan(&name, &engine, &totalRows, &totalBytes, &comment, &createQuery); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan table row")
-			continue
+			return nil, nil, fmt.Errorf("reading a table: %w", err)
 		}
 
 		assetType := "Table"
@@ -381,9 +384,6 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 		if totalRows.Valid {
 			metadata["row_count"] = totalRows.Int64
 		}
-		if totalBytes.Valid {
-			metadata["size_bytes"] = totalBytes.Int64
-		}
 		if comment != "" {
 			metadata["comment"] = comment
 		}
@@ -391,6 +391,9 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 		tableNames = append(tableNames, name)
 
 		mrnValue := assetMRN(s.config, assetType, dbName, name)
+		if totalBytes.Valid {
+			sizes[mrnValue] = totalBytes.Int64
+		}
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		a := pluginsdk.Asset{
@@ -423,7 +426,7 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating table rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating table rows: %w", err)
 	}
 
 	if s.config.IncludeColumns && len(tableNames) > 0 {
@@ -448,7 +451,7 @@ func (s *Source) discoverTables(ctx context.Context, dbName string) ([]pluginsdk
 		}
 	}
 
-	return assets, nil
+	return assets, sizes, nil
 }
 
 func (s *Source) getColumnsForTables(ctx context.Context, dbName string, tableNames []string) (map[string][]map[string]interface{}, error) {
@@ -518,7 +521,7 @@ func (s *Source) getColumnsForTables(ctx context.Context, dbName string, tableNa
 	return result, nil
 }
 
-func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset) []pluginsdk.Statistic {
+func (s *Source) collectTableStatistics(ctx context.Context, dbName string, assets []pluginsdk.Asset, sizes map[string]int64) []pluginsdk.Statistic {
 	var statistics []pluginsdk.Statistic
 
 	for _, a := range assets {
@@ -534,7 +537,7 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 			})
 		}
 
-		if sizeBytes, ok := a.Metadata["size_bytes"].(int64); ok {
+		if sizeBytes, ok := sizes[*a.MRN]; ok {
 			statistics = append(statistics, pluginsdk.Statistic{
 				AssetMRN:   *a.MRN,
 				MetricName: "asset.size_bytes",
@@ -624,7 +627,7 @@ func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig
 			scanDests[i] = ptr.Interface()
 		}
 
-		if err := rows.Scan(scanDests...); err != nil {
+		if err := scanRow(rows, scanDests); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan row, skipping")
 			continue
 		}

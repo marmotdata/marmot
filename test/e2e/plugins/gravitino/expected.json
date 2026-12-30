@@ -2,20 +2,21 @@
   "plugin": "gravitino",
   "trace": [
     "fixture/warehouse.sql: database gvshop, schema sales with tables customers (commented, country column commented), orders and refunds, no foreign keys; PostgreSQL also has the empty public schema; the postgresql pipeline runs first in zone ${ZONE} with enable_metrics off (no row_count) and the postgres database filtered out",
-    "plugins/postgresql/postgresql/source.go discoverTablesAndViews: metadata host, port, database, schema, table_name, owner (shop, who created the tables), object_type, comment when the table has one; description 'PostgreSQL table sales.<name> in database gvshop'; getBulkColumnInfo: column_name, data_type (format_type), is_nullable, is_primary_key, comment when set; Discover: a CONTAINS edge from mrn://asset/database/postgresql@${ZONE}/gvshop to each table",
-    "fixture/seed.json: metalake ${RUN} (comment, team=data); catalogs warehouse (jdbc-postgresql on postgres:5432/gvshop), files (fileset) and ml (model); schemas landing and churn; fileset exports at file:///tmp/gv-exports, which Gravitino stores as file:/tmp/gv-exports with a default-location-name property of unknown; model churn_clf (framework, registry-token); tags pii and tier (gold, silver); policy retain_7y on pii; tier:gold on the warehouse catalog; pii on the customers table and the churn_clf model; owner ana on customers and finance on the warehouse catalog. Everything else created through the API is owned by anonymous, the user simple authentication runs as; the PostgreSQL schemas and tables Gravitino reads live have no owner",
+    "plugins/postgresql/postgresql/source.go discoverTablesAndViews: metadata host, port, database, schema, table_name, owner (shop, who created the tables), object_type, comment when the table has one; description the table's comment, none without one; getBulkColumnInfo: column_name, data_type (format_type), is_nullable, is_primary_key, comment when set; Discover: a CONTAINS edge from mrn://asset/database/postgresql@${ZONE}/gvshop to each table",
+    "fixture/seed.json: metalake ${RUN} (comment, team=data); catalogs warehouse (jdbc-postgresql on postgres:5432/gvshop), files (fileset) and ml (model); schemas landing and churn; fileset exports at file:///tmp/gv-exports, which Gravitino stores as file:/tmp/gv-exports with a default-location-name property of unknown; models churn_clf (framework, registry-token) and old_clf (no properties, tags or policies); tags pii and tier (gold, silver); policy retain_7y on pii; tier:gold on the warehouse catalog; pii on the customers table and the churn_clf model; owner ana on customers and finance on the warehouse catalog. Everything else created through the API is owned by anonymous, the user simple authentication runs as; the PostgreSQL schemas and tables Gravitino reads live have no owner",
     "plugins/gravitino/gravitino/discover.go walkMetalake/walkCatalog/walkSchema: a Metalake asset mrn://asset/metalake/gravitino/<metalake>, a Catalog asset mrn://asset/catalog/gravitino/<metalake>.<catalog> with catalog_type and catalog_provider, a Schema asset mrn://asset/schema/gravitino/<metalake>.<catalog>.<schema> (PostgreSQL's native group is the database, not the schema); CONTAINS edges metalake to catalog, catalog to schema, schema to each object",
     "discover.go leaf + mrn.go: jdbc-postgresql maps to the PostgreSQL projection, database from jdbc-database, so tables land on mrn://asset/table/postgresql@${ZONE}/gvshop.sales.<table> through catalog_zones; walkRelational: the JDBC catalog answers views with code 1006, so there are none",
     "discover.go emit: metadata.gravitino holds metalake, and below the metalake catalog, catalog_provider and full_name, plus properties when any are left after safeProperties drops in-use, jdbc-password, credential-providers and registry-token; owners from /owners, tags from /objects/<type>/<name>/tags with inherited tags left out (so tier:gold only on the catalog), a tag with values as name:value; policies are the enabled, not inherited policies from /objects/<type>/<name>/policies, so retain_7y on customers and churn_clf through pii; description from the comment",
     "discover.go walkFilesets: Fileset asset mrn://asset/fileset/gravitino/<metalake>.files.landing.exports with fileset_type external and storage_locations; a file: location is no bucket, so no REFERENCES edge; walkModels: Model asset with latest_version 0 (no versions registered)",
+    "Deleting churn_clf once it is the last model leaves schema churn with nothing in it: gravitino does not say Unread Parts, as Gravitino with authorization on leaves what a user may not see out of its lists without an error (filterByExpression in server/web/rest at v2.0.0), so the asset and its edge stay with a warning (web/docs/docs/Populating/runs.md)",
     "fixture/seed.json, Gravitino 2.0 domains and glossary (docs/open-api/domains.yaml and terms.yaml at v2.0.0): domain Sales, published, backed by a new tag sales assigned to the customers table; domain Planning, left a draft, backed by a new tag planning assigned to the churn_clf model; terms Customer, Active customer and Churned customer (both broader Customer, Churned related to Active) and the draft Prospect, each named with the run; Customer bound to the customers table, Churned customer to churn_clf and Prospect to orders",
     "plugins/gravitino/gravitino/glossary.go readDomains: domains with status published and a backing tag, members with a direct relation, so metadata.domains [Sales] on customers only; the draft Planning is skipped, so churn_clf has the tag planning and no domains. readGlossary: drafts left out, so Prospect is no glossary term and orders gets no term; the glossary, the parents, related terms and asset terms are asserted in the test, not here, since Marmot's glossary is not per run",
     "The plugin Federates, so on a merged table the postgresql plugin's name, description and columns win, metadata keys combine and tags are the union (web/docs/docs/MRNs/index.md, internal/core/asset MergeContributions)",
-    "run: assets_created 10 (metalake, three catalogs, four schemas, the fileset and the model; the three tables already exist and are updated); lineage_created 12 (three metalake-catalog, four catalog-schema, five schema-object CONTAINS edges)"
+    "run: assets_created 11 (metalake, three catalogs, four schemas, the fileset and two models; the three tables already exist and are updated); lineage_created 13 (three metalake-catalog, four catalog-schema, six schema-object CONTAINS edges)"
   ],
   "run": {
-    "assets_created": 10,
-    "lineage_created": 12
+    "assets_created": 11,
+    "lineage_created": 13
   },
   "assets": [
     {
@@ -155,11 +156,24 @@
       }
     },
     {
+      "mrn": "mrn://asset/model/gravitino/${RUN}.ml.churn.old_clf",
+      "type": "Model",
+      "name": "old_clf",
+      "providers": ["Gravitino"],
+      "description": "The model before churn_clf",
+      "tags": [],
+      "metadata": {
+        "latest_version": 0,
+        "gravitino": {"metalake": "${RUN}", "catalog": "ml", "catalog_provider": "model", "full_name": "ml.churn.old_clf"},
+        "owners": ["anonymous"]
+      }
+    },
+    {
       "mrn": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.customers",
       "type": "Table",
       "name": "customers",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.customers in database gvshop",
+      "description": "People who have placed an order",
       "tags": ["pii", "sales"],
       "metadata": {
         "host": "${HOST}",
@@ -186,7 +200,7 @@
       "type": "Table",
       "name": "orders",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.orders in database gvshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -210,7 +224,7 @@
       "type": "Table",
       "name": "refunds",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.refunds in database gvshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -242,6 +256,7 @@
     {"source": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.refunds", "type": "CONTAINS"},
     {"source": "mrn://asset/schema/gravitino/${RUN}.files.landing", "target": "mrn://asset/fileset/gravitino/${RUN}.files.landing.exports", "type": "CONTAINS"},
     {"source": "mrn://asset/schema/gravitino/${RUN}.ml.churn", "target": "mrn://asset/model/gravitino/${RUN}.ml.churn.churn_clf", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.ml.churn", "target": "mrn://asset/model/gravitino/${RUN}.ml.churn.old_clf", "type": "CONTAINS"},
     {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.customers", "type": "CONTAINS"},
     {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.orders", "type": "CONTAINS"},
     {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.refunds", "type": "CONTAINS"}

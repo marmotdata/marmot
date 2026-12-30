@@ -62,7 +62,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "unitycatalog",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Unity Catalog",
 		Description:   "Discover catalogs, tables, views, volumes, functions and models from Unity Catalog servers",
 		Icon:          "databricks",
@@ -170,6 +170,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       d.assets,
 		Lineage:      d.lineage,
 		Statistics:   d.statistics,
+		NotRead:      d.notRead,
 		ZoneBindings: s.zoneBindings(),
 	}, nil
 }
@@ -220,6 +221,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 
 	// tableMRNs maps a lower-cased three-part table name to the MRN this
 	// run gave it, so view definitions and foreign keys can be resolved
@@ -239,6 +241,9 @@ func (d *discovery) discoverCatalog(ctx context.Context, catalog catalogInfo) {
 	schemas, err := d.client.listSchemas(ctx, catalog.Name)
 	if err != nil {
 		log.Warn().Err(err).Str("catalog", catalog.Name).Msg("Failed to list schemas")
+		for _, assetType := range []string{"Table", "View", "Volume", "Function", "Model"} {
+			d.notRead = append(d.notRead, notListed(d.assetMRN("Catalog", catalog.Name), assetType, "schemas of some catalogs"))
+		}
 		d.addAsset(d.catalogAsset(catalog, 0, 0))
 		return
 	}
@@ -250,6 +255,7 @@ func (d *discovery) discoverCatalog(ctx context.Context, catalog catalogInfo) {
 		tables, err := d.client.listTables(ctx, catalog.Name, schema.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalog.Name).Str("schema", schema.Name).Msg("Failed to list tables")
+			d.notRead = append(d.notRead, notListed(catalogMRN, "Table", "tables of some schemas"), notListed(catalogMRN, "View", "tables of some schemas"))
 		}
 		for _, table := range tables {
 			table = d.completeTable(ctx, table)
@@ -271,6 +277,7 @@ func (d *discovery) discoverCatalog(ctx context.Context, catalog catalogInfo) {
 			volumes, err := d.client.listVolumes(ctx, catalog.Name, schema.Name)
 			if err != nil {
 				log.Warn().Err(err).Str("catalog", catalog.Name).Str("schema", schema.Name).Msg("Failed to list volumes")
+				d.notRead = append(d.notRead, notListed(catalogMRN, "Volume", "volumes of some schemas"))
 			}
 			for _, volume := range volumes {
 				asset := d.volumeAsset(volume)
@@ -284,6 +291,7 @@ func (d *discovery) discoverCatalog(ctx context.Context, catalog catalogInfo) {
 			functions, err := d.client.listFunctions(ctx, catalog.Name, schema.Name)
 			if err != nil {
 				log.Warn().Err(err).Str("catalog", catalog.Name).Str("schema", schema.Name).Msg("Failed to list functions")
+				d.notRead = append(d.notRead, notListed(catalogMRN, "Function", "functions of some schemas"))
 			}
 			for _, function := range functions {
 				asset := d.functionAsset(function)
@@ -327,6 +335,7 @@ func (d *discovery) discoverModels(ctx context.Context, catalog, schema, catalog
 			return
 		}
 		log.Warn().Err(err).Str("catalog", catalog).Str("schema", schema).Msg("Failed to list models")
+		d.notRead = append(d.notRead, notListed(catalogMRN, "Model", "models of some schemas"))
 		return
 	}
 

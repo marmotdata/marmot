@@ -1,0 +1,25 @@
+# A value of a state, a word that sits in another column and a condition that must not be added.
+- id: boats-oxford-canal
+  group: figures-filters
+  question: How many hires set off on the Oxford Canal in {{last_month_name}}? Count the cancelled ones and no-shows as well.
+  expect_figure: ["{{oxford_canal_hires}}"]
+  wrong_if: {"{{oxford_canal_hires_kept}}": "cancelled hires and no-shows left out, though they were asked for"}
+  note: Oxford Lock is on the Thames, and the bases on the canal are not named after it.
+
+- id: boats-never-came
+  group: figures-filters
+  question: For hires due to start in the {{last_quarter_name}}, how many times did people simply not turn up?
+  expect_figure: ["{{quarter_no_shows}}"]
+  note: A cancelled hire is not a no-show.
+
+- id: boats-month-all
+  group: figures-filters
+  question: total count of hires with a start date in {{last_month_name}}, any state at all
+  expect_figure: ["{{month_hires_count}}"]
+
+- id: boats-kunden-deutschland
+  group: figures-filters
+  lang: de
+  question: Wie viel haben wir Mietern aus Deutschland für Mieten berechnet, die im {{last_quarter_name_de}} begonnen haben? Stornierte und nicht angetretene Mieten bitte weglassen.
+  expect_figure: ["{{german_hirers_charged}}"]
+  holdout: true

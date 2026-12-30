@@ -14,6 +14,8 @@ import (
 type APIError struct {
 	StatusCode int
 	Message    string
+	// Code is the server's name for this error, such as not_eligible. It never changes, while Message is for people and may. Empty when the server gave none.
+	Code string
 }
 
 func (e *APIError) Error() string {
@@ -50,12 +52,23 @@ func IsRateLimit(err error) bool {
 	return errors.As(err, &e)
 }
 
+func (e *APIError) errorCode() string { return e.Code }
+
+// ErrorCode returns the server's code for err, whichever typed error it is, or an empty string when it has none.
+func ErrorCode(err error) string {
+	var e interface{ errorCode() string }
+	if errors.As(err, &e) {
+		return e.errorCode()
+	}
+	return ""
+}
+
 func mapErr(err error) error {
 	if err == nil {
 		return nil
 	}
 	code, hasCode := statusCode(err)
-	msg := extractPayloadMessage(err)
+	msg := payloadField(err, "Message", "Error")
 	if !hasCode {
 		var apiErr *runtime.APIError
 		if errors.As(err, &apiErr) {
@@ -72,7 +85,7 @@ func mapErr(err error) error {
 			msg = err.Error()
 		}
 	}
-	return typed(code, msg)
+	return typed(code, msg, payloadField(err, "Code"))
 }
 
 func statusCode(err error) (int, bool) {
@@ -84,8 +97,8 @@ func statusCode(err error) (int, bool) {
 	return 0, false
 }
 
-func typed(status int, msg string) error {
-	base := &APIError{StatusCode: status, Message: msg}
+func typed(status int, msg, code string) error {
+	base := &APIError{StatusCode: status, Message: msg, Code: code}
 	switch {
 	case status == 400:
 		return &ValidationError{APIError: base}
@@ -102,10 +115,8 @@ func typed(status int, msg string) error {
 	}
 }
 
-// extractPayloadMessage walks the go-swagger error's Payload field via
-// reflection to surface the server's error message instead of the
-// framework's "[GET /x][404] body=..." wrapper.
-func extractPayloadMessage(err error) string {
+// payloadField returns the first of the named string fields that is set in the go-swagger error's Payload, read by reflection because every operation has error types of its own. It surfaces what the server said instead of the framework's "[GET /x][404] body=..." wrapper.
+func payloadField(err error, names ...string) string {
 	v := reflect.ValueOf(err)
 	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
@@ -129,7 +140,7 @@ func extractPayloadMessage(err error) string {
 	if payload.Kind() != reflect.Struct {
 		return ""
 	}
-	for _, name := range []string{"Message", "Error"} {
+	for _, name := range names {
 		if f := payload.FieldByName(name); f.IsValid() && f.Kind() == reflect.String {
 			if s := f.String(); s != "" {
 				return s

@@ -154,15 +154,13 @@ func TestDiscoverFeatureGroups_KeepsTheGroupWhenTaggingIsUnsupported(t *testing.
 	assetNamed(t, result, "Dataset", "customer-features")
 }
 
-func TestDiscoverFeatureGroups_SkipsAGroupItCannotDescribe(t *testing.T) {
+func TestDiscoverFeatureGroups_SendsTheNameOfAGroupItCannotDescribe(t *testing.T) {
 	fake := fullFake()
 	fake.featureGroups[0].FeatureGroupName = aws.String("ghost")
 
 	result := discoverWith(t, fake, nil)
 
-	for _, a := range result.Assets {
-		assert.NotEqual(t, "Dataset", a.Type)
-	}
+	assert.Empty(t, assetNamed(t, result, "Dataset", "ghost").Metadata)
 }
 
 func TestDiscoverFeatureGroups_AreSkippedWhenTurnedOff(t *testing.T) {
@@ -182,4 +180,5 @@ func TestDiscoverFeatureGroups_FailureKeepsTheRestOfTheRun(t *testing.T) {
 
 	assetNamed(t, result, "Model", "churn-xgb")
 	assetNamed(t, result, "Endpoint", "churn-prod")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Dataset", Reason: "The feature groups could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }

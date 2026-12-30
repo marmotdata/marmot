@@ -27,11 +27,13 @@
 	import PluginUpdatesHeader from '#components/settings/plugins/PluginUpdatesHeader.svelte';
 	import PluginVersionsTable from '#components/settings/plugins/PluginVersionsTable.svelte';
 	import PluginVersionPicker from '#components/settings/plugins/PluginVersionPicker.svelte';
+	import LocalRunnerPanel from '#components/settings/plugins/LocalRunnerPanel.svelte';
 	import CommunityPlugins from '#components/settings/plugins/CommunityPlugins.svelte';
 
-	// Core plugins and community plugins are two tabs; ?tab=community opens Community, so a link can point at it
-	type Tab = 'core' | 'community';
-	let tab = $state<Tab>(page.url.searchParams.get('tab') === 'community' ? 'community' : 'core');
+	// Core plugins, community plugins and what plugins' tools may do are tabs; ?tab= opens one, so a link can point at it
+	type Tab = 'core' | 'community' | 'tools';
+	const asked = page.url.searchParams.get('tab');
+	let tab = $state<Tab>(asked === 'community' || asked === 'tools' ? asked : 'core');
 	let communityUpdates = $state(0);
 
 	// The table's default order puts what needs attention first, worst first: a plugin with a
@@ -198,6 +200,7 @@
 		<mm-tab value="community" icon="public" count={communityUpdates || undefined}>
 			{m.plugins_tab_community()}
 		</mm-tab>
+		<mm-tab value="tools" icon="construction">{m.changes_tools_tab()}</mm-tab>
 		<mm-tab-panel value="core">
 			{#if tab === 'core'}
 				<div class="mm-stack" style="--mm-gap: var(--space-8)">
@@ -274,6 +277,9 @@
 		<mm-tab-panel value="community">
 			<!-- Loaded once and kept, so its count stays on the tab while Core is shown -->
 			<CommunityPlugins onUpdatesChange={(count) => (communityUpdates = count)} />
+		</mm-tab-panel>
+		<mm-tab-panel value="tools">
+			{#if tab === 'tools'}<LocalRunnerPanel />{/if}
 		</mm-tab-panel>
 	</mm-tabs>
 </div>

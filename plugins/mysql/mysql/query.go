@@ -1,6 +1,7 @@
 package mysql
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -157,10 +158,7 @@ func configHash(c *Config) string {
 // query's own round trip and cheap next to what a leftover session could
 // leak between two callers of the same source with different grants.
 func openQueryDB(ctx context.Context, config *Config) (*sql.DB, error) {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?tls=%s&parseTime=true&timeout=15s",
-		config.User, config.Password, config.Host, config.Port, config.Database, config.TLS)
-
-	db, err := config.open(ctx, dsn)
+	db, err := config.open(ctx, config.Database)
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
@@ -191,6 +189,19 @@ func readOnly(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	return fn(tx)
 }
 
+// limitAtServer has the server itself end the statement soon after the call's deadline, since MySQL only notices that the caller has gone when it next sends rows. The extra second lets the call report its own deadline first. A lower limit already set stays, and a server that refuses the setting runs the statement without it.
+func limitAtServer(ctx context.Context, tx *sql.Tx) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	left := time.Until(deadline) + time.Second
+	limit := fmt.Sprintf("%d", left.Milliseconds())
+	if _, err := tx.ExecContext(ctx, "SET SESSION max_execution_time = CAST(IF(@@SESSION.max_execution_time > 0, LEAST(@@SESSION.max_execution_time, "+limit+"), "+limit+") AS UNSIGNED)"); err != nil {
+		log.Debug().Err(err).Msg("The server did not take a time limit for the statement")
+	}
+}
+
 // statementKind classifies the first keyword of a statement.
 type statementKind int
 
@@ -207,6 +218,9 @@ const (
 var selectLikeKeywords = map[string]bool{"select": true, "with": true, "table": true, "values": true}
 var showLikeKeywords = map[string]bool{"show": true, "desc": true, "describe": true}
 
+// syntax is that of MySQL and MariaDB. Two minus signs begin a comment only before a blank or a control character, and a comment that begins with /*! or /*M! is run as part of the statement, so it is refused. What the server's sql_mode changes is backslashMode's.
+var syntax = sqlSyntax{lineComments: []string{"#", "--"}, dashNeedsBlank: true, flat: true, names: "`", texts: `'"`, escapes: `'"`, refused: []string{"/*!", "/*M!"}}
+
 // classifyStatement reports whether a statement's first keyword, after any
 // comments and opening parentheses, is a read, and if so which kind. A
 // WITH clause can precede UPDATE or DELETE as well as SELECT in MySQL, so
@@ -215,57 +229,38 @@ var showLikeKeywords = map[string]bool{"show": true, "desc": true, "describe": t
 // a fast, clear refusal for the ordinary case rather than the last line of
 // defence.
 func classifyStatement(statement string) statementKind {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return notARead
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "#"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return notARead
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
-			if end < 0 {
-				return notARead
-			}
-			rest = rest[end+2:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-			})
-			if end < 0 {
-				end = len(rest)
-			}
-			word := strings.ToLower(rest[:end])
-			switch {
-			case selectLikeKeywords[word]:
-				return readSelect
-			case showLikeKeywords[word]:
-				return readShow
-			default:
-				return notARead
-			}
-		}
+	words, err := syntax.read(statement)
+	if err != nil {
+		return notARead
+	}
+	switch first := words.first(); {
+	case first.kind != kindWord:
+		return notARead
+	case selectLikeKeywords[first.text]:
+		return readSelect
+	case showLikeKeywords[first.text]:
+		return readShow
+	default:
+		return notARead
 	}
 }
 
-// refusedClausePattern matches constructs that reach outside what the READ
-// ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE write a file
-// rather than a table, which a read-only transaction does not prevent, and
-// MySQL only refuses FOR UPDATE in such a transaction, not FOR SHARE or
-// LOCK IN SHARE MODE.
-var refusedClausePattern = regexp.MustCompile(`(?i)\bINTO\s+(OUTFILE|DUMPFILE)\b|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b|\bFOR\s+SHARE\b`)
+// refusesCall gives the error for a statement that can call one of the refusedFunctions.
+func refusesCall(statement string) error {
+	if words, err := syntax.read(statement); err != nil || words.callsRefused() {
+		return errRefusedFunction
+	}
+	return nil
+}
 
+// hasRefusedClause reports whether a statement has a clause that reaches
+// outside what the READ ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE
+// write a file rather than a table, which a read-only transaction does not
+// prevent, and MySQL only refuses FOR UPDATE in such a transaction, not FOR
+// SHARE or LOCK IN SHARE MODE.
 func hasRefusedClause(statement string) bool {
-	return refusedClausePattern.MatchString(maskLiteralsAndComments(statement))
+	words, err := syntax.read(statement)
+	return err != nil || words.has("into", "outfile") || words.has("into", "dumpfile") || words.has("for", "update") || words.has("for", "share") || words.has("lock", "in", "share", "mode")
 }
 
 // referencesUserVariable reports whether a statement reads or assigns a
@@ -277,228 +272,71 @@ func hasRefusedClause(statement string) bool {
 // @leak, on whatever pooled connection it happens to be handed. A system
 // variable (@@name) carries no caller data, so reading one is left alone;
 // setting one is a SET statement, already refused by classifyStatement
-// before this is ever reached. @ inside a comment, a string or a quoted
-// identifier is not a reference, so this scans the same masked statement
-// hasRefusedClause does.
+// before this is ever reached.
 func referencesUserVariable(statement string) bool {
-	masked := maskLiteralsAndComments(statement)
-	for i := 0; i < len(masked); i++ {
-		if masked[i] != '@' {
-			continue
-		}
-		if i+1 < len(masked) && masked[i+1] == '@' {
-			i++ // a system variable's second '@': skip past the pair
-			continue
-		}
+	words, err := syntax.read(statement)
+	if err != nil {
 		return true
 	}
-	return false
-}
-
-// maskLiteralsAndComments blanks the content of comments, string literals
-// and quoted identifiers in a statement, keeping its overall shape, so a
-// scan for a clause such as INTO OUTFILE or a call to a particular function
-// name never matches text that is only there because it sits inside a
-// comment, a quoted name or a string value.
-func maskLiteralsAndComments(statement string) string {
-	var out strings.Builder
-	out.Grow(len(statement))
-	for i := 0; i < len(statement); {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte('\n')
-			i += end + 1
-		case statement[i] == '#':
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte('\n')
-			i += end + 1
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return out.String()
-			}
-			out.WriteByte(' ')
-			i += end + 4
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote := statement[i]
-			out.WriteByte(quote)
-			i++
-			for i < len(statement) {
-				if quote != '`' && statement[i] == '\\' && i+1 < len(statement) {
-					i += 2
-					continue
-				}
-				if statement[i] == quote {
-					if i+1 < len(statement) && statement[i+1] == quote {
-						i += 2
-						continue
-					}
-					break
-				}
-				i++
-			}
-			if i < len(statement) {
-				out.WriteByte(quote)
-				i++
-			}
-		default:
-			out.WriteByte(statement[i])
-			i++
+	for i := 0; i < len(words); i++ {
+		if !words[i].sign("@") {
+			continue
 		}
-	}
-	return out.String()
-}
-
-// tableRef is a table MySQL actually read, as the optimizer trace names it.
-type tableRef struct {
-	db    string
-	table string
-}
-
-// parseTraceTableName parses the optimizer trace's own form for a table,
-// [`db`.]`table`, reporting false for the placeholder MySQL substitutes for
-// a derived table or a UNION's own result, neither of which has a real
-// table name of its own. Only the leading [db.]table is read; whatever
-// follows, an alias, a PARTITION clause, an index hint, or several of
-// these together, is deliberately left unparsed. That ordering is not an
-// assumption: EXPLAIN FORMAT=JSON's own table_name field reports a table's
-// alias rather than its name once one is given, which is unsafe to resolve
-// by parsing the statement's own alias back out, because an alias chosen
-// to equal another real table's name would then read as that table.
-// Checked directly against MySQL 8, [db.]table always comes first in this
-// trace field regardless of what follows it, including every one of those
-// constructs and combinations of them, which is what lets this function
-// stop after the first one or two identifiers rather than needing to
-// understand everything that can follow a table reference.
-func parseTraceTableName(s string) (db, table string, ok bool) {
-	i := 0
-	readIdent := func() (string, bool) {
-		if i >= len(s) || s[i] != '`' {
-			return "", false
-		}
-		i++
-		var b strings.Builder
-		for i < len(s) {
-			if s[i] == '`' {
-				if i+1 < len(s) && s[i+1] == '`' {
-					b.WriteByte('`')
-					i += 2
-					continue
-				}
-				i++
-				return b.String(), true
-			}
-			b.WriteByte(s[i])
-			i++
-		}
-		return "", false
-	}
-
-	name, ok := readIdent()
-	if !ok {
-		return "", "", false
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		second, ok := readIdent()
-		if !ok {
-			return "", "", false
-		}
-		db, name = name, second
-	}
-	if name == "" {
-		return "", "", false
-	}
-	return db, name, true
-}
-
-// walkTraceTables recursively collects every table_dependencies entry in an
-// optimizer trace, at any nesting level. A view or a mergeable derived table
-// is folded into the surrounding query before EXPLAIN ever sees it, taking
-// its own alias with it, and MySQL's plan then names that alias rather than
-// the table it stands for; join_preparation and join_optimization nest once
-// per merged subquery, each with its own table_dependencies, which is the
-// only place MySQL keeps the table's own name once that happens. A view
-// MySQL cannot merge, because its own definition needs a temporary table,
-// still carries its own name here, and is resolved like any other table
-// rather than expanded, so the result may name both a view and the table
-// behind it; that is a broader plan than the statement strictly needs, not
-// a wrong one.
-func walkTraceTables(v any, into map[tableRef]bool) {
-	switch v := v.(type) {
-	case map[string]any:
-		if deps, ok := v["table_dependencies"].([]any); ok {
-			for _, d := range deps {
-				dep, ok := d.(map[string]any)
-				if !ok {
-					continue
-				}
-				raw, _ := dep["table"].(string)
-				if db, table, ok := parseTraceTableName(raw); ok {
-					into[tableRef{db: db, table: table}] = true
-				}
-			}
-		}
-		for _, child := range v {
-			walkTraceTables(child, into)
-		}
-	case []any:
-		for _, child := range v {
-			walkTraceTables(child, into)
-		}
-	}
-}
-
-// explainReferencesAnyTable reports whether EXPLAIN's plan touches at least
-// one table. It is used only as a cross-check against the optimizer trace:
-// if EXPLAIN finds a table but the trace resolves none, the trace's shape
-// has not matched what this plugin expects, and the statement needs a
-// whole-source grant rather than an empty, and wrong, plan.
-func explainReferencesAnyTable(v any) bool {
-	switch v := v.(type) {
-	case map[string]any:
-		if name, _ := v["table_name"].(string); name != "" && !strings.HasPrefix(name, "<") {
+		if !words.at(i+1).sign("@") || words[i+1].from != words[i].to {
 			return true
 		}
-		for _, child := range v {
-			if explainReferencesAnyTable(child) {
-				return true
-			}
-		}
-	case []any:
-		for _, child := range v {
-			if explainReferencesAnyTable(child) {
-				return true
-			}
-		}
+		i++ // a system variable's second '@'
 	}
 	return false
 }
 
-// isView reports whether db.table is a view, so the plan files it as a View
-// asset the way discovery does rather than as a Table.
-func isView(ctx context.Context, tx *sql.Tx, db, table string) bool {
+// ownRows are the engines whose tables hold the rows that are read from them. One of any other engine, such as MRG_MyISAM or FEDERATED, can give those of another table.
+var ownRows = []string{"innodb", "myisam", "memory", "archive", "csv", "ndbcluster", "rocksdb"}
+
+// typeOf is what information_schema calls a table or a view, or empty for a name it does not hold, and whether what it gives is certain to be its own.
+func typeOf(ctx context.Context, tx *sql.Tx, db, table string) (tableType string, own bool, err error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	var tableType string
-	err := tx.QueryRowContext(queryCtx,
-		"SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
-		db, table).Scan(&tableType)
-	return err == nil && strings.EqualFold(tableType, "VIEW")
+	var engine string
+	err = tx.QueryRowContext(queryCtx,
+		"SELECT TABLE_TYPE, COALESCE(ENGINE, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+		db, table).Scan(&tableType, &engine)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("looking up a table: %w", err)
+	}
+	return tableType, tableType == "VIEW" || slices.Contains(ownRows, strings.ToLower(engine)), nil
 }
 
-// PlanQuery asks MySQL what a statement would read via EXPLAIN FORMAT=JSON
-// plus the optimizer trace that planning it leaves behind, and maps each
-// table to the same MRN discovery gives it, so grants written against
-// catalog assets bind here too.
+// errBackslash refuses what cannot be read for certain on a server with one of the modes below.
+var errBackslash = errors.New("this server's sql_mode changes what a backslash means, so Marmot does not run a statement that has one right before a quote")
+
+// changesReading reports whether a statement ends its texts elsewhere when a backslash is a plain character. It does so only where one stands right before a quote.
+func changesReading(statement string) bool {
+	return strings.Contains(statement, `\'`) || strings.Contains(statement, `\"`) || strings.Contains(statement, "\\`")
+}
+
+// backslashMode reads whether the server's sql_mode takes a backslash as a plain character, in every text or in names in double quotes. The checks of a statement take it for an escape, so one that has a backslash before a quote is refused there.
+func backslashMode(ctx context.Context, tx *sql.Tx, statement string) (plain bool, err error) {
+	var mode string
+	if err := tx.QueryRowContext(ctx, "SELECT @@SESSION.sql_mode").Scan(&mode); err != nil {
+		return false, fmt.Errorf("reading sql_mode: %w", err)
+	}
+	plain = strings.Contains(mode, "NO_BACKSLASH_ESCAPES")
+	if changesReading(statement) && (plain || strings.Contains(mode, "ANSI_QUOTES")) {
+		return plain, errBackslash
+	}
+	return plain, nil
+}
+
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives
+// them, so grants written against catalogued assets bind here too. MySQL
+// prepares the statement and runs no part of it, because this comes before
+// anyone has decided whether it may run; see preparedReads. A SHOW or DESCRIBE
+// has no plan, so it needs a grant on the whole source.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
 	kind := classifyStatement(req.Statement)
 	if kind == notARead {
@@ -506,6 +344,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	}
 	if hasRefusedClause(req.Statement) || referencesUserVariable(req.Statement) {
 		return nil, errReadOnly
+	}
+	if err := refusesCall(req.Statement); err != nil {
+		return nil, err
 	}
 	if kind == readShow {
 		return nil, nil
@@ -519,61 +360,48 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SET optimizer_trace = "enabled=on"`); err != nil {
-			return fmt.Errorf("enabling optimizer trace: %w", err)
+		plain, err := backslashMode(ctx, tx, req.Statement)
+		if err != nil {
+			return err
 		}
-		defer func() { _, _ = tx.ExecContext(ctx, `SET optimizer_trace = "enabled=off"`) }()
-
-		var planJSON []byte
-		if err := tx.QueryRowContext(ctx, "EXPLAIN FORMAT=JSON "+req.Statement).Scan(&planJSON); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+		refs, sure, err := preparedReads(ctx, tx, req.Statement)
+		if err != nil {
+			return err
 		}
-		var explained any
-		if err := json.Unmarshal(planJSON, &explained); err != nil {
-			return fmt.Errorf("parsing plan: %w", err)
+		// The trace is read with a backslash as an escape too
+		if !sure || plain {
+			plan.Incomplete = true
+			log.Info().Msg("MySQL does not show every table the statement reads; it needs access to the whole source")
 		}
-
-		var traceJSON string
-		if err := tx.QueryRowContext(ctx, "SELECT TRACE FROM information_schema.OPTIMIZER_TRACE").Scan(&traceJSON); err != nil {
-			return fmt.Errorf("reading optimizer trace: %w", err)
-		}
-		var traced any
-		if err := json.Unmarshal([]byte(traceJSON), &traced); err != nil {
-			return fmt.Errorf("parsing optimizer trace: %w", err)
-		}
-
-		refs := map[tableRef]bool{}
-		walkTraceTables(traced, refs)
-
-		if len(refs) == 0 {
-			if explainReferencesAnyTable(explained) {
-				plan.Incomplete = true
-				log.Warn().Str("statement", req.Statement).Msg("EXPLAIN found a table the optimizer trace did not resolve; requiring access to the whole source")
+		for ref, derived := range refs {
+			schema := cmp.Or(ref.db, config.Database)
+			tableType, own, err := typeOf(ctx, tx, schema, ref.table)
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-
-		seen := map[string]bool{}
-		for ref := range refs {
-			schema := ref.db
-			if schema == "" {
-				schema = config.Database
+			if tableType == "" {
+				plan.Incomplete = plan.Incomplete || !derived
+				continue
 			}
+			plan.Incomplete = plan.Incomplete || !own
 			assetType := "Table"
-			if isView(ctx, tx, schema, ref.table) {
+			if strings.EqualFold(tableType, "VIEW") {
 				assetType = "View"
 			}
-			tableMRN := assetMRN(config, assetType, schema, ref.table)
-			if !seen[tableMRN] {
-				seen[tableMRN] = true
+			if tableMRN := assetMRN(config, assetType, schema, ref.table); !slices.Contains(plan.ReferencedMRNs, tableMRN) {
 				plan.ReferencedMRNs = append(plan.ReferencedMRNs, tableMRN)
 			}
 		}
+		slices.Sort(plan.ReferencedMRNs)
 
 		// A stored function can run a query of its own that reads tables
 		// this plan never sees, so a table grant only means something if
 		// the plan names everything the statement reads.
-		if calls := opaqueCalls(req.Statement); len(calls) > 0 {
+		stored, err := storedFunctions(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if calls := opaqueCalls(req.Statement, stored); len(calls) > 0 {
 			plan.Incomplete = true
 			log.Info().Strs("functions", calls).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
 		}
@@ -585,11 +413,32 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	return plan, nil
 }
 
+// storedFunctions returns the lower-cased names of the stored functions that a plain name can call.
+func storedFunctions(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT LOWER(ROUTINE_NAME) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION'")
+	if err != nil {
+		return nil, fmt.Errorf("listing stored functions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	stored := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("listing stored functions: %w", err)
+		}
+		stored[name] = true
+	}
+	return stored, rows.Err()
+}
+
 // ExecuteQuery runs the statement in a read-only transaction and streams
 // rows back in chunks, the first carrying the column schema.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
 	if classifyStatement(req.Statement) == notARead || hasRefusedClause(req.Statement) || referencesUserVariable(req.Statement) {
 		return errReadOnly
+	}
+	if err := refusesCall(req.Statement); err != nil {
+		return err
 	}
 
 	db, _, release, err := s.connect(ctx, raw)
@@ -598,12 +447,23 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 	defer release()
 
+	// Closing the rows reads the rest of the result, so the call is cancelled first when no more rows are wanted. The transaction shares the context: with one of its own, a caller's cancel can close the rows before the driver sees it.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	return readOnly(ctx, db, func(tx *sql.Tx) error {
+		if _, err := backslashMode(ctx, tx, req.Statement); err != nil {
+			return err
+		}
+		limitAtServer(ctx, tx)
+
 		rows, err := tx.QueryContext(ctx, req.Statement)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", err)
 		}
-		defer rows.Close()
+		defer func() {
+			stop()
+			_ = rows.Close()
+		}()
 		return streamRows(rows, req.MaxRows, emit)
 	})
 }

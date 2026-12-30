@@ -28,7 +28,7 @@ type FieldAnnotation struct {
 	// glossary terms
 	GlossaryTerms []*FieldAnnotationTerm `json:"glossary_terms"`
 
-	// Path is the field's dotted path, such as customer.email.
+	// Path is the field's name after those of the fields it is in, such as customer.email, without the sign of a list. $ is the whole schema.
 	Path string `json:"path,omitempty"`
 
 	// pii

@@ -1,0 +1,18 @@
+# i01 the same as true, twice
+SELECT k.id FROM tickets k JOIN trains t ON ((k.train_id = t.id) <=> TRUE) <=> TRUE WHERE ((k.fare = 'first') <=> FALSE) IS FALSE
+= join tickets(train_id) = trains(id)
+# i02 NOT of the same as nought
+SELECT k.id FROM tickets k JOIN stations s ON NOT ((k.from_code = s.code) <=> 0) WHERE NOT ((k.fare IN ('first', 'second')) <=> TRUE)
+# i03 NOT EXISTS that is not true, IN that is false that is false
+SELECT p.id FROM passengers p WHERE (NOT EXISTS (SELECT 1 FROM tickets k WHERE k.passenger_id = p.id AND k.fare = 'first')) IS TRUE AND ((p.home_code IN (SELECT code FROM stations WHERE kind = 'halt')) IS FALSE) IS FALSE
+= join passengers(id) = tickets(passenger_id)
+? join passengers(home_code) = stations(code)
+# i04 lateral with UNION ALL, one column asked
+SELECT t.id, v.val FROM trains t JOIN `lines` l ON l.id = t.line_id JOIN LATERAL (SELECT 'train' AS kind, t.number AS val UNION ALL SELECT 'line', l.label) v ON v.kind = 'line'
+= join lines(id) = trains(line_id)
+# i05 lateral with UNION ALL, both columns asked
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id JOIN LATERAL (SELECT t.number AS a, l.label AS b UNION ALL SELECT t.home_station, l.colour) v ON v.a = v.b
+= join lines(id) = trains(line_id) more
+# i06 a lateral of names, asked one by one
+SELECT t.id FROM trains t JOIN `lines` l ON l.id = t.line_id JOIN LATERAL (SELECT upper(t.number) AS a, concat(l.label, 'x') AS b) v WHERE v.a <> 'X' AND v.b <=> 'yx'
+= join lines(id) = trains(line_id)

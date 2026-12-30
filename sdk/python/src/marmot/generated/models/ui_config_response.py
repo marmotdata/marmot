@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,16 +28,52 @@ class UIConfigResponse(BaseModel):
     UIConfigResponse
     """
 
+    admin_missing: StrictBool | None = Field(
+        default=None,
+        description="AdminMissing is true while the first administrator has no password and nobody else is an active administrator.",
+    )
     allow_unencrypted: StrictBool | None = None
     banner: BannerResponse | None = None
     default_language: StrictStr | None = None
     encryption_configured: StrictBool | None = None
+    setup_command: StrictStr | None = Field(
+        default=None,
+        description="SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
+    )
+    setup_page: StrictStr | None = Field(
+        default=None,
+        description="SetupPage is given only while admin_missing is true. It is open when the password can be set without a link, expired when the time to do so is over, and address when it cannot be at the address of this request.",
+    )
+    setup_required: StrictBool | None = Field(
+        default=None,
+        description="SetupRequired is true when nobody at all can get in before the setup link is used.",
+    )
+    sign_in_hosts: list[StrictStr] | None = Field(
+        default=None,
+        description="SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.",
+        json_schema_extra={"examples": [["claude.ai"]]},
+    )
     __properties: ClassVar[list[str]] = [
+        "admin_missing",
         "allow_unencrypted",
         "banner",
         "default_language",
         "encryption_configured",
+        "setup_command",
+        "setup_page",
+        "setup_required",
+        "sign_in_hosts",
     ]
+
+    @field_validator("setup_page")
+    def setup_page_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["open", "expired", "address"]):
+            raise ValueError("must be one of enum values ('open', 'expired', 'address')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -92,11 +128,16 @@ class UIConfigResponse(BaseModel):
 
         return cls.model_validate(
             {
+                "admin_missing": obj.get("admin_missing"),
                 "allow_unencrypted": obj.get("allow_unencrypted"),
                 "banner": BannerResponse.from_dict(obj["banner"])
                 if obj.get("banner") is not None
                 else None,
                 "default_language": obj.get("default_language"),
                 "encryption_configured": obj.get("encryption_configured"),
+                "setup_command": obj.get("setup_command"),
+                "setup_page": obj.get("setup_page"),
+                "setup_required": obj.get("setup_required"),
+                "sign_in_hosts": obj.get("sign_in_hosts"),
             }
         )

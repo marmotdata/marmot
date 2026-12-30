@@ -11,10 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 var (
 	ErrTeamNotFound         = errors.New("team not found")
+	ErrOwnerNotFound        = errors.New("owner not found")
 	ErrTeamNameExists       = errors.New("team name already exists")
 	ErrMemberNotFound       = errors.New("member not found")
 	ErrMemberAlreadyExists  = errors.New("member already exists")
@@ -27,6 +29,8 @@ type Repository interface {
 	CreateTeam(ctx context.Context, team *Team) error
 	GetTeam(ctx context.Context, id string) (*Team, error)
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
+	TeamsNamed(ctx context.Context, name string) ([]*Team, error)
+	ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error)
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	UpdateTeam(ctx context.Context, id string, name, description string) error
 	UpdateTeamFields(ctx context.Context, id string, name, description *string, metadata map[string]interface{}, tags []string) error
@@ -55,12 +59,14 @@ type Repository interface {
 	RecordSeenGroups(ctx context.Context, provider string, groups []string, retention time.Duration) error
 	ListSeenGroups(ctx context.Context, provider string, since time.Time) ([]*SeenGroup, error)
 
-	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
+	// AddAssetOwner reports whether the asset did not have the owner yet.
+	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) (bool, error)
 	RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
 	ListAssetOwners(ctx context.Context, assetID string) ([]*Owner, error)
 	ListAssetsByOwner(ctx context.Context, ownerType, ownerID string) ([]string, error)
 
 	SearchOwners(ctx context.Context, query string, limit int) ([]*Owner, error)
+	OwnersNamed(ctx context.Context, h handle) ([]*Owner, error)
 }
 
 type PostgresRepository struct {
@@ -202,6 +208,43 @@ func (r *PostgresRepository) GetTeamByName(ctx context.Context, name string) (*T
 	}
 
 	return team, nil
+}
+
+// TeamsNamed are the first ten teams of a name in any case, for a change that must not choose between two.
+func (r *PostgresRepository) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	rows, err := r.db.Query(ctx, `SELECT id::text, name FROM teams WHERE lower(name) = lower($1) ORDER BY name LIMIT 10`, name)
+	if err != nil {
+		return nil, fmt.Errorf("finding teams by name: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Team, error) {
+		t := &Team{}
+		return t, row.Scan(&t.ID, &t.Name)
+	})
+}
+
+// ClosedAddresses are those of addresses, given in lower case, that closed accounts have and no open one.
+func (r *PostgresRepository) ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT has.address
+		FROM (
+			SELECT lower(username) AS address, id FROM users WHERE lower(username) = ANY($1)
+			UNION
+			SELECT lower(provider_email), user_id FROM user_identities WHERE lower(provider_email) = ANY($1)
+		) has JOIN users u ON u.id = has.id
+		GROUP BY has.address
+		HAVING bool_and(`+ownership.ClosedSQL+`)`, addresses)
+	if err != nil {
+		return nil, fmt.Errorf("finding closed accounts by address: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading closed accounts by address: %w", err)
+	}
+	out := make(map[string]bool, len(found))
+	for _, address := range found {
+		out[address] = true
+	}
+	return out, nil
 }
 
 // FindSimilarTeamNames finds team names similar to the given search term
@@ -511,7 +554,7 @@ func (r *PostgresRepository) ListMembers(ctx context.Context, teamID string) ([]
 	query := `
 		SELECT
 			tm.id, tm.team_id, tm.user_id, tm.role, tm.source, tm.sso_provider, tm.joined_at,
-			u.username, u.name, ui.provider_email, u.profile_picture
+			u.username, u.name, ui.provider_email, u.profile_picture, ` + ownership.ClosedSQL + `
 		FROM team_members tm
 		JOIN users u ON tm.user_id = u.id
 		LEFT JOIN user_identities ui ON tm.user_id = ui.user_id AND ui.provider = tm.sso_provider
@@ -539,6 +582,7 @@ func (r *PostgresRepository) ListMembers(ctx context.Context, teamID string) ([]
 			&member.Name,
 			&member.Email,
 			&member.ProfilePicture,
+			&member.Closed,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan member: %w", err)
@@ -826,31 +870,28 @@ func (r *PostgresRepository) SummariseTeams(ctx context.Context, teams []*Team) 
 	return out, rows.Err()
 }
 
-func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
-	var query string
+func (r *PostgresRepository) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) (bool, error) {
+	column := "team_id"
 	if ownerType == OwnerTypeUser {
-		query = `
-			INSERT INTO asset_owners (asset_id, user_id)
-			VALUES ($1, $2)
-			ON CONFLICT DO NOTHING`
-	} else {
-		query = `
-			INSERT INTO asset_owners (asset_id, team_id)
-			VALUES ($1, $2)
-			ON CONFLICT DO NOTHING`
+		column = "user_id"
 	}
-
-	_, err := r.db.Exec(ctx, query, assetID, ownerID)
+	// The asset is held before the owner is added, so a merge of it waits here or this waits for the merge, and neither for the other.
+	var held, added bool
+	err := r.db.QueryRow(ctx, `
+		WITH held AS (UPDATE assets SET updated_at = NOW() WHERE id = $1 RETURNING id),
+			added AS (INSERT INTO asset_owners (asset_id, `+column+`) SELECT id, $2::uuid FROM held ON CONFLICT DO NOTHING RETURNING asset_id)
+		SELECT EXISTS (SELECT 1 FROM held), EXISTS (SELECT 1 FROM added)`, assetID, ownerID).Scan(&held, &added)
 	if err != nil {
-		return fmt.Errorf("failed to add asset owner: %w", err)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return false, fmt.Errorf("%w: %w", ErrOwnerNotFound, err)
+		}
+		return false, fmt.Errorf("failed to add asset owner: %w", err)
 	}
-
-	_, err = r.db.Exec(ctx, `UPDATE assets SET updated_at = NOW() WHERE id = $1`, assetID)
-	if err != nil {
-		return fmt.Errorf("failed to update asset timestamp: %w", err)
+	if !held {
+		return false, fmt.Errorf("%w: the asset is gone", ErrOwnerNotFound)
 	}
-
-	return nil
+	return added, nil
 }
 
 func (r *PostgresRepository) RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {
@@ -867,7 +908,7 @@ func (r *PostgresRepository) RemoveAssetOwner(ctx context.Context, assetID, owne
 	}
 
 	if result.RowsAffected() == 0 {
-		return errors.New("owner not found")
+		return ErrOwnerNotFound
 	}
 
 	_, err = r.db.Exec(ctx, `UPDATE assets SET updated_at = NOW() WHERE id = $1`, assetID)
@@ -889,7 +930,8 @@ func (r *PostgresRepository) ListAssetOwners(ctx context.Context, assetID string
 			COALESCE(u.name, t.name) as name,
 			u.username,
 			ui.provider_email,
-			u.profile_picture
+			u.profile_picture,
+			` + ownership.ClosedSQL + `
 		FROM asset_owners ao
 		LEFT JOIN users u ON ao.user_id = u.id
 		LEFT JOIN teams t ON ao.team_id = t.id
@@ -913,6 +955,7 @@ func (r *PostgresRepository) ListAssetOwners(ctx context.Context, assetID string
 			&owner.Username,
 			&owner.Email,
 			&owner.ProfilePicture,
+			&owner.Closed,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan owner: %w", err)
@@ -960,13 +1003,13 @@ func (r *PostgresRepository) ListAssetsByOwner(ctx context.Context, ownerType, o
 func (r *PostgresRepository) SearchOwners(ctx context.Context, query string, limit int) ([]*Owner, error) {
 	owners := []*Owner{}
 
-	// Deactivated members cannot take ownership, so only active members and those with an invitation still open are offered; both inactive states share active = false and only the invitation row tells them apart.
+	// Deactivated members cannot take ownership, so only active members and those with an invitation still open are offered.
 	usersQuery := `
 		SELECT 'user' as type, u.id, u.name, u.username, ui.provider_email, u.profile_picture
 		FROM users u
 		LEFT JOIN user_identities ui ON u.id = ui.user_id
 		WHERE (u.name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%')
-		  AND (u.active OR EXISTS (SELECT 1 FROM user_invites inv WHERE inv.user_id = u.id))
+		  AND NOT ` + ownership.ClosedSQL + `
 		ORDER BY u.name
 		LIMIT $2`
 

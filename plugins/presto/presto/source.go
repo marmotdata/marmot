@@ -22,7 +22,7 @@ const provider = "Presto"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "presto",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Presto",
 		Description:   "Discover catalogs, schemas, tables and views from Presto clusters",
 		Icon:          "presto",
@@ -145,6 +145,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
 
+	var unread []unreadPart
+	var notRead []pluginsdk.NotRead
 	for _, catalog := range catalogs {
 		if !internalConnectors[connectors[catalog]] {
 			if reason := s.config.unmappedReason(catalog, connectors[catalog]); reason != "" {
@@ -156,18 +158,20 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		schemas, err := s.discoverSchemas(ctx, catalog)
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to discover schemas")
+			unread = append(unread, unreadPart{catalog, "the catalog " + catalog, whyUnread(err)})
 			continue
 		}
 
 		tableAssets, err := s.discoverTables(ctx, catalog, connectors[catalog])
 		if err != nil {
 			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to discover tables")
+			unread = append(unread, unreadPart{catalog, "the catalog " + catalog, whyUnread(err)})
 			continue
 		}
 		log.Debug().Str("catalog", catalog).Int("schemas", len(schemas)).Int("tables", len(tableAssets)).Msg("Discovered tables")
 
 		if s.config.IncludeViews {
-			s.attachViewDefinitions(ctx, catalog, tableAssets)
+			notRead = append(notRead, s.attachViewDefinitions(ctx, catalog, tableAssets)...)
 		}
 		if s.config.IncludeColumns {
 			statistics = append(statistics, s.attachColumns(ctx, catalog, tableAssets)...)
@@ -206,6 +210,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    append(s.notReadParts(unread), notRead...),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     fmt.Sprintf("%s:%d", strings.ToLower(s.config.Host), s.config.Port),
@@ -231,8 +236,7 @@ func (s *Source) discoverCatalogs(ctx context.Context) ([]string, error) {
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan catalog row")
-			continue
+			return nil, fmt.Errorf("reading a catalog: %w", err)
 		}
 
 		if s.config.Catalog != "" && name != s.config.Catalog {
@@ -322,8 +326,7 @@ func (s *Source) discoverSchemas(ctx context.Context, catalog string) ([]string,
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to scan schema row")
-			continue
+			return nil, fmt.Errorf("reading a schema: %w", err)
 		}
 		if s.isExcludedSchema(name) {
 			continue
@@ -377,8 +380,7 @@ func (s *Source) discoverTables(ctx context.Context, catalog, connector string) 
 	for rows.Next() {
 		var schema, table, tableType string
 		if err := rows.Scan(&schema, &table, &tableType); err != nil {
-			log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to scan table row")
-			continue
+			return nil, fmt.Errorf("reading a table: %w", err)
 		}
 
 		isView := strings.EqualFold(tableType, "VIEW")
@@ -396,8 +398,9 @@ func (s *Source) discoverTables(ctx context.Context, catalog, connector string) 
 	return assets, nil
 }
 
-// attachViewDefinitions sets each view's SQL as its Query.
-func (s *Source) attachViewDefinitions(ctx context.Context, catalog string, assets []pluginsdk.Asset) {
+// attachViewDefinitions sets each view's SQL as its Query, and names the views when it could not be read.
+func (s *Source) attachViewDefinitions(ctx context.Context, catalog string, assets []pluginsdk.Asset) []pluginsdk.NotRead {
+	var notRead []pluginsdk.NotRead
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -412,7 +415,7 @@ func (s *Source) attachViewDefinitions(ctx context.Context, catalog string, asse
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
 		log.Warn().Err(err).Str("catalog", catalog).Msg("Failed to query view definitions")
-		return
+		return linksNotRead(assets, "View", "views of the catalog "+catalog)
 	}
 	defer rows.Close()
 
@@ -431,6 +434,7 @@ func (s *Source) attachViewDefinitions(ctx context.Context, catalog string, asse
 
 	if err := rowsErr(rows); err != nil {
 		log.Warn().Err(err).Str("catalog", catalog).Msg("Error iterating view rows")
+		notRead = linksNotRead(assets, "View", "views of the catalog "+catalog)
 	}
 
 	for i := range assets {
@@ -443,6 +447,7 @@ func (s *Source) attachViewDefinitions(ctx context.Context, catalog string, asse
 			assets[i].QueryLanguage = &lang
 		}
 	}
+	return notRead
 }
 
 // attachColumns reads a catalog's columns in one query, sets them on the

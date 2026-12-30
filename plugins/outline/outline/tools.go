@@ -66,7 +66,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolSearchDocuments, Version: 1, Title: "Search documents",
-			Description: "Searches the published documents the key can read with Outline's own search, and returns each match's title, link and a snippet of the text around the match.",
+			Description: "Searches the published documents the key can read with Outline's own search, and returns each match's title, link and a snippet of the text around the match. Something may be missing: documents in private collections, or in ones the key may not look up, are left out without a word.",
 			Targets:     []pluginsdk.TargetKind{kindDocument},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 1000},
@@ -133,6 +133,8 @@ var (
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotFound is returned for a document or collection the key cannot see and, in the same words, for one that discovery leaves out because only some people may see it.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Outline, the connection may lack a permission: it needs an API key with the read scope whose owner may see the collection. Marmot also leaves out what only some people may see")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )
@@ -206,18 +208,54 @@ type revision struct {
 }
 
 func (e *engine) inScope(collectionID string) error {
-	for _, id := range e.config.Tools.Collections {
-		if strings.EqualFold(id, collectionID) {
-			return nil
-		}
+	if named(e.config.Tools.Collections, collectionID) {
+		return nil
 	}
 	return fmt.Errorf("%w: collection %s is not in tools.collections", ErrOutOfScope, collectionID)
 }
 
+// absent reports whether Outline has nothing by an ID that the key can see.
+func absent(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
+// mayRead reports whether a tool may read what a collection holds. Only a collection no setting names is asked for.
+func (e *engine) mayRead(ctx context.Context, id string) (bool, error) {
+	if named(e.config.Collections, id) || named(e.config.Tools.Collections, id) {
+		return true, nil
+	}
+	if id == "" {
+		return false, nil
+	}
+	var c collection
+	if err := e.client.call(ctx, "collections.info", map[string]any{"id": id}, &c); err != nil {
+		if absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading who may see it: %w", err)
+	}
+	return e.config.mayRead(&c), nil
+}
+
+// draft says whether a document was never published, which Outline lists only to its author.
+func (d *document) draft() bool { return d.PublishedAt == nil || *d.PublishedAt == "" }
+
+// document reads a document. A draft and one in a private collection that no setting names are answered for as if they weren't there.
 func (e *engine) document(ctx context.Context, id string) (*document, error) {
 	var d document
 	if err := e.client.call(ctx, "documents.info", map[string]any{"id": id}, &d); err != nil {
+		if absent(err) {
+			return nil, fmt.Errorf("document %s: %w", id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("reading document %s: %w", id, err)
+	}
+	ok, err := e.mayRead(ctx, d.CollectionID)
+	if err != nil {
+		return nil, fmt.Errorf("document %s: %w", id, err)
+	}
+	if !ok || d.draft() {
+		return nil, fmt.Errorf("document %s: %w", id, ErrNotFound)
 	}
 	return &d, nil
 }
@@ -232,7 +270,7 @@ func (e *engine) writable(ctx context.Context, id string) (*document, error) {
 		return nil, err
 	}
 	if !d.published() {
-		return nil, fmt.Errorf("document %s is a draft, archived or deleted: %w", oneLine(d.Title), ErrNotReady)
+		return nil, fmt.Errorf("document %s is archived or deleted: %w", oneLine(d.Title), ErrNotReady)
 	}
 	return d, nil
 }
@@ -530,9 +568,17 @@ func plainMarkdown(text string) string {
 	return b.String()
 }
 
-// commentBody is the Markdown a comment sends: the text escaped, with a line naming the run that sent it.
+// askedBy words the origin: a task run in full, any other caller by its kind and id.
+func askedBy(origin string) string {
+	if strings.HasPrefix(origin, pluginsdk.TaskRunOrigin) {
+		return "Marmot task run " + origin
+	}
+	return "Marmot " + origin
+}
+
+// commentBody is the Markdown a comment sends: the text escaped, with a line naming what asked for it.
 func commentBody(text, origin string) string {
-	return plainMarkdown(text) + "\n\n_" + plainMarkdown("Sent by Marmot task run "+origin) + "_"
+	return plainMarkdown(text) + "\n\n_" + plainMarkdown("Sent by "+askedBy(origin)) + "_"
 }
 
 // diffLines is a whole-text diff: the old lines removed and the new ones added, cut to keep a plan small.
@@ -571,21 +617,90 @@ func (e *engine) readDocument(ctx context.Context, req pluginsdk.ToolRequest) (*
 	}, nil
 }
 
+// maxSearchPages bounds the pages one search reads to fill the places of matches it leaves out.
+const maxSearchPages = 5
+
+// searchPage is how many matches come at once, whatever the caller asks for, so an answer does not depend on how many are left out.
+const (
+	searchPage   = 100
+	stoppedEarly = "The search stopped early, so there may be more. Make the query narrower to see it."
+)
+
+type hit struct {
+	Context  string   `json:"context"`
+	Document document `json:"document"`
+}
+
+// hits returns up to limit matches a tool may read, and whether it stopped before the last.
+func (e *engine) hits(ctx context.Context, body map[string]any, collectionID string, readable map[string]bool, limit int) ([]hit, bool, error) {
+	mayRead := func(id string) bool {
+		// The collection searched has been checked already.
+		if id != "" && strings.EqualFold(id, collectionID) || named(e.config.Collections, id) || named(e.config.Tools.Collections, id) {
+			return true
+		}
+		return readable[strings.ToLower(id)]
+	}
+	var out []hit
+	for page := range maxSearchPages {
+		var found []hit
+		body["limit"], body["offset"] = searchPage, page*searchPage
+		if err := e.client.call(ctx, "documents.search", body, &found); err != nil {
+			if statusOf(err) == http.StatusForbidden {
+				return nil, false, status.Error(codes.PermissionDenied, "searching: Outline refused it. The connection may lack a permission: it needs an API key with the read scope, or with documents.search among its scopes")
+			}
+			return nil, false, fmt.Errorf("searching: %w", err)
+		}
+		for _, h := range found {
+			if h.Document.draft() {
+				continue
+			}
+			if mayRead(h.Document.CollectionID) {
+				out = append(out, h)
+			}
+			if len(out) == limit {
+				return out, false, nil
+			}
+		}
+		if len(found) < searchPage {
+			return out, false, nil
+		}
+	}
+	return out, true, nil
+}
+
 func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	limit, ok := req.IntParam("limit")
 	if !ok {
 		limit = defaultHits
 	}
-	body := map[string]any{"query": req.StringParam("query"), "limit": limit, "offset": 0}
-	if c := req.StringParam("collection_id"); c != "" {
-		body["collectionId"] = strings.ToLower(c)
+	body := map[string]any{"query": req.StringParam("query")}
+	collectionID := strings.ToLower(req.StringParam("collection_id"))
+	if collectionID != "" {
+		body["collectionId"] = collectionID
+		if ok, err := e.mayRead(ctx, collectionID); err != nil {
+			return nil, fmt.Errorf("collection %s: %w", collectionID, err)
+		} else if !ok {
+			return nil, fmt.Errorf("collection %s: %w", collectionID, ErrNotFound)
+		}
 	}
-	var hits []struct {
-		Context  string   `json:"context"`
-		Document document `json:"document"`
+	var warnings []string
+	var readable map[string]bool
+	if collectionID == "" {
+		// Read whatever the search finds, so that an answer does not tell whether a match was left out.
+		all, err := list[collection](ctx, e.client, "collections.list", nil)
+		if statusOf(err) == http.StatusForbidden {
+			warnings = append(warnings, "Only documents in the collections the settings name can be found, because Outline refused to list the collections and so to tell who may see them. The API key needs the read scope, or collections.list among its scopes")
+		} else if err != nil {
+			return nil, fmt.Errorf("reading who may see the matches: %w", err)
+		}
+		readable = map[string]bool{}
+		for i := range all {
+			readable[strings.ToLower(all[i].ID)] = e.config.mayRead(&all[i])
+		}
 	}
-	if err := e.client.call(ctx, "documents.search", body, &hits); err != nil {
-		return nil, fmt.Errorf("searching: %w", err)
+	hits, early, err := e.hits(ctx, body, collectionID, readable, int(limit))
+	if err != nil {
+		return nil, err
 	}
 	type match struct {
 		DocumentID   string `json:"document_id"`
@@ -595,11 +710,11 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		UpdatedAt    string `json:"updated_at,omitempty"`
 		Context      string `json:"context,omitempty"`
 	}
+	if early {
+		warnings = append(warnings, stoppedEarly)
+	}
 	matches := []match{}
 	for _, h := range hits {
-		if int64(len(matches)) >= limit {
-			break
-		}
 		matches = append(matches, match{
 			DocumentID: h.Document.ID, Title: oneLine(h.Document.Title), CollectionID: h.Document.CollectionID,
 			URL: e.webURL(h.Document.path()), UpdatedAt: h.Document.UpdatedAt, Context: capText(oneLine(h.Context), maxContext),
@@ -609,6 +724,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		Target: "search", TargetKind: kindDocument,
 		Summary:   fmt.Sprintf("%d matching documents", len(matches)),
 		Output:    mustJSON(map[string]any{"matches": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }
@@ -624,6 +740,8 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
 	}

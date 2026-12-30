@@ -375,6 +375,7 @@ var foreignKeyRe = regexp.MustCompile(`(?i)FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFEREN
 
 // foreignKey is one FOREIGN KEY constraint as SHOW CONSTRAINTS prints it.
 type foreignKey struct {
+	Name              string
 	Columns           []string
 	ReferencedTable   tableRef
 	ReferencedColumns []string

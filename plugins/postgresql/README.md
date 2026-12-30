@@ -1,5 +1,15 @@
 The PostgreSQL plugin discovers databases, schemas, and tables from PostgreSQL instances. It captures column information, table metrics, and foreign key relationships for lineage.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
+A column with an enum type, or with a validated constraint such as `CHECK (status IN ('open', 'paid'))`, lists the values it may hold under `allowed_values` in the schema. Lists of more than 100 values are left out, and so are the constraints of foreign tables, of tables with a foreign partition and of columns whose collation ignores case.
+
+A partitioned table is a table with its columns, its keys and what it is partitioned by in `partition_key`. Its row count and size are those of all its partitions together. Each partition is a table of its own as well, which the partitioned table contains.
+
+With `check_tables` on, Marmot reads how often PostgreSQL scanned each table from `pg_stat_user_tables` and counts the most used ones first. It needs no extension and no further privilege. Where `track_counts` is off, it counts the tables in the order it does for other sources.
+
+A view or materialized view has its SQL, as PostgreSQL words it. SQL that shows a password, a token or a decryption key in one of the usual forms, as a view over `dblink` can, is left out. Keep secrets out of views all the same, since PostgreSQL shows their SQL to every login.
+
 Tables and views are identified in their MRN by `database.schema.object`, for example `mrn://asset/table/postgresql/shop.public.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
 Assets carry no `created` time, because PostgreSQL does not record when a database, table or view was created. Earlier versions put the time of the scan there, which rewrote every asset on every run.
@@ -16,12 +26,22 @@ GRANT USAGE ON SCHEMA public TO marmot_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot_reader;
 ```
 
+Repeat the grants in every database whose tables you want. A database that the user may not connect to is listed without tables. When a database can't be read for another reason, such as too many connections, the run names it in a warning and Marmot keeps the tables it had from there. The same goes for the links of a view whose SQL takes longer than 10 seconds to read, and for the ones left when the run reaches its limit of 10 minutes.
+
 The statistics reads and the schema watch need nothing more, since the catalog and the statistics views are open to every user. Writing comments back is different: PostgreSQL lets only a table's owner set its comments, so the user needs membership in the role that owns the tables, and the tables must be listed in the tools settings too. To keep the user that catalogues read-only, give tools a source of their own that signs in as a user like this:
 
 ```sql
 CREATE ROLE marmot_writer LOGIN PASSWORD '...';
 GRANT app_owner TO marmot_writer;
 ```
+
+## Which database queries run in
+
+A PostgreSQL connection reads one database, while the pipeline catalogues every database on the server. Without **Query Database**, queries run in the only database that holds a table or view the pipeline catalogues. The `postgres` database comes first: when it holds any table or view, queries stay there.
+
+When several databases hold tables, queries run in `postgres` until you set **Query Database**. Set it as well when a second database may be added later, because the choice then no longer depends on what the server holds. To query two databases, create a pipeline for each.
+
+When Marmot [counts what the tables hold](https://marmotdata.io/docs/what-marmot-works-out), it counts in every database on the server, or only in **Query Database** when you set one.
 
 ## Sign in with Marmot's identity
 

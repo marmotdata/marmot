@@ -3,13 +3,13 @@ package timescale
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	sqllineage "github.com/marmotdata/plugin-sdk/lineage/sql"
 	_ "github.com/marmotdata/plugin-sdk/lineage/sql/postgres"
@@ -19,7 +19,9 @@ import (
 // timescaleInfo is everything the TimescaleDB catalog knows about one
 // database, keyed by schema-qualified object name.
 type timescaleInfo struct {
-	Version     string
+	Version string
+	// schema is where the extension keeps the functions it gives people.
+	schema      string
 	hypertables map[string]*hypertable
 	aggregates  map[string]*aggregate
 	sizes       map[string]objectSize
@@ -71,6 +73,8 @@ type aggregate struct {
 	HypertableSchema      string
 	HypertableName        string
 	Policies              []map[string]interface{}
+	// direct is the view TimescaleDB keeps the original query in.
+	direct schemaTable
 }
 
 func (a aggregate) key() string { return a.ViewSchema + "." + a.ViewName }
@@ -91,7 +95,7 @@ type objectSize struct {
 // readTimescale reads the TimescaleDB catalog of the connected database, or
 // returns nil when the extension is not installed there.
 func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
-	version, err := s.extensionVersion(ctx)
+	version, schema, err := s.extensionVersion(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("checking for the timescaledb extension: %w", err)
 	}
@@ -104,6 +108,7 @@ func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
 
 	ts := &timescaleInfo{
 		Version:     version,
+		schema:      schema,
 		hypertables: make(map[string]*hypertable),
 		aggregates:  make(map[string]*aggregate),
 		sizes:       make(map[string]objectSize),
@@ -132,23 +137,22 @@ func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
 	return ts, nil
 }
 
-func (s *Source) extensionVersion(ctx context.Context) (string, error) {
+func (s *Source) extensionVersion(ctx context.Context) (version, schema string, err error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `SELECT extversion FROM pg_catalog.pg_extension WHERE extname = 'timescaledb'`)
+	rows, err := readCatalog(queryCtx, s.pool, `SELECT e.extversion, n.nspname FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'timescaledb'`)
 	if err != nil {
-		return "", fmt.Errorf("querying pg_extension: %w", err)
+		return "", "", fmt.Errorf("querying pg_extension: %w", err)
 	}
 	defer rows.Close()
 
-	var version string
 	for rows.Next() {
-		if err := rows.Scan(&version); err != nil {
-			return "", fmt.Errorf("scanning extension version: %w", err)
+		if err := rows.Scan(&version, &schema); err != nil {
+			return "", "", fmt.Errorf("scanning extension version: %w", err)
 		}
 	}
-	return version, rows.Err()
+	return version, schema, rows.Err()
 }
 
 // catalogColumns lists the columns of every timescaledb_information view.
@@ -161,7 +165,7 @@ func (s *Source) catalogColumns(ctx context.Context) map[string]map[string]bool 
 
 	result := make(map[string]map[string]bool)
 
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT table_name, column_name
 		FROM information_schema.columns
 		WHERE table_schema = 'timescaledb_information'
@@ -209,13 +213,13 @@ func (s *Source) readHypertables(ctx context.Context, ts *timescaleInfo, columns
 			num_dimensions::int,
 			num_chunks::bigint,
 			compression_enabled,
-			COALESCE(array_to_string(tablespaces, ','), '') AS tablespaces,
+			COALESCE(pg_catalog.array_to_string(tablespaces, ','), '') AS tablespaces,
 			%s AS is_distributed
 		FROM timescaledb_information.hypertables
 		ORDER BY hypertable_schema, hypertable_name
 	`, optionalColumn(columns, "hypertables", "is_distributed", "boolean"))
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return fmt.Errorf("querying hypertables: %w", err)
 	}
@@ -259,7 +263,14 @@ func (s *Source) readHypertables(ctx context.Context, ts *timescaleInfo, columns
 	if s.config.IncludeChunks {
 		s.readChunkRanges(ctx, ts)
 	}
-	s.readSizes(ctx, ts)
+	sizes, err := readAgain(func() (map[string]objectSize, error) { return s.readSizes(ctx, ts) })
+	if err != nil {
+		// Falling back leaves the PostgreSQL numbers in place, which
+		// understate a hypertable but are never wrong for a plain table.
+		log.Warn().Err(err).Msg("Failed to read hypertable sizes, falling back to the PostgreSQL estimates")
+	} else {
+		ts.sizes = sizes
+	}
 
 	log.Debug().Int("count", len(ts.hypertables)).Msg("Discovered hypertables")
 	return nil
@@ -271,13 +282,13 @@ func (s *Source) readDimensions(ctx context.Context, ts *timescaleInfo) {
 
 	// The interval is reduced to seconds so it can be rendered the same way
 	// whatever units it was declared in.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
 			dimension_number,
 			column_name,
-			column_type::text,
+			`+shown(`column_type::text`)+`,
 			COALESCE(dimension_type, '') AS dimension_type,
 			EXTRACT(EPOCH FROM time_interval)::bigint AS interval_seconds,
 			integer_interval,
@@ -318,7 +329,7 @@ func (s *Source) readCompression(ctx context.Context, ts *timescaleInfo) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
@@ -368,12 +379,12 @@ func (s *Source) readChunkRanges(ctx context.Context, ts *timescaleInfo) {
 
 	// A hypertable partitioned on an integer column reports its range in
 	// range_start_integer instead of range_start.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
-			COALESCE(min(range_start)::text, min(range_start_integer)::text, '') AS oldest,
-			COALESCE(max(range_end)::text, max(range_end_integer)::text, '') AS newest
+			COALESCE(pg_catalog.min(range_start)::text, pg_catalog.min(range_start_integer)::text, '') AS oldest,
+			COALESCE(pg_catalog.max(range_end)::text, pg_catalog.max(range_end_integer)::text, '') AS newest
 		FROM timescaledb_information.chunks
 		GROUP BY 1, 2
 	`)
@@ -401,26 +412,25 @@ func (s *Source) readChunkRanges(ctx context.Context, ts *timescaleInfo) {
 // readSizes reads TimescaleDB's own row and size estimates. A hypertable's
 // parent table holds no rows, so PostgreSQL's reltuples reports zero for it
 // and pg_total_relation_size counts only the empty parent.
-func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) {
+func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) (map[string]objectSize, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `
+	functions := pgx.Identifier{ts.schema}.Sanitize()
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			h.hypertable_schema,
 			h.hypertable_name,
-			approximate_row_count(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS rows,
-			hypertable_size(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS bytes
+			`+functions+`.approximate_row_count(pg_catalog.format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS rows,
+			`+functions+`.hypertable_size(pg_catalog.format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS bytes
 		FROM timescaledb_information.hypertables h
 	`)
 	if err != nil {
-		// Falling back leaves the PostgreSQL numbers in place, which
-		// understate a hypertable but are never wrong for a plain table.
-		log.Warn().Err(err).Msg("Failed to read hypertable sizes, falling back to the PostgreSQL estimates")
-		return
+		return nil, fmt.Errorf("querying hypertable sizes: %w", err)
 	}
 	defer rows.Close()
 
+	sizes := make(map[string]objectSize)
 	for rows.Next() {
 		var schema, name string
 		var size objectSize
@@ -432,8 +442,12 @@ func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) {
 		if _, ok := ts.hypertables[schema+"."+name]; !ok {
 			continue
 		}
-		ts.sizes[schema+"."+name] = size
+		sizes[schema+"."+name] = size
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating hypertable size rows: %w", err)
+	}
+	return sizes, nil
 }
 
 // readPolicies reads the background jobs attached to a hypertable or a
@@ -446,7 +460,7 @@ func (s *Source) readPolicies(ctx context.Context) map[string][]map[string]inter
 
 	// config is jsonb; reading it as text and decoding here avoids depending
 	// on jsonb decoding over the simple protocol.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			job_id,
 			application_name,
@@ -517,7 +531,7 @@ func (s *Source) readAggregates(ctx context.Context, ts *timescaleInfo, columns 
 			view_name,
 			materialization_hypertable_schema,
 			materialization_hypertable_name,
-			COALESCE(view_definition, '') AS view_definition,
+			COALESCE(`+shown(`view_definition`)+`, '') AS view_definition,
 			compression_enabled,
 			materialized_only,
 			hypertable_schema,
@@ -527,7 +541,7 @@ func (s *Source) readAggregates(ctx context.Context, ts *timescaleInfo, columns 
 		ORDER BY view_schema, view_name
 	`, optionalColumn(columns, "continuous_aggregates", "finalized", "boolean"))
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return fmt.Errorf("querying continuous aggregates: %w", err)
 	}
@@ -556,6 +570,17 @@ func (s *Source) readAggregates(ctx context.Context, ts *timescaleInfo, columns 
 
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterating continuous aggregate rows: %w", err)
+	}
+
+	var view, direct schemaTable
+	err = eachRow(queryCtx, s.pool, `SELECT user_view_schema, user_view_name, direct_view_schema, direct_view_name FROM _timescaledb_catalog.continuous_agg`, nil,
+		[]any{&view.schema, &view.table, &direct.schema, &direct.table}, func() {
+			if agg := ts.aggregates[view.String()]; agg != nil {
+				agg.direct = direct
+			}
+		})
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to read the original queries of continuous aggregates, so they have no column lineage")
 	}
 
 	log.Debug().Int("count", len(ts.aggregates)).Msg("Discovered continuous aggregates")
@@ -711,170 +736,76 @@ func formatOrderBy(column string, asc, nullsFirst bool) string {
 	return out + " NULLS LAST"
 }
 
-// fromClausePattern finds the object named directly after FROM or JOIN,
-// past an ONLY that excludes inherited tables, optionally schema-qualified
-// and optionally double-quoted.
-var fromClausePattern = regexp.MustCompile(`(?is)\b(?:from|join)\s+(?:only\s+)?("[^"]+"|[a-z_][a-z0-9_$]*)(?:\s*\.\s*("[^"]+"|[a-z_][a-z0-9_$]*))?`)
-
-// referencedObjects lists the objects a view definition reads from. Only
-// names that were actually discovered are returned, so a keyword or a column
-// that happens to follow FROM can never become an edge to an asset that does
-// not exist. It is a scan rather than a parse: it finds the tables a query
-// names directly, not those reached through a nested view or a CTE.
-func referencedObjects(definition string, known map[string]bool) []string {
-	seen := make(map[string]bool)
-	var names []string
-
-	for _, match := range fromClausePattern.FindAllStringSubmatch(definition, -1) {
-		// The last captured group is the object name; anything before it is
-		// the schema.
-		name := match[1]
-		if match[2] != "" {
-			name = match[2]
-		}
-		name = strings.Trim(name, `"`)
-
-		if !known[name] || seen[name] {
-			continue
-		}
-		seen[name] = true
-		names = append(names, name)
+func (s *Source) discoverViewLineage(ctx context.Context, dbName string, objects []object, ts *timescaleInfo) ([]pluginsdk.LineageEdge, []unreadView, error) {
+	reads, err := readAgain(func() (*viewReads, error) { return fetchViewReads(ctx, s.pool, s.config.ExcludeSystemSchemas) })
+	if err != nil {
+		return nil, nil, fmt.Errorf("fetching what the views read: %w", err)
 	}
-
-	sort.Strings(names)
-	return names
+	assets := viewAssets(s.config, objects)
+	if err := reads.describe(ctx, s.pool, dbName, assets); err != nil {
+		return nil, nil, err
+	}
+	edges, unread := viewLineage(ctx, dbName, assets, ts, reads)
+	return edges, unread, nil
 }
 
-// viewLineage links every view to the tables it reads. A continuous
-// aggregate's source hypertable comes from the TimescaleDB catalog, which
-// names it exactly; the rest is read off the definition. Each edge carries
-// the column lineage the SQL extractor derives from the definition; a view
-// whose definition the extractor cannot parse keeps its table-level edges.
-func viewLineage(ctx context.Context, cfg *Config, objects []object, ts *timescaleInfo) []pluginsdk.LineageEdge {
-	known := make(map[string]bool, len(objects))
-	byKey := make(map[string]object, len(objects))
-	byName := make(map[string]object, len(objects))
-	for _, obj := range objects {
-		known[obj.Name] = true
-		byKey[obj.key()] = obj
-		if _, ok := byName[obj.Name]; !ok {
-			byName[obj.Name] = obj
-		}
+// viewLineage links every view to the tables PostgreSQL recorded that it reads, with the column lineage the SQL extractor derives from the definition; a view whose definition the extractor cannot parse keeps its table-level edges. It names the views whose SQL could not be read in time.
+func viewLineage(ctx context.Context, dbName string, assets map[schemaTable]sqllineage.ExtractSource, ts *timescaleInfo, reads *viewReads) ([]pluginsdk.LineageEdge, []unreadView) {
+	byName := make(map[schemaTable]viewRead, len(reads.views))
+	for _, v := range reads.views {
+		byName[v.name] = v
 	}
-
-	// A name read off a definition may omit its schema, so the referencing view's own schema is tried first.
-	lookup := func(schema, name string) (object, bool) {
-		if obj, ok := byKey[schema+"."+name]; ok {
-			return obj, true
-		}
-		obj, ok := byName[name]
-		return obj, ok
-	}
-
-	extractSources := viewExtractSources(cfg, objects)
 
 	var lineages []pluginsdk.LineageEdge
-	seen := make(map[string]bool)
-
-	for _, obj := range objects {
-		if obj.Kind == kindTable {
+	var unread []unreadView
+	for _, v := range reads.views {
+		name := v.name
+		view, ok := assets[v.name]
+		if !ok {
 			continue
 		}
-
-		viewMRN := objectMRN(cfg, obj)
-		definition := obj.Definition
-
-		var sourceMRNs []string
+		sources := map[string]bool{}
 		if ts != nil {
-			if agg, ok := ts.aggregates[obj.key()]; ok {
+			if agg, ok := ts.aggregates[v.name.String()]; ok {
 				// PostgreSQL rewrites a continuous aggregate to read from the
-				// hidden materialization hypertable, so its own definition
-				// names an object this plugin deliberately skips. The catalog
-				// keeps the original query and names the source hypertable.
-				definition = agg.Definition
-				if base, ok := lookup(agg.HypertableSchema, agg.HypertableName); ok {
-					sourceMRNs = append(sourceMRNs, objectMRN(cfg, base))
+				// hidden materialization hypertable, which this plugin skips.
+				// TimescaleDB keeps the original query as a view of its own
+				// and names the source hypertable.
+				v = byName[agg.direct]
+				if base, ok := assets[schemaTable{agg.HypertableSchema, agg.HypertableName}]; ok {
+					sources[base.MRN] = true
 				}
 			}
 		}
-		for _, name := range referencedObjects(definition, known) {
-			if base, ok := lookup(obj.Schema, name); ok {
-				sourceMRNs = append(sourceMRNs, objectMRN(cfg, base))
-			}
+		for mrn := range reads.linkable(v) {
+			sources[mrn] = true
+		}
+		columns, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+			return reads.lineage(ctx, dbName, v)
+		})
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			unread = append(unread, unreadView{view.MRN, dbName + "." + name.String()})
+		} else if err != nil {
+			log.Debug().Err(err).Str("view", v.name.String()).Msg("View column lineage extract failed; falling back to table-only")
 		}
 
-		columnEdges := viewColumnLineage(ctx, obj, definition, extractSources)
-		// The parser also resolves tables the scan cannot reach, such as
-		// those read inside a CTE; only discovered objects are passed in,
-		// so every MRN it returns has an asset behind it.
-		for _, mrn := range slices.Sorted(maps.Keys(columnEdges)) {
-			if !slices.Contains(sourceMRNs, mrn) {
-				sourceMRNs = append(sourceMRNs, mrn)
-			}
-		}
-
-		for _, sourceMRN := range sourceMRNs {
-			if sourceMRN == viewMRN {
-				continue
-			}
-			key := sourceMRN + ":" + viewMRN
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-
-			// Source is the table the view reads, Target is the view.
-			lineages = append(lineages, pluginsdk.LineageEdge{
-				Source:        sourceMRN,
-				Target:        viewMRN,
-				Type:          "VIEW_OF",
-				ColumnLineage: columnEdges[sourceMRN],
-			})
+		delete(sources, view.MRN)
+		for _, source := range slices.Sorted(maps.Keys(sources)) {
+			lineages = append(lineages, pluginsdk.LineageEdge{Source: source, Target: view.MRN, Type: "VIEW_OF", ColumnLineage: columns[source]})
 		}
 	}
-
-	return lineages
+	return lineages, unread
 }
 
-// viewColumnLineage derives a view's column edges from its definition,
-// keyed by source-object MRN. It returns nil when the definition cannot be
-// parsed, which leaves the view with table-level lineage only.
-func viewColumnLineage(ctx context.Context, view object, definition string, sources []sqllineage.ExtractSource) map[string][]pluginsdk.ColumnEdge {
-	if definition == "" || len(sources) == 0 {
-		return nil
-	}
-	var extractor sqllineage.Extractor
-	edges, err := extractor.Extract(ctx, sqllineage.ExtractRequest{
-		SQL:             definition,
-		Dialect:         "postgres",
-		DefaultDatabase: view.Database,
-		DefaultSchema:   view.Schema,
-		Sources:         sources,
-	})
-	if err != nil {
-		log.Debug().Err(err).Str("view", view.key()).Msg("View column lineage extract failed; falling back to table-only")
-		return nil
-	}
-	return edges
-}
-
-// viewExtractSources describes every discovered object to the extractor,
-// with the columns object discovery found for it. Views are included so a
-// view over a view, or over a continuous aggregate, gets column edges too.
-func viewExtractSources(cfg *Config, objects []object) []sqllineage.ExtractSource {
-	sources := make([]sqllineage.ExtractSource, 0, len(objects))
+// viewAssets describes every discovered object to the extractor, with the columns object discovery found for it.
+func viewAssets(cfg *Config, objects []object) map[schemaTable]sqllineage.ExtractSource {
+	assets := make(map[schemaTable]sqllineage.ExtractSource, len(objects))
 	for _, obj := range objects {
 		cols := make(map[string]string, len(obj.Columns))
 		for _, c := range obj.Columns {
 			cols[c.Name] = c.DataType
 		}
-		sources = append(sources, sqllineage.ExtractSource{
-			MRN:      objectMRN(cfg, obj),
-			Database: obj.Database,
-			Schema:   obj.Schema,
-			Table:    obj.Name,
-			Columns:  cols,
-		})
+		assets[schemaTable{obj.Schema, obj.Name}] = sqllineage.ExtractSource{MRN: objectMRN(cfg, obj), Columns: cols}
 	}
-	return sources
+	return assets
 }

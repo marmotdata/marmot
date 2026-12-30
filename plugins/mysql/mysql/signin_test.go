@@ -89,13 +89,9 @@ func TestSignInWithMarmotsIdentityMakesAnRDSPassword(t *testing.T) {
 		!strings.Contains(password, "X-Amz-Credential=ASIAMARMOTTEST") {
 		t.Fatalf("password %s", password)
 	}
-	db, err := config.open(ctx, buildTestDSN())
+	db, err := config.open(ctx, "shop")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()
-}
-
-func buildTestDSN() string {
-	return "marmot_reader@tcp(orders.abc.eu-west-2.rds.amazonaws.com:3306)/shop?tls=skip-verify"
 }

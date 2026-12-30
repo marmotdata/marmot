@@ -89,6 +89,7 @@
                   "key": "ENG",
                   "name": "Engineering",
                   "description": "Builds things",
+                  "visibility": "public",
                   "cyclesEnabled": true,
                   "createdAt": "2025-01-01T00:00:00.000Z"
                 }
@@ -154,6 +155,7 @@
                   "key": "OPS",
                   "name": "Operations",
                   "description": "",
+                  "visibility": "public",
                   "cyclesEnabled": false,
                   "createdAt": "2025-02-01T00:00:00.000Z"
                 }

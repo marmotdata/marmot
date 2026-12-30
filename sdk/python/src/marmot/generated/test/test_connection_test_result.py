@@ -37,12 +37,29 @@ class TestConnectionTestResult(unittest.TestCase):
                     'key' : 56
                     },
                 assets = 56,
+                certificate = marmot.generated.models.untrusted_certificate.UntrustedCertificate(
+                    changed = True,
+                    fingerprint = '',
+                    product = '',
+                    ran_before = True,
+                    trusted_at = '',
+                    trusted_by = '',
+                    trusted_fingerprint = '',
+                    where = '', ),
                 duration_ms = 56,
                 error = '',
+                identity_refused = True,
+                less_safe = marmot.generated.models.less_safe_setting.LessSafeSetting(
+                    reason = 'plaintext',
+                    setting = 'ssl_mode',
+                    value = null, ),
                 lineage = 56,
                 succeeded = True,
                 tables = 56,
-                timed_out = True
+                timed_out = True,
+                warnings = [
+                    ''
+                    ]
             )
         else:
             return ConnectionTestResult(

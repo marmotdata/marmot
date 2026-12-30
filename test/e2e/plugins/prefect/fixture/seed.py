@@ -3,6 +3,7 @@
   python seed.py          seed
   python seed.py break    seed, but with a different deployment description
   python seed.py remove   delete the cleanup flow (and its runs)
+  python seed.py fail     run the broken flow, which fails, and print the run's ID
   python seed.py tools    give the broken flow an on-demand deployment, with no schedule, for the tools and the trigger
 """
 
@@ -22,6 +23,10 @@ with get_client(sync_client=True) as client:
         sys.exit(0)
 
     import flows
+
+    if mode == "fail":
+        print("FAILED_RUN", flows.broken(return_state=True).state_details.flow_run_id)
+        sys.exit(0)
 
     if mode == "tools":
         client.create_deployment(

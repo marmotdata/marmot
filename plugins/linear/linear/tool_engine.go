@@ -12,14 +12,19 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// footerPrefix and commentFooterPrefix start the line the plugin appends to the description of every issue it creates and to every comment it posts, naming the task run. They hold no Markdown, so Linear stores them as written; delete_issue refuses an issue whose description does not end in the first.
+// footerPrefix and commentFooterPrefix start the line the plugin appends to the description of every issue it creates and to every comment it posts, naming what asked for it. They hold no Markdown, so Linear stores them as written; delete_issue refuses an issue whose description does not end in the first.
 const (
-	footerPrefix        = "Created by Marmot, task run "
-	commentFooterPrefix = "Posted by Marmot, task run "
+	footerPrefix        = "Created by Marmot, "
+	commentFooterPrefix = "Posted by Marmot, "
 )
 
-// footerLine matches the plugin's creation footer as the last line of a description. Linear may escape Markdown characters in the run id when it stores the text, so backslashes are allowed.
-var footerLine = regexp.MustCompile(`^` + footerPrefix + `[!-~]+$`)
+// callers words each kind of origin in a footer, without characters that Markdown escapes.
+var callers = map[pluginsdk.OriginKind]string{
+	pluginsdk.OriginTaskRun: "task run ", pluginsdk.OriginChatTurn: "chat turn ", pluginsdk.OriginMCPCall: "MCP call ",
+}
+
+// footerLine matches the plugin's creation footer as the last line of a description. Linear may escape Markdown characters in the id when it stores the text, so backslashes are allowed.
+var footerLine = regexp.MustCompile(`^` + footerPrefix + `(task run|chat turn|MCP call) [!-~]+$`)
 
 // engine plans and executes the plugin's tools.
 type engine struct {
@@ -44,7 +49,8 @@ func (s *Source) newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engin
 }
 
 func (e *engine) footer(prefix string) string {
-	return "\n\n" + prefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin)
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // the SDK has already refused an origin it can't read
+	return "\n\n" + prefix + callers[origin.Kind] + origin.ID
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -182,12 +188,19 @@ type toolState struct {
 	Type string `json:"type"`
 }
 
+type toolTeam struct {
+	ID         string `json:"id"`
+	Key        string `json:"key"`
+	Visibility string `json:"visibility"`
+}
+
 type relation struct {
 	ID           string `json:"id"`
 	Type         string `json:"type"`
 	RelatedIssue *struct {
-		ID         string `json:"id"`
-		Identifier string `json:"identifier"`
+		ID         string   `json:"id"`
+		Identifier string   `json:"identifier"`
+		Team       toolTeam `json:"team"`
 	} `json:"relatedIssue"`
 }
 
@@ -199,22 +212,19 @@ type toolComment struct {
 }
 
 type toolIssue struct {
-	ID          string  `json:"id"`
-	Identifier  string  `json:"identifier"`
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	URL         string  `json:"url"`
-	Priority    float64 `json:"priority"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
-	Team        struct {
-		ID  string `json:"id"`
-		Key string `json:"key"`
-	} `json:"team"`
-	State    toolState `json:"state"`
-	Assignee *toolUser `json:"assignee"`
-	Project  *idName   `json:"project"`
-	Labels   struct {
+	ID          string    `json:"id"`
+	Identifier  string    `json:"identifier"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	URL         string    `json:"url"`
+	Priority    float64   `json:"priority"`
+	CreatedAt   string    `json:"createdAt"`
+	UpdatedAt   string    `json:"updatedAt"`
+	Team        toolTeam  `json:"team"`
+	State       toolState `json:"state"`
+	Assignee    *toolUser `json:"assignee"`
+	Project     *idName   `json:"project"`
+	Labels      struct {
 		Nodes []idName `json:"nodes"`
 	} `json:"labels"`
 	Relations struct {
@@ -227,12 +237,12 @@ type toolIssue struct {
 
 const toolIssueFields = `
     id identifier title description url priority createdAt updatedAt
-    team { id key }
+    team { id key visibility }
     state { id name type }
     assignee { id name displayName }
     project { id name }
     labels(first: 50) { nodes { id name } }
-    relations(first: 50) { nodes { id type relatedIssue { id identifier } } }`
+    relations(first: 50) { nodes { id type relatedIssue { id identifier team { id key visibility } } } }`
 
 const toolIssueQuery = `query ToolIssue($id: String!) {
   issue(id: $id) {` + toolIssueFields + `
@@ -245,16 +255,29 @@ const getIssueQuery = `query GetIssue($id: String!, $comments: Int!) {
   }
 }`
 
+// mayRead reports whether a team's issues may be read: what discovery may read, and the teams the tools' own settings name.
+func (e *engine) mayRead(t toolTeam) bool {
+	return e.config.openTeam(t.Key, t.Visibility) || e.config.Tools.writable(t.Key)
+}
+
 func (e *engine) issue(ctx context.Context, id string) (*toolIssue, error) {
+	return e.queryIssue(ctx, toolIssueQuery, id, map[string]any{"id": id})
+}
+
+// queryIssue reads one issue. One of a private team the pipeline does not name is not found, and neither it nor its relations to such issues are told of.
+func (e *engine) queryIssue(ctx context.Context, query, id string, vars map[string]any) (*toolIssue, error) {
 	var out struct {
 		Issue *toolIssue `json:"issue"`
 	}
-	if err := e.c.query(ctx, toolIssueQuery, map[string]any{"id": id}, &out); err != nil {
+	if err := e.c.query(ctx, query, vars, &out); err != nil && !absent(err) {
 		return nil, err
 	}
-	if out.Issue == nil || out.Issue.ID == "" {
+	if out.Issue == nil || out.Issue.ID == "" || !e.mayRead(out.Issue.Team) {
 		return nil, fmt.Errorf("issue %s: %w", id, ErrNotFound)
 	}
+	out.Issue.Relations.Nodes = slices.DeleteFunc(out.Issue.Relations.Nodes, func(r relation) bool {
+		return r.RelatedIssue != nil && !e.mayRead(r.RelatedIssue.Team)
+	})
 	return out.Issue, nil
 }
 
@@ -455,18 +478,17 @@ func (e *engine) project(ctx context.Context, id, teamID string) (*idName, error
 			ID    string `json:"id"`
 			Name  string `json:"name"`
 			Teams struct {
-				Nodes []struct {
-					ID string `json:"id"`
-				} `json:"nodes"`
+				Nodes []toolTeam `json:"nodes"`
 			} `json:"teams"`
 		} `json:"project"`
 	}
 	if err := e.c.query(ctx, `query ToolProject($id: String!) {
-  project(id: $id) { id name teams(first: 50) { nodes { id } } }
-}`, map[string]any{"id": id}, &out); err != nil {
+  project(id: $id) { id name teams(first: 50) { nodes { id key visibility } } }
+}`, map[string]any{"id": id}, &out); err != nil && !absent(err) {
 		return nil, err
 	}
-	if out.Project == nil || out.Project.ID == "" {
+	// As in discovery, a project is there to be read when one of its teams is.
+	if out.Project == nil || out.Project.ID == "" || !slices.ContainsFunc(out.Project.Teams.Nodes, e.mayRead) {
 		return nil, fmt.Errorf("project %s: %w", id, ErrNotFound)
 	}
 	for _, t := range out.Project.Teams.Nodes {
@@ -970,8 +992,8 @@ func summarise(is *toolIssue, full bool) issueSummary {
 	return s
 }
 
-// searchFilter builds the IssueFilter for search_issues from its typed parameters; the caller never writes GraphQL.
-func searchFilter(req pluginsdk.ToolRequest) map[string]any {
+// searchFilter builds the IssueFilter for search_issues from its typed parameters; the caller never writes GraphQL. It asks only for the teams mayRead lets through, so that issues of other teams take no places in the answer.
+func (e *engine) searchFilter(req pluginsdk.ToolRequest) map[string]any {
 	var and []any
 	if v := req.StringParam("team"); v != "" {
 		and = append(and, map[string]any{"team": map[string]any{"key": map[string]any{"eqIgnoreCase": v}}})
@@ -994,17 +1016,19 @@ func searchFilter(req pluginsdk.ToolRequest) map[string]any {
 			map[string]any{"description": map[string]any{"containsIgnoreCase": v}},
 		}})
 	}
-	if len(and) == 0 {
-		return nil
+	teams := []any{map[string]any{"visibility": map[string]any{"eq": "public"}}}
+	for _, k := range slices.Concat(e.config.Teams, e.config.Tools.Teams) {
+		teams = append(teams, map[string]any{"key": map[string]any{"eqIgnoreCase": k}})
 	}
+	and = append(and, map[string]any{"team": map[string]any{"or": teams}})
 	return map[string]any{"and": and}
 }
 
-const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!) {
-  issues(first: $first, orderBy: updatedAt, filter: $filter) {
+const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!, $after: String) {
+  issues(first: $first, after: $after, orderBy: updatedAt, filter: $filter) {
     nodes {
       id identifier title url priority createdAt updatedAt
-      team { id key }
+      team { id key visibility }
       state { id name type }
       assignee { id name displayName }
       project { id name }
@@ -1013,6 +1037,44 @@ const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!
     pageInfo { hasNextPage endCursor }
   }
 }`
+
+// maxSearchPages bounds how often a search asks for more in place of issues of private teams.
+const maxSearchPages = 5
+
+// searchIssues lists the issues a search finds and whether there are more, without those of private teams the pipeline does not name. It reads on when it left some out, or to see whether any that may be read come after a full list, so that neither the number of issues nor "more" gives the others away.
+func (e *engine) searchIssues(ctx context.Context, filter map[string]any, limit int) ([]issueSummary, bool, error) {
+	list := make([]issueSummary, 0, limit)
+	vars := map[string]any{"filter": filter, "first": limit}
+	for range maxSearchPages {
+		var out struct {
+			Issues connection[toolIssue] `json:"issues"`
+		}
+		if err := e.c.query(ctx, searchIssuesQuery, vars, &out); err != nil {
+			return nil, false, err
+		}
+		left := false
+		for i := range out.Issues.Nodes {
+			is := &out.Issues.Nodes[i]
+			if !e.mayRead(is.Team) {
+				left = true
+				continue
+			}
+			if len(list) == limit {
+				return list, true, nil
+			}
+			list = append(list, summarise(is, false))
+		}
+		next := out.Issues.PageInfo
+		if !next.HasNextPage || next.EndCursor == "" || next.EndCursor == vars["after"] {
+			return list, false, nil
+		}
+		if len(list) < limit && !left {
+			return list, true, nil
+		}
+		vars["after"], vars["first"] = next.EndCursor, pageSize
+	}
+	return list, true, nil
+}
 
 // read answers a read tool. Titles, descriptions and comments are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
@@ -1026,35 +1088,24 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			n = defaultComments
 		}
-		var out struct {
-			Issue *toolIssue `json:"issue"`
-		}
 		id := req.StringParam("issue")
-		if err := e.c.query(ctx, getIssueQuery, map[string]any{"id": id, "comments": n}, &out); err != nil {
+		is, err := e.queryIssue(ctx, getIssueQuery, id, map[string]any{"id": id, "comments": n})
+		if err != nil {
 			return nil, err
 		}
-		if out.Issue == nil || out.Issue.ID == "" {
-			return nil, fmt.Errorf("issue %s: %w", id, ErrNotFound)
-		}
-		target = "issue/" + out.Issue.Identifier
-		output = summarise(out.Issue, true)
+		target = "issue/" + is.Identifier
+		output = summarise(is, true)
 	case toolSearchIssues:
 		limit, ok := req.IntParam("limit")
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		var out struct {
-			Issues connection[toolIssue] `json:"issues"`
-		}
-		if err := e.c.query(ctx, searchIssuesQuery, map[string]any{"filter": searchFilter(req), "first": limit}, &out); err != nil {
+		list, more, err := e.searchIssues(ctx, e.searchFilter(req), int(limit))
+		if err != nil {
 			return nil, err
 		}
-		list := make([]issueSummary, 0, len(out.Issues.Nodes))
-		for i := range out.Issues.Nodes {
-			list = append(list, summarise(&out.Issues.Nodes[i], false))
-		}
 		target = "issues"
-		output = map[string]any{"issues": list, "more": out.Issues.PageInfo.HasNextPage}
+		output = map[string]any{"issues": list, "more": more}
 	default:
 		return nil, fmt.Errorf("unknown read %q", req.Tool)
 	}

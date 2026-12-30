@@ -123,30 +123,27 @@ export class Transport {
         throw new ServerError(`non-JSON response from ${resp.url}`);
       }
     }
-    const msg = await errorMessage(resp);
-    if (resp.status === 400) throw new ValidationError(msg, resp.status);
-    if (resp.status === 401) throw new AuthError(msg, resp.status);
-    if (resp.status === 403) throw new AuthError(msg, resp.status);
-    if (resp.status === 404) throw new NotFoundError(msg, resp.status);
-    if (resp.status === 429) throw new RateLimitError(msg, resp.status);
-    if (resp.status >= 500) throw new ServerError(msg, resp.status);
-    throw new MarmotError(msg, resp.status);
+    const { msg, code } = await errorDetails(resp);
+    if (resp.status === 400) throw new ValidationError(msg, resp.status, code);
+    if (resp.status === 401) throw new AuthError(msg, resp.status, code);
+    if (resp.status === 403) throw new AuthError(msg, resp.status, code);
+    if (resp.status === 404) throw new NotFoundError(msg, resp.status, code);
+    if (resp.status === 429) throw new RateLimitError(msg, resp.status, code);
+    if (resp.status >= 500) throw new ServerError(msg, resp.status, code);
+    throw new MarmotError(msg, resp.status, code);
   }
 }
 
-async function errorMessage(resp: Response): Promise<string> {
+async function errorDetails(resp: Response): Promise<{ msg: string; code?: string }> {
   try {
     const body = (await resp.json()) as Record<string, unknown>;
+    const code = typeof body.code === "string" && body.code ? { code: body.code } : {};
     for (const key of ["error_description", "error", "message"]) {
       const v = body[key];
-      if (typeof v === "string" && v) return v;
+      if (typeof v === "string" && v) return { msg: v, ...code };
     }
+    return { msg: `HTTP ${resp.status}`, ...code };
   } catch {
-    // fallthrough
-  }
-  try {
-    return (await resp.text()) || `HTTP ${resp.status}`;
-  } catch {
-    return `HTTP ${resp.status}`;
+    return { msg: `HTTP ${resp.status}` };
   }
 }

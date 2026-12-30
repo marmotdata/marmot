@@ -222,6 +222,9 @@ func newForwardVerifier(k *Keyring, audience string) *forwardVerifier {
 	return &forwardVerifier{keyring: k, audience: audience, now: time.Now, seen: nonceCache{seen: make(map[string]time.Time)}}
 }
 
+// errOtherReplica refuses a forward this instance signed for a replica other than this one.
+var errOtherReplica = fmt.Errorf("%w: forward for another replica", ErrRejected)
+
 func (v *forwardVerifier) verify(signed *pb.SignedForward) (*pb.ForwardedQuery, error) {
 	if signed == nil || len(signed.Forward) == 0 || len(signed.Forward) > maxEnvelopeBytes {
 		return nil, fmt.Errorf("%w: malformed forward", ErrRejected)
@@ -242,7 +245,7 @@ func (v *forwardVerifier) verify(signed *pb.SignedForward) (*pb.ForwardedQuery, 
 	case fq.Issuer != v.keyring.InstanceID:
 		return nil, fmt.Errorf("%w: forward from another instance", ErrRejected)
 	case fq.Audience != v.audience:
-		return nil, fmt.Errorf("%w: forward for another replica", ErrRejected)
+		return nil, errOtherReplica
 	case expires.Sub(issued) > forwardLifetime || expires.Before(issued):
 		return nil, fmt.Errorf("%w: forward lifetime too long", ErrRejected)
 	case now.Before(issued.Add(-envelopeSkew)):

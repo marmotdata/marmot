@@ -8,13 +8,17 @@ A request Box refuses, a folder that cannot be listed or a document whose metada
 
 ## Before you start
 
-Create a Platform App in the Box Developer Console with **Server Authentication (Client Credentials Grant)** and the **App + Enterprise Access** level, and have a Box admin authorise it under **Integrations**, **Platform Apps Manager** in the Admin Console. The app signs in as its service account, which sees only the folders shared with it, so invite it as a viewer to each folder you catalogue. Give the app these scopes:
+Create a Platform App in the Box Developer Console with **Server Authentication (Client Credentials Grant)** and the **App + Enterprise Access** level, and have a Box admin authorise it under **Integrations**, **Platform Apps Manager** in the Admin Console. The app signs in as its service account, which sees only the folders shared with it, so invite it as a viewer to each folder you catalogue. Everyone who can view assets in Marmot sees what the plugin catalogues, so share only folders everyone may see with it. Give the app these scopes:
 
 - **Read all files and folders stored in Box** to catalogue.
 - **Write all files and folders stored in Box** for the metadata and classification tools, and editor access to the folders tools may change.
 - **Manage enterprise properties** for the triggers' enterprise event stream.
 
 A developer token works for a quick try, but Box expires it after an hour. A pipeline connected to Box sees what the person who connected can see; an admin may need to allow Marmot's app under **Integrations** first.
+
+## Who may see the texts
+
+The service account sees only what people share with it, so search and assistants read the texts it brings. With a developer token or a connected pipeline, Marmot signs in as a person, who may see more than everyone, and Box does not say who else may see a document. The documents are catalogued the same way, but search and assistants do not read their texts, and the document's `text_closed_reason` says what opens them. If everyone may see what that person sees, turn on `include_limited`.
 
 ## Naming
 

@@ -42,7 +42,7 @@ func (c *collector) discoverAPIs(ctx context.Context, client *client) error {
 		}
 
 		metadata := map[string]interface{}{}
-		putIf(metadata, "endpoint_url", coll.EndpointURL)
+		putIf(metadata, "endpoint_url", cleanAddress(coll.EndpointURL, true))
 
 		asset := c.newAsset(coll.entityBase, "apiCollection", "Service", p.Provider, c.ident(name, coll.FullyQualifiedName), metadata)
 		c.add(coll.ID, asset)
@@ -71,7 +71,7 @@ func (c *collector) discoverAPIs(ctx context.Context, client *client) error {
 		metadata := map[string]interface{}{}
 		putIf(metadata, "collection", collectionName)
 		putIf(metadata, "method", ep.RequestMethod)
-		putIf(metadata, "endpoint_url", ep.EndpointURL)
+		putIf(metadata, "endpoint_url", cleanAddress(ep.EndpointURL, true))
 		putIf(metadata, "path", endpointPath(ep.EndpointURL))
 
 		// Endpoints are named by collection and operation. Unlike the

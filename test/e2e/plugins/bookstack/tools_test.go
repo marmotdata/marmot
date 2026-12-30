@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-// The tools and the trigger run over the plugin protocol through fixture/toolcall, because the OSS server has no endpoint for them. They search and read the handbook, replace the overview's text and put it back through the undo, create a page in the runbooks chapter and delete it through its undo, are refused in the office book, on the deleted wifi page, on the draft and with a forged receipt, and watch the handbook while a page is saved. Each change is checked through the REST API.
+// The tools and the trigger run over the plugin protocol through fixture/toolcall, because the OSS server has no endpoint for them. They search and read the handbook, replace the overview's text and put it back through the undo, create a page in the runbooks chapter and delete it through its undo, are refused in the office book, on the deleted wifi page, on a page only editors may see, on the draft and with a forged receipt, and watch the handbook while a page is saved. Each change is checked through the REST API.
 
 func buildPlugin(t *testing.T) string {
 	t.Helper()
@@ -136,6 +136,11 @@ func testTools(t *testing.T, a wikiAPI, s seeded) {
 		t.Errorf("read_page answered %+v", read)
 	}
 
+	rota := call(t, binary, config, "execute", toolRequest("search_pages", map[string]any{"query": "rota"}, ""))
+	if rota.Result == nil || strings.Contains(string(rota.Result.Output), "rota") {
+		t.Errorf("search_pages for a page only editors may see answered %+v", rota)
+	}
+
 	for _, refused := range []struct {
 		op, tool string
 		params   map[string]any
@@ -143,6 +148,8 @@ func testTools(t *testing.T, a wikiAPI, s seeded) {
 	}{
 		{"execute", "search_pages", map[string]any{"query": "wifi", "book": "office"}, "PermissionDenied"},
 		{"execute", "read_page", map[string]any{"page_id": s["WIFI"]}, "NotFound"},
+		{"execute", "read_page", map[string]any{"page_id": s["ROTA"]}, "NotFound"},
+		{"plan", "update_page", map[string]any{"page_id": s["ROTA"], "content": "Never written to a page only some may see."}, "NotFound"},
 		{"plan", "create_page", map[string]any{"book": "office", "name": "Not allowed", "content": "Office is not in tools.books."}, "PermissionDenied"},
 		{"plan", "update_page", map[string]any{"page_id": s["DRAFT"], "content": "Never written to a draft."}, "PermissionDenied"},
 		{"plan", "delete_created_page", map[string]any{"page_id": s["OVERVIEW"], "receipt": strings.Repeat("0", 32)}, "PermissionDenied"},

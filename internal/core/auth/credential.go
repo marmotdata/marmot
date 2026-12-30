@@ -14,12 +14,15 @@ const (
 	CredentialSession              = "session"
 	CredentialKubernetes           = "kubernetes"
 	CredentialOIDC                 = "oidc"
+	// CredentialChat is a chat turn acting for its person, which is not their session.
+	CredentialChat = "chat"
 )
 
 // Session authentication methods.
 const (
 	AuthMethodLocal = "local"
 	AuthMethodSSO   = "sso"
+	AuthMethodChat  = "chat"
 )
 
 // IsAPIKey reports whether the credential is a user or service account API key.

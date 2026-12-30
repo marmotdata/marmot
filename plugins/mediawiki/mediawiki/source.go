@@ -41,14 +41,14 @@ const (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mediawiki",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "MediaWiki",
 		Description:   "Discover namespaces, categories and pages from a MediaWiki wiki, with page text as documentation",
 		Icon:          "mediawiki",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A namespace's pages are read 50 at a time with their text.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -114,19 +114,21 @@ type Config struct {
 	IncludeLinks   bool `json:"include_links" group:"Discovery" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page and each GitHub or GitLab repository it links to." default:"true"`
 	IncludeEditors bool `json:"include_editors" group:"Discovery" label:"Last editors" description:"Record the username of the account that last edited each page." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalog the pages the account can read but not everyone may. Everyone who can view assets in Marmot then sees them, and the tools read them."`
+
 	MaxPages    int               `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=500000"`
 	GitHubHosts []string          `json:"github_hosts,omitempty" group:"Advanced" label:"GitHub hosts" description:"Hosts whose repository links point at GitHub repositories. Add a GitHub Enterprise Server host here." default:"[\"github.com\"]"`
 	GitLabHosts []string          `json:"gitlab_hosts,omitempty" group:"Advanced" label:"GitLab hosts" description:"Hosts whose repository links point at GitLab projects. Add a GitLab Self-Managed host here." default:"[\"gitlab.com\"]"`
 	RepoZones   map[string]string `json:"repo_zones,omitempty" group:"Advanced" label:"Repository zones" description:"Marmot zone of the GitHub or GitLab pipeline that catalogs each host's repositories, as host to zone."`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the pages tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the pages tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds the pages the plugin's tools may read and change, on top of what the account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Namespaces namespaceIDs `json:"namespaces,omitempty" description:"IDs of the namespaces whose pages tools may read, search and edit. User namespaces are never allowed"`
-	Categories []string     `json:"categories,omitempty" description:"Categories whose pages tools may read, search and edit, without the namespace prefix. Talk pages are allowed only through namespaces. Empty namespaces and categories allow nothing"`
+	Namespaces namespaceIDs `json:"namespaces,omitempty" description:"IDs of the namespaces whose pages tools may read, search and edit. User namespaces are never allowed. Empty allows only pages in the categories listed"`
+	Categories []string     `json:"categories,omitempty" description:"Categories whose pages tools may read, search and edit, without the namespace prefix. Talk pages need their namespace listed. Empty allows only pages in the namespaces listed, and nothing when both lists are empty"`
 }
 
 // Example configuration for the plugin
@@ -284,10 +286,20 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	w := &wiki{config: config, client: s.client(config, userAgentBase)}
+	if w.limits, err = s.limits(ctx, config, w.client); err != nil {
+		return nil, err
+	}
 	if err := w.read(ctx); err != nil {
 		return nil, err
 	}
 	result := w.build()
+	if len(w.left) > 0 {
+		log.Info().Int("items", len(w.left)).Msg("Left out pages that only some people may see")
+	}
+	if w.limits != nil && w.limits.untold != "" {
+		log.Warn().Msg("The wiki does not say who may read its pages, so search and assistants leave their texts closed. " + w.limits.untold)
+	}
+	w.letGo(ctx, result)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("MediaWiki discovery completed")
 	return result, nil
 }

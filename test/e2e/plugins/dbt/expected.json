@@ -2,7 +2,7 @@
   "plugin": "dbt",
   "trace": [
     "schema.dbt (P2-12, P2-26): source.go:615-648 models merge manifest columns with catalog.json (catalog type wins, catalog-only columns added, comment fills an empty description); sources (:836-853) and seeds (:930-947) use manifest columns and data_type only; sortColumns (:983) orders by catalog index, then name; DbtSchemaColumn omits an empty description. stg_orders: order_id, customer_id, amount (catalog types integer, integer, numeric); customer_revenue: customer_id, revenue, currency (catalog-only, comment 'Always GBP'); raw.orders: id, customer_id, amount numeric(10,2) from the manifest; country_codes: code text (catalog column name is not in the manifest, so seeds leave it out)",
-    "plugins/dbt/dbt/source.go Discover: models (when discover_models), sources (when discover_sources) and seeds (whenever the manifest is loaded, which needs include_manifest); catalog.json only with include_catalog and run_results.json only with include_run_results",
+    "plugins/dbt/dbt/source.go Discover: models (when discover_models), sources (when discover_sources) and seeds (whenever the manifest is loaded, which needs include_manifest); catalog.json only with include_catalog and run_results.json only with include_run_results, or for the results of its tests with include_facts; of the project's tests only those of orders_snapshot name a key, so it adds unique_keys to that table alone",
     "source.go Validate defaults environment to production, but Discover unmarshals the raw config again so that default never reaches the assets; the include_* and discover_* booleans documented as default true are never defaulted (plugin-sdk config.go UnmarshalConfig applies no default tags). TestDBT therefore sets every option explicitly; TestDBTDocumentedDefaults checks the documented defaults",
     "source.go createModelAsset: one Model asset per non-ephemeral model, name is the model name, MRN config.AssetMRN(\"Model\", \"DBT\", database, schema, alias-or-name) -> mrn://asset/model/dbt@<zone>/warehouse.analytics.<alias>; metadata dbt_unique_id, dbt_package, dbt_path, dbt_original_path, dbt_materialized (config.materialized), database, schema, model_name, table_name, fully_qualified_name, project_name, environment, alias (dbt always writes one), adapter_type, dbt_version, meta_<key>, last_run_status, last_run_execution_time, last_run_message when non-empty, last_run_failures when > 0, owner and catalog_comment from catalog.json when non-empty, stat_<key> for included stats (postgres has_stats is not included); cleanMetadata drops empty strings, nils, empty slices and maps; tags are node tags then config tags",
     "source.go createMaterializedTableAsset: one warehouse asset per non-ephemeral model, type from the PostgresAdapter (adapters.go BaseAdapter: view -> View, table -> Table), provider PostgreSQL (adapters_warehouse.go), MRN mrn.Asset(type, PostgreSQL, database, schema, alias).WithZone(target_zone); metadata dbt_model, database, schema, table_name, fully_qualified_name, materialized_by dbt, owner, catalog_comment; description is the model's",
@@ -10,7 +10,8 @@
     "source.go createSourceAsset / createSeedAsset: one Table per source and seed, provider PostgreSQL, MRN from database, schema and alias-or-name with target_zone; metadata dbt_unique_id, dbt_package, database, schema, table_name, fully_qualified_name, project_name, environment, resource_type, meta_<key>, seed_file_path for seeds; tags node tags, config tags, then dbt-source or dbt-seed; schema dbt from manifest columns only",
     "source.go createModelLineage: per non-ephemeral model a DEPENDS_ON edge from each dependency's warehouse MRN to the Model asset, and a CREATES edge from the Model asset to its warehouse asset; the ephemeral int_orders_dedup gives no asset and no edges; the test node is ignored",
     "column_lineage.go attachColumnLineage + plugin-sdk lineage/sql demuxSpan (postgres dialect): stg_orders id->order_id is a rename, which the postgres dialect marks non-plain, so expression (corrected after the first run, see QA log and the known issue), customer_id and amount pass through; fct customer_id is a GROUP BY key with the same name (empty), revenue = sum(amount) is expression; confidence 1",
-    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the test drops the seed from manifest.json"
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the test drops the seed from manifest.json",
+    "Snapshot and ephemeral model, derived from the project's SQL: orders_snapshot is select * from raw.orders, so its table has every column of raw.orders under the same name (transform empty) and the dbt_* columns come from no table; it is filed as the warehouse's Table (source.go discoverModels, createMaterializedTableAsset) with tag dbt-snapshot, and unique_keys dbt_scd_id, since its unique and not_null tests passed on 2026-12-01 (run_results.json timing), and has no Model asset, so its DEPENDS_ON edge ends at the table. amended_orders reads int_orders_dedup, which has no table and is select distinct * from raw.orders, so it depends on raw.orders (id, customer_id under the same names) and on the snapshot (amount renamed earlier_amount, which the postgres dialect marks expression), and no edge names int_orders_dedup"
   ],
   "assets": [
     {
@@ -241,6 +242,143 @@
           }
         ]
       }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.snapshots.orders_snapshot",
+      "type": "Table",
+      "name": "orders_snapshot",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders as they were after each change",
+      "tags": [
+        "e2e",
+        "dbt-snapshot"
+      ],
+      "metadata": {
+        "dbt_unique_id": "snapshot.shop.orders_snapshot",
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "snapshots",
+        "table_name": "orders_snapshot",
+        "fully_qualified_name": "warehouse.snapshots.orders_snapshot",
+        "project_name": "shop",
+        "environment": "ci",
+        "resource_type": "snapshot",
+        "materialized_by": "dbt",
+        "owner": "transformer",
+        "unique_keys": [
+          {
+            "columns": [
+              "dbt_scd_id"
+            ],
+            "source": "dbt",
+            "tested": "2026-12-01"
+          }
+        ]
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "amount",
+            "type": "numeric(10,2)"
+          },
+          {
+            "name": "dbt_scd_id",
+            "type": "text"
+          },
+          {
+            "name": "dbt_updated_at",
+            "type": "timestamp without time zone"
+          },
+          {
+            "name": "dbt_valid_from",
+            "type": "timestamp without time zone"
+          },
+          {
+            "name": "dbt_valid_to",
+            "type": "timestamp without time zone"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.amended_orders",
+      "type": "Model",
+      "name": "amended_orders",
+      "providers": [
+        "DBT"
+      ],
+      "description": "Orders beside what they were before",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "project_name": "shop",
+        "environment": "ci",
+        "adapter_type": "postgres",
+        "dbt_version": "1.9.4",
+        "owner": "transformer",
+        "last_run_status": "success",
+        "dbt_unique_id": "model.shop.amended_orders",
+        "dbt_path": "marts/amended_orders.sql",
+        "dbt_original_path": "models/marts/amended_orders.sql",
+        "dbt_materialized": "table",
+        "model_name": "amended_orders",
+        "table_name": "amended_orders",
+        "fully_qualified_name": "warehouse.analytics.amended_orders",
+        "alias": "amended_orders",
+        "last_run_execution_time": 0.5,
+        "last_run_message": "SELECT 2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.amended_orders",
+      "type": "Table",
+      "name": "amended_orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders beside what they were before",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_model": "amended_orders",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "amended_orders",
+        "fully_qualified_name": "warehouse.analytics.amended_orders",
+        "materialized_by": "dbt",
+        "owner": "transformer"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "earlier_amount",
+            "type": "numeric(10,2)"
+          }
+        ]
+      }
     }
   ],
   "lineage": [
@@ -307,10 +445,84 @@
       "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
       "target": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue",
       "type": "CREATES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "target": "mrn://asset/table/postgresql@${TZONE}/warehouse.snapshots.orders_snapshot",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.amended_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${TZONE}/warehouse.snapshots.orders_snapshot",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.amended_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "earlier_amount",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.amended_orders",
+      "target": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.amended_orders",
+      "type": "CREATES"
     }
   ],
   "run": {
-    "assets_created": 6,
-    "lineage_created": 4
+    "assets_created": 9,
+    "lineage_created": 8
   }
 }

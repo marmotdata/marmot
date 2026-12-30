@@ -121,6 +121,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 
 	// objects maps database -> bare object name -> MRN for everything
 	// discovered this run. Edges are only emitted between entries.
@@ -231,6 +232,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     d.assets,
 		Lineage:    d.lineage,
 		Statistics: d.statistics,
+		NotRead:    d.notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(port))),
@@ -293,15 +295,17 @@ func (s *Source) discoverDatabase(ctx context.Context, d *discovery, database, c
 	tables, err := s.listTables(ctx, database)
 	if err != nil {
 		log.Warn().Err(err).Str("database", database).Msg("Failed to list tables")
+		d.notRead = append(d.notRead, pluginsdk.NotRead{Under: *dbAsset.MRN, Reason: "The tables of the database " + database + " could not be listed."})
 		return
 	}
 
-	mvs := map[string]materializedViewInfo{}
+	mvs, viewsUnread := map[string]materializedViewInfo{}, false
 	if s.config.IncludeMaterializedViews {
 		mvs, err = s.listMaterializedViews(ctx, database)
 		if err != nil {
 			log.Warn().Err(err).Str("database", database).Msg("Failed to list materialized views")
 			mvs = map[string]materializedViewInfo{}
+			viewsUnread = true
 		}
 	}
 
@@ -339,8 +343,13 @@ func (s *Source) discoverDatabase(ctx context.Context, d *discovery, database, c
 		}
 	}
 
+	if viewsUnread {
+		d.notRead = append(d.notRead, linksNotRead(d.assets[dbIndex+1:], "View", "materialized views of the database "+database)...)
+	}
+
 	if fks, err := s.listForeignKeys(ctx, database); err != nil {
 		log.Warn().Err(err).Str("database", database).Msg("Failed to list foreign keys")
+		d.notRead = append(d.notRead, linksNotRead(d.assets[dbIndex+1:], "Table", "foreign keys of the database "+database)...)
 	} else {
 		for _, fk := range fks {
 			source, ok := d.objects[database][fk.Table]
@@ -461,7 +470,11 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 		metadata["updated"] = t.Updated.Time.Format("2006-01-02 15:04:05")
 	}
 
-	ddl := s.objectDDL(ctx, database, t.Name, objectType)
+	ddl, err := s.objectDDL(ctx, database, t.Name, objectType)
+	if err != nil {
+		// The definition names what a view reads and a table's foreign keys.
+		d.notRead = append(d.notRead, pluginsdk.NotRead{Under: mrnValue, Reason: "The definitions of some tables and views of the database " + database + " could not be read, so the links they give stay as they were."})
+	}
 	if ddl == "" && objectType == "materialized_view" {
 		ddl = mv.Definition
 	}
@@ -507,7 +520,9 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 		d.viewRefs = append(d.viewRefs, viewReference{database: database, mrn: mrnValue, refs: refs})
 	}
 
+	var keys []tableKey
 	for _, fk := range parsed.ForeignKeys {
+		keys = append(keys, fk.tableKey(s.config.Catalog, database))
 		ref := fk.ReferencedTable
 		if fk.ReferencedDB != "" {
 			ref = fk.ReferencedDB + "." + ref
@@ -517,6 +532,7 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 		}
 		d.foreignKeys = append(d.foreignKeys, foreignKeyReference{database: database, mrn: mrnValue, ref: ref})
 	}
+	setForeignKeys(metadata, keys)
 
 	columnCount := -1
 	if s.config.IncludeColumns {
@@ -550,7 +566,7 @@ func (s *Source) objectAsset(ctx context.Context, d *discovery, database string,
 // objectDDL fetches the CREATE statement with the SHOW CREATE variant
 // that matches the object kind. A failure is logged; the asset is still
 // emitted without the layout details the DDL would have supplied.
-func (s *Source) objectDDL(ctx context.Context, database, name, objectType string) string {
+func (s *Source) objectDDL(ctx context.Context, database, name, objectType string) (string, error) {
 	kind := "TABLE"
 	switch objectType {
 	case "view":
@@ -561,9 +577,8 @@ func (s *Source) objectDDL(ctx context.Context, database, name, objectType strin
 	ddl, err := s.showCreate(ctx, kind, database, name)
 	if err != nil {
 		log.Warn().Err(err).Str("database", database).Str("object", name).Msg("Failed to read DDL")
-		return ""
 	}
-	return ddl
+	return ddl, err
 }
 
 // addTableLayout copies the parsed DDL clauses into metadata, leaving

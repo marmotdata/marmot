@@ -55,7 +55,7 @@ type ArticleFields struct {
 	SourceLocale string   `json:"source_locale" metadata:"source_locale" description:"Locale the article was written in"`
 	Labels       []string `json:"labels" metadata:"labels" description:"The article's labels, also sent as tags"`
 	Promoted     bool     `json:"promoted" metadata:"promoted" description:"Whether the article is promoted in its section"`
-	Visibility   string   `json:"visibility" metadata:"visibility" description:"Who can read the article: everyone, or restricted to a user segment"`
+	Visibility   string   `json:"visibility" metadata:"visibility" description:"Who can read the article. Always everyone, as articles limited to a user segment are left out"`
 	CreatedAt    string   `json:"created_at" metadata:"created_at" description:"When the article was created"`
 	EditedAt     string   `json:"edited_at" metadata:"edited_at" description:"When the article's text was last edited"`
 	URL          string   `json:"url" metadata:"url" description:"The article in the help center"`

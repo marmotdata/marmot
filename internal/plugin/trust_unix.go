@@ -31,7 +31,7 @@ func checkOwnership(path string) error {
 	case mode&0o002 != 0:
 		return fmt.Errorf("%s is world-writable", path)
 	case mode&0o020 != 0 && int(st.Gid) != os.Getegid():
-		return fmt.Errorf("%s is writable by group %d", path, st.Gid)
+		return fmt.Errorf("%s is writable by group %d, and Marmot runs as group %d", path, st.Gid, os.Getegid())
 	}
 	return nil
 }

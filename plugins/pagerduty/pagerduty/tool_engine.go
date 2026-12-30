@@ -15,11 +15,12 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
-	// noteFooterPrefix starts the line the plugin appends to every note, incident and maintenance window it writes, naming the task run. delete_incident_note refuses notes without it.
-	noteFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// noteFooterPrefix starts the line the plugin appends to every note, incident and maintenance window it writes, naming what asked for it. delete_incident_note refuses notes without it.
+	noteFooterPrefix = "\n\n[Posted by Marmot, "
 	defaultListLimit = 25
 	// maxTimeline and maxNotes bound get_incident's answer well inside pluginsdk.MaxReadOutputBytes.
 	maxTimeline     = 100
@@ -33,6 +34,10 @@ type engine struct {
 	config *Config
 	origin string
 	now    func() time.Time
+
+	// teams and openTeams are read once for a call: the account's teams, and whether each one asked about is open to everyone.
+	teams     []team
+	openTeams map[string]bool
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -50,7 +55,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return noteFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return noteFooterPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -190,13 +195,132 @@ func (e *engine) incident(ctx context.Context, id string) (*incident, error) {
 	var out struct {
 		Incident incident `json:"incident"`
 	}
-	if err := e.c.get(ctx, "/incidents/"+url.PathEscape(id), nil, &out); err != nil {
+	if err := e.c.get(ctx, "/incidents/"+url.PathEscape(id), nil, &out); err != nil && !refused(err) {
 		return nil, err
 	}
 	if out.Incident.ID == "" {
-		return nil, fmt.Errorf("PagerDuty returned no incident %s", id)
+		return nil, fmt.Errorf("incident %s: %w", id, ErrNotFound)
 	}
 	return &out.Incident, nil
+}
+
+// unread gives a read PagerDuty refuses the words for something that is not there.
+func unread(what string, err error) error {
+	if refused(err) {
+		return fmt.Errorf("%s: %w", what, ErrNotFound)
+	}
+	return err
+}
+
+// mayRead reports whether a service is one tools may read: one named in tools.services, or one PagerDuty shows to more than a private team.
+func (e *engine) mayRead(ctx context.Context, serviceID string) (bool, error) {
+	if e.config.Tools.writable(serviceID) {
+		return true, nil
+	}
+	if serviceID == "" {
+		return false, nil
+	}
+	var out struct {
+		Service service `json:"service"`
+	}
+	if err := e.c.get(ctx, "/services/"+url.PathEscape(serviceID), nil, &out); err != nil {
+		if refused(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading who may see it: %w", err)
+	}
+	if out.Service.ID == "" {
+		return false, nil
+	}
+	return e.openTo(ctx, out.Service.Teams)
+}
+
+// openTo reports whether something that belongs to these teams is open to everyone.
+func (e *engine) openTo(ctx context.Context, teams []ref) (bool, error) {
+	if len(teams) == 0 {
+		return true, nil
+	}
+	if err := e.readOpenTeams(ctx, teams); err != nil {
+		if refused(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading who may see it: %w", err)
+	}
+	return slices.ContainsFunc(teams, func(t ref) bool { return e.openTeams[t.ID] }), nil
+}
+
+// readOpenTeams fills openTeams for these teams, as far as an earlier read of the call has not.
+func (e *engine) readOpenTeams(ctx context.Context, teams []ref) error {
+	if e.openTeams == nil {
+		all, err := listTeams(ctx, e.c)
+		if err != nil {
+			return err
+		}
+		e.teams, e.openTeams = all, map[string]bool{}
+	}
+	var asked []ref
+	for _, t := range teams {
+		if _, known := e.openTeams[t.ID]; !known {
+			asked = append(asked, t)
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	access, err := readAccess(ctx, e.c, e.teams, func(id string) bool {
+		return slices.ContainsFunc(asked, func(t ref) bool { return t.ID == id })
+	})
+	if err != nil {
+		return err
+	}
+	for _, t := range asked {
+		e.openTeams[t.ID] = access.public[t.ID]
+	}
+	return nil
+}
+
+// withoutPrivatePolicies takes from incidents the escalation policies that belong only to private teams or whose teams could not be read. An incident on a service the settings name keeps its own.
+func (e *engine) withoutPrivatePolicies(ctx context.Context, incidents []*incident) error {
+	open := map[string]bool{}
+	for _, inc := range incidents {
+		if inc.EscalationPolicy == nil || slices.Contains(e.config.Tools.Services, inc.Service.ID) {
+			continue
+		}
+		id := inc.EscalationPolicy.ID
+		ok, known := open[id]
+		if !known {
+			var out struct {
+				Policy escalationPolicy `json:"escalation_policy"`
+			}
+			err := e.c.get(ctx, "/escalation_policies/"+url.PathEscape(id), nil, &out)
+			if err == nil && out.Policy.ID != "" {
+				ok, err = e.openTo(ctx, out.Policy.Teams)
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil && !refused(err) {
+				log.Warn().Err(err).Str("escalation_policy", id).Msg("Could not read who may see an escalation policy, so incidents are shown without it")
+			}
+			open[id] = ok
+		}
+		if !ok {
+			inc.EscalationPolicy = nil
+		}
+	}
+	return nil
+}
+
+// outOfScope refuses something on a service tools may not change. What is on a private team's service is answered for as if it weren't there.
+func (e *engine) outOfScope(ctx context.Context, what, serviceID string) error {
+	ok, err := e.mayRead(ctx, serviceID)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if !ok {
+		return fmt.Errorf("%s: %w", what, ErrNotFound)
+	}
+	return fmt.Errorf("%s is on service %s, which is %w: allow it in tools.services", what, serviceID, ErrOutOfScope)
 }
 
 // scopedIncident reads an incident and refuses it unless its service is one tools may change.
@@ -206,7 +330,7 @@ func (e *engine) scopedIncident(ctx context.Context, id string) (*incident, erro
 		return nil, err
 	}
 	if !e.config.Tools.writable(inc.Service.ID) {
-		return nil, fmt.Errorf("incident %s is on service %s, which is %w: allow it in tools.services", id, inc.Service.ID, ErrOutOfScope)
+		return nil, e.outOfScope(ctx, "incident "+id, inc.Service.ID)
 	}
 	return inc, nil
 }
@@ -293,7 +417,10 @@ func (e *engine) notes(ctx context.Context, incidentID string) ([]note, error) {
 // ownText returns a note's text without the plugin's footer, and whether the note carries the footer at all.
 func ownText(content string) (string, bool) {
 	i := strings.LastIndex(content, noteFooterPrefix)
-	if i < 0 || !strings.HasSuffix(content, "]") || strings.Contains(content[i+len(noteFooterPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(content, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(content[i+len(noteFooterPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return content[:i], true
@@ -485,6 +612,18 @@ func windowSuffix(origin string) string {
 	return " (Marmot " + origin + ")"
 }
 
+// withoutWindowSuffix returns a window's description as it was given, whatever asked for the window.
+func withoutWindowSuffix(description string) string {
+	i := -1
+	for _, kind := range []pluginsdk.OriginKind{pluginsdk.OriginTaskRun, pluginsdk.OriginChatTurn, pluginsdk.OriginMCPCall} {
+		i = max(i, strings.LastIndex(description, " (Marmot "+string(kind)+":"))
+	}
+	if i < 0 {
+		return description
+	}
+	return description[:i]
+}
+
 func (e *engine) ongoingWindows(ctx context.Context, serviceID string) ([]maintenanceWindow, error) {
 	return listAll[maintenanceWindow](ctx, e.c, "/maintenance_windows", "maintenance_windows", url.Values{"service_ids[]": {serviceID}, "filter": {"ongoing"}})
 }
@@ -494,21 +633,23 @@ func (e *engine) endMaintenance(ctx context.Context, req pluginsdk.ToolRequest) 
 	var out struct {
 		MaintenanceWindow maintenanceWindow `json:"maintenance_window"`
 	}
-	if err := e.c.get(ctx, "/maintenance_windows/"+url.PathEscape(id), nil, &out); err != nil {
+	if err := e.c.get(ctx, "/maintenance_windows/"+url.PathEscape(id), nil, &out); err != nil && !refused(err) {
 		return nil, err
 	}
 	w := out.MaintenanceWindow
 	if w.ID == "" {
-		return nil, fmt.Errorf("PagerDuty returned no maintenance window %s", id)
+		return nil, fmt.Errorf("maintenance window %s: %w", id, ErrNotFound)
+	}
+	for _, svc := range w.Services {
+		if !e.config.Tools.writable(svc.ID) {
+			return nil, e.outOfScope(ctx, "maintenance window "+id, svc.ID)
+		}
 	}
 	// One service only, so the undo can put back exactly what this takes away.
 	if len(w.Services) != 1 {
 		return nil, fmt.Errorf("maintenance window %s covers %d services; only a window on one service can be ended here: %w", id, len(w.Services), ErrState)
 	}
 	serviceID := w.Services[0].ID
-	if !e.config.Tools.writable(serviceID) {
-		return nil, fmt.Errorf("maintenance window %s is on service %s, which is %w: allow it in tools.services", id, serviceID, ErrOutOfScope)
-	}
 	start, err1 := time.Parse(time.RFC3339, w.StartTime)
 	end, err2 := time.Parse(time.RFC3339, w.EndTime)
 	if err1 != nil || err2 != nil {
@@ -533,10 +674,7 @@ func (e *engine) endMaintenance(ctx context.Context, req pluginsdk.ToolRequest) 
 		}
 		left := int64(math.Ceil(end.Sub(e.now()).Minutes()))
 		left = min(max(left, minMaintenanceMinutes), maxMaintenanceMinutes)
-		description := w.Description
-		if i := strings.LastIndex(description, " (Marmot "+pluginsdk.TaskRunOrigin); i >= 0 {
-			description = description[:i]
-		}
+		description := withoutWindowSuffix(w.Description)
 		description = capText(oneLine(description), 512)
 		if description == "" {
 			description = "Maintenance restored"
@@ -599,6 +737,11 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultListLimit
 		}
+		if ok, err := e.mayRead(ctx, serviceID); err != nil {
+			return nil, fmt.Errorf("service %s: %w", serviceID, err)
+		} else if !ok {
+			return nil, fmt.Errorf("service %s: %w", serviceID, ErrNotFound)
+		}
 		q := url.Values{
 			"service_ids[]": {serviceID}, "statuses[]": {"triggered", "acknowledged"},
 			"sort_by": {"created_at:desc"}, "limit": {strconv.FormatInt(limit, 10)}, "offset": {"0"},
@@ -608,7 +751,14 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			More      bool       `json:"more"`
 		}
 		if err := e.c.get(ctx, "/incidents", q, &page); err != nil {
-			return nil, err
+			return nil, unread("service "+serviceID, err)
+		}
+		found := make([]*incident, len(page.Incidents))
+		for i := range page.Incidents {
+			found[i] = &page.Incidents[i]
+		}
+		if err := e.withoutPrivatePolicies(ctx, found); err != nil {
+			return nil, fmt.Errorf("service %s: %w", serviceID, err)
 		}
 		list := make([]incidentSummary, 0, len(page.Incidents))
 		for i := range page.Incidents {
@@ -621,13 +771,21 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if err != nil {
 			return nil, err
 		}
+		if ok, err := e.mayRead(ctx, inc.Service.ID); err != nil {
+			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), err)
+		} else if !ok {
+			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), ErrNotFound)
+		}
+		if err := e.withoutPrivatePolicies(ctx, []*incident{inc}); err != nil {
+			return nil, fmt.Errorf("incident %s: %w", inc.ID, err)
+		}
 		timeline, more, err := e.timeline(ctx, inc.ID)
 		if err != nil {
-			return nil, err
+			return nil, unread("incident "+inc.ID, err)
 		}
 		notes, err := e.notes(ctx, inc.ID)
 		if err != nil {
-			return nil, err
+			return nil, unread("incident "+inc.ID, err)
 		}
 		if len(notes) > maxNotes {
 			notes = notes[len(notes)-maxNotes:]

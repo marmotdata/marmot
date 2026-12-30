@@ -39,7 +39,8 @@ class BatchCreateResponse(BaseModel):
     )
     stale_entities_removed: list[StrictStr] | None = None
     warnings: list[StrictStr] | None = Field(
-        default=None, description="Warnings are identity problems the run worked around."
+        default=None,
+        description="Warnings are the parts the run could not read and the identity problems it worked around.",
     )
     __properties: ClassVar[list[str]] = [
         "assets",

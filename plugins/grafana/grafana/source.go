@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ type Config struct {
 	DiscoverLineage    bool `json:"discover_lineage" group:"Discovery" description:"Link charts, dashboards and alert rules to the tables their queries read, or to their data source when a query names no table" default:"true"`
 	PageSize           int  `json:"page_size" group:"Advanced" description:"Dashboards per search request" default:"100" validate:"min=1,max=5000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what the tools read, and the folders the alerting tools act in. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what the tools read, and the folders the alerting tools act in. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // loadConfig decodes, defaults and checks a raw config without calling
@@ -97,7 +98,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "grafana",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Grafana",
 		Description:   "Discover dashboards, panels, alert rules and data sources from Grafana, query metrics, logs and alerts through its data sources, and silence alerts and annotate dashboards in allowed folders",
 		Icon:          "grafana",
@@ -205,6 +206,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	reached := &reachedAddresses{}
+	ctx = reached.watch(ctx)
 
 	c, err := newConfigClient(ctx, s.config)
 	if err != nil {
@@ -215,6 +218,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		client:    c,
 		library:   make(map[string]*panel),
 		seenEdges: make(map[string]bool),
+		watches:   make(map[int]watching),
 	}
 
 	log.Debug().Str("host", s.config.Host).Msg("Starting Grafana discovery")
@@ -231,9 +235,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	// records the data source it queries, and SQL lineage needs the
 	// source's type. A token that may not list them still yields
 	// dashboards and charts, just without those details.
+	var notRead []pluginsdk.NotRead
 	sources, err := d.client.datasources(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to list data sources")
+		if s.config.IncludeDatasources {
+			notRead = append(notRead, pluginsdk.NotRead{Type: "DataSource", Reason: "The data sources could not be listed. The token may lack the right to read them."})
+		}
 	}
 	d.index = indexDatasources(sources)
 
@@ -244,15 +252,33 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		log.Debug().Int("count", len(sources)).Msg("Discovered data sources")
 	}
 
-	dashboards := 0
+	dashboards, unread := 0, 0
+	var lastErr error
 	for _, hit := range hits {
 		resp, err := d.client.dashboard(ctx, hit.UID)
+		var refused *apiError
+		if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+			continue
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("uid", hit.UID).Str("title", hit.Title).Msg("Failed to fetch dashboard")
+			log.Warn().Err(err).Str("uid", hit.UID).Str("title", hit.Title).Msg("Failed to read dashboard, cataloguing its name only")
+			unread++
+			lastErr = err
+			listed := d.listedDashboard(hit)
+			d.assets = append(d.assets, listed)
+			// An older Marmot would fail the run for it
+			if pluginsdk.AcceptsNotRead(ctx) {
+				notRead = append(notRead, pluginsdk.NotRead{Under: *listed.MRN, Reason: fmt.Sprintf("The dashboard %q could not be read.", *listed.Name)})
+			}
 			continue
 		}
 		d.discoverDashboard(ctx, resp)
 		dashboards++
+	}
+
+	// With no dashboard read at all, their names would only replace what earlier runs found.
+	if unread > 0 && dashboards == 0 {
+		return nil, fmt.Errorf("no dashboard could be read: %w", lastErr)
 	}
 
 	// A rule listing that fails fails the run, so a refused read never
@@ -262,6 +288,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, fmt.Errorf("listing alert rules: %w", err)
 		}
 	}
+	d.pointAt()
 
 	log.Info().
 		Int("dashboards", dashboards).
@@ -272,7 +299,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return &pluginsdk.DiscoveryResult{
 		Assets:       d.assets,
 		Lineage:      d.lineage,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
+		ReachedAt:    reached.at(s.config.Host),
 	}, nil
 }
 
@@ -285,6 +314,9 @@ type discovery struct {
 	// library caches shared panels by uid. A nil entry records that
 	// the panel could not be read, so it is not requested again.
 	library map[string]*panel
+
+	// watches is what each dashboard and rule names, by its place in assets.
+	watches map[int]watching
 
 	assets    []pluginsdk.Asset
 	lineage   []pluginsdk.LineageEdge
@@ -356,10 +388,16 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 		ExternalLinks: []pluginsdk.AssetExternalLink{{Name: "Open in Grafana", URL: dashURL}},
 		Sources:       d.sources(metadata),
 	})
+	board := len(d.assets) - 1
 
 	log.Debug().Str("dashboard", name).Int("panels", len(panels)).Msg("Discovered dashboard")
 
 	taken := make(map[string]bool)
+	var watches watching
+	var vars variables
+	if d.config.DiscoverLineage {
+		vars = d.readVariables(dash)
+	}
 	for _, p := range panels {
 		queries := queriesOf(p, d.index)
 
@@ -380,6 +418,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 		if !d.config.DiscoverLineage {
 			continue
 		}
+		d.panelWatches(&watches, queries, vars)
 		for _, q := range queries {
 			tables := readTables(q.datasourceType(), q.ds, q.target, q.sql())
 			for _, tableMRN := range tables {
@@ -395,6 +434,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 			}
 		}
 	}
+	d.watches[board] = watches
 }
 
 // linkDatasource records that target reads a catalogued data source.
@@ -518,14 +558,21 @@ func (d *discovery) datasourceAsset(ds datasource) pluginsdk.Asset {
 		"id":         ds.ID,
 		"type":       ds.Type,
 		"type_name":  ds.TypeName,
-		"url":        ds.URL,
+		"url":        cleanAddress(ds.URL, false),
 		"database":   ds.databaseName(),
 		"is_default": ds.IsDefault,
 		"read_only":  ds.ReadOnly,
 		"access":     ds.Access,
 	})
 
+	// In direct mode the address is used by people's browsers and not by Grafana, so it could be anything there.
+	var pointsAt []pluginsdk.Pointer
+	if server, ok := pluginsdk.HostIdentifier(ds.URL); ok && ds.Access != "direct" {
+		pointsAt = append(pointsAt, server.As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress))
+	}
+
 	return pluginsdk.Asset{
+		PointsAt:      pointsAt,
 		Name:          &name,
 		MRN:           &dsMRN,
 		Type:          "DataSource",
@@ -667,4 +714,20 @@ func zoneBindings(cfg *Config) []pluginsdk.ZoneBinding {
 		}
 	}
 	return []pluginsdk.ZoneBinding{{Provider: providerName, Host: net.JoinHostPort(strings.ToLower(u.Hostname()), port), Zone: cfg.Zone}}
+}
+
+// listedDashboard is a dashboard the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (d *discovery) listedDashboard(hit searchHit) pluginsdk.Asset {
+	name := dashboardName(&dashboardResponse{
+		Dashboard: dashboard{Title: hit.Title},
+		Meta:      dashboardMeta{FolderUID: hit.FolderUID, FolderTitle: hit.FolderTitle},
+	})
+	mrnValue := d.assetMRN("Dashboard", name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Dashboard",
+		Providers: []string{providerName},
+		Tags:      pluginsdk.InterpolateTags(d.config.Tags, nil),
+	}
 }

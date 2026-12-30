@@ -2,15 +2,16 @@
   "plugin": "timescale",
   "trace": [
     "2026-12-08 (isolate): the fixture database was renamed from shop to tsshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner), the database comment text and every assertion are otherwise unchanged",
-    "volatile_metadata kinds from the plugin source: size integer (timescale/client.go:239 *size int64)",
+    "size_bytes: pg_database_size of the database and the relation size of a table or hypertable, a view having none, sent as the asset.size_bytes statistic and not as metadata, since it moves between runs over the same data",
     "plugins/timescale/timescale/source.go: provider is PostgreSQL, so MRNs are mrn://asset/<type>/postgresql@<zone>/<db>.<schema>.<name>, the same identity the postgresql plugin gives; parseConfig ApplyDefaults (include_chunks off); the pipeline signs in as catalog_reader, a SELECT-only role, as the postgresql test does",
-    "client.go discoverDatabases: every non-template database that allows connections (postgres, tsshop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
+    "client.go discoverDatabases: every non-template database that allows connections (postgres, tsshop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, comment when set, which is the description too",
     "client.go discoverObjects + object.metadata: pg_class r/p/v/m outside pg_*, information_schema and the TimescaleDB internal schemas, partitions excluded; metadata database, schema, table_name, object_type (a continuous aggregate is relkind v, so 'view'), owner, comment when set; no host/port and no row count in metadata",
-    "source.go buildAssets/describeKind: description '<TimescaleDB hypertable|TimescaleDB continuous aggregate|PostgreSQL view|PostgreSQL table> schema.name in database db'",
+    "source.go buildAssets: description the object's comment, none without one",
     "timescale.go applyHypertableMetadata: hypertable, timescaledb_version, num_dimensions, num_chunks, compression_enabled, time_column, time_column_type, time_interval (formatInterval), time_interval_seconds, compression_segment_by, compression_order_by (formatOrderBy: DESC with its default NULLS FIRST has no suffix); is_distributed, tablespaces, space_partitions, policies only when present",
     "timescale.go applyAggregateMetadata: continuous_aggregate, timescaledb_version, materialized_only, compression_enabled, source_hypertable, materialization_hypertable; finalized and policies only when present",
     "client.go discoverColumns: pluginsdk.Column JSON with format_type, is_nullable, is_primary_key (omitted when false), description, default_expression (pg_get_expr); identity and is_generated omitted when unset",
     "client.go discoverForeignKeys: FOREIGN_KEY from pg_constraint with both schemas outside the internal ones, so the chunk copies of the key are not edges",
+    "client.go discoverForeignKeys + foreignkeys.go: the foreign_keys metadata lists each table's keys by constraint name, with the columns in the key's order, in the PostgreSQL plugin's shape; an unnamed key is called <table>_<columns>_fkey",
     "timescale.go viewLineage: VIEW_OF from the aggregate's source hypertable and from each discovered relation named after FROM/JOIN, with plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 postgres-parser column lineage over the catalog's original aggregate query; a renamed column is 'expression' with the postgres parser (seen in the cockroachdb run)",
     "Vendor facts (extension version 2.32.2, no is_distributed or finalized columns in this version, chunk count 2 from fixed timestamps, view definitions, materialization hypertable name, database comments and collations) read from the seeded fixture before the plugin's first run",
     "2026-12-19: fixture moved from timescale/timescaledb latest-pg17 (2.32.2 on PostgreSQL 17) to 2.32.3-pg18; timescaledb_version is the extension version the image tag names (pg_extension.extversion), so it follows the tag to 2.32.3. Everything else is unchanged: the plugin reads primary and foreign keys from pg_constraint filtered by contype p and f, so the NOT NULL constraints PostgreSQL 18 now records there (contype n) add no rows, nullability still comes from pg_attribute.attnotnull, and the image keeps LANG=en_US.utf8 so collate and ctype stay the same",
@@ -25,7 +26,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": null,
+      "description": "E2E fixture shop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -38,9 +39,7 @@
         "connection_limit": -1,
         "comment": "E2E fixture shop"
       },
-      "volatile_metadata": {
-        "size": "integer"
-      }
+      "size_bytes": "positive"
     },
     {
       "mrn": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
@@ -49,9 +48,13 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "TimescaleDB hypertable public.conditions in database tsshop",
+      "description": "Sensor readings",
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
+        "foreign_keys": [
+          {"name": "conditions_device_id_fkey", "columns": ["device_id"], "referenced_table": "public.devices", "referenced_columns": ["id"]}
+        ],
         "database": "tsshop",
         "schema": "public",
         "table_name": "conditions",
@@ -99,7 +102,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "TimescaleDB continuous aggregate public.conditions_daily in database tsshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "database": "tsshop",
@@ -139,8 +142,9 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table public.customers in database tsshop",
+      "description": null,
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
         "database": "tsshop",
         "schema": "public",
@@ -175,7 +179,7 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL view public.device_labels in database tsshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "database": "tsshop",
@@ -204,8 +208,9 @@
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table public.devices in database tsshop",
+      "description": "Sensors in the field",
       "tags": [],
+      "size_bytes": "positive",
       "metadata": {
         "database": "tsshop",
         "schema": "public",

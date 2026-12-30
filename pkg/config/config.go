@@ -1,14 +1,20 @@
 package config
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/spf13/viper"
+
+	"github.com/marmotdata/marmot/internal/crypto"
 )
 
 type AnonymousAuthConfig struct {
@@ -18,6 +24,30 @@ type AnonymousAuthConfig struct {
 
 type RateLimitConfig struct {
 	Enabled bool `mapstructure:"enabled"`
+}
+
+// dockerName is the host name Docker gives a container that has none of its own: the start of its id, by which it can be called.
+var dockerName = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// setupLinkCommand is what to run for a setup link on a host of this name. Docker puts dockerFile into every container.
+func setupLinkCommand(dockerFile, host string) string {
+	if _, err := os.Stat(dockerFile); err != nil {
+		return "marmot setup-link"
+	}
+	if !dockerName.MatchString(host) {
+		host = "<container>"
+	}
+	return "docker exec " + host + " marmot setup-link"
+}
+
+// SetupLinks reports whether a first administrator without a password gets one through a setup link, as is so unless auth.setup_link is false.
+func (c *Config) SetupLinks() bool {
+	return c.Auth.SetupLink == nil || *c.Auth.SetupLink
+}
+
+// FirstVisitorSetup reports whether whoever opens a new Marmot first may choose the first administrator's password without a setup link. A password given beforehand rules that out, also where the database was made without it.
+func (c *Config) FirstVisitorSetup() bool {
+	return c.SetupLinks() && c.Auth.FirstVisitorSetup && c.Auth.AdminPassword == "" && c.Auth.AdminPasswordFile == ""
 }
 
 type OAuthProviderConfig struct {
@@ -81,8 +111,10 @@ type Config struct {
 		RootURL               string            `mapstructure:"root_url"`
 		CustomResponseHeaders map[string]string `mapstructure:"custom_response_headers"`
 		EncryptionKey         string            `mapstructure:"encryption_key"`
-		AllowUnencrypted      bool              `mapstructure:"allow_unencrypted"`
-		TLS                   *ServerTLSConfig  `mapstructure:"tls"`
+		// EncryptionKeyFile is a file holding the encryption key, which Marmot makes on first start. The server reads it into EncryptionKey once the database is up.
+		EncryptionKeyFile string           `mapstructure:"encryption_key_file"`
+		AllowUnencrypted  bool             `mapstructure:"allow_unencrypted"`
+		TLS               *ServerTLSConfig `mapstructure:"tls"`
 		// MaxRequestBodyBytes is the most a request body may carry on any route without a limit of its own; zero means DefaultMaxRequestBodyBytes.
 		MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes"`
 		// MaxIngestBodyBytes is the most an ingestion run's batch may carry, which is larger because a run sends every asset it found in one request; zero means DefaultMaxIngestBodyBytes.
@@ -113,15 +145,20 @@ type Config struct {
 	} `mapstructure:"metrics"`
 
 	Database struct {
-		Host         string `mapstructure:"host"`
-		Port         int    `mapstructure:"port"`
-		User         string `mapstructure:"user"`
-		Password     string `mapstructure:"password"`
+		Host     string `mapstructure:"host"`
+		Port     int    `mapstructure:"port"`
+		User     string `mapstructure:"user"`
+		Password string `mapstructure:"password"`
+		// PasswordFile is a file holding the password, read into Password when the config is loaded.
+		PasswordFile string `mapstructure:"password_file"`
 		Name         string `mapstructure:"name"`
 		SSLMode      string `mapstructure:"sslmode"`
 		MaxConns     int    `mapstructure:"max_conns"`
 		IdleConns    int    `mapstructure:"idle_conns"`
 		ConnLifetime int    `mapstructure:"conn_lifetime"`
+		// DirectHost and DirectPort reach the database itself when host is a connection pooler, for the connections that hold a lock or listen for as long as they are open: a pooler that hands each transaction any connection can do neither. Empty uses host and port (MARMOT_DATABASE_DIRECT_HOST, MARMOT_DATABASE_DIRECT_PORT).
+		DirectHost string `mapstructure:"direct_host"`
+		DirectPort int    `mapstructure:"direct_port"`
 	} `mapstructure:"database"`
 
 	Logging struct {
@@ -144,11 +181,26 @@ type Config struct {
 		Slack       *OAuthProviderConfig `mapstructure:"slack"`
 		Auth0       *OAuthProviderConfig `mapstructure:"auth0"`
 		Anonymous   AnonymousAuthConfig  `mapstructure:"anonymous"`
-		DCR         struct {
+		// SetupLink has the first administrator's password set through a one-time link from `marmot setup-link`. Unset does so for a new database and leaves an older one as it is, true also takes the known password of an older one away, and false gives a new one the known password.
+		SetupLink *bool `mapstructure:"setup_link"`
+		// SetupLinkCommand is what people are told to run for a link, as only whoever starts Marmot knows how to reach its command.
+		SetupLinkCommand string `mapstructure:"setup_link_command"`
+		// AdminPasswordFile holds the first administrator's password. It counts only while the first administrator still has the documented one, or has none and nobody else is an administrator.
+		AdminPasswordFile string `mapstructure:"admin_password_file"`
+		// AdminPassword is that password itself, for an environment variable. Nothing may print, log or return it.
+		AdminPassword string `mapstructure:"admin_password"`
+		// FirstVisitorSetup lets whoever opens a new Marmot in its first minutes choose the first administrator's password. Use the method of this name, which knows when it does not apply.
+		FirstVisitorSetup bool `mapstructure:"first_visitor_setup"`
+		DCR               struct {
 			// AllowedRedirectHosts permits https redirect URIs on these hosts; empty keeps DCR loopback-only.
 			AllowedRedirectHosts []string `mapstructure:"allowed_redirect_hosts"`
 		} `mapstructure:"dcr"`
 	} `mapstructure:"auth"`
+
+	Docker struct {
+		// Endpoint is a Docker that Marmot catalogs by itself, normally `marmot docker-proxy` beside it, which holds the socket so that Marmot does not.
+		Endpoint string `mapstructure:"endpoint"`
+	} `mapstructure:"docker"`
 
 	OpenLineage struct {
 		Auth struct {
@@ -224,6 +276,11 @@ type Config struct {
 		AllowedFilePaths []string `mapstructure:"allowed_file_paths"`
 		// Community configures plugins published by anyone, which Marmot runs sandboxed and only once an administrator approves them.
 		Community CommunityPluginsConfig `mapstructure:"community"`
+		// LocalRunner is the child process Marmot starts to run plugin tools once a pipeline has any switched on. The server never runs a tool itself.
+		LocalRunner struct {
+			// Enabled allows Marmot to start it. Turn it off to run tools only on runners of your own (`marmot ingest --serve --allow-tools`). Defaults to true (MARMOT_PLUGINS_LOCAL_RUNNER_ENABLED).
+			Enabled bool `mapstructure:"enabled"`
+		} `mapstructure:"local_runner"`
 	} `mapstructure:"plugins"`
 
 	// WorkloadIdentity makes Marmot an OIDC issuer for its own workloads, so
@@ -276,6 +333,18 @@ type Config struct {
 			ApprovalKeyURI string `mapstructure:"approval_key_uri"`
 		} `mapstructure:"serve"`
 	} `mapstructure:"query"`
+
+	// Models are the language models set here rather than in the console, where they are read-only.
+	Models ModelsConfig `mapstructure:"models"`
+
+	// Agents are the agents Marmot runs.
+	Agents AgentsConfig `mapstructure:"agents"`
+
+	// Knowledge is how Marmot keeps what a company knows.
+	Knowledge KnowledgeConfig `mapstructure:"knowledge"`
+
+	// Chat is asking Marmot from chat, and the bots set here rather than in the console, where they are read-only.
+	Chat ChatConfig `mapstructure:"chat"`
 }
 
 type BannerConfig struct {
@@ -305,6 +374,9 @@ var (
 	config *Config
 	once   sync.Once
 )
+
+// Quiet keeps Load from saying that there is no config file, for a command whose output is read by someone.
+var Quiet bool
 
 // Load initializes and loads the config
 func Load(configPath string) (*Config, error) {
@@ -339,7 +411,9 @@ func loadConfig(configPath string) error {
 		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
 			return fmt.Errorf("failed to read config file: %w", err)
 		}
-		fmt.Printf("No config file found, using defaults and environment variables\n")
+		if !Quiet {
+			fmt.Printf("No config file found, using defaults and environment variables\n")
+		}
 	}
 
 	// Set up environment variables
@@ -466,12 +540,20 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.anonymous.enabled")
 	v.BindEnv("auth.anonymous.role")
 
+	v.BindEnv("auth.setup_link")
+	v.BindEnv("auth.setup_link_command")
+	v.BindEnv("auth.admin_password_file")
+	v.BindEnv("auth.admin_password")
+	v.BindEnv("auth.first_visitor_setup")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
+
+	v.BindEnv("docker.endpoint")
 
 	v.BindEnv("openlineage.auth.enabled")
 
 	v.BindEnv("server.root_url")
 	v.BindEnv("server.encryption_key")
+	v.BindEnv("server.encryption_key_file")
 	v.BindEnv("server.allow_unencrypted")
 	v.BindEnv("server.tls.cert_path")
 	v.BindEnv("server.tls.key_path")
@@ -539,17 +621,115 @@ func loadConfig(configPath string) error {
 
 	v.BindEnv("plugins.allowed_file_paths")
 	v.BindEnv("plugins.preinstall")
+	v.BindEnv("plugins.local_runner.enabled")
+	v.BindEnv("database.password")
+	v.BindEnv("database.password_file")
+	v.BindEnv("database.direct_host")
+	v.BindEnv("database.direct_port")
+
+	bindModelsEnv(v)
+	bindChatEnv(v)
+	for name := range agentSettings {
+		_ = v.BindEnv(name)
+	}
+	for name := range knowledgeSettings {
+		_ = v.BindEnv(name)
+	}
 
 	// Set defaults
 	setDefaults(v)
+
+	if err := checkModelsShape(v); err != nil {
+		return err
+	}
+	if err := checkChatShape(v); err != nil {
+		return err
+	}
+
+	// Checked here because the errors of Unmarshal repeat the value. YAML reads 0123 or 1e5 as a number, which is not what the person would type to sign in.
+	if password := v.Get("auth.admin_password"); password != nil {
+		if _, ok := password.(string); !ok {
+			return errors.New("auth.admin_password is not text: put quotes around it")
+		}
+	}
 
 	// Initialize config struct
 	config = &Config{}
 	if err := v.Unmarshal(config); err != nil {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
+	// An empty one would leave people without the way in.
+	host, _ := os.Hostname()
+	config.Auth.SetupLinkCommand = cmp.Or(config.Auth.SetupLinkCommand, setupLinkCommand("/.dockerenv", host))
+	// An empty value reads as false, and nobody should get a known password for having left it empty.
+	if v.GetString("auth.setup_link") == "" {
+		config.Auth.SetupLink = nil
+	}
+	// As a password file is read, since a Secret or a script often adds a line break.
+	config.Auth.AdminPassword = strings.TrimRight(config.Auth.AdminPassword, "\r\n")
 
-	return validate(config)
+	if err := validate(config); err != nil {
+		return err
+	}
+	if err := config.readPasswordFile(); err != nil {
+		return err
+	}
+	if err := config.Knowledge.check(); err != nil {
+		return err
+	}
+	return config.Agents.check()
+}
+
+// readPasswordFile sets the database password from database.password_file. Without the setting it does nothing.
+func (c *Config) readPasswordFile() error {
+	path := c.Database.PasswordFile
+	if path == "" {
+		return nil
+	}
+	password, err := crypto.ReadSecretFile(path)
+	if err != nil {
+		return fmt.Errorf("database.password_file: %w", err)
+	}
+	if password == "" {
+		return fmt.Errorf("database.password_file: the file %s is empty: put the database's password in it", path)
+	}
+	c.Database.Password = password
+	return nil
+}
+
+// SecretFiles are the files holding the server's own secrets, which no plugin may be pointed at.
+func (c *Config) SecretFiles() []string {
+	var files []string
+	named := []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile}
+	for _, m := range append([]ModelConfig{c.Models.ModelConfig}, c.Models.Connections...) {
+		named = append(named, m.APIKeyPath, m.IdentityTokenPath)
+	}
+	for _, b := range append([]ChatBotConfig{c.Chat.ChatBotConfig}, c.Chat.Connections...) {
+		named = append(named, b.BotTokenPath, b.AppTokenPath)
+	}
+	if c.Server.TLS != nil {
+		named = append(named, c.Server.TLS.KeyPath)
+	}
+	var clients []*TLSConfig
+	if c.Search.Elasticsearch != nil {
+		clients = append(clients, c.Search.Elasticsearch.TLS)
+	}
+	for _, p := range []*OAuthProviderConfig{c.Auth.Google, c.Auth.GenericOIDC, c.Auth.GitHub, c.Auth.GitLab, c.Auth.Keycloak, c.Auth.Okta, c.Auth.Slack, c.Auth.Auth0} {
+		if p != nil {
+			clients = append(clients, p.TLS)
+		}
+	}
+	for _, t := range clients {
+		if t != nil {
+			named = append(named, t.KeyPath)
+		}
+	}
+	for _, file := range named {
+		if file = strings.TrimSpace(file); file != "" {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 // CommunityPluginsConfig configures community plugins.
@@ -657,7 +837,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("database.host", "localhost")
 	v.SetDefault("database.port", 5432)
 	v.SetDefault("database.user", "postgres")
-	v.SetDefault("database.password", "postgres")
+	// Without the default, a password beside a password file was set by someone.
+	if v.GetString("database.password_file") == "" {
+		v.SetDefault("database.password", "postgres")
+	}
 	v.SetDefault("database.name", "marmot")
 	v.SetDefault("database.sslmode", "disable")
 	v.SetDefault("database.max_conns", 50)
@@ -668,6 +851,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.totp.required", false)
 	v.SetDefault("auth.totp.issuer", "Marmot")
 	v.SetDefault("auth.anonymous.role", "user")
+	v.SetDefault("auth.first_visitor_setup", true)
 
 	// OpenLineage defaults
 	v.SetDefault("openlineage.auth.enabled", true)
@@ -782,10 +966,21 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("pipelines.lease_expiry", 300)
 	v.SetDefault("pipelines.claim_expiry", 30)
 
+	// Local runner defaults
+	v.SetDefault("plugins.local_runner.enabled", true)
+
 	// Data query defaults
 	v.SetDefault("workload_identity.issuer", "")
 	v.SetDefault("workload_identity.pipeline_subject", "name")
 	v.SetDefault("workload_identity.allow_unencrypted_key", false)
+	v.SetDefault("chat.enabled", true)
+	for name, value := range agentSettings {
+		v.SetDefault(name, value)
+	}
+	for name, value := range knowledgeSettings {
+		v.SetDefault(name, value)
+	}
+
 	v.SetDefault("query.enabled", true)
 	v.SetDefault("query.query_timeout", 60)
 	v.SetDefault("query.max_rows_default", 1000)
@@ -815,10 +1010,26 @@ func setDefaults(v *viper.Viper) {
 
 // BuildDSN builds a PostgreSQL connection string from config, escaping the user, password and database name so characters such as @, /, :, ? and # survive
 func (c *Config) BuildDSN() string {
+	return c.dsn(c.Database.Host, c.Database.Port)
+}
+
+// BuildDirectDSN is BuildDSN for a connection that must reach the database itself rather than a pooler: it uses database.direct_host and database.direct_port where they are set.
+func (c *Config) BuildDirectDSN() string {
+	host, port := c.Database.Host, c.Database.Port
+	if c.Database.DirectHost != "" {
+		host = c.Database.DirectHost
+	}
+	if c.Database.DirectPort != 0 {
+		port = c.Database.DirectPort
+	}
+	return c.dsn(host, port)
+}
+
+func (c *Config) dsn(host string, port int) string {
 	u := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(c.Database.User, c.Database.Password),
-		Host:     net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Host:     net.JoinHostPort(host, strconv.Itoa(port)),
 		Path:     "/" + c.Database.Name,
 		RawQuery: url.Values{"sslmode": {c.Database.SSLMode}}.Encode(),
 	}
@@ -829,7 +1040,13 @@ func validate(cfg *Config) error {
 	if cfg.Auth.TOTP.Required && !cfg.Auth.TOTP.Enabled {
 		return fmt.Errorf("auth.totp.required requires auth.totp.enabled")
 	}
-	if cfg.Auth.TOTP.Required && cfg.Server.EncryptionKey == "" {
+	if cfg.Server.EncryptionKey != "" && cfg.Server.EncryptionKeyFile != "" {
+		return fmt.Errorf("server.encryption_key and server.encryption_key_file are both set: keep the one that holds the key this Marmot already uses and remove the other")
+	}
+	if cfg.Auth.AdminPassword != "" && cfg.Auth.AdminPasswordFile != "" {
+		return errors.New("auth.admin_password (MARMOT_AUTH_ADMIN_PASSWORD) and auth.admin_password_file are both set: keep one of them")
+	}
+	if cfg.Auth.TOTP.Required && cfg.Server.EncryptionKey == "" && cfg.Server.EncryptionKeyFile == "" {
 		return fmt.Errorf("auth.totp.required requires server.encryption_key")
 	}
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
@@ -849,8 +1066,15 @@ func validate(cfg *Config) error {
 		return fmt.Errorf("invalid server.ingest_body_timeout: %d", cfg.Server.IngestBodyTimeout)
 	}
 
+	if cfg.Database.Password != "" && cfg.Database.PasswordFile != "" {
+		return fmt.Errorf("database.password and database.password_file are both set: keep one and remove the other")
+	}
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
 		return fmt.Errorf("invalid database port: %d", cfg.Database.Port)
+	}
+
+	if cfg.Database.DirectPort < 0 || cfg.Database.DirectPort > 65535 {
+		return fmt.Errorf("invalid database.direct_port: %d", cfg.Database.DirectPort)
 	}
 
 	validLevels := map[string]bool{

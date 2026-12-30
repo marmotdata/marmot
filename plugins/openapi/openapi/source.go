@@ -22,7 +22,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "openapi",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "OpenAPI",
 		Description:   "Discover OpenAPI v3 specifications",
 		Icon:          "openapi",
@@ -158,9 +158,6 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document], config *Config) pluginsdk.Asset {
 	serviceName := spec.Model.Info.Title
 	description := spec.Model.Info.Description
-	if description == "" {
-		description = fmt.Sprintf("OpenAPI service: %s", serviceName)
-	}
 
 	mrnValue := s.serviceMRN(spec)
 	openapiVersion := spec.Model.Version
@@ -168,7 +165,9 @@ func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document],
 	var servers []string
 	if spec.Model.Servers != nil {
 		for _, server := range spec.Model.Servers {
-			servers = append(servers, server.URL)
+			if address := cleanAddress(server.URL, true); address != "" {
+				servers = append(servers, address)
+			}
 		}
 	}
 
@@ -227,7 +226,7 @@ func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document],
 		MRN:           &mrnValue,
 		Type:          typeService,
 		Providers:     []string{openapiProvider},
-		Description:   &description,
+		Description:   written(description),
 		Metadata:      metadata,
 		Tags:          processedTags,
 		Sources:       []pluginsdk.AssetSource{},
@@ -315,7 +314,7 @@ func (s *Source) createEndpointAssets(spec *libopenapi.DocumentModel[v3.Document
 				ParentMRN:     &parentMrn,
 				Type:          typeEndpoint,
 				Providers:     []string{openapiProvider},
-				Description:   &description,
+				Description:   written(description),
 				Metadata:      metadata,
 				Tags:          processedTags,
 				Sources:       []pluginsdk.AssetSource{},
@@ -331,12 +330,12 @@ func (s *Source) createEndpointAssets(spec *libopenapi.DocumentModel[v3.Document
 
 func addUniqueAsset(assets *[]pluginsdk.Asset, newAsset pluginsdk.Asset, seen map[string]bool) {
 	if newAsset.MRN == nil {
-		log.Warn().Interface("asset", newAsset).Msg("Asset has no MRN, skipping")
+		log.Warn().Str("type", newAsset.Type).Msg("Asset has no MRN, skipping")
 		return
 	}
 
 	if _, exists := seen[*newAsset.MRN]; exists {
-		log.Warn().Interface("asset", newAsset).Msg("Asset already exists, skipping")
+		log.Warn().Str("mrn", *newAsset.MRN).Msg("Asset already exists, skipping")
 		return
 	}
 
@@ -366,4 +365,12 @@ func isJSON(path string) bool {
 func isYAML(path string) bool {
 	ext := filepath.Ext(path)
 	return ext == ".yaml" || ext == ".yml"
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

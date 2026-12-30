@@ -334,7 +334,7 @@ func (s *Source) subscriptionAsset(sub subscriptionInfo) pluginsdk.Asset {
 	}
 
 	if sub.PushEndpoint != "" {
-		metadata["push_endpoint"] = sub.PushEndpoint
+		metadata["push_endpoint"] = cleanAddress(sub.PushEndpoint, true)
 	}
 	if sub.BigQueryTable != "" {
 		metadata["bigquery_table"] = sub.BigQueryTable

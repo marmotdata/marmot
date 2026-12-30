@@ -81,10 +81,10 @@ func TestToolScope(t *testing.T) {
 		{toolCreateTopic, map[string]any{"category": "runbooks", "title": "t", "text": "x"}, codes.PermissionDenied},
 		{toolCreateTopic, map[string]any{"category": "nope", "title": "t", "text": "x"}, codes.NotFound},
 		{toolReplyToTopic, map[string]any{"topic_id": int64(11), "text": "x"}, codes.PermissionDenied},
-		{toolReplyToTopic, map[string]any{"topic_id": int64(17), "text": "x"}, codes.PermissionDenied},
-		{toolReplyToTopic, map[string]any{"topic_id": int64(16), "text": "x"}, codes.PermissionDenied},
+		{toolReplyToTopic, map[string]any{"topic_id": int64(17), "text": "x"}, codes.NotFound},
+		{toolReplyToTopic, map[string]any{"topic_id": int64(16), "text": "x"}, codes.NotFound},
 		{toolReplyToTopic, map[string]any{"topic_id": int64(999), "text": "x"}, codes.NotFound},
-		{toolSetTopicTags, map[string]any{"topic_id": int64(15), "tags": "x"}, codes.PermissionDenied},
+		{toolSetTopicTags, map[string]any{"topic_id": int64(15), "tags": "x"}, codes.NotFound},
 		{toolSetTopicTags, map[string]any{"topic_id": int64(10), "tags": "a,b,c,d,e,f,g,h,i,j,k"}, codes.InvalidArgument},
 	} {
 		_, err := s.PlanTool(ctx, cfg, toolReq(c.tool, c.params))

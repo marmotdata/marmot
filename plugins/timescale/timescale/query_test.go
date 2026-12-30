@@ -2,6 +2,7 @@ package timescale
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -143,7 +144,7 @@ func TestQueryPoolsKeepOnePoolPerConfig(t *testing.T) {
 func TestQuery_Integration(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_TIMESCALE_DSN")
 	if dsn == "" {
-		t.Skip("set MARMOT_TEST_TIMESCALE_DSN to run the data query tests against a real TimescaleDB")
+		t.Skip("this test does not run in CI, which has no TimescaleDB server for it; set MARMOT_TEST_TIMESCALE_DSN to run it")
 	}
 
 	ctx := context.Background()
@@ -270,4 +271,84 @@ func TestQuery_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, rows, 5)
 	})
+}
+
+// The statement's result never ends, so a call that reads on after it has its rows runs into the deadline.
+func TestExecuteQueryStopsTheStatement(t *testing.T) {
+	// Any PostgreSQL will do, since running a statement needs nothing of TimescaleDB's own.
+	dsn := os.Getenv("MARMOT_TEST_TIMESCALE_DSN")
+	if dsn == "" {
+		dsn = os.Getenv("MARMOT_TEST_POSTGRES_DSN")
+	}
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_TIMESCALE_DSN or MARMOT_TEST_POSTGRES_DSN to run against a real server")
+	}
+	conn, err := pgx.Connect(context.Background(), dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	cc := conn.Config()
+	raw := pluginsdk.RawConfig{"host": cc.Host, "port": int(cc.Port), "user": cc.User, "password": cc.Password, "query_database": cc.Database, "ssl_mode": "disable"}
+	const endless = `SELECT generate_series(1, 1000000000000) AS marmot_test_limit, repeat('x', 100) AS padding`
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	// More calls than the pool has connections, so one that is never given back would block the last ones.
+	for range 8 {
+		var rows int
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless, MaxRows: 1001}, func(chunk pluginsdk.QueryResultChunk) error {
+			rows += len(chunk.Rows)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Equal(t, 1001, rows)
+	}
+
+	gone := errors.New("the reader went away")
+	err = s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error { return gone })
+	require.ErrorIs(t, err, gone)
+
+	callCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	err = s.ExecuteQuery(callCtx, raw, pluginsdk.QueryRequest{Statement: endless}, func(pluginsdk.QueryResultChunk) error {
+		stop()
+		return nil
+	})
+	require.ErrorIs(t, err, context.Canceled, "a caller's own cancel is still an error")
+
+	require.Eventually(t, func() bool {
+		var running int
+		err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = 'marmot-query' AND state <> 'idle' AND query LIKE '%marmot_test_limit%'`).Scan(&running)
+		return err == nil && running == 0
+	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
+}
+
+// Whoever watches their database sees which statements Marmot started by itself.
+func TestCountingSaysWhoItIs(t *testing.T) {
+	// Any PostgreSQL will do here as well
+	dsn := os.Getenv("MARMOT_TEST_TIMESCALE_DSN")
+	if dsn == "" {
+		dsn = os.Getenv("MARMOT_TEST_POSTGRES_DSN")
+	}
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_TIMESCALE_DSN or MARMOT_TEST_POSTGRES_DSN to run against a real server")
+	}
+	cc, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	raw := pluginsdk.RawConfig{"host": cc.Host, "port": int(cc.Port), "user": cc.User, "password": cc.Password, "query_database": cc.Database, "ssl_mode": "disable"}
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// On the same connection, one after the other
+	for _, c := range [][2]string{{"marmot", "marmot-counting"}, {"user:ada", "marmot-query"}, {"marmot", "marmot-counting"}} {
+		var name any
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: "SELECT current_setting('application_name')", MaxRows: 1, Identity: c[0]}, func(chunk pluginsdk.QueryResultChunk) error {
+			for _, row := range chunk.Rows {
+				name = row[0]
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, c[1], name)
+	}
 }

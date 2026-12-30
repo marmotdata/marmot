@@ -361,6 +361,13 @@ func TestDagsterTools(t *testing.T) {
 		t.Errorf("get_run_logs of %s has no step failure with the op's error: %+v", failed, logs.Events)
 	}
 
+	// Discovery finds the failed run with the exception its op raised.
+	z := harness.UniqueName("e2e-dagster-error")
+	p := c.CreatePipeline(t, z, "dagster", map[string]any{"host": base, "zone": z})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+	harness.RequireSucceeded(t, c.RunPipeline(t, p.ID, 3*time.Minute))
+	harness.AssertRunError(t, c, "mrn://asset/pipeline/dagster@"+z+"/"+job, failed, "Exception: list_files was asked to fail")
+
 	// Re-execute the failed run: a new run whose parent it is, failing again with the same config.
 	again := launched(t, write(t, binary, config, "reexecute_failed", map[string]any{"run_id": failed}))
 	if s := waitRun(t, base, again, finished); s.ParentRunID == nil || *s.ParentRunID != failed || s.Status != "FAILURE" {

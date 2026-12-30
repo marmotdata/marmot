@@ -4,7 +4,7 @@ A chart saved inside a dashboard belongs to that dashboard rather than to a spac
 
 ## Required permissions
 
-Create a personal access token under **Settings > Personal access tokens**, or use a service account token. The token's user needs view access to the projects, spaces and content to catalog: the Viewer project role covers discovery. Tools need more: Interactive Viewer to run charts, Editor to move content and send scheduled deliveries, and Developer to refresh a dbt project and read validation results. Lightdash records each change against the token's user, so the plugin also logs the task run and the person behind it.
+Create a personal access token under **Settings > Personal access tokens**, or use a service account token. The token's user needs view access to the projects, spaces and content to catalog: the Viewer project role covers discovery. Tools need more: Interactive Viewer to run charts, Editor to move content and send scheduled deliveries, and Developer to refresh a dbt project and read validation results. Lightdash records each change against the token's user, so the plugin also logs the task run, chat turn or MCP call and the person behind it.
 
 ## Naming
 

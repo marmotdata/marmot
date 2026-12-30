@@ -5,8 +5,10 @@
 	import { formatDateTime, formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageEdge, LineageNode } from '#lib/lineage/types.ts';
+	import { linkPartName, type LinkPart } from '#lib/lineage/names.ts';
 	import { discoverPathname, type DiscoverPath } from '#lib/mrn.ts';
-	import { assetHref, edgeKind, providerOf } from './graph';
+	import { assetHref, columnsByPair, edgeKind, observedIn, providerOf } from './graph';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
 		id: string;
@@ -19,6 +21,7 @@
 		node,
 		currentName,
 		edges,
+		part,
 		columnEdges = edges,
 		nameOf = (id: string) => id,
 		onClose
@@ -28,6 +31,8 @@
 		currentName: string;
 		/** Stored edges directly between this asset and the current one. */
 		edges: LineageEdge[];
+		/** Which partitions those edges join, when it is not the whole table. */
+		part?: LinkPart;
 		/** Edges whose column mappings to list: those between this asset and the current one, and for a job every edge that names it. */
 		columnEdges?: LineageEdge[];
 		/** Names an asset by its id, to label each mapping with the assets it joins. */
@@ -69,7 +74,7 @@
 	});
 	let about = $derived(asset.user_description || asset.description || '');
 	let pii = $derived((asset.tags ?? []).some((t) => t.toLowerCase() === 'pii'));
-	let otherTags = $derived((asset.tags ?? []).filter((t) => t.toLowerCase() !== 'pii'));
+	let otherTags = $derived(shownTags(asset.tags).filter((t) => t.toLowerCase() !== 'pii'));
 	let typeLabel = $derived(
 		asset.type ? asset.type.charAt(0).toUpperCase() + asset.type.slice(1) : ''
 	);
@@ -79,23 +84,42 @@
 		CONTAINS: m.lineage_rel_contains,
 		PRODUCES: m.lineage_rel_produces,
 		REFERENCES: m.lineage_rel_references,
+		FOREIGN_KEY: m.lineage_rel_foreign_key,
+		DEPLOYS: m.lineage_rel_deploys,
+		EXPOSES: m.lineage_rel_exposes,
+		RUNS: m.lineage_rel_runs,
+		SERVES: m.lineage_rel_serves,
+		WATCHED_BY: m.lineage_rel_watched_by,
+		STORES: m.lineage_rel_stores,
+		DEPLOYED_AS: m.lineage_rel_deployed_as,
+		BUILT_INTO: m.lineage_rel_built_into,
+		LEADS_TO: m.lineage_rel_leads_to,
+		SAME_AS: m.lineage_rel_same_as,
 		AGENT_LOOKUP: m.lineage_rel_looked_up
 	};
 
 	let relationship = $derived(
-		[...new Set(edges.map((e) => edgeKind(e.type)))].map((k) => KIND_LABELS[k]()).join(', ')
+		[
+			...new Set(
+				edges.map((e) =>
+					(KIND_LABELS[(e.type ?? '').toUpperCase()] ?? KIND_LABELS[edgeKind(e.type)])()
+				)
+			)
+		].join(', ')
 	);
 	let origins = $derived(new Set(edges.map((e) => e.origin ?? 'declared')));
 	let recorded = $derived(
 		origins.size === 0
 			? ''
-			: origins.size > 1
-				? m.lineage_origin_both()
-				: origins.has('observed')
-					? m.lineage_origin_observed_word()
-					: m.lineage_origin_declared_word()
+			: origins.has('linked')
+				? m.lineage_origin_linked()
+				: origins.size > 1
+					? m.lineage_origin_both()
+					: origins.has('observed')
+						? m.lineage_origin_observed_word()
+						: m.lineage_origin_declared_word()
 	);
-	let observations = $derived(edges.reduce((s, e) => s + (e.observation_count ?? 0), 0));
+	let observations = $derived(observedIn(edges));
 	let lastSeen = $derived(
 		edges
 			.map((e) => e.last_seen_at ?? '')
@@ -103,21 +127,8 @@
 			.pop() ?? ''
 	);
 	let job = $derived(edges.find((e) => e.job_mrn)?.job_mrn ?? '');
-	// Column mappings, one line per output column, each naming the assets it joins, so they stay readable when the canvas draws the data flowing through a job rather than straight across.
-	// Column mappings grouped by the pair of assets they join, each output column next to the columns it came from, so they stay readable when the canvas draws the data flowing through a job.
-	let columnGroups = $derived(
-		columnEdges
-			.filter((e) => e.column_lineage?.length)
-			.map((e) => ({
-				key: `${e.source}\n${e.target}`,
-				heading: `${nameOf(e.source)} → ${nameOf(e.target)}`,
-				rows: (e.column_lineage ?? []).map((c) => ({
-					to: c.to_column,
-					from: (c.from_columns ?? []).join(', '),
-					how: c.transform ?? ''
-				}))
-			}))
-	);
+	// Each output column stands next to the columns it came from, so the mappings stay readable when the canvas draws the data flowing through a job.
+	let columnGroups = $derived(columnsByPair(columnEdges));
 	let declaredBy = $derived(
 		[...new Set(edges.map((e) => e.declared_by).filter((d): d is string => !!d))].join(', ')
 	);
@@ -221,6 +232,9 @@
 			{#if relationship}
 				<mm-description term={m.lineage_blade_relationship()}>{relationship}</mm-description>
 			{/if}
+			{#if part}
+				<mm-description term={m.lineage_blade_partitions()}>{linkPartName(part)}</mm-description>
+			{/if}
 			{#if recorded}
 				<mm-description term={m.lineage_blade_recorded()}>{recorded}</mm-description>
 			{/if}
@@ -243,9 +257,11 @@
 			<div class="mm-stack" style="--mm-gap: var(--space-4)">
 				{#each columnGroups as group (group.key)}
 					<div class="mm-stack" style="--mm-gap: var(--space-2)">
-						<mm-text variant="caption" tone="secondary">{group.heading}</mm-text>
+						<mm-text variant="caption" tone="secondary">
+							{nameOf(group.source)} → {nameOf(group.target)}
+						</mm-text>
 						<mm-description-list>
-							{#each group.rows as row (row.to)}
+							{#each group.rows as row (row.key)}
 								<mm-description term={row.to} mono>
 									{row.from}{#if row.how}<mm-text variant="caption" tone="secondary">
 											· {row.how.toLowerCase()}

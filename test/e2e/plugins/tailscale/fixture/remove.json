@@ -1,0 +1,93 @@
+[
+  {
+    "nodeId": "nNAS1CNTRL",
+    "id": "1",
+    "name": "nas.tail1a2b3c.ts.net",
+    "hostname": "Media",
+    "os": "linux",
+    "user": "ada@example.com",
+    "tags": [
+      "tag:server"
+    ],
+    "addresses": [
+      "100.64.0.1",
+      "fd7a:115c:a1e0::1"
+    ],
+    "authorized": true,
+    "isExternal": false,
+    "isEphemeral": false,
+    "clientVersion": "1.94.1",
+    "updateAvailable": false,
+    "created": "2026-01-02T03:04:05Z",
+    "expires": "2099-01-01T00:00:00Z",
+    "keyExpiryDisabled": true,
+    "connectedToControl": true,
+    "blocksIncomingConnections": false,
+    "sshEnabled": true,
+    "tailnetLockError": "",
+    "advertisedRoutes": [
+      "192.0.2.0/24",
+      "0.0.0.0/0",
+      "::/0",
+      "198.51.100.0/24"
+    ],
+    "enabledRoutes": [
+      "192.0.2.0/24",
+      "0.0.0.0/0",
+      "::/0"
+    ],
+    "machineKey": "mkey:MARMOT_CANARY_7f3a91",
+    "nodeKey": "nodekey:MARMOT_CANARY_7f3a91",
+    "tailnetLockKey": "tlpub:MARMOT_CANARY_7f3a91",
+    "postureIdentity": {
+      "serialNumbers": [
+        "MARMOT_CANARY_7f3a91"
+      ]
+    },
+    "clientConnectivity": {
+      "endpoints": [
+        "MARMOT_CANARY_7f3a91:41641"
+      ]
+    }
+  },
+  {
+    "nodeId": "nPHONE1CNTRL",
+    "id": "1",
+    "name": "phone.tail1a2b3c.ts.net",
+    "hostname": "localhost",
+    "os": "iOS",
+    "user": "ada@example.com",
+    "tags": [],
+    "addresses": [
+      "100.64.0.2"
+    ],
+    "authorized": true,
+    "isExternal": false,
+    "isEphemeral": false,
+    "clientVersion": "1.94.1",
+    "updateAvailable": true,
+    "created": "2026-01-02T03:04:05Z",
+    "expires": "2020-01-01T00:00:00Z",
+    "keyExpiryDisabled": false,
+    "connectedToControl": false,
+    "blocksIncomingConnections": false,
+    "sshEnabled": false,
+    "tailnetLockError": "",
+    "advertisedRoutes": [],
+    "enabledRoutes": [],
+    "machineKey": "mkey:MARMOT_CANARY_7f3a91",
+    "nodeKey": "nodekey:MARMOT_CANARY_7f3a91",
+    "tailnetLockKey": "tlpub:MARMOT_CANARY_7f3a91",
+    "postureIdentity": {
+      "serialNumbers": [
+        "MARMOT_CANARY_7f3a91"
+      ]
+    },
+    "clientConnectivity": {
+      "endpoints": [
+        "MARMOT_CANARY_7f3a91:41641"
+      ]
+    },
+    "lastSeen": "2020-01-01T00:00:00Z"
+  }
+]

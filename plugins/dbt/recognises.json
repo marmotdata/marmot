@@ -1,0 +1,4 @@
+{
+  "plugin": "dbt",
+  "files": ["dbt_project.yml"]
+}

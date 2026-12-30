@@ -34,11 +34,23 @@ type LineageEdge struct {
 	// last seen at
 	LastSeenAt string `json:"last_seen_at,omitempty"`
 
+	// LinkedPartitionMRNs names the partitions linked, where they are up to six and not the whole table.
+	LinkedPartitionMrns []string `json:"linked_partition_mrns"`
+
+	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
+	LinkedPartitions int64 `json:"linked_partitions,omitempty"`
+
 	// observation count
 	ObservationCount int64 `json:"observation_count,omitempty"`
 
 	// origin
 	Origin string `json:"origin,omitempty"`
+
+	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
+	Partition string `json:"partition,omitempty"`
+
+	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
+	PartitionLinks int64 `json:"partition_links,omitempty"`
 
 	// source
 	Source string `json:"source,omitempty"`

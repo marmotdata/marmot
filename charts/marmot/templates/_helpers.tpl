@@ -34,7 +34,7 @@ Create chart name and version as used by the chart label.
 Common labels
 */}}
 {{- define "marmot.labels" -}}
-helm.sh/chart: {{ include "marmot.chart" . }}
+helm.sh/chart: {{ include "marmot.chart" . | quote }}
 {{ include "marmot.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
@@ -46,8 +46,8 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 Selector labels
 */}}
 {{- define "marmot.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "marmot.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "marmot.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end }}
 
 {{/*
@@ -58,6 +58,17 @@ Create the name of the service account to use
 {{- default (include "marmot.fullname" .) .Values.serviceAccount.name }}
 {{- else }}
 {{- default "default" .Values.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{/*
+Whether the ServiceAccount in the cluster is one that charts 1.5.0 to 1.8.0 created as a Helm hook for this release. Helm does not count a hook as part of the release, so it refuses both to create the account again and to take it over. It is left as it is: replacing it would end the access of the pods that run as it.
+*/}}
+{{- define "marmot.serviceAccountFromHook" -}}
+{{- with lookup "v1" "ServiceAccount" .Release.Namespace (include "marmot.serviceAccountName" .) }}
+{{- $labels := .metadata.labels | default dict }}
+{{- $annotations := .metadata.annotations | default dict }}
+{{- if and (hasKey $annotations "helm.sh/hook") (eq (get $labels "app.kubernetes.io/instance") $.Release.Name) (not (hasKey $annotations "meta.helm.sh/release-name")) }}true{{- end }}
 {{- end }}
 {{- end }}
 
@@ -126,4 +137,98 @@ Name of the plugin cache claim.
 {{- else }}
 {{- printf "%s-plugins" (include "marmot.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
+{{- end }}
+
+{{/*
+Whether Marmot may start its local runner, which runs plugin tools. On unless config.plugins.local_runner.enabled is false, as in the server.
+*/}}
+{{- define "marmot.localRunnerEnabled" -}}
+{{- $runner := (.Values.config.plugins | default dict).local_runner | default dict }}
+{{- if ne (toString (get $runner "enabled")) "false" }}true{{- end }}
+{{- end }}
+
+{{/*
+Whether pods need an address the others can reach: to pass on queries for plugins connected to them, or tools to the one pod that runs the local runner.
+*/}}
+{{- define "marmot.replicaAddress" -}}
+{{- if or (include "marmot.serveEnabled" .) (and (include "marmot.multiReplica" .) (include "marmot.localRunnerEnabled" .)) }}true{{- end }}
+{{- end }}
+
+{{/*
+The Role rules each tool of the Kubernetes plugin needs, from the API calls it makes in plugins/kubernetes. A plan is a dry run of the same patch, so it needs patch too. cordon and uncordon are left out because nodes are cluster scoped, and Marmot's own ServiceAccount never gets cluster-wide write access.
+*/}}
+{{- define "marmot.kubernetesToolRules" -}}
+scale:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["list"]
+rollout_restart:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "patch"]
+rollout_undo:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["list"]
+{{- range list "suspend_cronjob" "resume_cronjob" }}
+{{ . }}:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "patch"]
+{{- end }}
+workload_status:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+pod_logs:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get"]
+recent_events:
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  # the object the events are about, read only when the pipeline sets tools.selector
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get"]
+{{- range $tool, $verbs := dict "reconcile" (list "get" "patch") "suspend" (list "get" "patch") "resume" (list "get" "patch") "flux_status" (list "get") "flux_list" (list "list") }}
+{{ $tool }}:
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories", "ocirepositories", "helmrepositories", "helmcharts", "buckets"]
+    verbs: {{ toJson $verbs }}
+  - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+    resources: ["kustomizations"]
+    verbs: {{ toJson $verbs }}
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
+    verbs: {{ toJson $verbs }}
+  {{- if eq $tool "flux_status" }}
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The command that prints the link for the first password, as people run it
+*/}}
+{{- define "marmot.setupLinkCommand" -}}
+kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "marmot.fullname" . }} -- marmot setup-link --config /etc/marmot/config.yaml
 {{- end }}

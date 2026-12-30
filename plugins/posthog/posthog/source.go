@@ -58,7 +58,7 @@ type Config struct {
 
 	PageSize int `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Items asked for per page when listing." default:"100" validate:"omitempty,min=1,max=1000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

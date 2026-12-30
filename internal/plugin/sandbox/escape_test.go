@@ -38,7 +38,6 @@ type outcome struct {
 
 var (
 	fixtureOnce sync.Once
-	fixtureDir  string
 	fixtureErr  error
 )
 

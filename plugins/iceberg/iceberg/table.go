@@ -3,6 +3,7 @@ package iceberg
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"iter"
 	"strconv"
@@ -30,13 +31,21 @@ func (s *Source) discoverTables(ctx context.Context, namespaces map[string]iceta
 		for ident, err := range s.cat.ListTables(ctx, ns) {
 			if err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Error listing tables")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "Table", "tables of some namespaces"))
 				break
 			}
 
 			tbl, err := s.cat.LoadTable(ctx, ident)
+			if errors.Is(err, catalog.ErrNoSuchTable) {
+				// Dropped since the list was read.
+				continue
+			}
 			if err != nil {
 				tableName := catalog.ObjectNameFromIdent(ident)
-				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table")
+				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table, cataloguing its name only")
+				a := s.listedAsset("Table", ident)
+				assets = append(assets, a)
+				s.unloaded = append(s.unloaded, *a.MRN)
 				continue
 			}
 
@@ -64,13 +73,21 @@ func (s *Source) discoverViews(ctx context.Context, namespaces map[string]icetab
 		for ident, err := range vc.ListViews(ctx, ns) {
 			if err != nil {
 				log.Warn().Err(err).Str("namespace", nsPath).Msg("Error listing views")
+				s.notRead = append(s.notRead, s.notListedIn(ns, "View", "views of some namespaces"))
 				break
 			}
 
 			v, err := vc.LoadView(ctx, ident)
+			if errors.Is(err, catalog.ErrNoSuchView) {
+				// Dropped since the list was read.
+				continue
+			}
 			if err != nil {
 				viewName := catalog.ObjectNameFromIdent(ident)
-				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view")
+				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view, cataloguing its name only")
+				a := s.listedAsset("View", ident)
+				assets = append(assets, a)
+				s.notRead = append(s.notRead, pluginsdk.NotRead{Under: *a.MRN, Reason: "Some views could not be loaded, so the links they had stay as they were."})
 				continue
 			}
 
@@ -97,7 +114,7 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 	// both read this.
 	metadata["namespace"] = namespacePath(ident)
 	metadata["table_uuid"] = meta.TableUUID().String()
-	metadata["location"] = meta.Location()
+	metadata["location"] = addressName(meta.Location())
 	metadata["format_version"] = meta.FormatVersion()
 	metadata["last_updated_ms"] = meta.LastUpdatedMillis()
 
@@ -138,7 +155,9 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 			description = &desc
 			continue
 		}
-		metadata["property."+k] = v
+		if clean := cleanAddressesIn(v); clean != "" || v == "" {
+			metadata["property."+k] = clean
+		}
 	}
 
 	mrnValue, previous := s.assetMRN("Table", ident)
@@ -170,7 +189,7 @@ func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) plugin
 
 	metadata["namespace"] = namespacePath(ident)
 	metadata["view_uuid"] = meta.ViewUUID().String()
-	metadata["location"] = meta.Location()
+	metadata["location"] = addressName(meta.Location())
 	metadata["format_version"] = meta.FormatVersion()
 
 	var schemaMap map[string]string
@@ -198,7 +217,9 @@ func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) plugin
 			description = &desc
 			continue
 		}
-		metadata["property."+k] = v
+		if clean := cleanAddressesIn(v); clean != "" || v == "" {
+			metadata["property."+k] = clean
+		}
 	}
 
 	mrnValue, previous := s.assetMRN("View", ident)

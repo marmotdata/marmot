@@ -40,7 +40,9 @@ class Role(BaseModel):
     )
     permissions: list[RolePermission] | None = None
     updated_at: StrictStr | None = None
-    user_count: StrictInt | None = None
+    user_count: StrictInt | None = Field(
+        default=None, description="UserCount is how many people and service accounts hold the role."
+    )
     __properties: ClassVar[list[str]] = [
         "created_at",
         "deleted_at",

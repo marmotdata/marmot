@@ -497,19 +497,27 @@ func TestDiscover_FollowsSearchPaginationToTheEnd(t *testing.T) {
 	assert.Equal(t, 3, f.countRequests("/api/search?"), "two full pages and the empty one that ends the listing")
 }
 
-func TestDiscover_SurvivesADashboardThatCannotBeRead(t *testing.T) {
-	f := seeded().broken("ops-home")
-
-	result := discover(t, f, nil)
-
-	assert.Nil(t, findAsset(result, "Dashboard", "Ops home"))
-	assert.NotNil(t, findAsset(result, "Dashboard", "Sales/Orders overview"))
+// A dashboard Grafana lists but doesn't hand over is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfADashboardThatCannotBeRead(t *testing.T) {
+	seededIDs := map[string]string{"ops-home": "Ops home", "orders-overview": "Sales/Orders overview"}
+	for uid, name := range seededIDs {
+		result := discover(t, seeded().broken(uid), nil)
+		for _, n := range seededIDs {
+			require.NotNil(t, findAsset(result, "Dashboard", n), n)
+		}
+		assert.Empty(t, findAsset(result, "Dashboard", name).Metadata)
+	}
 }
 
 func TestDiscover_SurvivesDataSourcesTheTokenMayNotList(t *testing.T) {
 	f := seeded().withoutDatasourceAccess()
 
 	result := discover(t, f, nil)
+
+	require.Len(t, result.NotRead, 1, "data sources that could not be listed are not gone")
+	assert.Equal(t, "DataSource", result.NotRead[0].Type)
+	assert.Empty(t, discover(t, seeded().withoutDatasourceAccess(), pluginsdk.RawConfig{"include_datasources": false}).NotRead, "nobody asked for them")
+	assert.Empty(t, discover(t, seeded(), nil).NotRead)
 
 	assert.Nil(t, findAsset(result, "DataSource", "Shop"))
 	chart := findAsset(result, "Chart", "Sales/Orders overview/Revenue")

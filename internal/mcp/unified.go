@@ -6,20 +6,28 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/learned"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,11 +43,12 @@ const (
 	kindTerm        = "term"
 	kindDataProduct = "data_product"
 	kindTeam        = "team"
+	kindAgent       = "agent"
 )
 
 type SearchInput struct {
 	Query     string   `json:"query,omitempty" jsonschema:"Words to look for, such as 'mrr', 'refund policy' or 'orders table'"`
-	Kinds     []string `json:"kinds,omitempty" jsonschema:"Only these kinds: asset, knowledge, term, data_product or team. Default all"`
+	Kinds     []string `json:"kinds,omitempty" jsonschema:"Only these kinds: asset, knowledge, term, data_product, team or agent. Default all"`
 	Types     []string `json:"types,omitempty" jsonschema:"Only assets of these types, such as Table, Topic, Dashboard, Policy or Runbook"`
 	Providers []string `json:"providers,omitempty" jsonschema:"Only assets from these providers, such as PostgreSQL, Kafka or BigQuery"`
 	Tags      []string `json:"tags,omitempty" jsonschema:"Only assets carrying these tags, such as pii"`
@@ -59,16 +68,25 @@ type SearchHit struct {
 	Owners    []string `json:"owners"`
 	UpdatedAt string   `json:"updated_at,omitempty"`
 	Stale     bool     `json:"stale,omitempty"`
-	Flags     []string `json:"flags,omitempty"`
+	// Partitions is how many partitions a partitioned table is split into, which a search lists only when asked for one by name.
+	Partitions int `json:"partitions,omitempty"`
+	// Span is what the column of a table that says what period a row is about runs from and to, in a few words.
+	Span string `json:"span,omitempty"`
+	// Replaced says which table people said to use in its place.
+	Replaced string   `json:"replaced,omitempty"`
+	Flags    []string `json:"flags,omitempty"`
 }
 
 type SearchOutput struct {
 	Results []SearchHit `json:"results"`
 	// Total counts every match when Marmot can count them cheaply; word searches aren't counted, so there it is how many were seen and HasMore says whether there are more.
-	Total      int            `json:"total"`
-	HasMore    bool           `json:"has_more"`
-	Counts     map[string]int `json:"counts,omitempty"`
-	NextCursor string         `json:"next_cursor,omitempty"`
+	Total   int            `json:"total"`
+	HasMore bool           `json:"has_more"`
+	Counts  map[string]int `json:"counts,omitempty"`
+	// documents is for Note, which says it in words.
+	documents  search.DocumentsSearched
+	incomplete bool
+	NextCursor string `json:"next_cursor,omitempty"`
 	// DiscoverURL opens the whole list in Discover, given when there are more results than shown.
 	DiscoverURL string `json:"discover_url,omitempty"`
 	// Note and Next carry the guidance the Markdown answer gives, for clients that show the model only this structured result.
@@ -79,9 +97,14 @@ type SearchOutput struct {
 type FetchInput struct {
 	ID      string   `json:"id,omitempty" jsonschema:"What to read: an id from search, an MRN, a Marmot URL or an exact name"`
 	IDs     []string `json:"ids,omitempty" jsonschema:"Up to 10 ids to read at once, instead of id"`
-	Section string   `json:"section,omitempty" jsonschema:"For a knowledge entry: read only the write-up section with this heading"`
-	Offset  int      `json:"offset,omitempty" jsonschema:"For a knowledge entry: character offset into the write-up, from a previous answer"`
+	Section string   `json:"section,omitempty" jsonschema:"Read only the section with this heading of a write-up, documentation page or source text"`
+	Offset  int      `json:"offset,omitempty" jsonschema:"Where to read on in a long text, from a previous answer"`
+	// room is what each item of a batch may take, when that is less than all of it
+	room int
 }
+
+// noOwnerFlag marks a search result whose card names nobody to ask.
+const noOwnerFlag = "no owner to ask"
 
 // FetchedItem follows the shape ChatGPT's fetch contract names: id, title, text, url and metadata.
 type FetchedItem struct {
@@ -100,7 +123,7 @@ type FetchOutput struct {
 
 type GetLineageInput struct {
 	ID        string `json:"id" jsonschema:"The asset's MRN, ID or exact name"`
-	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what depends on it) or both. Default both"`
+	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what it feeds) or both. Default both"`
 	Depth     int    `json:"depth,omitempty" jsonschema:"Hops to follow, 1 to 10. Default 3"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Most assets to return, 1 to 200. Default 60, nearest first"`
 }
@@ -111,8 +134,11 @@ type LineageNodeOut struct {
 	Type          string `json:"type"`
 	Direction     string `json:"direction"`
 	Hops          int    `json:"hops"`
+	Flow          bool   `json:"flow" jsonschema:"True when data moves between it and the root; false when they are only linked by containment, a foreign key or a reference"`
+	Relation      string `json:"relation,omitempty" jsonschema:"What links it to the asset one hop nearer the root"`
 	LastRunStatus string `json:"last_run_status,omitempty"`
 	Placeholder   bool   `json:"placeholder,omitempty"`
+	Partitions    int    `json:"partitions,omitempty" jsonschema:"How many partitions it is split into, for a partitioned table. Their links are given as its own"`
 }
 
 type LineageEdgeOut struct {
@@ -126,8 +152,10 @@ type GetLineageOutput struct {
 	Nodes   []LineageNodeOut `json:"nodes"`
 	Edges   []LineageEdgeOut `json:"edges"`
 	Omitted int              `json:"omitted"`
-	Note    string           `json:"note,omitempty"`
-	Next    []string         `json:"next,omitempty"`
+	// Partitions are those of the root, which are parts of it and no neighbours.
+	Partitions []string `json:"partitions,omitempty" jsonschema:"IDs of the partitions the root is split into, up to 20 of them"`
+	Note       string   `json:"note,omitempty"`
+	Next       []string `json:"next,omitempty"`
 }
 
 // searchCursor is what a next_cursor carries: the offset and every filter, so a page can't drift from the query that made it.
@@ -218,9 +246,9 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 
 	kinds, bad := normaliseSearchKinds(in.Kinds)
 	if len(bad) > 0 {
-		return toolError(codeInvalidArgument, fmt.Sprintf("Unknown kinds %s. Use asset, knowledge, term, data_product or team.", strings.Join(bad, ", "))), SearchOutput{}, nil
+		return toolError(codeInvalidArgument, fmt.Sprintf("Unknown kinds %s. Use asset, knowledge, term, data_product, team or agent.", strings.Join(bad, ", "))), SearchOutput{}, nil
 	}
-	filter := search.Filter{Query: strings.TrimSpace(in.Query), AssetTypes: in.Types, Providers: in.Providers, Tags: in.Tags, Limit: limit, Offset: offset}
+	filter := search.Filter{Query: strings.TrimSpace(in.Query), AssetTypes: in.Types, Providers: in.Providers, Tags: in.Tags, Limit: limit, Offset: offset, Viewer: tc.principal}
 	textSearch := filter.Query != ""
 	switch {
 	case countsOnly && textSearch:
@@ -230,7 +258,7 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		filter.Limit, filter.Offset = 1, 0
 	case textSearch:
 		// One more than asked for tells whether another page exists.
-		filter.Limit = limit + 1
+		filter.Limit, filter.Peek = limit+1, true
 	}
 	// Asset filters only make sense for assets, so they narrow the search to them.
 	assetOnly := len(in.Types)+len(in.Providers)+len(in.Tags) > 0
@@ -249,6 +277,10 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		case kindTeam:
 			if !assetOnly {
 				filter.Types = appendType(filter.Types, search.ResultTypeTeam)
+			}
+		case kindAgent:
+			if !assetOnly {
+				filter.Types = appendType(filter.Types, search.ResultTypeTask)
 			}
 		}
 	}
@@ -271,13 +303,16 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		return unavailable("search"), SearchOutput{}, nil
 	}
 	resp, err := tc.searchService.Search(ctx, filter)
+	if errors.Is(err, search.ErrTooSlow) {
+		return toolError(codeUnavailable, tooSlowNote), SearchOutput{}, nil
+	}
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP search failed")
 		return unavailable("search"), SearchOutput{}, nil
 	}
 
 	results := resp.Results
-	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}}
+	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}, documents: resp.DocumentsSearched, incomplete: resp.Incomplete}
 	if textSearch {
 		if countsOnly {
 			out.Total, out.HasMore = len(results), len(results) == filter.Limit
@@ -295,6 +330,9 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	if resp.Facets != nil && !textSearch {
 		out.Counts = map[string]int{}
 		for t, n := range resp.Facets.Types {
+			if t == search.ResultTypeTask {
+				t = kindAgent
+			}
 			out.Counts["kind:"+string(t)] = n
 		}
 		for _, f := range resp.Facets.AssetTypes {
@@ -304,8 +342,47 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 			out.Counts["provider:"+f.Value] = f.Count
 		}
 	}
+	var entries []string
 	for _, r := range results {
-		out.Results = append(out.Results, tc.hit(r))
+		if t, _ := r.Metadata["type"].(string); r.Type == search.ResultTypeAsset && isEntryType(t) {
+			entries = append(entries, r.ID)
+		}
+	}
+	held := tc.held(ctx, entries)
+	var reads map[string]string
+	if !countsOnly {
+		var assets []string
+		for _, r := range results {
+			if r.Type == search.ResultTypeAsset {
+				assets = append(assets, r.ID)
+			}
+		}
+		reads = tc.readsBeside(ctx, assets)
+	}
+	out.Total = max(0, out.Total-len(held))
+	unowned := map[string]int{}
+	for _, r := range results {
+		if held[r.ID] == "" {
+			h := tc.hit(r)
+			if line := reads[r.ID]; line != "" {
+				h.Flags = append(h.Flags, line)
+			}
+			if quote := tc.quote(ctx, r); quote != "" {
+				// The description is the title of an issue, so it stays, in short
+				if h.Snippet != "" {
+					quote = named(truncate(h.Snippet, maxQuotedTitle)) + " " + quote
+				}
+				h.Snippet = quote
+			}
+			if h.Kind == kindAsset && slices.Contains(h.Flags, noOwnerFlag) {
+				unowned[r.ID] = len(out.Results)
+			}
+			out.Results = append(out.Results, h)
+		}
+	}
+	if !countsOnly {
+		tc.addSpans(ctx, out.Results, results)
+		tc.namedBySource(ctx, out.Results, unowned)
 	}
 	if !countsOnly && out.HasMore && len(results) > 0 {
 		next := in
@@ -322,7 +399,19 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		hints = tc.tagHints(ctx, in)
 	}
 	text := renderSearch(in, &out, offset, countsOnly, ownerName, tc.knowledgeService != nil, hints...)
+	everything := countsOnly && in.Query == "" && len(in.Kinds)+len(in.Types)+len(in.Providers)+len(in.Tags) == 0 && in.Owner == ""
+	if offset == 0 && (everything || learned.Asks(in.Query)) {
+		if line := tc.learnedLine(ctx); line != "" {
+			text = line + "\n\n" + text
+			out.Note = strings.TrimSpace(line + "\n" + out.Note)
+		}
+	}
 	return textResult(text), out, nil
+}
+
+func isEntryType(t string) bool {
+	_, ok := knowledge.KindOfType(t)
+	return ok
 }
 
 // searchDiscoverURL is Discover listing what a search found, or empty when Discover cannot show the same list, such as one across two kinds.
@@ -341,7 +430,7 @@ func (tc *ToolContext) searchDiscoverURL(in SearchInput, kinds, owners []string)
 	return tc.pageURL(l.Path)
 }
 
-// tagHints suggests a tag filter when a word search found nothing but a word is one of the catalog's tags, since tags aren't part of the searched text.
+// tagHints suggests a tag filter when a word search found nothing but a word is one of the catalog's tags.
 func (tc *ToolContext) tagHints(ctx context.Context, in SearchInput) []step {
 	if tc.assetService == nil {
 		return nil
@@ -399,12 +488,37 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 			out = append(out, kindDataProduct)
 		case "team":
 			out = append(out, kindTeam)
+		case "agent", "task":
+			out = append(out, kindAgent)
 		case "":
 		default:
 			bad = append(bad, k)
 		}
 	}
 	return out, bad
+}
+
+// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. The name of the source is quoted too, as whoever writes a document through the API chooses it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found: of the first kind it says why.
+func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
+	p := r.MatchedPassage
+	mrn, _ := r.Metadata["mrn"].(string)
+	if p == nil || mrn == "" || tc.assetService == nil {
+		return ""
+	}
+	a, err := tc.assetService.GetByMRN(ctx, mrn)
+	if err == nil {
+		var terms []asset.AssetTerm
+		if terms, err = tc.assetService.GetTerms(ctx, a.ID); err == nil {
+			if sensitivity.Describe(a, terms, nil).TextHeld() {
+				return "[A document matched. It isn't quoted, as this is marked as sensitive.]"
+			}
+			return fmt.Sprintf("%s, %s: %s", named(p.Source), p.UpdatedAt.UTC().Format(time.DateOnly), named(p.Text))
+		}
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("asset", r.ID).Msg("Could not check whether a document may be quoted, so the search leaves its passage out")
+	}
+	return ""
 }
 
 // hit turns a search result into what search returns, with the id fetch takes: the MRN for an asset, the ID for anything else.
@@ -428,12 +542,14 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 			a.MRN = &m
 		}
 		h.URL = assetURL(tc.rootURL, a)
-		if tags, ok := r.Metadata["tags"].([]interface{}); ok {
-			for _, t := range tags {
-				if s, ok := t.(string); ok && strings.EqualFold(s, "deprecated") {
-					h.Flags = append(h.Flags, "deprecated")
-				}
-			}
+		if h.Partitions = r.Partitions; r.Partitions > 0 {
+			h.Flags = append(h.Flags, plural(r.Partitions, "partition"))
+		}
+		if search.Deprecated(r) {
+			h.Flags = append(h.Flags, "deprecated")
+		}
+		if r.Replaced != nil {
+			h.Replaced = oneLine(r.Replaced.Advice())
 		}
 		if stub, ok := r.Metadata["is_stub"].(bool); ok && stub {
 			h.Flags = append(h.Flags, "placeholder")
@@ -444,11 +560,18 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Kind, h.Type, h.ID, h.URL = kindDataProduct, "Data product", r.ID, productURL(tc.rootURL, r.ID)
 	case search.ResultTypeTeam:
 		h.Kind, h.Type, h.ID, h.URL = kindTeam, "Team", r.ID, teamURL(tc.rootURL, r.ID)
+	case search.ResultTypeTask:
+		h.Kind, h.Type, h.ID, h.URL = kindAgent, "Agent", r.ID, tc.pageURL(consolepages.Agent(r.ID))
 	}
+	about := r.MatchedComment
 	if r.Description != nil {
-		h.Snippet = truncate(oneLine(*r.Description), maxListSummary)
+		if about != "" {
+			about = strings.TrimRight(about, ". ") + ". "
+		}
+		about += *r.Description
 	}
-	for _, o := range r.Owners {
+	h.Snippet = truncate(oneLine(about), maxListSummary)
+	for _, o := range ownership.ToAsk(r.Owners, func(o search.ResultOwner) bool { return o.Closed }) {
 		h.Owners = append(h.Owners, oneLine(o.Name))
 	}
 	sort.Strings(h.Owners)
@@ -459,9 +582,72 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Stale = true
 	}
 	if (h.Kind == kindAsset || h.Kind == kindKnowledge || h.Kind == kindTerm || h.Kind == kindDataProduct) && len(h.Owners) == 0 {
-		h.Flags = append(h.Flags, "unowned")
+		h.Flags = append(h.Flags, noOwnerFlag)
 	}
 	return h
+}
+
+// addSpans says of the tables among some hits which period their rows are about, where Marmot read it. It comes from rows, so it is not for people without an account.
+func (tc *ToolContext) addSpans(ctx context.Context, hits []SearchHit, results []*search.Result) {
+	if tc.measured == nil || common.IsVisitor(tc.principal) {
+		return
+	}
+	ids := map[string]string{}
+	for _, r := range results {
+		if r.Type == search.ResultTypeAsset {
+			ids[tc.hit(r).ID] = r.ID
+		}
+	}
+	spans, err := tc.measured.Spans(ctx, slices.Collect(maps.Values(ids)))
+	if err != nil {
+		log.Warn().Err(err).Msg("MCP search could not read which periods its results are about")
+		return
+	}
+	for i := range hits {
+		if span, ok := spans[ids[hits[i].ID]]; ok && hits[i].Kind == kindAsset {
+			hits[i].Span = span.Said()
+		}
+	}
+}
+
+// namedBySource takes noOwnerFlag off the hits whose card names an owner by the source's word. at is where each asset with the flag is in hits.
+func (tc *ToolContext) namedBySource(ctx context.Context, hits []SearchHit, at map[string]int) {
+	if len(at) == 0 || tc.assetService == nil {
+		return
+	}
+	assets, err := tc.assetService.GetByIDs(ctx, slices.Collect(maps.Keys(at)))
+	if err != nil {
+		log.Warn().Err(err).Msg("MCP search could not read who the sources of its results name as owners")
+		return
+	}
+	for i, names := range tc.namesToAsk(ctx, assets...) {
+		if len(names) > 0 {
+			h := &hits[at[assets[i].ID]]
+			h.Flags = slices.DeleteFunc(h.Flags, func(f string) bool { return f == noOwnerFlag })
+		}
+	}
+}
+
+// tooSlowNote says that a search ended before it had looked at everything.
+const tooSlowNote = "The search ran out of time before it had looked at every name, so something that matches may be missing. Don't conclude that it isn't there: use more or rarer words, or add a filter."
+
+// unsearched says what a search did not look at.
+func unsearched(d search.DocumentsSearched, incomplete bool) string {
+	if incomplete {
+		return strings.TrimSpace(tooSlowNote + " " + documentsNote(d))
+	}
+	return documentsNote(d)
+}
+
+// documentsNote says that a search did not look at the text of every document, so that nobody takes what is missing for not there.
+func documentsNote(d search.DocumentsSearched) string {
+	switch d {
+	case search.NoDocuments:
+		return "The text of documents, such as READMEs and issues, wasn't searched, so don't conclude that nothing is written about it."
+	case search.SomeDocuments:
+		return "Only some of the documents with these words were looked at, so a better match may be missing. More or rarer words narrow it down."
+	}
+	return ""
 }
 
 func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool, ownerName string, haveKnowledge bool, hints ...step) string {
@@ -489,28 +675,43 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	if ownerName != "" {
 		what += " owned by " + oneLine(ownerName)
 	}
-	atLeast := ""
+	atLeast, unread := "", unsearched(out.documents, out.incomplete)
 	if out.HasMore && in.Query != "" {
 		atLeast = "at least "
 	}
 	switch {
+	case out.Total == 0 && unread != "":
+		fmt.Fprintf(&b, "No name or description in Marmot matches %s.", what)
 	case out.Total == 0:
 		fmt.Fprintf(&b, "Nothing in Marmot matches %s.", what)
 	case countsOnly:
 		fmt.Fprintf(&b, "%s%d results match %s.", atLeast, out.Total, what)
+	case len(out.Results) == 0:
+		fmt.Fprintf(&b, "No results on this page for %s", what)
+		if out.HasMore {
+			b.WriteString("; there are more on the next.")
+		} else {
+			b.WriteString(".")
+		}
 	case in.Query != "":
 		fmt.Fprintf(&b, "Results %d to %d for %s", offset+1, offset+len(out.Results), what)
-		if out.HasMore {
+		switch {
+		case out.HasMore:
 			b.WriteString("; there are more.")
-		} else {
+		case unread != "":
+			b.WriteString(".")
+		default:
 			b.WriteString("; that's all of them.")
 		}
 	default:
 		fmt.Fprintf(&b, "%d results match %s; showing %d to %d.", out.Total, what, offset+1, offset+len(out.Results))
 	}
+	if unread != "" {
+		b.WriteString(" " + unread)
+	}
 	for _, h := range out.Results {
 		fmt.Fprintf(&b, "\n- %s (%s", h.Title, h.Kind)
-		if h.Type != "" && h.Kind != kindTerm && h.Kind != kindDataProduct && h.Kind != kindTeam {
+		if h.Type != "" && h.Kind != kindTerm && h.Kind != kindDataProduct && h.Kind != kindTeam && h.Kind != kindAgent {
 			fmt.Fprintf(&b, ", %s", h.Type)
 		}
 		b.WriteString(")")
@@ -533,6 +734,12 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		}
 		if h.Snippet != "" {
 			fmt.Fprintf(&b, "\n  %s", h.Snippet)
+		}
+		if h.Span != "" {
+			fmt.Fprintf(&b, "\n  %s", h.Span)
+		}
+		if h.Replaced != "" {
+			fmt.Fprintf(&b, "\n  %s", h.Replaced)
 		}
 		if h.URL != "" {
 			fmt.Fprintf(&b, "\n  url: %s", h.URL)
@@ -577,9 +784,12 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 			next = append(next, step{"written knowledge, matching any word", "search_knowledge", map[string]any{"query": in.Query}})
 		}
 	}
-	if out.Total == 0 {
-		out.Note = "Nothing matched. Words are matched against names and descriptions, not tags; try fewer words, or a tag or type filter on its own."
-	} else if out.HasMore && in.Query != "" {
+	switch {
+	case unread != "":
+		out.Note = unread
+	case out.Total == 0:
+		out.Note = "Nothing matched. Words are matched against names, descriptions and the texts Marmot may search, not tags; try fewer words, or a tag or type filter on its own."
+	case out.HasMore && in.Query != "":
 		out.Note = "Word searches aren't counted; there are more results than shown."
 	}
 	if out.DiscoverURL != "" {
@@ -614,7 +824,13 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 		// Several items share the budget, so a batch of ten stays as readable as one.
 		budget = cardBudget * 3 / 2 / len(ids)
 	}
-	for _, ref := range ids {
+	left := assistantBudget
+	for i, ref := range ids {
+		if origin.IsAssistant(ctx) && len(ids) > 1 {
+			// What a short item leaves goes to those after it
+			budget = left / (len(ids) - i)
+			in.room = budget
+		}
 		item, hint, err := tc.fetchOne(ctx, req, strings.TrimSpace(ref), in)
 		switch {
 		case err != nil:
@@ -628,6 +844,7 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 			if len([]rune(item.Text)) > budget {
 				item.Text = truncate(item.Text, budget) + fmt.Sprintf("\n[Cut to fit a batch. Fetch %s on its own for all of it.]", item.ID)
 			}
+			left -= len([]rune(item.Text))
 			out.Items = append(out.Items, *item)
 			texts = append(texts, item.Text)
 		}
@@ -666,7 +883,7 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 	kindHint := ""
 	if i := strings.Index(ref, ":"); i > 0 && !strings.Contains(ref, "://") {
 		switch ref[:i] {
-		case kindTerm, kindDataProduct, kindTeam, kindAsset, kindKnowledge:
+		case kindTerm, kindDataProduct, kindTeam, kindAsset, kindKnowledge, kindAgent:
 			kindHint, ref = ref[:i], ref[i+1:]
 		}
 	}
@@ -699,25 +916,33 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 			return tc.teamItem(ctx, t), nil, nil
 		}
 	}
+	if isUUID && (kindHint == "" || kindHint == kindAgent) {
+		if item, err := tc.agentItem(ctx, ref); err != nil || item != nil {
+			return item, nil, err
+		}
+	}
 	if isUUID || strings.Contains(ref, "://") {
 		return nil, nil, nil
 	}
 
 	// A name: an exact asset, term, product or team name, in that order, since assets are what people ask about most.
-	a, candidates, err := tc.findAsset(ctx, ref)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a != nil {
-		return tc.assetItem(ctx, req, a, in), nil, nil
+	var candidates []*asset.Asset
+	if kindHint != kindTerm {
+		a, near, err := tc.findAsset(ctx, ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		if a != nil {
+			return tc.assetItem(ctx, req, a, in), nil, nil
+		}
+		candidates = near
 	}
 	if tc.glossaryService != nil {
-		if res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Query: ref, Limit: 10}); err == nil {
-			for _, t := range res.Terms {
-				if strings.EqualFold(t.Name, ref) {
-					return tc.termItem(ctx, t), nil, nil
-				}
-			}
+		switch terms, total, err := tc.termsNamed(ctx, ref); {
+		case err == nil && len(terms) > 1:
+			return &FetchedItem{ID: kindTerm + ":" + ref, Kind: kindTerm, Title: oneLine(terms[0].Name), Text: tc.meanings(ctx, terms, total)}, nil, nil
+		case err == nil && len(terms) == 1:
+			return tc.termItem(ctx, terms[0]), nil, nil
 		}
 	}
 	if tc.dataProductService != nil {
@@ -733,6 +958,9 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 		if t, err := tc.teamService.GetTeamByName(ctx, ref); err == nil && t != nil {
 			return tc.teamItem(ctx, t), nil, nil
 		}
+	}
+	if item, err := tc.agentItem(ctx, ref); err != nil || item != nil {
+		return item, nil, err
 	}
 	var hints []string
 	for _, c := range candidates {
@@ -767,6 +995,8 @@ func fromMarmotURL(ref string) string {
 		return kindDataProduct + ":" + parts[1]
 	case len(parts) == 2 && parts[0] == "teams":
 		return kindTeam + ":" + parts[1]
+	case len(parts) == 2 && parts[0] == "agents":
+		return kindAgent + ":" + parts[1]
 	}
 	return ref
 }
@@ -793,7 +1023,17 @@ func (tc *ToolContext) assetItem(ctx context.Context, req *mcpsdk.CallToolReques
 		}
 	}
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	item.Text = tc.assetCard(ctx, a)
+	var from []string
+	more := false
+	if in.Section != "" || in.Offset > 0 {
+		item.Text, from, more = tc.readOn(ctx, a, in)
+	}
+	if !more {
+		item.Text, from = tc.cardOf(ctx, a, in.room)
+	}
+	if len(from) > 0 {
+		item.Metadata[textFrom] = strings.Join(from, ", ")
+	}
 	if tc.stale(ctx, a.ID) {
 		item.Metadata["stale"] = "true"
 	}
@@ -855,7 +1095,7 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 	if a == nil {
 		return assetNotFound("get_lineage", "id", ref, candidates), GetLineageOutput{}, nil
 	}
-	resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, depth, direction)
+	resp, err := tc.lineageAround(ctx, a.ID, depth, direction)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP get_lineage failed")
 		return unavailable("read the lineage"), GetLineageOutput{}, nil
@@ -865,11 +1105,15 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nid: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
-	if section := lineageSection(resp, limit, a.ID); section == "" {
+	if section := lineageSection(resp, limit, a, direction); section == "" {
 		out.Note = "No lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it."
 		b.WriteString("\n\n" + out.Note)
 	} else {
 		b.WriteString("\n\n" + section)
+	}
+	b.WriteString(tc.doubtsOf(ctx, a))
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n\n" + line)
 	}
 	var next []step
 	if len(out.Nodes) > 0 && depth < 10 {
@@ -896,29 +1140,21 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 // lineageOutput is lineage as data: nodes nearest first with the edges between the nodes shown.
 func lineageOutput(resp *lineage.LineageResponse, root *asset.Asset, limit int) GetLineageOutput {
 	out := GetLineageOutput{Root: idFor(root), Nodes: []LineageNodeOut{}, Edges: []LineageEdgeOut{}}
-	var nodes []lineage.LineageNode
-	for _, n := range resp.Nodes {
-		if n.Asset != nil && n.Asset.ID != root.ID && n.Depth != 0 {
-			nodes = append(nodes, n)
-		}
+	links, partitions := readLinks(resp, root)
+	for _, p := range partitions[:min(len(partitions), maxPartitionsNamed)] {
+		out.Partitions = append(out.Partitions, idFor(p))
 	}
-	sort.SliceStable(nodes, func(i, j int) bool {
-		if abs(nodes[i].Depth) != abs(nodes[j].Depth) {
-			return abs(nodes[i].Depth) < abs(nodes[j].Depth)
-		}
-		return deref(nodes[i].Asset.Name) < deref(nodes[j].Asset.Name)
-	})
-	if len(nodes) > limit {
-		out.Omitted = len(nodes) - limit
-		nodes = nodes[:limit]
+	if len(links) > limit {
+		out.Omitted = len(links) - limit
+		links = links[:limit]
 	}
 	shown := map[string]bool{idFor(root): true}
-	for _, n := range nodes {
-		dir := "downstream"
-		if n.Depth < 0 {
+	for _, l := range links {
+		n, dir := l.node, "downstream"
+		if l.upstream {
 			dir = "upstream"
 		}
-		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: abs(n.Depth), LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub})
+		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: l.hops, Flow: l.flow, Relation: l.words, LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub, Partitions: n.Partitions})
 		shown[idFor(n.Asset)] = true
 	}
 	for _, e := range resp.Edges {

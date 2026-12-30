@@ -34,6 +34,10 @@
 	let saveError = $state('');
 	let removing = $state(false);
 
+	// Opened from a pipeline's form, which waits in the other tab. It is kept over the way to GitHub and back
+	const FROM_FORM = 'marmot-github-from-form';
+	let fromForm = $state(false);
+
 	async function load() {
 		loading = true;
 		loadError = '';
@@ -53,6 +57,12 @@
 		if (outcome === 'created') toasts.success(m.github_app_created());
 		else if (outcome === 'failed') toasts.error(m.github_app_create_failed());
 		if (outcome) goto(resolve('/settings/integrations'), { replaceState: true });
+		try {
+			if (page.url.searchParams.get('from') === 'pipeline') sessionStorage.setItem(FROM_FORM, '1');
+			fromForm = sessionStorage.getItem(FROM_FORM) === '1';
+		} catch {
+			// Private windows may refuse storage, and the page works without it
+		}
 		load();
 	});
 
@@ -129,6 +139,9 @@
 				</mm-callout>
 			{:else if app?.configured}
 				<div class="mm-stack" style="--mm-gap: var(--space-5)">
+					{#if fromForm}
+						<mm-callout tone="info" compact>{m.github_app_back_to_form()}</mm-callout>
+					{/if}
 					<mm-description-list>
 						<mm-description term={m.github_app_term_app()}>
 							<a

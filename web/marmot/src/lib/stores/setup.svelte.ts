@@ -9,7 +9,7 @@ function readSkipped(): string[] {
 	}
 }
 
-// Optional setup steps the viewer chose to skip; only a per-browser convenience, so a blocked read just means nothing is skipped
+// Setup steps the viewer chose to skip; only a per-browser convenience, so a blocked read just means nothing is skipped
 function createSkippedStore() {
 	let steps = $state<string[]>(typeof window === 'undefined' ? [] : readSkipped());
 
@@ -25,8 +25,12 @@ function createSkippedStore() {
 		get steps() {
 			return steps;
 		},
-		toggle(step: string) {
-			steps = steps.includes(step) ? steps.filter((s) => s !== step) : [...steps, step];
+		skip(step: string) {
+			if (!steps.includes(step)) steps = [...steps, step];
+			persist();
+		},
+		unskip(step: string) {
+			steps = steps.filter((s) => s !== step);
 			persist();
 		}
 	};
@@ -34,7 +38,7 @@ function createSkippedStore() {
 
 export const skippedSteps = createSkippedStore();
 
-// A remembered on/off choice about the setup guide; a blocked read just means the default
+// A remembered on/off fact about the setup; a blocked read just means the default
 function createFlagStore(key: string) {
 	let on = $state(false);
 	try {
@@ -58,8 +62,11 @@ function createFlagStore(key: string) {
 	};
 }
 
-// Hidden for now: the Setup pill in the homepage header brings the guide back
-export const setupHidden = createFlagStore('marmot.home.setup-hidden');
+// The setup of a new Marmot was shown on Home in this browser
+export const setupBegun = createFlagStore('marmot.home.setup-begun');
 
-// Removed for good: neither the guide nor the Setup pill shows again in this browser
-export const setupRemoved = createFlagStore('marmot.home.setup-removed');
+// It is over here: every step is done or skipped, or there was nothing to ask when Home was first opened. The list of steps before it wrote the same key when somebody hid it
+export const setupOver = createFlagStore('marmot.home.setup-hidden');
+
+// What that list wrote when somebody removed it for good
+if (createFlagStore('marmot.home.setup-removed').value) setupOver.set(true);

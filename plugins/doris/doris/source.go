@@ -183,10 +183,11 @@ func (s *Source) initConnection(ctx context.Context) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	db, err := sql.Open("mysql", s.dsn())
+	connector, err := mysql.NewConnector(s.driverConfig())
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
+	db := sql.OpenDB(connector)
 
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxLifetime(15 * time.Minute)
@@ -222,22 +223,22 @@ func (s *Source) initConnection(ctx context.Context) error {
 	return nil
 }
 
-// dsn builds the driver connection string. No database is named: every
+// driverConfig holds the connection settings, which go to the driver as they are and not as a string. No database is named: every
 // query is database qualified, and the user may have no default database
 // to land in. Doris only prepares point queries server side, so the driver
 // has to interpolate parameters itself. Dates and timestamps are left as
 // the text Doris sends, so sample rows and metadata show them unchanged.
-func (s *Source) dsn() string {
+func (s *Source) driverConfig() *mysql.Config {
 	cfg := mysql.NewConfig()
 	cfg.User = s.config.User
 	cfg.Passwd = s.config.Password
 	cfg.Net = "tcp"
-	cfg.Addr = net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))
+	cfg.Addr = net.JoinHostPort(strings.Trim(s.config.Host, "[]"), strconv.Itoa(s.config.Port))
 	cfg.TLSConfig = s.config.TLS
 	cfg.InterpolateParams = true
 	cfg.Timeout = 15 * time.Second
 	cfg.ReadTimeout = 30 * time.Second
-	return cfg.FormatDSN()
+	return cfg
 }
 
 func (s *Source) closeConnection() {
@@ -646,17 +647,20 @@ func (s *Source) buildObject(ctx context.Context, dbName string, row tableRow, o
 			if count, ok := s.partitionCount(ctx, dbName, row.name); ok {
 				metadata["partition_count"] = count
 			}
+			var keys []tableKey
 			for _, fk := range s.foreignKeys(ctx, dbName, row.name) {
 				ref := fk.ReferencedTable
 				if ref.Database == "" {
 					ref.Database = dbName
 				}
+				keys = append(keys, tableKey{Name: fk.Name, Columns: fk.Columns, ReferencedTable: referencedName(ref, dbName), ReferencedColumns: fk.ReferencedColumns})
 				pending = append(pending, pendingEdge{
 					ref:      ref,
 					otherMRN: assetMRN(s.config, assetType, dbName, row.name),
 					edgeType: "FOREIGN_KEY",
 				})
 			}
+			setForeignKeys(metadata, keys)
 		}
 	}
 
@@ -867,6 +871,7 @@ func (s *Source) foreignKeys(ctx context.Context, dbName, tableName string) []fo
 			continue
 		}
 		if fk, ok := parseForeignKey(definition.String); ok {
+			fk.Name = name.String
 			keys = append(keys, fk)
 		}
 	}

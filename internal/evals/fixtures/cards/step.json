@@ -1,0 +1,118 @@
+{
+	"case": "cards-step",
+	"run": 1,
+	"model": "invented",
+	"passed": true,
+	"usd": 0,
+	"seconds": 0,
+	"turns": [
+		{
+			"question": "Who owns plants?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 22,
+					"role": "step",
+					"body": {
+						"tool": "search",
+						"label": "search",
+						"status": "ok"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What feeds it?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 23,
+					"role": "step",
+					"body": {
+						"tool": "call_api",
+						"label": "Found plants",
+						"status": "ok",
+						"ref": "212f1a77-71d7-5118-8d84-1f9cee4922ca"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "What needs me?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 24,
+					"role": "step",
+					"body": {
+						"tool": "get_my_attention",
+						"label": "Checked what needs you",
+						"status": "ok"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Count the plants.",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 25,
+					"role": "step",
+					"body": {
+						"tool": "query_data",
+						"label": "query_data",
+						"status": "error",
+						"reason": "column \"plant_name\" does not exist: the table has name, state and acquired_on"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		},
+		{
+			"question": "Is anything failing?",
+			"steps": [],
+			"events": [],
+			"stored": [
+				{
+					"id": 26,
+					"role": "step",
+					"body": {
+						"tool": "query_data",
+						"label": "query_data",
+						"status": "ok"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				},
+				{
+					"id": 27,
+					"role": "step",
+					"body": {
+						"tool": "query_data",
+						"label": "query_data",
+						"status": "error",
+						"reason": "the source did not answer within 30 seconds"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				},
+				{
+					"id": 28,
+					"role": "step",
+					"body": {
+						"tool": "call_api",
+						"label": "Looked for it",
+						"status": "error"
+					},
+					"created_at": "2026-03-12T09:30:00Z"
+				}
+			]
+		}
+	]
+}

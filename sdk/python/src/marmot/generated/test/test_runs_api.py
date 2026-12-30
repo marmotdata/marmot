@@ -95,6 +95,42 @@ class TestRunsApi(unittest.IsolatedAsyncioTestCase):
         Complete run
         """
 
+    async def test_post_runs_id_cancel(self) -> None:
+        """Test case for post_runs_id_cancel
+
+        Cancel run
+        """
+
+    def test_post_runs_id_cancel_sync(self) -> None:
+        """Test case for post_runs_id_cancel (synchronous)
+
+        Cancel run
+        """
+
+    async def test_post_runs_id_remove_missing(self) -> None:
+        """Test case for post_runs_id_remove_missing
+
+        Remove what a run didn't find
+        """
+
+    def test_post_runs_id_remove_missing_sync(self) -> None:
+        """Test case for post_runs_id_remove_missing (synchronous)
+
+        Remove what a run didn't find
+        """
+
+    async def test_post_runs_renew(self) -> None:
+        """Test case for post_runs_renew
+
+        Renew run
+        """
+
+    def test_post_runs_renew_sync(self) -> None:
+        """Test case for post_runs_renew (synchronous)
+
+        Renew run
+        """
+
     async def test_post_runs_start(self) -> None:
         """Test case for post_runs_start
 

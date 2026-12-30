@@ -69,6 +69,10 @@ Marmot tells you 7 days before a key expires. **Rotate key** in a key's menu rep
 
 **Connected apps** lists the MCP clients, the CLI and other apps you've allowed to sign in as you, what each can do and until when. **Revoke** signs an app out straight away; it has to ask again before it can use Marmot as you.
 
+## Chat accounts
+
+**Chat accounts** links your Slack, Discord or Telegram account, so you can ask Marmot from there with your own access. See [link your account](../Chat/index.md#link-your-account).
+
 ## Notifications and subscriptions
 
 **Notifications** turns each kind of notification on or off, and **Subscriptions** lists the assets you follow. See [notifications](../Notifications/index.md).

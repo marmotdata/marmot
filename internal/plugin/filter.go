@@ -1,28 +1,40 @@
 package plugin
 
 import (
+	"slices"
+
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
+// IsClosed reports whether a run sent an asset by its MRN alone, only to add to it: the plugin leaves it out, so what the pipeline said of it before leaves the catalog.
+func IsClosed(a asset.Asset) bool {
+	return a.AttachOnly && (a.Name == nil || *a.Name == "")
+}
+
+// Catalogued lists the assets of a result without those it only names as closed.
+func Catalogued(result *DiscoveryResult) []asset.Asset {
+	return slices.DeleteFunc(slices.Clone(result.Assets), IsClosed)
+}
+
 // FilterDiscoveryResult filters a DiscoveryResult based on the Filter in the config.
 // It filters assets by name, then removes lineage, documentation, statistics, and
-// run history entries that reference excluded assets.
-func FilterDiscoveryResult(result *DiscoveryResult, rawConfig RawPluginConfig) {
+// run history entries that reference excluded assets. It returns how many assets it removed.
+func FilterDiscoveryResult(result *DiscoveryResult, rawConfig RawPluginConfig) int {
 	if result == nil {
-		return
+		return 0
 	}
 
 	base, err := UnmarshalPluginConfig[BaseConfig](rawConfig)
 	if err != nil || base.Filter == nil {
-		return
+		return 0
 	}
 
 	filter := *base.Filter
 	if len(filter.Include) == 0 && len(filter.Exclude) == 0 {
-		return
+		return 0
 	}
 
 	// Filter assets by name and collect included MRNs
@@ -33,13 +45,15 @@ func FilterDiscoveryResult(result *DiscoveryResult, rawConfig RawPluginConfig) {
 		if a.Name != nil {
 			name = *a.Name
 		}
-		if pluginsdk.ShouldIncludeResource(name, filter) {
+		// One that is closed has no name to judge it by.
+		if IsClosed(a) || pluginsdk.ShouldIncludeResource(name, filter) {
 			filteredAssets = append(filteredAssets, a)
 			if a.MRN != nil {
 				includedMRNs[*a.MRN] = struct{}{}
 			}
 		}
 	}
+	leftOut := len(result.Assets) - len(filteredAssets)
 	result.Assets = filteredAssets
 
 	// Filter lineage: keep edges where both source and target are included
@@ -79,4 +93,5 @@ func FilterDiscoveryResult(result *DiscoveryResult, rawConfig RawPluginConfig) {
 		}
 	}
 	result.RunHistory = filteredHistory
+	return leftOut
 }

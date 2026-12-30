@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/query"
 	"github.com/rs/zerolog/log"
@@ -21,7 +22,9 @@ var (
 	ErrNotFound     = errors.New("data product not found")
 	ErrConflict     = errors.New("data product with this name already exists")
 	ErrInvalidInput = errors.New("invalid input")
-	ErrRuleNotFound = errors.New("rule not found")
+	// ErrAssetNotFound is an asset that was to go into a data product and does not exist.
+	ErrAssetNotFound = errors.New("asset not found")
+	ErrRuleNotFound  = errors.New("rule not found")
 )
 
 type RuleType string // @name DataProductRuleType
@@ -84,6 +87,8 @@ type Owner struct {
 	Type           string  `json:"type"`
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether the account of a person who owns it is closed.
+	Closed bool `json:"-"`
 } // @name DataProductOwner
 
 type OwnerInput struct {
@@ -220,7 +225,8 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, dataProductID strin
 			COALESCE(u.name, t.name) as name,
 			CASE WHEN u.id IS NOT NULL THEN 'user' ELSE 'team' END as type,
 			ui.provider_email,
-			u.profile_picture
+			u.profile_picture,
+			` + ownership.ClosedSQL + `
 		FROM data_product_owners dpo
 		LEFT JOIN users u ON dpo.user_id = u.id
 		LEFT JOIN teams t ON dpo.team_id = t.id
@@ -237,7 +243,7 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, dataProductID strin
 	owners := []Owner{}
 	for rows.Next() {
 		var owner Owner
-		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture); err != nil {
+		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture, &owner.Closed); err != nil {
 			return nil, fmt.Errorf("scanning owner: %w", err)
 		}
 		owners = append(owners, owner)
@@ -697,6 +703,10 @@ func (r *PostgresRepository) AddAssets(ctx context.Context, dataProductID string
 		_, err := tx.Exec(ctx, q, dataProductID, assetID, SourceManual)
 		if err != nil {
 			r.recorder.RecordDBQuery(ctx, "dataproduct_add_assets", time.Since(start), false)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return fmt.Errorf("%w: %s", ErrAssetNotFound, assetID)
+			}
 			return fmt.Errorf("adding asset %s: %w", assetID, err)
 		}
 	}

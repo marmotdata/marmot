@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // ingestThrottle fires asynchronous catalog refreshes, but never faster
@@ -57,6 +59,7 @@ func (t *ingestThrottle) maybeTrigger(sourceID string) {
 	t.mu.Unlock()
 
 	go func() {
+		defer fault.Caught(fault.About{"source": sourceID}, "Ingest-on-query trigger failed")
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := t.trigger.TriggerIngest(ctx, sourceID); err != nil {

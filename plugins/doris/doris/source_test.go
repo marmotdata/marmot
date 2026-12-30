@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/go-sql-driver/mysql"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,13 +111,10 @@ func TestValidate_RejectsAnOutOfRangePort(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestDSN_SurvivesPasswordsWithSpecialCharacters(t *testing.T) {
-	// A hand-built user:pass@tcp(...) string breaks on @ / and : in the
-	// password; the driver's own formatter escapes them.
+func TestDriverConfig_KeepsPasswordsWithSpecialCharacters(t *testing.T) {
 	s := &Source{config: &Config{Host: "fe", Port: 9030, User: "reader", Password: "p@ss/w:rd", TLS: "skip-verify"}}
 
-	cfg, err := mysql.ParseDSN(s.dsn())
-	require.NoError(t, err)
+	cfg := s.driverConfig()
 
 	assert.Equal(t, "reader", cfg.User)
 	assert.Equal(t, "p@ss/w:rd", cfg.Passwd)
@@ -126,13 +122,12 @@ func TestDSN_SurvivesPasswordsWithSpecialCharacters(t *testing.T) {
 	assert.Equal(t, "skip-verify", cfg.TLSConfig)
 }
 
-func TestDSN_NamesNoDatabaseAndInterpolatesParameters(t *testing.T) {
+func TestDriverConfig_NamesNoDatabaseAndInterpolatesParameters(t *testing.T) {
 	// Doris only prepares point queries server side, so every other
 	// parameterised query has to be interpolated by the driver.
 	s := &Source{config: &Config{Host: "fe", Port: 9030, User: "reader", TLS: "false"}}
 
-	cfg, err := mysql.ParseDSN(s.dsn())
-	require.NoError(t, err)
+	cfg := s.driverConfig()
 
 	assert.Empty(t, cfg.DBName)
 	assert.True(t, cfg.InterpolateParams)

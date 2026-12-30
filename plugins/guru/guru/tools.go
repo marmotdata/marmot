@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -38,8 +39,11 @@ const (
 	// maxWriteContent is the most content an update takes, and so the most an undo can put back.
 	maxWriteContent = pluginsdk.MaxLongStringParamLength
 	maxSnippet      = 300
-	defaultHits     = 10
-	maxHits         = 25
+	// maxSearchPages and maxLookups bound the pages one search reads, and the cards it reads one by one because it was not told who can see them.
+	maxSearchPages = 5
+	maxLookups     = 100
+	defaultHits    = 10
+	maxHits        = 25
 )
 
 var cardParam = pluginsdk.ToolParam{Name: "card_id", Description: "ID of the Guru card", Type: pluginsdk.ParamString, Required: true, MaxLength: 64, Pattern: idChars}
@@ -49,7 +53,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolSearchCards, Version: 1, Title: "Search cards",
-			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text.",
+			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text. Something may be missing: private cards, cards Guru does not say who can see and collections that only some may see are left out without a word.",
 			Targets:     []pluginsdk.TargetKind{kindCard},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 512},
@@ -96,6 +100,8 @@ var (
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotFound is returned for a card that Guru does not return and, in the same words, for one that only some may see.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Guru, the connection may lack a permission: it needs a token that may read the collection. Marmot also leaves out what only some people may see")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )
@@ -129,6 +135,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 type engine struct {
 	config *Config
 	client *client
+	limits *limits
 }
 
 func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
@@ -137,7 +144,8 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 		return nil, err
 	}
 	// The run that asked is stamped on every call's user agent, so a change traces back to it.
-	return &engine{config: config, client: s.client(ctx, config, "marmot-plugin-guru ("+req.Origin+")")}, nil
+	c := s.client(ctx, config, "marmot-plugin-guru ("+req.Origin+")")
+	return &engine{config: config, client: c, limits: &limits{client: c, off: config.IncludeLimited}}, nil
 }
 
 // fingerprint is a precondition over the state a plan looked at.
@@ -169,15 +177,24 @@ func (c *toolCard) collectionID() string {
 
 func (e *engine) card(ctx context.Context, id string) (*toolCard, error) {
 	var raw json.RawMessage
+	missing := fmt.Errorf("card %s: %w", id, ErrNotFound)
 	if err := e.client.get(ctx, "/cards/"+pathID(id)+"/extended", nil, &raw); err != nil {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
+			return nil, missing
+		}
 		return nil, fmt.Errorf("reading card %s: %w", id, err)
 	}
 	c := &toolCard{raw: raw}
 	if err := json.Unmarshal(raw, &c.card); err != nil {
 		return nil, fmt.Errorf("decoding card %s: %w", id, err)
 	}
-	if c.ID != "" && c.ID != id {
-		return nil, status.Error(codes.NotFound, "Guru answered for another card than "+id)
+	if (c.ID != "" && c.ID != id) || !c.shared() {
+		return nil, missing
+	}
+	if hidden, err := e.limits.limited(ctx, c.collectionID()); err != nil {
+		return nil, err
+	} else if hidden {
+		return nil, missing
 	}
 	c.ID = id
 	if c.Archived {
@@ -355,6 +372,18 @@ func (e *engine) readCard(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	}, nil
 }
 
+// shareStatus reads who can see a card, and is empty when Guru does not say. A card Guru does not return counts as private.
+func (e *engine) shareStatus(ctx context.Context, id string) (string, error) {
+	var c card
+	if err := e.client.get(ctx, "/cards/"+pathID(id)+"/extended", nil, &c); err != nil {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
+			return "PRIVATE", nil
+		}
+		return "", fmt.Errorf("reading who can see a card: %w", err)
+	}
+	return c.ShareStatus, nil
+}
+
 func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	only := req.StringParam("collection_id")
 	if only != "" {
@@ -368,12 +397,8 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 	if !ok {
 		limit = defaultHits
 	}
-	// One page of Guru's results, at most 50; matches outside the allowed collections are dropped before they leave the plugin.
-	var cards []card
+	// Matches outside the allowed collections are dropped before they leave the plugin.
 	q := url.Values{"searchTerms": {req.StringParam("query")}, "showArchived": {"false"}, "maxResults": {"50"}}
-	if err := e.client.get(ctx, "/search/query", q, &cards); err != nil {
-		return nil, fmt.Errorf("searching: %w", err)
-	}
 	type match struct {
 		CardID            string `json:"card_id"`
 		CollectionID      string `json:"collection_id"`
@@ -383,27 +408,77 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		Snippet           string `json:"snippet,omitempty"`
 	}
 	matches := []match{}
-	for _, c := range cards {
+	add := func(c *card) {
+		text, _ := htmlToMarkdown(c.Content)
+		matches = append(matches, match{
+			CardID: c.ID, CollectionID: c.Collection.ID, Title: titleOr(c.Title), VerificationState: strings.ToLower(c.VerificationState),
+			URL: appURL("card", c.Slug), Snippet: capText(oneLine(text), maxSnippet),
+		})
+	}
+	var warnings []string
+	lookups, untold := 0, 0
+	u := e.client.endpoint("/search/query", q)
+	for page := 1; int64(len(matches)) < limit; page++ {
+		var cards []card
+		resp, err := e.client.do(ctx, http.MethodGet, u, nil, &cards)
+		if err != nil {
+			return nil, fmt.Errorf("searching: %w", err)
+		}
+		stopped := false
+		for i := range cards {
+			c := &cards[i]
+			if int64(len(matches)) >= limit {
+				break
+			}
+			if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(e.config.Tools.Collections, c.Collection.ID) || (only != "" && c.Collection.ID != only) {
+				continue
+			}
+			if hidden, err := e.limits.limited(ctx, c.Collection.ID); err != nil {
+				return nil, err
+			} else if hidden {
+				continue
+			}
+			if c.ShareStatus == "" {
+				if lookups++; lookups > maxLookups {
+					stopped = true
+					break
+				}
+				if c.ShareStatus, err = e.shareStatus(ctx, c.ID); err != nil {
+					return nil, err
+				}
+				if c.ShareStatus == "" {
+					untold++
+				}
+			}
+			if c.shared() {
+				add(c)
+			}
+		}
 		if int64(len(matches)) >= limit {
 			break
 		}
-		coll := ""
-		if c.Collection != nil {
-			coll = c.Collection.ID
+		next, err := e.client.nextPage(resp.link)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not follow a Guru search to its next page")
 		}
-		if c.Archived || !idPattern.MatchString(c.ID) || !slices.Contains(e.config.Tools.Collections, coll) || (only != "" && coll != only) {
-			continue
+		if stopped || err != nil || next != nil && page == maxSearchPages {
+			warnings = append(warnings, "The search stopped early, so there may be more. Make the query narrower to see it.")
+			break
 		}
-		text, _ := htmlToMarkdown(c.Content)
-		matches = append(matches, match{
-			CardID: c.ID, CollectionID: coll, Title: titleOr(c.Title), VerificationState: strings.ToLower(c.VerificationState),
-			URL: appURL("card", c.Slug), Snippet: capText(oneLine(text), maxSnippet),
-		})
+		if next == nil || len(cards) == 0 {
+			break
+		}
+		u = next
+	}
+	if untold > 0 {
+		// The answer does not say so, since that would tell of a match that is left out.
+		log.Warn().Int("cards", untold).Msg("A search left out cards, because Guru did not send who can see them (shareStatus)")
 	}
 	return &pluginsdk.ToolResult{
 		Target: "search", TargetKind: kindCard,
 		Summary:   strconv.Itoa(len(matches)) + " matching cards",
 		Output:    mustJSON(map[string]any{"matches": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }
@@ -438,6 +513,8 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
 	}

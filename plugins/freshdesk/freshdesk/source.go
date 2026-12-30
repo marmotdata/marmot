@@ -18,6 +18,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	provider = "Freshdesk"
 
@@ -66,7 +69,7 @@ type Config struct {
 	IncludeAutomations  bool     `json:"include_automations" group:"Discovery" label:"Automation rules" description:"Catalog automation rules by name and the events they run on, without their conditions or actions." default:"true"`
 	IncludeInactive     bool     `json:"include_inactive" group:"Discovery" label:"Inactive items" description:"Also catalog inactive SLA policies and automation rules." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -88,7 +91,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "freshdesk",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// The knowledge base is one list per category and per folder.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
@@ -296,11 +299,8 @@ type (
 	}
 )
 
-// Folder visibility, as Freshdesk numbers it.
-var visibilityNames = map[int]string{
-	1: "all_users", 2: "logged_in_users", 3: "agents", 4: "selected_companies", 5: "bots",
-	6: "selected_contact_segments", 7: "selected_company_segments",
-}
+// Folder visibility, as Freshdesk numbers it. A folder for some companies, contacts or bots alone, or with a number that isn't here, is left out with everything in it.
+var visibilityNames = map[int]string{1: "all_users", 2: "logged_in_users", 3: "agents"}
 
 // Automatic ticket assignment, as Freshdesk numbers it.
 var assignmentNames = map[int]string{0: "disabled", 1: "round_robin", 2: "skill_based_round_robin", 3: "load_based_round_robin", 12: "omniroute"}
@@ -314,6 +314,9 @@ var automationKinds = []struct {
 // SLA priorities, most urgent first.
 var slaPriorities = []struct{ key, name string }{{"priority_4", "urgent"}, {"priority_3", "high"}, {"priority_2", "medium"}, {"priority_1", "low"}}
 
+// open reports whether everyone, everyone signed in or every agent may see the folder.
+func (f *folder) open() bool { return visibilityNames[f.Visibility] != "" }
+
 const (
 	articleDraft     = 1
 	articlePublished = 2
@@ -325,6 +328,8 @@ type knowledgeBase struct {
 	// folders lists each category's folders, nested ones after their parent, with the category each is in.
 	folders  []placedFolder
 	articles []article
+	// leftOut are the IDs of the folders that only some may see.
+	leftOut []int64
 }
 
 type placedFolder struct {
@@ -379,6 +384,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	if len(kb.leftOut) > 0 {
+		log.Info().Int("folders", len(kb.leftOut)).Msg("Left out solution folders that only some companies, contacts or bots may see")
+	}
 	b.addKnowledgeBase(kb, names)
 	for _, g := range groups {
 		b.addGroup(g, names)
@@ -387,6 +395,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 
+	left := make([]leftOut, 0, len(kb.leftOut))
+	for _, f := range kb.leftOut {
+		left = append(left, leftOut{b.mrn(folderType, f), folderType})
+	}
+	letGo(ctx, b.result, left)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -432,6 +445,10 @@ func readKnowledgeBase(ctx context.Context, c *client, acct account, config *Con
 func readFolders(ctx context.Context, c *client, acct account, kb *knowledgeBase, categoryID, parentID int64, folders []folder, depth int) error {
 	for _, f := range folders {
 		if f.ID == 0 {
+			continue
+		}
+		if !f.open() {
+			kb.leftOut = append(kb.leftOut, f.ID)
 			continue
 		}
 		kb.folders = append(kb.folders, placedFolder{folder: f, categoryID: categoryID, parentID: parentID})
@@ -556,6 +573,7 @@ func (b *builder) addKnowledgeBase(kb knowledgeBase, names map[int64]string) {
 		b.edge(b.mrn(folderType, a.FolderID), m, "CONTAINS")
 		if b.config.IncludeContent && text != "" {
 			b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(text, maxDocBytes), Source: provider})
+			b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: m, MetricName: openStatistic, Value: 1})
 		}
 	}
 }

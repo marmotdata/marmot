@@ -10,6 +10,7 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/imageproc"
 	"github.com/marmotdata/marmot/internal/query"
+	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/rs/zerolog/log"
 )
 
@@ -133,7 +134,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*DataProduct, 
 		Name:        input.Name,
 		Description: input.Description,
 		Metadata:    input.Metadata,
-		Tags:        input.Tags,
+		Tags:        taglist.Clean(input.Tags),
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -195,7 +196,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*Da
 		existing.Metadata = input.Metadata
 	}
 	if input.Tags != nil {
-		existing.Tags = input.Tags
+		existing.Tags = taglist.Clean(input.Tags)
 	}
 
 	existing.UpdatedAt = time.Now().UTC()

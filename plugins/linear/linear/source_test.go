@@ -1,10 +1,13 @@
 package linear
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,10 +35,20 @@ type fakeLinear struct {
 	queries []map[string]any
 	// limited answers the next n queries 429.
 	limited int
+	// opsVisibility is the visibility of the team Operations.
+	opsVisibility any
+	// engVisibility is that of the team Engineering, public when unset.
+	engVisibility any
+	// noTeams lists no team and no project.
+	noTeams bool
+	// noEngineering lists neither the team Engineering nor its project.
+	noEngineering bool
+	// opsShares puts the issue of Operations in Engineering's project.
+	opsShares bool
 }
 
 func newFake(t *testing.T) *fakeLinear {
-	f := &fakeLinear{t: t}
+	f := &fakeLinear{t: t, opsVisibility: "public"}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -108,16 +121,21 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q := req.Query
+	if f.noTeams && (strings.HasPrefix(q, "query Teams") || strings.Contains(q, "projects(first")) {
+		write(200, map[string]any{"data": map[string]any{"teams": page(nil), "projects": page(nil)}})
+		return
+	}
+	unlisted := func(n map[string]any) bool { return f.noEngineering && (n["id"] == "t-eng" || n["id"] == "p-1") }
 	switch {
 	case strings.Contains(q, "organization"):
 		write(200, map[string]any{"data": map[string]any{"organization": map[string]any{"name": "Acme", "urlKey": "acme"}}})
 	case strings.HasPrefix(q, "query Teams"):
-		write(200, map[string]any{"data": map[string]any{"teams": page([]map[string]any{
-			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
-			{"id": "t-ops", "key": "OPS", "name": "Operations", "cyclesEnabled": false},
-		})}})
+		write(200, map[string]any{"data": map[string]any{"teams": page(slices.DeleteFunc([]map[string]any{
+			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "visibility": cmp.Or(f.engVisibility, "public"), "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
+			{"id": "t-ops", "key": "OPS", "name": "Operations", "visibility": f.opsVisibility, "cyclesEnabled": false},
+		}, unlisted))}})
 	case strings.Contains(q, "projects(first"):
-		write(200, map[string]any{"data": map[string]any{"projects": page([]map[string]any{
+		write(200, map[string]any{"data": map[string]any{"projects": page(slices.DeleteFunc([]map[string]any{
 			{"id": "p-1", "slugId": "platform-abc", "name": "Platform", "description": "Shared platform", "content": "# Platform\n\nThe plan.",
 				"url": "https://linear.app/acme/project/platform-abc", "progress": 0.5, "startDate": "2026-10-01", "targetDate": nil,
 				"status": map[string]any{"name": "In Progress", "type": "started"}, "lead": map[string]any{"name": "Carol King"},
@@ -125,13 +143,17 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 			{"id": "p-2", "slugId": "ops-only", "name": "Ops only", "url": "https://linear.app/acme/project/ops-only",
 				"status": map[string]any{"name": "Planned", "type": "planned"},
 				"teams":  map[string]any{"nodes": []any{map[string]any{"id": "t-ops", "key": "OPS"}}}},
-		})}})
+		}, unlisted))}})
 	case strings.Contains(q, "issues(first"):
 		team := req.Variables["team"]
 		open := strings.Contains(q, `nin: ["completed", "canceled"]`)
 		var nodes []map[string]any
 		for _, n := range fakeIssues {
 			st := n["state"].(map[string]any)["type"]
+			if f.opsShares && n["_team"] == "t-ops" {
+				n = maps.Clone(n)
+				n["project"] = fakeIssues[0]["project"]
+			}
 			if n["_team"] == team && (!open || st != "completed" && st != "canceled") {
 				nodes = append(nodes, n)
 			}

@@ -72,6 +72,7 @@ func process(t *testing.T, service Service, pipeline string, assets []CreateAsse
 }
 
 func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, lineageService := newTestService(t, pool)
@@ -85,7 +86,7 @@ func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *tes
 	// First run: only one end of the edge exists, so the edge is rejected.
 	first := process(t, service, "orders-pipeline", []CreateAssetInput{tableInput("orders")}, []LineageInput{edge})
 	require.Len(t, first.Lineage, 1)
-	require.Equal(t, StatusFailed, first.Lineage[0].Status)
+	require.Equal(t, StatusWaiting, first.Lineage[0].Status)
 
 	exists, err := lineageService.EdgeExists(ctx, edge.Source, edge.Target)
 	require.NoError(t, err)
@@ -102,6 +103,7 @@ func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *tes
 }
 
 func TestProcessEntities_WritesAnEdgeAgainAfterItIsDeletedOutOfBand(t *testing.T) {
+	t.Parallel()
 	// The checkpoint records what a run did, not what the catalog holds. An
 	// edge removed by hand, or lost with a restore, has to come back on the
 	// next run of the pipeline that declared it.

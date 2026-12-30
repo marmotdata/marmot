@@ -53,7 +53,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "firebase",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Google Firebase",
 		Description:   "Discover Firestore collections and Realtime Database instances from Firebase projects",
 		Icon:          "firebase",

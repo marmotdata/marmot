@@ -38,7 +38,12 @@ func newDiscovery(config *Config, c *client) *discovery {
 }
 
 func (d *discovery) result() *pluginsdk.DiscoveryResult {
-	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs}
+	r := &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs}
+	if d.truncated {
+		reason := fmt.Sprintf("The run stopped at %d folders and documents, the pipeline's max_items. Raise it to read the rest.", d.config.MaxItems)
+		r.NotRead = []pluginsdk.NotRead{{Type: folderType, Reason: reason}, {Type: documentType, Reason: reason}}
+	}
+	return r
 }
 
 func (d *discovery) run(ctx context.Context) error {

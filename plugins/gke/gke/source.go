@@ -51,14 +51,14 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "gke",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Google GKE",
 		Description:   "Discover namespaces, services, workloads, and cron jobs from Google GKE clusters",
 		Icon:          "gke",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History"},
+		Features:      []string{"Assets", "Lineage", "Run History", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignIn()},
 	}

@@ -12,6 +12,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-GO-1 | Go comments are one long line in British English, with no Oxford comma and no em dash | The codebase reads as one voice, and wrapped comments churn diffs | review |
 | R-GO-2 | Asset types are plain strings sent as they are (`type: "agent"`), never pre-registered in a shared enum or registry; a private constant inside one plugin is fine | Types are dynamic and any producer may add one | review |
 | R-GO-3 | Every Go module (root, `plugins/*`, `sdk/go`) declares the root `go.mod`'s `go` version | Release builds use one toolchain for all of them | review |
+| R-GO-4 | A goroutine under `internal/` ends its own panics: begin it with `defer fault.Caught(…)`, or a loop's rounds with `fault.Try(…)`; one that can't break says why on the line above with `// Unguarded: …` | A panic in any goroutine ends the whole server and every request in it | `make verify-go` (`go test ./internal/fault`) |
 
 ## Plugins
 
@@ -25,6 +26,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-PLUGIN-6 | A config field that may hold a credential carries `sensitive:"true"`, maps of settings included | Sensitive values are stored encrypted and shown masked | review |
 | R-PLUGIN-7 | A plugin reads only what its config points at: no `$ref`, include or URL outside the source it was given | Pipeline config is user input, and following its references reaches other systems | review |
 | R-PLUGIN-8 | A read that fails for one object (a schema, columns, stats) fails the run; it never sends the object with those fields empty | An empty field replaces what the catalog holds, so one denied read wipes good metadata on the next run, and a skipped object may read as removed | review |
+| R-PLUGIN-9 | A statement Marmot writes for PostgreSQL or a relative names the schema of every function (`pg_catalog.count(*)`), and the postgresql and timescale plugins read the catalog through `readCatalog`; people's own statements stay as written | Names without a schema depend on the search path and on what its schemas hold, operators included | `make verify-plugin P=<name>` (`go test ./internal/plugin/install`) |
 
 ## API, MCP and database
 
@@ -47,7 +49,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-UI-2 | New strings go in `web/marmot/messages/en.json`; change another catalogue only when someone can review that language | Paraglide falls back to English, and a translation nobody can check is worse than the fallback | `make verify-web` (`i18n:check`, English only), review |
 | R-UI-3 | Navigation and pages are shown to everyone, with a plain no-access state where the viewer lacks permission; raw permission names never appear | Hidden features look missing, and permission ids mean nothing to users | review, `test/e2e` UI journeys |
 | R-UI-4 | Creating uses a modal for small creates, a Blade when starting from a list, a sectioned page for complex objects and a wizard only for pipelines; view pages edit inline | One predictable pattern per size of task | review |
-| R-UI-5 | UI copy follows the design system's copy guide: errors say what failed, why if known and what to do next; empty states say what is missing and how to add it; no sentences that summarise live data; numerals for counts; no badge for the default happy state | The app cannot count, pluralise and translate every combination, and such copy goes stale | review |
+| R-UI-5 | UI copy follows the design system's copy guide: errors say what failed, why if known and what to do next; empty states say what is missing and how to add it; no sentences that summarise live data, except short ones about one place of the land on Home whose every number the server counted and which leave out what it doesn't know; numerals for counts; no badge for the default happy state | The app cannot count, pluralise and translate every combination, and such copy goes stale | review |
 
 ## Component library and tokens
 
@@ -149,16 +151,17 @@ A decision changes only by a reviewed change to this table.
 | D-2 | Skills live in `.agents/skills`; `.claude/skills` is a relative symlink to it |
 | D-3 | Rules are traced by grepping their id; there are no per-test trace tags and no mutation gate |
 | D-4 | The E2E suite (`test/e2e`) runs by hand and on release tags, never as a PR check |
-| D-5 | Every plugin is its own Go module, built with `GOWORK=off`; core plugin versions, digests and gallery summaries are pinned in `internal/plugin/install/core_plugins.json` with `tools/plugin-pin`, in a separate `plugin: pin` commit once the release workflow has published the tags, and a plugin change reaches users only after that pin |
+| D-5 | Every plugin is its own Go module, built with `GOWORK=off`; core plugin versions, digests, gallery summaries and the names of connection settings are pinned in `internal/plugin/install/core_plugins.json` with `tools/plugin-pin`, in a separate `plugin: pin` commit once the release workflow has published the tags, and a plugin change reaches users only after that pin |
 | D-6 | Request bodies are capped before handlers run: `server.max_request_body_bytes` (10 MiB) and `server.max_ingest_body_bytes` (256 MiB, run batches), answered with 413; slow bodies time out with 408. A route needing more gets an entry in `bodyLimits` in `internal/cmd/run.go` |
-| D-7 | The session signing key is stored encrypted with `server.encryption_key`; a changed or lost key stops startup, and replicas upgrade together to the first release that encrypts it |
+| D-7 | The session signing key is stored encrypted with `server.encryption_key`; a changed or lost key stops startup, `server.encryption_key_file` never makes a new key for a database that holds encrypted secrets, and replicas upgrade together to the first release that encrypts it |
 | D-8 | WebSocket connections authenticate like the REST API, recheck the credential while connected and compare `Origin` exactly |
 | D-9 | Run responses, run events and CLI ingest output carry no database errors or connection details |
 | D-10 | MCP tools return catalog text as quoted data with invisible characters removed, and record agent lineage only for callers allowed to write lineage |
-| D-11 | Password sign-in: failures take equal time, usernames match exactly, the first sign-in forces a password change, and rate limits are per caller |
+| D-11 | Password sign-in: failures take equal time, usernames match exactly, the first sign-in forces a password change, and rate limits are per caller; a new database gives `admin` no password unless `auth.admin_password` or `auth.admin_password_file` holds one or `auth.setup_link` is false, and a later start takes one from there only while `admin` has none and nobody else is an active administrator, or still has the documented one. Otherwise a one-time code from `marmot setup-link`, kept as a hash for 15 minutes, sets the first one, or, unless `auth.first_visitor_setup` is false, whoever opens Marmot first within 30 minutes of its database being made, by the database's clock and only from a page of Marmot's own, not at a public name over plain HTTP that `server.root_url` doesn't name |
 | D-12 | OAuth consent approves only the request it showed, revoking an app ends every grant, SSO sign-in uses PKCE and a nonce; identity-provider tokens count only when issued for Marmot |
 | D-13 | Tokens held by connected apps or issued by an identity provider cannot create API keys, passwords, invites or linked sign-ins |
-| D-14 | A stored pipeline secret is kept only while the connection settings it was saved with are unchanged |
+| D-14 | A stored pipeline secret is kept only while the connection settings it was saved with are unchanged. Someone with `tool:manage` may also change the lists of `internal/plugin/toollists.go`, exact paths of core plugins that only say what tools may read or change and never where a secret goes; one that a write goes by takes the secret again while the pipeline has a write switched on |
 | D-15 | Asset external links accept only web (`http`, `https`) URLs; uploaded images are size-checked before decoding |
 | D-16 | CI pins actions, tools and images by digest and gives each job only the permissions it uses |
 | D-17 | Nothing under `.claude/` is committed: Claude Code settings and permissions are each person's own, instructions come from `AGENTS.md` and skills from `.agents/skills` |
+| D-18 | Every call to a language model goes through the gate in `internal/core/modelconn`, and every piece of text in it carries its origin; an unlabelled piece counts as sensitive. `TestOnlyTheGateCallsModels` fails on any other call |

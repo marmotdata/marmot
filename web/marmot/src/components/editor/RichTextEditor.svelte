@@ -19,11 +19,18 @@
 	export let placeholder: string = m.editor_placeholder();
 	export let disabled: boolean = false;
 	export let enableMentions: boolean = false;
+	/** What a screen reader calls the text. */
+	export let label: string = '';
+	/** Only bold, italic, lists and links, and text kept as it is typed. */
+	export let simple: boolean = false;
+	/** Puts the cursor at the end of the text once it shows. */
+	export let focused: boolean = false;
 
 	let editor: Editor | null = null;
 	let element: HTMLElement;
 	let turndownService: TurndownService;
-	let isUpdating = false;
+	/** The text the editor holds, so only a change from outside is put into it. */
+	let written = value;
 
 	// Debounce helper
 	function debounce<T extends (...args: Parameters<T>) => ReturnType<T>>(
@@ -217,9 +224,10 @@
 				HTMLAttributes: {
 					class: 'mm-link'
 				}
-			}),
-			Typography
+			})
 		];
+		// It turns 4*5 into 4×5 and 1/2 into ½
+		if (!simple) extensions.push(Typography);
 
 		if (enableMentions) {
 			extensions.push(
@@ -275,18 +283,21 @@
 			content: initialHtml,
 			editable: !disabled,
 			onUpdate: ({ editor }) => {
-				if (!isUpdating) {
-					const html = editor.getHTML();
-					const markdown = turndownService.turndown(html);
-					value = markdown;
-				}
+				const html = editor.getHTML();
+				const markdown = turndownService.turndown(html);
+				value = written = markdown;
 			},
 			editorProps: {
 				attributes: {
-					class: 'max-w-none focus:outline-hidden min-h-[100px] px-3 py-2'
+					...(label ? { 'aria-label': label } : {}),
+					class: `max-w-none focus:outline-hidden ${simple ? 'min-h-[72px]' : 'min-h-[100px]'} px-3 py-2`
 				}
 			}
 		});
+		if (focused) {
+			editor.commands.focus('end');
+			element.scrollIntoView({ block: 'center' });
+		}
 	});
 
 	onDestroy(() => {
@@ -296,19 +307,18 @@
 	});
 
 	$: if (editor && !editor.isDestroyed) {
-		editor.setEditable(!disabled);
+		// Without an update, which would write the text back as the editor puts it before anyone typed
+		editor.setEditable(!disabled, false);
 	}
 
-	$: {
-		if (editor && !editor.isDestroyed && value !== undefined) {
-			const currentMarkdown = turndownService?.turndown(editor.getHTML()) || '';
-			if (currentMarkdown !== value && !isUpdating) {
-				isUpdating = true;
-				const html = value ? sanitizeEditorHtml(marked(preprocessMentions(value)) as string) : '';
-				editor.commands.setContent(html);
-				isUpdating = false;
-			}
-		}
+	function show(markdown: string) {
+		written = markdown;
+		const html = markdown ? sanitizeEditorHtml(marked(preprocessMentions(markdown)) as string) : '';
+		editor?.commands.setContent(html, { emitUpdate: false });
+	}
+
+	$: if (editor && !editor.isDestroyed && value !== undefined && value !== written) {
+		show(value);
 	}
 
 	function toggleBold() {
@@ -390,58 +400,59 @@
 			<Icon icon="material-symbols:format-italic" class="h-4 w-4" />
 		</button>
 
-		<button
-			type="button"
-			on:click={toggleCode}
-			{disabled}
-			class="tb-btn"
-			class:is-active={isActive('code')}
-			aria-pressed={isActive('code')}
-			title={m.docs_editor_inline_code_title()}
-		>
-			<Icon icon="material-symbols:code" class="h-4 w-4" />
-		</button>
+		{#if !simple}
+			<button
+				type="button"
+				on:click={toggleCode}
+				{disabled}
+				class="tb-btn"
+				class:is-active={isActive('code')}
+				aria-pressed={isActive('code')}
+				title={m.docs_editor_inline_code_title()}
+			>
+				<Icon icon="material-symbols:code" class="h-4 w-4" />
+			</button>
 
-		<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
+			<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
 
-		<button
-			type="button"
-			on:click={() => toggleHeading(1)}
-			{disabled}
-			class="tb-btn tb-btn--text"
-			class:is-active={isActive('heading', { level: 1 })}
-			aria-pressed={isActive('heading', { level: 1 })}
-			title={m.docs_editor_heading_title({ level: 1 })}
-		>
-			H1
-		</button>
+			<button
+				type="button"
+				on:click={() => toggleHeading(1)}
+				{disabled}
+				class="tb-btn tb-btn--text"
+				class:is-active={isActive('heading', { level: 1 })}
+				aria-pressed={isActive('heading', { level: 1 })}
+				title={m.docs_editor_heading_title({ level: 1 })}
+			>
+				H1
+			</button>
 
-		<button
-			type="button"
-			on:click={() => toggleHeading(2)}
-			{disabled}
-			class="tb-btn tb-btn--text"
-			class:is-active={isActive('heading', { level: 2 })}
-			aria-pressed={isActive('heading', { level: 2 })}
-			title={m.docs_editor_heading_title({ level: 2 })}
-		>
-			H2
-		</button>
+			<button
+				type="button"
+				on:click={() => toggleHeading(2)}
+				{disabled}
+				class="tb-btn tb-btn--text"
+				class:is-active={isActive('heading', { level: 2 })}
+				aria-pressed={isActive('heading', { level: 2 })}
+				title={m.docs_editor_heading_title({ level: 2 })}
+			>
+				H2
+			</button>
 
-		<button
-			type="button"
-			on:click={() => toggleHeading(3)}
-			{disabled}
-			class="tb-btn tb-btn--text"
-			class:is-active={isActive('heading', { level: 3 })}
-			aria-pressed={isActive('heading', { level: 3 })}
-			title={m.docs_editor_heading_title({ level: 3 })}
-		>
-			H3
-		</button>
+			<button
+				type="button"
+				on:click={() => toggleHeading(3)}
+				{disabled}
+				class="tb-btn tb-btn--text"
+				class:is-active={isActive('heading', { level: 3 })}
+				aria-pressed={isActive('heading', { level: 3 })}
+				title={m.docs_editor_heading_title({ level: 3 })}
+			>
+				H3
+			</button>
 
-		<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
-
+			<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
+		{/if}
 		<button
 			type="button"
 			on:click={toggleBulletList}
@@ -466,32 +477,33 @@
 			<Icon icon="material-symbols:format-list-numbered" class="h-4 w-4" />
 		</button>
 
-		<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
+		{#if !simple}
+			<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
 
-		<button
-			type="button"
-			on:click={toggleBlockquote}
-			{disabled}
-			class="tb-btn"
-			class:is-active={isActive('blockquote')}
-			aria-pressed={isActive('blockquote')}
-			title={m.docs_editor_quote_title()}
-		>
-			<Icon icon="material-symbols:format-quote" class="h-4 w-4" />
-		</button>
+			<button
+				type="button"
+				on:click={toggleBlockquote}
+				{disabled}
+				class="tb-btn"
+				class:is-active={isActive('blockquote')}
+				aria-pressed={isActive('blockquote')}
+				title={m.docs_editor_quote_title()}
+			>
+				<Icon icon="material-symbols:format-quote" class="h-4 w-4" />
+			</button>
 
-		<button
-			type="button"
-			on:click={toggleCodeBlock}
-			{disabled}
-			class="tb-btn"
-			class:is-active={isActive('codeBlock')}
-			aria-pressed={isActive('codeBlock')}
-			title={m.docs_editor_code_block_title()}
-		>
-			<Icon icon="material-symbols:code-blocks" class="h-4 w-4" />
-		</button>
-
+			<button
+				type="button"
+				on:click={toggleCodeBlock}
+				{disabled}
+				class="tb-btn"
+				class:is-active={isActive('codeBlock')}
+				aria-pressed={isActive('codeBlock')}
+				title={m.docs_editor_code_block_title()}
+			>
+				<Icon icon="material-symbols:code-blocks" class="h-4 w-4" />
+			</button>
+		{/if}
 		<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
 
 		{#if isActive('link')}
@@ -538,6 +550,12 @@
 		color: var(--mm-text-2);
 		background: transparent;
 		transition: background-color var(--mm-dur-press) var(--mm-ease);
+	}
+	@media (pointer: coarse) {
+		.tb-btn {
+			min-width: 40px;
+			height: 40px;
+		}
 	}
 	.tb-btn--text {
 		font: var(--text-label);

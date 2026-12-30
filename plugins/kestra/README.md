@@ -6,7 +6,7 @@ Kestra 1.0 and later, open-source or Enterprise. Deleted flows are left out, and
 
 ## Required permissions
 
-For Kestra's basic authentication, use the email address and password from `kestra.server.basic-auth`; for Kestra Enterprise, an API token. Discovery and the read tools need permission to read flows and executions. The write tools need permission to create and update executions and to update flows. An execution the plugin starts carries the labels `marmot.origin` (the task run) and `marmot.identity` (the person behind it), and Kestra records disabling and enabling as a new revision of the flow.
+For Kestra's basic authentication, use the email address and password from `kestra.server.basic-auth`; for Kestra Enterprise, an API token. Discovery and the read tools need permission to read flows and executions. The write tools need permission to create and update executions and to update flows. An execution the plugin starts carries the labels `marmot.origin` (the task run, chat turn or MCP call) and `marmot.identity` (the person behind it), and Kestra records disabling and enabling as a new revision of the flow.
 
 ## Naming
 

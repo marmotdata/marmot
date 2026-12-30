@@ -13,6 +13,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // establishedTLS is gRPC transport security for connections that are already TLS 1.3 with verified certificates on both sides: replica connections handed over after the listener's handshake, and the streams multiplexed inside a serving connection. It adds no second handshake. It refuses anything that is not such a connection and reports the connection's real TLS state to gRPC, so gRPC applies its privacy-and-integrity rules and handlers can see the verified peer with peer.FromContext.
@@ -87,13 +89,20 @@ func peerInterceptors(check func(*x509.Certificate) error) (grpc.UnaryServerInte
 		}
 		return nil
 	}
-	unary := func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	about := func(ctx context.Context) fault.About {
+		method, _ := grpc.Method(ctx)
+		return fault.About{"method": method}
+	}
+	broke := status.Error(codes.Internal, fault.Err.Error())
+	unary := func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (res any, err error) {
+		defer fault.Caught(about(ctx), "Answering another Marmot failed", func() { res, err = nil, broke })
 		if err := authorise(ctx); err != nil {
 			return nil, err
 		}
 		return handler(ctx, req)
 	}
-	stream := func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	stream := func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+		defer fault.Caught(about(ss.Context()), "Answering another Marmot failed", func() { err = broke })
 		if err := authorise(ss.Context()); err != nil {
 			return err
 		}

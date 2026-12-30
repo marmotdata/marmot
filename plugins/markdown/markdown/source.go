@@ -18,6 +18,9 @@ import (
 	"github.com/marmotdata/plugin-sdk/filesource"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. Files have no limits of their own, so every text gets it.
+const openStatistic = "marmot.text.open"
+
 // Backend names, as they appear in metadata.
 const (
 	backendLocal = "local"
@@ -66,7 +69,7 @@ type Config struct {
 	pluginsdk.BaseConfig         `json:",inline"`
 	*filesource.FileSourceConfig `json:",inline"`
 
-	Path       string `json:"path,omitempty" description:"Folder or file to read: a local path, s3://bucket/prefix or git::https://host/repo.git//docs?ref=main"`
+	Path       string `json:"path,omitempty" description:"Folder or file to read: a local path, s3://bucket/prefix/ or git::https://host/repo.git//docs?ref=main" validate:"required"`
 	Collection string `json:"collection,omitempty" description:"Keeps these entries' MRNs apart from another folder's with the same paths. Defaults to the repository, bucket or folder name"`
 
 	Include                   []string   `json:"include,omitempty" group:"Discovery" description:"Glob patterns of files to read, relative to the folder. * stays within a folder and ** crosses folders" default:"[\"**/*.md\"]"`
@@ -104,6 +107,9 @@ func loadConfig(raw pluginsdk.RawConfig) (*Config, error) {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
 	pluginsdk.ApplyDefaults(config, raw)
+	if config.Path == "" {
+		return nil, fmt.Errorf("set path to a folder, s3:// prefix or git:: repository")
+	}
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
@@ -114,9 +120,6 @@ func loadConfig(raw pluginsdk.RawConfig) (*Config, error) {
 }
 
 func (c *Config) validate() error {
-	if c.Path == "" {
-		return fmt.Errorf("set path to a folder, s3:// prefix or git:: repository")
-	}
 	if _, err := compileGlobs(c.Include); err != nil {
 		return fmt.Errorf("include: %w", err)
 	}
@@ -302,17 +305,18 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 	}
 	defer b.close()
 
-	entries, err := discoverEntries(ctx, config, b)
+	entries, unread, err := discoverEntries(ctx, config, b)
 	if err != nil {
 		return nil, err
 	}
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: unread}
 	for _, e := range entries {
 		result.Assets = append(result.Assets, e.asset)
 		if e.writeup != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{
 				MRN: *e.asset.MRN, Content: e.writeup, Source: providerMarkdown,
 			})
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: *e.asset.MRN, MetricName: openStatistic, Value: 1})
 		}
 	}
 	return result, nil

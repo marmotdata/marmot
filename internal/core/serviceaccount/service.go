@@ -72,6 +72,21 @@ func NewService(repo Repository, opts ...ServiceOption) Service {
 	return s
 }
 
+// refuseSystem reports a system account as not found, so nobody can change it, give it a key or read about its keys.
+func (s *service) refuseSystem(ctx context.Context, id string) error {
+	sa, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil // Left to the operation itself, which says what is missing.
+		}
+		return err
+	}
+	if sa.IsSystem {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *service) Create(ctx context.Context, input CreateInput, createdBy *string) (*ServiceAccount, error) {
 	if input.Name == "" {
 		return nil, fmt.Errorf("name is required")
@@ -91,10 +106,16 @@ func (s *service) List(ctx context.Context) ([]*ServiceAccount, error) {
 }
 
 func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*ServiceAccount, error) {
+	if err := s.refuseSystem(ctx, id); err != nil {
+		return nil, err
+	}
 	return s.repo.Update(ctx, id, input)
 }
 
 func (s *service) Delete(ctx context.Context, id string) error {
+	if err := s.refuseSystem(ctx, id); err != nil {
+		return err
+	}
 	return s.repo.SoftDelete(ctx, id)
 }
 
@@ -163,10 +184,16 @@ func (s *service) CreateAPIKey(ctx context.Context, saID string, name string, ex
 }
 
 func (s *service) ListAPIKeys(ctx context.Context, saID string) ([]*APIKey, error) {
+	if err := s.refuseSystem(ctx, saID); err != nil {
+		return nil, err
+	}
 	return s.repo.ListAPIKeys(ctx, saID)
 }
 
 func (s *service) DeleteAPIKey(ctx context.Context, saID string, keyID string) error {
+	if err := s.refuseSystem(ctx, saID); err != nil {
+		return err
+	}
 	key, err := s.repo.GetAPIKey(ctx, keyID)
 	if err != nil {
 		if errors.Is(err, ErrKeyNotFound) {
@@ -184,6 +211,9 @@ func (s *service) DeleteAPIKey(ctx context.Context, saID string, keyID string) e
 
 // RotateAPIKey replaces a key's secret in place, keeping its name and expiry, so the old secret stops at once and the key count limit is not consumed by a replacement.
 func (s *service) RotateAPIKey(ctx context.Context, saID string, keyID string) (*APIKey, error) {
+	if err := s.refuseSystem(ctx, saID); err != nil {
+		return nil, err
+	}
 	existing, err := s.repo.GetAPIKey(ctx, keyID)
 	if err != nil {
 		return nil, err
@@ -216,13 +246,17 @@ func (s *service) ValidateAPIKey(ctx context.Context, apiKey string) (*ServiceAc
 		return nil, fmt.Errorf("getting api key: %w", err)
 	}
 
-	if err := s.repo.UpdateAPIKeyLastUsed(ctx, keyObj.ID); err != nil {
-		return nil, fmt.Errorf("updating last used: %w", err)
-	}
-
 	sa, err := s.repo.Get(ctx, keyObj.ServiceAccountID)
 	if err != nil {
 		return nil, err
+	}
+	// A system account's key is for its own endpoint (System.ValidateKey) and signs in to nothing else.
+	if sa.IsSystem {
+		return nil, ErrKeyNotFound
+	}
+
+	if err := s.repo.UpdateAPIKeyLastUsed(ctx, keyObj.ID); err != nil {
+		return nil, fmt.Errorf("updating last used: %w", err)
 	}
 
 	if !sa.Active {

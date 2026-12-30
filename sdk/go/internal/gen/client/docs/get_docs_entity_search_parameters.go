@@ -65,7 +65,7 @@ type GetDocsEntitySearchParams struct {
 
 	// EntityID.
 	//
-	// Asset MRN or data product ID, URL-encoded
+	// Asset ID or MRN, or data product ID, URL-encoded
 	EntityID string
 
 	// EntityType.

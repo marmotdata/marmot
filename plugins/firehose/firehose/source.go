@@ -4,6 +4,7 @@ package firehose
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -144,11 +145,20 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	unread := 0
+	var lastErr error
 
 	for _, name := range names {
 		description, err := describeDeliveryStream(ctx, s.client, name)
+		var gone *types.ResourceNotFoundException
+		if errors.As(err, &gone) {
+			continue
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("stream", name).Msg("Failed to describe delivery stream")
+			log.Warn().Err(err).Str("stream", name).Msg("Failed to read delivery stream, cataloguing its name only")
+			unread++
+			lastErr = err
+			assets = append(assets, s.listedStream(name))
 			continue
 		}
 
@@ -158,6 +168,11 @@ func (s *Source) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, erro
 		if s.config.DiscoverLineage {
 			lineages = append(lineages, s.streamLineage(description)...)
 		}
+	}
+
+	// With no delivery stream read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no delivery stream could be read: %w", lastErr)
 	}
 
 	log.Info().Int("assets", len(assets)).Int("lineage_edges", len(lineages)).
@@ -367,4 +382,16 @@ func consoleURL(region, name string) string {
 // within a region, so the bare name is the identity and the account and region are the zone.
 func (s *Source) assetMRN(assetType, name string) string {
 	return s.config.AssetMRN(assetType, provider, name)
+}
+
+// listedStream is a delivery stream the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedStream(name string) pluginsdk.Asset {
+	mrnValue := s.assetMRN(assetType, name)
+	return pluginsdk.Asset{
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      assetType,
+		Providers: []string{provider},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }

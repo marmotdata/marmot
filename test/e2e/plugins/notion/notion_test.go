@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package notion runs the notion plugin through Marmot against a WireMock fake of the Notion API, reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting, and checks what lands against expected.json, then that a second run changes nothing and that a page search stops returning is removed.
+// Package notion runs the notion plugin through Marmot against a WireMock fake of the Notion API, reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting, and checks what lands against expected.json, then that a second run changes nothing that a page search stops returning is removed and that a run with a person's token fails and changes nothing.
 package notion
 
 import (
@@ -72,5 +72,23 @@ func TestNotion(t *testing.T) {
 		t.Errorf("run after a page disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+	px.RequireAllMatched(t, host)
+
+	// A person's token: Notion does not say who may see what it reads, so the run goes on and says that the texts stay closed.
+	px.Load(t, fx.Path("fixture/personal"), nil)
+	fourth := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsCreated != 0 || fourth.AssetsDeleted != 0 {
+		t.Errorf("a run with a person's token created %d assets and deleted %d, want none", fourth.AssetsCreated, fourth.AssetsDeleted)
+	}
+	closed := want.Without(gone)
+	for i := range closed.Assets {
+		// The two pages the fixture gives a text.
+		switch closed.Assets[i].MRN {
+		case "mrn://asset/page/notion@" + zone + "/1e2e0000-0000-4000-8000-0000000000a1", "mrn://asset/page/notion@" + zone + "/1e2e0000-0000-4000-8000-0000000000a2":
+			closed.Assets[i].VolatileMetadata = harness.VolatileKeys{"text_closed_reason": "nonempty"}
+		}
+	}
+	harness.AssertCatalog(t, c, closed, gone)
 	px.RequireAllMatched(t, host)
 }

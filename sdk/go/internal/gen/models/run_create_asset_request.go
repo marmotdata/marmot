@@ -19,6 +19,9 @@ import (
 // swagger:model RunCreateAssetRequest
 type RunCreateAssetRequest struct {
 
+	// AnswersTo is what the asset is reached or named by, up to 200. Where exactly one asset answers to what another points at, Marmot links them. Only what whoever started the run sends is kept.
+	AnswersTo []*PluginsdkIdentifier `json:"answers_to"`
+
 	// AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.
 	AttachOnly bool `json:"attach_only,omitempty"`
 
@@ -36,6 +39,9 @@ type RunCreateAssetRequest struct {
 
 	// name
 	Name string `json:"name,omitempty"`
+
+	// PointsAt is what the asset names that another asset may answer to, up to 200.
+	PointsAt []*PluginsdkPointer `json:"points_at"`
 
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset.
 	PreviousMrns []string `json:"previous_mrns"`
@@ -63,6 +69,14 @@ type RunCreateAssetRequest struct {
 func (m *RunCreateAssetRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateAnswersTo(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePointsAt(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateSources(formats); err != nil {
 		res = append(res, err)
 	}
@@ -70,6 +84,66 @@ func (m *RunCreateAssetRequest) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *RunCreateAssetRequest) validateAnswersTo(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.AnswersTo) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.AnswersTo); i++ {
+		if m.AnswersTo[i] == nil {
+			return validate.Required("answers_to"+"."+strconv.Itoa(i), "body", m.AnswersTo[i])
+		}
+
+		if m.AnswersTo[i] != nil {
+			if err := m.AnswersTo[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("answers_to" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("answers_to" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *RunCreateAssetRequest) validatePointsAt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PointsAt) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PointsAt); i++ {
+		if m.PointsAt[i] == nil {
+			return validate.Required("points_at"+"."+strconv.Itoa(i), "body", m.PointsAt[i])
+		}
+
+		if m.PointsAt[i] != nil {
+			if err := m.PointsAt[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("points_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("points_at" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -107,6 +181,14 @@ func (m *RunCreateAssetRequest) validateSources(formats strfmt.Registry) error {
 func (m *RunCreateAssetRequest) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateAnswersTo(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePointsAt(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateSources(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -114,6 +196,64 @@ func (m *RunCreateAssetRequest) ContextValidate(ctx context.Context, formats str
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *RunCreateAssetRequest) contextValidateAnswersTo(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.AnswersTo); i++ {
+
+		if m.AnswersTo[i] != nil {
+
+			if typeutils.IsZero(m.AnswersTo[i]) { // not required
+				continue
+			}
+
+			if err := m.AnswersTo[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("answers_to" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("answers_to" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *RunCreateAssetRequest) contextValidatePointsAt(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PointsAt); i++ {
+
+		if m.PointsAt[i] != nil {
+
+			if typeutils.IsZero(m.PointsAt[i]) { // not required
+				continue
+			}
+
+			if err := m.PointsAt[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("points_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("points_at" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

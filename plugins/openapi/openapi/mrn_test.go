@@ -56,3 +56,15 @@ func TestMRN_CarriesTheZone(t *testing.T) {
 		}
 	}
 }
+
+func TestAServiceWithoutADescriptionHasNone(t *testing.T) {
+	for _, a := range discoverSpecs(t, pluginsdk.RawConfig{}, "billing").Assets {
+		if a.Type == typeService {
+			assert.Nil(t, a.Description)
+			assert.NotContains(t, a.Metadata, "description")
+			continue
+		}
+		require.NotNil(t, a.Description)
+		assert.Equal(t, "List users", *a.Description)
+	}
+}

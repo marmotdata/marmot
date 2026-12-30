@@ -54,7 +54,7 @@ type Config struct {
 	IncludeLambdaTargets bool     `json:"include_lambda_targets,omitempty" group:"Discovery" label:"Lambda targets" description:"Also catalog rules and schedules that invoke a Lambda function, linked to the function." default:"false"`
 	EventBuses           []string `json:"event_buses,omitempty" group:"Discovery" label:"Event buses" description:"Only read rules on these event buses. Leave empty for every bus in the region."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which state machines, rules and schedules tools may change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which state machines, rules and schedules tools may change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

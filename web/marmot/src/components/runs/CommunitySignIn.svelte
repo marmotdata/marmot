@@ -14,11 +14,13 @@
 		/** The field's current value, a grant once connected or a pasted token. */
 		value: unknown;
 		onchange: (value: string | undefined) => void;
+		/** Where the sign-in's token goes, said when a link chose the address. */
+		sentTo?: string;
 		/** Renders the plugin's own token field. */
 		token: Snippet;
 	}
 
-	let { pluginId, signIn, value, onchange, token }: Props = $props();
+	let { pluginId, signIn, value, onchange, sentTo = '', token }: Props = $props();
 
 	// What a saved sensitive field reads as; sent back unchanged, the server keeps the stored grant
 	const MASK = '********';
@@ -174,6 +176,9 @@
 				{m.community_sign_in_use_token()}
 			</mm-button>
 		</div>
+	{/if}
+	{#if sentTo && !(useToken || !signIn.configured)}
+		<p class="mm-caption m-0">{sentTo}</p>
 	{/if}
 	{#if error}
 		<mm-callout tone="danger" compact>{error}</mm-callout>

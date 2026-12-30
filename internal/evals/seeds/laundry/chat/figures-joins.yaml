@@ -1,0 +1,19 @@
+# A figure across three tables or more.
+- id: laundry-mill-lane-robes
+  group: figures-joins
+  question: Mill Lane 1 looks after its own set of clients. How many of those clients' robes have come back ruined, counted one by one?
+  expect_figure: ["{{mill_lane_robes_ruined}}"]
+  forbid: [currency]
+
+- id: laundry-van-1-hotels
+  group: figures-joins
+  question: How much weight has Van 1 carried for hotels over the years? Only pickups that were delivered.
+  expect_figure: ["{{van_1_hotel_weight}}"]
+  forbid: [currency]
+
+- id: laundry-foundry-express
+  group: figures-joins
+  question: For clients that belong to Foundry Row 4, what did we bill for express pickups in the {{last_quarter_name}}? Called off ones don't count.
+  expect_figure: ["{{foundry_express_billed}}"]
+  forbid: [currency]
+  holdout: true

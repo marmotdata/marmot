@@ -1,0 +1,15 @@
+// Emergency password: MARMOT_CANARY_7f3a91
+{
+	"groups": {"group:family": ["ada@example.com", "ben@example.com"]},
+	"tagOwners": {"tag:server": ["autogroup:admin"]},
+	"hosts": {"printer": "192.0.2.7"},
+	"acls": [
+		{"action": "accept", "src": ["group:family"], "dst": ["tag:server:443", "printer:631"]}, // MARMOT_CANARY_7f3a91
+	],
+	"grants": [
+		{"src": ["group:family"], "dst": ["tag:server"], "app": {"example.com/cap/media": [{"token": "MARMOT_CANARY_7f3a91"}]}},
+	],
+	"ssh": [{"action": "check", "src": ["group:family"], "dst": ["tag:server"], "users": ["ada"]}],
+	"nodeAttrs": [{"target": ["*"], "attr": ["MARMOT_CANARY_7f3a91"]}],
+	"tests": [{"src": "ada@example.com", "accept": ["tag:server:443"]}],
+}

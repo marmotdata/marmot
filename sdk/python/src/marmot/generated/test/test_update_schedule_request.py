@@ -33,6 +33,7 @@ class TestUpdateScheduleRequest(unittest.TestCase):
         model = UpdateScheduleRequest()
         if include_optional:
             return UpdateScheduleRequest(
+                check_tables = True,
                 config = { },
                 cron_expression = '',
                 description = '',

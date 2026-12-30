@@ -32,6 +32,7 @@ func receiptOf(t *testing.T, stream pluginsdk.QueryStream) *dataquery.RunnerRece
 }
 
 func TestServeRefusesAMarmotWhoseCAFingerprintDiffers(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -47,6 +48,7 @@ func TestServeRefusesAMarmotWhoseCAFingerprintDiffers(t *testing.T) {
 }
 
 func TestServeAcceptsAMarmotWhoseCAFingerprintMatches(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -58,6 +60,7 @@ func TestServeAcceptsAMarmotWhoseCAFingerprintMatches(t *testing.T) {
 }
 
 func TestServePolicy(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -98,6 +101,7 @@ sources:
 
 // Once a policy exists, a source it does not name is refused even though the process serves it.
 func TestServePolicyDeniesSourcesItOmits(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -115,6 +119,7 @@ func TestServePolicyDeniesSourcesItOmits(t *testing.T) {
 }
 
 func TestServeReceiptsVerifyEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	principal := servePrincipal()
@@ -143,6 +148,7 @@ func TestServeReceiptsVerifyEndToEnd(t *testing.T) {
 }
 
 func TestServeReceiptOfAFailedQuery(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -160,6 +166,7 @@ func TestServeReceiptOfAFailedQuery(t *testing.T) {
 
 // A receipt changed on its way to Marmot is kept and marked invalid, never dropped or taken as verified.
 func TestServeTamperedReceiptIsRecordedInvalid(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -193,6 +200,7 @@ func TestServeTamperedReceiptIsRecordedInvalid(t *testing.T) {
 
 // A serving process sends a receipt only when Marmot asks for one, so a Marmot that predates receipts never reads one as rows.
 func TestServeSendsNoReceiptUnasked(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	principal := servePrincipal()
@@ -216,6 +224,7 @@ func TestServeSendsNoReceiptUnasked(t *testing.T) {
 }
 
 func TestServeAuditLog(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	source := newSourceName()
@@ -257,6 +266,7 @@ func TestServeAuditLog(t *testing.T) {
 
 // Forwards between replicas must be signed for the replica receiving them, unexpired and used once, even from a peer holding a valid replica certificate.
 func TestReplicaRefusesForwardsThatAreUnsignedExpiredOrReplayed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	source := newSourceName()

@@ -111,7 +111,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("checking role usage: %w", err)
 	}
 	if hasUsers {
-		return fmt.Errorf("%w: role has active user assignments", ErrRoleInUse)
+		return fmt.Errorf("%w: people or service accounts still hold this role", ErrRoleInUse)
 	}
 
 	return s.store.SoftDelete(ctx, id)

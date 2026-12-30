@@ -90,6 +90,11 @@ type GetKnowledgeEntriesParams struct {
 	// Text to find in the title, summary, fields or pages
 	Q *string
 
+	// Readable.
+	//
+	// Only entries in force with no reason to look at them again and no failing check, which is what may be given to a model
+	Readable *bool
+
 	// ReviewDue.
 	//
 	// Only entries whose review date has passed
@@ -104,6 +109,11 @@ type GetKnowledgeEntriesParams struct {
 	//
 	// Comma-separated statuses, such as in_force,accepted
 	Status *string
+
+	// Suggested.
+	//
+	// Only entries Marmot suggested that wait to be confirmed. With status, those in it, such as retired for the ones turned down
+	Suggested *bool
 
 	// Team.
 	//
@@ -233,6 +243,17 @@ func (o *GetKnowledgeEntriesParams) SetQ(q *string) {
 	o.Q = q
 }
 
+// WithReadable adds the readable to the get knowledge entries params.
+func (o *GetKnowledgeEntriesParams) WithReadable(readable *bool) *GetKnowledgeEntriesParams {
+	o.SetReadable(readable)
+	return o
+}
+
+// SetReadable adds the readable to the get knowledge entries params.
+func (o *GetKnowledgeEntriesParams) SetReadable(readable *bool) {
+	o.Readable = readable
+}
+
 // WithReviewDue adds the reviewDue to the get knowledge entries params.
 func (o *GetKnowledgeEntriesParams) WithReviewDue(reviewDue *bool) *GetKnowledgeEntriesParams {
 	o.SetReviewDue(reviewDue)
@@ -264,6 +285,17 @@ func (o *GetKnowledgeEntriesParams) WithStatus(status *string) *GetKnowledgeEntr
 // SetStatus adds the status to the get knowledge entries params.
 func (o *GetKnowledgeEntriesParams) SetStatus(status *string) {
 	o.Status = status
+}
+
+// WithSuggested adds the suggested to the get knowledge entries params.
+func (o *GetKnowledgeEntriesParams) WithSuggested(suggested *bool) *GetKnowledgeEntriesParams {
+	o.SetSuggested(suggested)
+	return o
+}
+
+// SetSuggested adds the suggested to the get knowledge entries params.
+func (o *GetKnowledgeEntriesParams) SetSuggested(suggested *bool) {
+	o.Suggested = suggested
 }
 
 // WithTeam adds the team to the get knowledge entries params.
@@ -369,6 +401,23 @@ func (o *GetKnowledgeEntriesParams) WriteToRequest(r runtime.ClientRequest, reg 
 		}
 	}
 
+	if o.Readable != nil {
+
+		// query param readable
+		var qrReadable bool
+
+		if o.Readable != nil {
+			qrReadable = *o.Readable
+		}
+		qReadable := conv.FormatBool(qrReadable)
+		if qReadable != "" {
+
+			if err := r.SetQueryParam("readable", qReadable); err != nil {
+				return err
+			}
+		}
+	}
+
 	if o.ReviewDue != nil {
 
 		// query param review_due
@@ -415,6 +464,23 @@ func (o *GetKnowledgeEntriesParams) WriteToRequest(r runtime.ClientRequest, reg 
 		if qStatus != "" {
 
 			if err := r.SetQueryParam("status", qStatus); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Suggested != nil {
+
+		// query param suggested
+		var qrSuggested bool
+
+		if o.Suggested != nil {
+			qrSuggested = *o.Suggested
+		}
+		qSuggested := conv.FormatBool(qrSuggested)
+		if qSuggested != "" {
+
+			if err := r.SetQueryParam("suggested", qSuggested); err != nil {
 				return err
 			}
 		}

@@ -67,7 +67,7 @@ type ClientService interface {
 
 // GetSearch unifieds search.
 //
-// Search across assets, glossary terms, teams, and users.
+// Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -86,7 +86,7 @@ func (a *Client) GetSearch(params *GetSearchParams, authInfo runtime.ClientAuthI
 
 // GetSearchContext unifieds search.
 //
-// Search across assets, glossary terms, teams, and users.
+// Search across assets, glossary terms, teams, data products and agents. Agents are returned only to those who may view them..
 //
 // Do not use the deprecated [GetSearchParams.Context] with this method: it would be ignored.
 func (a *Client) GetSearchContext(ctx context.Context, params *GetSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSearchOK, error) {

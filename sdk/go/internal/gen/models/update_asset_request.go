@@ -20,10 +20,10 @@ import (
 type UpdateAssetRequest struct {
 
 	// description
-	Description string `json:"description,omitempty"`
+	Description *string `json:"description,omitempty"`
 
 	// environments
-	Environments map[string]Environment `json:"environments,omitempty"`
+	Environments map[string]Environment `json:"environments"`
 
 	// external links
 	ExternalLinks []*AssetExternalLink `json:"external_links"`
@@ -32,13 +32,13 @@ type UpdateAssetRequest struct {
 	Metadata any `json:"metadata,omitempty"`
 
 	// name
-	Name string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 
 	// providers
 	Providers []string `json:"providers"`
 
 	// schema
-	Schema map[string]string `json:"schema,omitempty"`
+	Schema map[string]string `json:"schema"`
 
 	// sources
 	Sources []*AssetSource `json:"sources"`
@@ -47,10 +47,10 @@ type UpdateAssetRequest struct {
 	Tags []string `json:"tags"`
 
 	// type
-	Type string `json:"type,omitempty"`
+	Type *string `json:"type,omitempty"`
 
 	// user description
-	UserDescription string `json:"user_description,omitempty"`
+	UserDescription *string `json:"user_description,omitempty"`
 }
 
 // Validate validates this update asset request

@@ -15,8 +15,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming the task run.
-const commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming what asked for it.
+const commentFooterPrefix = "\n\n[Posted by Marmot, "
 
 // engine plans and executes the plugin's tools.
 type engine struct {
@@ -489,7 +489,7 @@ func (e *engine) addComment(ctx context.Context, req pluginsdk.ToolRequest, shee
 		}
 		version = v
 	}
-	text := strings.TrimSpace(req.StringParam("body")) + commentFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	text := strings.TrimSpace(req.StringParam("body")) + commentFooterPrefix + e.origin + "]"
 	p := &prepared{
 		target:       target,
 		kind:         kind,

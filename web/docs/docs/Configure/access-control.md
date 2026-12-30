@@ -15,9 +15,19 @@ That instance-wide scope is the thing to understand first: whoever holds `assets
 
 Everything on this page is under **Settings**, in the **Access** group: **Members**, **Teams**, **Service accounts** and **Roles**. Managing members needs `users:manage`.
 
+## The first password
+
+There are 3 ways to set the password of `admin` in a new Marmot. It needs at least 8 characters.
+
+**Before it starts.** Use this for any Marmot that other people can reach. In Docker, set `MARMOT_AUTH_ADMIN_PASSWORD`. In Kubernetes, [name a Secret](../Deploy/Helm.md#choose-the-password-beforehand). Or put the password in a file and set `auth.admin_password_file` to its path. Marmot takes the password when it starts, as long as `admin` has none and nobody else is an administrator, so you can also add it to a new Marmot later and restart. It also replaces the password `admin` that Marmot 0.16 and earlier started with, if nobody has changed it. A password that a person chose is never replaced.
+
+**In the browser.** Open Marmot and choose the password. This works for the first 30 minutes after Marmot made its database, for whoever comes first, so don't put a new Marmot on the internet before it is set up. It ends as soon as there is a password or an administrator who came in through single sign-on. Restarting or upgrading Marmot doesn't start the time again. If single sign-on is set up, people can use that instead. At a public name over plain HTTP, or behind a proxy that passes on another host name over plain HTTP, Marmot asks for a link unless `server.root_url` is set.
+
+**With a link.** After the 30 minutes, run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs and open the link it prints. To have a new Marmot ask for a link from the start, set `auth.first_visitor_setup` to `false`.
+
 ## Members
 
-Marmot starts with one account, `admin` with password `admin`, which must change its password at first sign-in. Change it, then add a named admin for yourself and stop using the shared one.
+Marmot starts with one account, `admin`. Once you've chosen [its password](#the-first-password) and you're in, add a named admin for yourself and stop using the shared one.
 
 Under **Settings → Members**, select **Add member** and choose how to add people:
 
@@ -36,14 +46,17 @@ A new member gets the default role, which is `user` unless you change **Default 
 
 ## Roles
 
-Two roles ship with Marmot. Both are built in, so they can't be edited or deleted.
+Three roles ship with Marmot. They are built in, so they can't be edited or deleted.
 
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
-| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. |
+| `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions, ask for changes through [plugin tools](../plugin-tools.md) and approve them on pipelines they own. |
+| `analyst` | Run queries on every source that [answers them](../data-queries.md), and nothing else. Give it to someone beside `user`. |
 
-Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+For anything else, create a role under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+
+If your Marmot already had a role called `analyst`, or once had one that was deleted, an upgrade doesn't add the built-in one. Your own role stays as it is.
 
 Someone with several roles gets every permission in them. Nothing subtracts, so the only way to take a permission back is to remove the role that carries it.
 
@@ -72,6 +85,18 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `service_accounts:view` / `service_accounts:manage` | Read service accounts; create them and issue their API keys. |
 | `sso:manage` | Manage single sign-on group mappings. |
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
+| `models:view` | See which [language models](models.md) are connected and which are the defaults. |
+| `models:manage` | Connect, change, test and delete language models, and choose the defaults. |
+| `chat:link` | Link your own Slack, Discord or Telegram account. |
+| `chat:manage` | Connect chat bots, choose their channels, unlink accounts and choose whether changes are approved in chat. |
+| `assistant:use` | Use [Ask Marmot](../ask-marmot.md). |
+| `assistant:manage` | Change how long Ask Marmot conversations are kept. |
+| `tool:use` | Read and ask for changes through [plugin tools](../plugin-tools.md). |
+| `tool:approve` | [Approve changes](../approve-changes.md) to the pipelines you own. |
+| `tool:manage` | [Stop every agent and change](../approve-changes.md#stop-everything), see the runner and, with `assets:view`, export the change log. With `ingestion:manage`, switch tools on for a pipeline. |
+| `tasks:view` | See the [agents](../agent-access.md) Marmot runs, their instructions and their runs, without what they found. |
+| `tasks:manage` | Create agents, and change, run and delete your own. |
+| `tasks:read` | Read what every agent found. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
 
 Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
@@ -84,7 +109,7 @@ Two of these carry more than their name suggests. `roles:manage` can grant itsel
 
 ## Teams
 
-Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. Grant roles to people and use teams to say who's responsible.
+Teams in open source Marmot express ownership, not access. A team owns assets and data products and receives their notifications, but it carries no roles, so adding someone to one doesn't change what they can reach. The one exception is a team that owns a pipeline: its members can [approve changes](../approve-changes.md#who-can-approve) made through it. Grant roles to people and use teams to say who's responsible.
 
 <ThemedImg
   lightSrc="/img/oss-admin-teams-light.png"
@@ -156,7 +181,7 @@ curl -s https://marmot.example.com/api/v1/users/me \
 Marmot's default is a catalog everyone signed in can read, which is usually right: a catalog's value is that people find things in it. If yours holds something narrower:
 
 1. Leave [anonymous access](anonymous-access.md) off, so every reader signs in.
-2. Keep `assets:query` out of the roles you hand out broadly, so only the people who need rows can read them.
+2. Give the `analyst` role, and any other role with `assets:query`, to few people, so only the people who need rows can read them.
 3. Lower the default role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
 4. Don't catalog what must not be read. Marmot stores metadata, not data, but a column name can still be sensitive.
 

@@ -91,3 +91,13 @@ func TestGenericChannelMRN_IsQualifiedByItsService(t *testing.T) {
 	require.NotEqual(t, *first.MRN, *second.MRN)
 	assert.Equal(t, []string{*first.MRN}, s.getChannelAssetMRNs(testDoc(), "userCreated", &asyncapi3.Channel{}))
 }
+
+func TestADescriptionIsTheSpecsOwnOrNone(t *testing.T) {
+	s := &Source{config: &Config{}}
+	assert.Nil(t, s.createServiceAsset(testDoc()).Description)
+	assert.Nil(t, s.createGenericChannelAsset(testDoc(), "userCreated", &asyncapi3.Channel{}).Description)
+
+	said := s.createGenericChannelAsset(testDoc(), "userCreated", &asyncapi3.Channel{Description: "Every new user"}).Description
+	require.NotNil(t, said)
+	assert.Equal(t, "Every new user", *said)
+}

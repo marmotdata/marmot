@@ -3,43 +3,112 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
+	"sync"
 
+	"github.com/google/uuid"
+	"github.com/marmotdata/marmot/internal/core/ownership"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
 )
 
-// entityOwnersSQL lists every owner of an asset, glossary term or data product as (entity_type, entity_id, owner_id, owner_kind, owner_name), with entity_type matching search_index.type.
-const entityOwnersSQL = `
-	SELECT 'asset' AS entity_type, ao.asset_id AS entity_id,
-	       COALESCE(ao.user_id, ao.team_id)::text AS owner_id,
-	       CASE WHEN ao.user_id IS NOT NULL THEN 'user' ELSE 'team' END AS owner_kind,
-	       COALESCE(NULLIF(u.name, ''), u.username, t.name, '') AS owner_name
-	FROM asset_owners ao
-	LEFT JOIN users u ON u.id = ao.user_id
-	LEFT JOIN teams t ON t.id = ao.team_id
-	UNION ALL
-	SELECT 'glossary', o.glossary_term_id::text,
-	       COALESCE(o.user_id, o.team_id)::text,
-	       CASE WHEN o.user_id IS NOT NULL THEN 'user' ELSE 'team' END,
-	       COALESCE(NULLIF(u.name, ''), u.username, t.name, '')
-	FROM glossary_term_owners o
-	LEFT JOIN users u ON u.id = o.user_id
-	LEFT JOIN teams t ON t.id = o.team_id
-	UNION ALL
-	SELECT 'data_product', o.data_product_id::text,
-	       COALESCE(o.user_id, o.team_id)::text,
-	       CASE WHEN o.user_id IS NOT NULL THEN 'user' ELSE 'team' END,
-	       COALESCE(NULLIF(u.name, ''), u.username, t.name, '')
-	FROM data_product_owners o
-	LEFT JOIN users u ON u.id = o.user_id
-	LEFT JOIN teams t ON t.id = o.team_id`
+// entityOwnersSQL lists every owner of the assets, glossary terms and data products whose ids an SQL array holds as (entity_type, entity_id, owner_id, owner_kind, owner_name, closed), with entity_type matching search_index.type. The array may hold ids of other kinds too, and an empty text stands for all.
+func entityOwnersSQL(ids string) string {
+	var kinds []string
+	for _, kind := range [][3]string{{"asset", "asset_owners", "asset_id"}, {"glossary", "glossary_term_owners", "glossary_term_id::text"}, {"data_product", "data_product_owners", "data_product_id::text"}} {
+		where := ""
+		if ids != "" {
+			where = fmt.Sprintf("WHERE o.%s = ANY(%s)", kind[2], ids)
+		}
+		kinds = append(kinds, fmt.Sprintf(`
+			SELECT '%s' AS entity_type, o.%s AS entity_id,
+			       COALESCE(o.user_id, o.team_id)::text AS owner_id,
+			       CASE WHEN o.user_id IS NOT NULL THEN 'user' ELSE 'team' END AS owner_kind,
+			       COALESCE(NULLIF(u.name, ''), u.username, t.name, '') AS owner_name,
+			       %s AS closed
+			FROM %s o
+			LEFT JOIN users u ON u.id = o.user_id
+			LEFT JOIN teams t ON t.id = o.team_id
+			%s`, kind[0], kind[2], ownership.ClosedSQL, kind[1], where))
+	}
+	return strings.Join(kinds, " UNION ALL ")
+}
 
-// ownerFilterCondition matches rows owned by any of the user or team IDs in the given parameter. Each kind checks its own owners table so the lookups stay on their indexes.
+// ownerFilterCondition matches rows owned by any of the users and teams whose ids are in the given parameter, see ownerIDs. It starts from what they own, which the owners tables have indexes for.
 func ownerFilterCondition(param int) string {
-	return fmt.Sprintf(`(
-		(type = 'asset' AND EXISTS (SELECT 1 FROM asset_owners ao WHERE ao.asset_id = search_index.entity_id AND COALESCE(ao.user_id, ao.team_id)::text = ANY($%[1]d)))
-		OR (type = 'glossary' AND EXISTS (SELECT 1 FROM glossary_term_owners o WHERE o.glossary_term_id::text = search_index.entity_id AND COALESCE(o.user_id, o.team_id)::text = ANY($%[1]d)))
-		OR (type = 'data_product' AND EXISTS (SELECT 1 FROM data_product_owners o WHERE o.data_product_id::text = search_index.entity_id AND COALESCE(o.user_id, o.team_id)::text = ANY($%[1]d)))
-	)`, param)
+	return "(type, entity_id) IN (" + ownedBy(param) + ")"
+}
+
+// ownedBy selects what the owners in a parameter own.
+func ownedBy(param int) string {
+	var owned []string
+	for _, kind := range ownedKinds {
+		for _, column := range []string{"user_id", "team_id"} {
+			owned = append(owned, fmt.Sprintf("SELECT '%s', %s FROM %s WHERE %s = ANY($%d::uuid[])", kind.of, kind.id, kind.table, column, param))
+		}
+	}
+	return strings.Join(owned, " UNION ALL ")
+}
+
+// ownerIDs leaves out what is no id of a user or a team, which nothing is owned by.
+func ownerIDs(owners []string) []string {
+	ids := []string{}
+	for _, owner := range owners {
+		if id, err := uuid.Parse(owner); err == nil && id.String() == owner {
+			ids = append(ids, owner)
+		}
+	}
+	return ids
+}
+
+// ownedKinds are the kinds of search_index.type that have owners, the table of those and what in it names the row owned.
+var ownedKinds = []struct {
+	of        ResultType
+	table, id string
+}{{ResultTypeAsset, "asset_owners", "asset_id::text"}, {ResultTypeGlossary, "glossary_term_owners", "glossary_term_id::text"}, {ResultTypeDataProduct, "data_product_owners", "data_product_id::text"}}
+
+// namedOwners is the SQL for owners as an id, a kind, a name and a count, from a query for counts by user_id and team_id. The names come after the counting, as there are far fewer owners than things owned.
+func namedOwners(counts []string) string {
+	return `SELECT COALESCE(c.user_id, c.team_id)::text, CASE WHEN c.user_id IS NOT NULL THEN 'user' ELSE 'team' END, COALESCE(NULLIF(u.name, ''), u.username, t.name, ''), c.n
+		FROM (SELECT user_id, team_id, SUM(n)::bigint AS n FROM (` + strings.Join(counts, " UNION ALL ") + `) counted GROUP BY 1, 2 HAVING SUM(n) > 0) c
+		LEFT JOIN users u ON u.id = c.user_id
+		LEFT JOIN teams t ON t.id = c.team_id`
+}
+
+// ownersOfMatches is namedOwners for the rows of matches, a query of type and entity_id beside it.
+var ownersOfMatches = func() string {
+	var counts []string
+	for _, kind := range ownedKinds {
+		counts = append(counts, fmt.Sprintf("SELECT o.user_id, o.team_id, COUNT(*) AS n FROM matches JOIN %s o ON o.%s = matches.entity_id WHERE matches.type = '%s' GROUP BY 1, 2", kind.table, kind.id, kind.of))
+	}
+	return namedOwners(counts)
+}()
+
+// ownersOfAll is namedOwners for everything of the filter's kinds, and its parameters. Everything owned is counted from the owners tables alone, and the few assets that a listing leaves out are taken off.
+func ownersOfAll(filter Filter) (string, []any) {
+	var counts []string
+	for _, kind := range ownedKinds {
+		if !slices.Contains(filter.Types, kind.of) {
+			continue
+		}
+		if kind.of != ResultTypeAsset {
+			counts = append(counts, fmt.Sprintf("SELECT o.user_id, o.team_id, COUNT(*) AS n FROM %s o JOIN search_index si ON si.type = '%s' AND si.entity_id = o.%s GROUP BY 1, 2", kind.table, kind.of, kind.id))
+			continue
+		}
+		counts = append(counts, `SELECT user_id, team_id, COUNT(*) AS n FROM asset_owners GROUP BY 1, 2`,
+			`SELECT user_id, team_id, -COUNT(*) FROM asset_owners WHERE asset_id IN (
+				SELECT id FROM assets WHERE is_stub
+				UNION SELECT unnest($1::text[])
+				UNION SELECT asset_id FROM asset_partitions WHERE NOT own AND tables && $2::text[]) GROUP BY 1, 2`)
+	}
+	if len(counts) == 0 {
+		return "SELECT '', '', '', 0::bigint WHERE FALSE", nil
+	}
+	if !slices.Contains(filter.Types, ResultTypeAsset) {
+		return namedOwners(counts), nil
+	}
+	return namedOwners(counts), []any{filter.HiddenAssets, filter.fold.Tables}
 }
 
 // EnrichResults adds owners, counts and asset signals to a page of results. Each detail is best effort: a failure is logged and leaves that detail out rather than failing the search.
@@ -52,6 +121,15 @@ func (r *PostgresRepository) EnrichResults(ctx context.Context, results []*Resul
 		ids[res.Type] = append(ids[res.Type], res.ID)
 	}
 
+	// Beside the rest, so that a page takes no longer for it
+	var partitions sync.WaitGroup
+	if assetIDs := ids[ResultTypeAsset]; len(assetIDs) > 0 {
+		partitions.Go(func() {
+			defer fault.Caught(nil, "Counting the partitions of search results failed")
+			r.enrichPartitions(ctx, results, assetIDs)
+		})
+	}
+	defer partitions.Wait()
 	if err := r.enrichOwners(ctx, results, ids); err != nil {
 		log.Warn().Err(err).Msg("Failed to add owners to search results")
 	}
@@ -75,8 +153,8 @@ func (r *PostgresRepository) enrichOwners(ctx context.Context, results []*Result
 		return nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT o.entity_type, o.entity_id, o.owner_id, o.owner_kind, o.owner_name
-		FROM (`+entityOwnersSQL+`) o
+		SELECT o.entity_type, o.entity_id, o.owner_id, o.owner_kind, o.owner_name, o.closed
+		FROM (`+entityOwnersSQL("$2::text[]")+`) o
 		JOIN unnest($1::text[], $2::text[]) AS want(entity_type, entity_id)
 		  ON want.entity_type = o.entity_type AND want.entity_id = o.entity_id
 		ORDER BY o.owner_kind DESC, o.owner_name`, types, entityIDs)
@@ -88,7 +166,7 @@ func (r *PostgresRepository) enrichOwners(ctx context.Context, results []*Result
 	for rows.Next() {
 		var entityType, entityID string
 		var o ResultOwner
-		if err := rows.Scan(&entityType, &entityID, &o.ID, &o.Kind, &o.Name); err != nil {
+		if err := rows.Scan(&entityType, &entityID, &o.ID, &o.Kind, &o.Name, &o.Closed); err != nil {
 			return fmt.Errorf("scanning owner: %w", err)
 		}
 		key := entityType + "/" + entityID

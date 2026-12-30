@@ -16,11 +16,21 @@
 		token: Snippet;
 		/** Called after switching between the two ways, for anything else that holds a token to follow. */
 		onswitch?: (useToken: boolean) => void;
+		/** Where the sign-in's token goes, said when a link chose the address. */
+		sentTo?: string;
 		/** Whether the plugin has an owner setting, which connecting fills with the account the App was installed on. */
 		hasOwner?: boolean;
 	}
 
-	let { config = $bindable(), status, onedit, token, onswitch, hasOwner = true }: Props = $props();
+	let {
+		config = $bindable(),
+		status,
+		onedit,
+		token,
+		onswitch,
+		sentTo = '',
+		hasOwner = true
+	}: Props = $props();
 
 	// What a saved sensitive field reads as; sent back unchanged, the server keeps the stored grant
 	const MASK = '********';
@@ -58,6 +68,11 @@
 		onswitch?.(token);
 		onedit(drop);
 	}
+
+	// Connect to GitHub may become possible while the form is open, and must not hide a token typed before
+	$effect(() => {
+		if (!status.available) useToken = !!config.token && !config.connection;
+	});
 
 	// Set by a connect in progress; cleared once a message has been handled, so a second copy of it is ignored
 	let cleanup: (() => void) | null = null;
@@ -177,7 +192,12 @@
 		{:else if status.can_set_up}
 			<p class="mm-caption m-0">
 				{m.pipelines_github_set_up_hint()}
-				<a class="mm-link" href={resolve('/settings/integrations')}>
+				<!-- In a tab of its own, since this form holds what nobody has saved yet -->
+				<a
+					class="mm-link"
+					href={resolve('/settings/integrations?from=pipeline' as '/settings/integrations')}
+					target="_blank"
+				>
 					{m.pipelines_github_set_up_link()}
 				</a>
 			</p>
@@ -196,6 +216,11 @@
 					})}
 				</span>
 			{/if}
+			{#if connection === MASK}
+				<mm-button size="sm" variant="secondary" loading={pending} onclick={connect}>
+					{m.pipelines_github_again()}
+				</mm-button>
+			{/if}
 			<mm-button size="sm" variant="ghost" onclick={disconnect}>
 				{m.pipelines_github_disconnect()}
 			</mm-button>
@@ -211,6 +236,9 @@
 			</mm-button>
 		</div>
 		<p class="mm-caption m-0">{m.pipelines_github_connect_hint()}</p>
+	{/if}
+	{#if sentTo && !(useToken || !status.available)}
+		<p class="mm-caption m-0">{sentTo}</p>
 	{/if}
 	{#if error}
 		<mm-callout tone="danger" compact>{error}</mm-callout>

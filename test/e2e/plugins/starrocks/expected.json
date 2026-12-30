@@ -1,6 +1,7 @@
 {
   "plugin": "starrocks",
   "trace": [
+    "foreignkeys.go: orders lists the key of its foreign_key_constraints property from fixture/seed.sql, customer_id to customers.id; the table is in the same catalog and database so it is named alone, and StarRocks gives no key name",
     "volatile_metadata kinds from the plugin source: created timestamp (starrocks/source.go:458 Created.Time.Format(\"2006-01-02 15:04:05\")); updated timestamp (starrocks/source.go:461 Updated.Time.Format(\"2006-01-02 15:04:05\"))",
     "plugins/starrocks/starrocks/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (catalog default_catalog, exclude_databases information_schema, _statistics_ and sys, include_* true, tls false), so the test sets host, port, user root and zone",
     "source.go databaseAsset/discoverDatabase: metadata host, port, catalog, database, catalog_type from SHOW CATALOGS, starrocks_version from current_version(), table_count and view_count; no description",
@@ -97,6 +98,17 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {
+            "columns": [
+              "customer_id"
+            ],
+            "referenced_table": "customers",
+            "referenced_columns": [
+              "id"
+            ]
+          }
+        ],
         "host": "${HOST}",
         "port": ${PORT},
         "catalog": "default_catalog",

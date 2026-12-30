@@ -1,0 +1,515 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v4.json",
+  "dbt_version": "1.5.12",
+  "generated_at": "2026-12-24T11:05:57.184723Z"
+ },
+ "results": [
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:55.810108Z",
+     "completed_at": "2026-12-24T11:05:55.810112Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:55.810966Z",
+     "completed_at": "2026-12-24T11:05:56.028854Z"
+    }
+   ],
+   "execution_time": 0.22988533973693848,
+   "message": "CREATE 2",
+   "unique_id": "seed.shop.country_codes"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:55.783493Z",
+     "completed_at": "2026-12-24T11:05:55.785508Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:55.786476Z",
+     "completed_at": "2026-12-24T11:05:56.032311Z"
+    }
+   ],
+   "execution_time": 0.25553297996520996,
+   "message": "SELECT 2",
+   "unique_id": "model.shop.order_lines"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.048831Z",
+     "completed_at": "2026-12-24T11:05:56.069992Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.070817Z",
+     "completed_at": "2026-12-24T11:05:56.115703Z"
+    }
+   ],
+   "execution_time": 0.07712578773498535,
+   "failures": 0,
+   "unique_id": "test.shop.source_not_null_app_customers_id.9f276fcc92"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.039223Z",
+     "completed_at": "2026-12-24T11:05:56.082158Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.083467Z",
+     "completed_at": "2026-12-24T11:05:56.122849Z"
+    }
+   ],
+   "execution_time": 0.09483766555786133,
+   "failures": 0,
+   "unique_id": "test.shop.source_accepted_values_app_orders_status__new__paid__sent.35f579cd29"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.133210Z",
+     "completed_at": "2026-12-24T11:05:56.140076Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.141890Z",
+     "completed_at": "2026-12-24T11:05:56.189486Z"
+    }
+   ],
+   "execution_time": 0.0667877197265625,
+   "failures": 0,
+   "unique_id": "test.shop.source_not_null_app_v_countries_code.ca17727d85"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.149830Z",
+     "completed_at": "2026-12-24T11:05:56.174606Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.176985Z",
+     "completed_at": "2026-12-24T11:05:56.226136Z"
+    }
+   ],
+   "execution_time": 0.0813899040222168,
+   "failures": 0,
+   "unique_id": "test.shop.source_relationships_app_orders_customer_id__id__source_app_customers_.71b4c16fee"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.209910Z",
+     "completed_at": "2026-12-24T11:05:56.220234Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.221002Z",
+     "completed_at": "2026-12-24T11:05:56.260448Z"
+    }
+   ],
+   "execution_time": 0.05742502212524414,
+   "failures": 0,
+   "unique_id": "test.shop.source_unique_app_customers_id.104a8b3283"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.235068Z",
+     "completed_at": "2026-12-24T11:05:56.245082Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.246057Z",
+     "completed_at": "2026-12-24T11:05:56.293574Z"
+    }
+   ],
+   "execution_time": 0.06994867324829102,
+   "failures": 0,
+   "unique_id": "test.shop.source_unique_app_v_countries_code.35be31a30b"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.273208Z",
+     "completed_at": "2026-12-24T11:05:56.278918Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.279691Z",
+     "completed_at": "2026-12-24T11:05:56.344487Z"
+    }
+   ],
+   "execution_time": 0.07653236389160156,
+   "failures": 0,
+   "unique_id": "test.shop.not_null_country_codes_code.43055761e8"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.318646Z",
+     "completed_at": "2026-12-24T11:05:56.331147Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.333668Z",
+     "completed_at": "2026-12-24T11:05:56.379650Z"
+    }
+   ],
+   "execution_time": 0.06592750549316406,
+   "failures": 0,
+   "unique_id": "test.shop.unique_country_codes_code.45889df87d"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.351779Z",
+     "completed_at": "2026-12-24T11:05:56.361978Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.362750Z",
+     "completed_at": "2026-12-24T11:05:56.404781Z"
+    }
+   ],
+   "execution_time": 0.07747077941894531,
+   "failures": 0,
+   "unique_id": "test.shop.dbt_utils_unique_combination_of_columns_order_lines_order_id__line_no.4b2b2cc1c5"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.391397Z",
+     "completed_at": "2026-12-24T11:05:56.394673Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.395426Z",
+     "completed_at": "2026-12-24T11:05:56.486754Z"
+    }
+   ],
+   "execution_time": 0.09775495529174805,
+   "message": "CREATE VIEW",
+   "unique_id": "model.shop.stg_orders"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.436107Z",
+     "completed_at": "2026-12-24T11:05:56.438759Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.439735Z",
+     "completed_at": "2026-12-24T11:05:56.558458Z"
+    }
+   ],
+   "execution_time": 0.12602019309997559,
+   "message": "SELECT 2",
+   "unique_id": "model.shop.customers"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.564876Z",
+     "completed_at": "2026-12-24T11:05:56.569535Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.570319Z",
+     "completed_at": "2026-12-24T11:05:56.646797Z"
+    }
+   ],
+   "execution_time": 0.08491396903991699,
+   "failures": 0,
+   "unique_id": "test.shop.not_null_stg_orders_order_id.81cfe2fe64"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.653523Z",
+     "completed_at": "2026-12-24T11:05:56.667568Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.668797Z",
+     "completed_at": "2026-12-24T11:05:56.720540Z"
+    }
+   ],
+   "execution_time": 0.07139062881469727,
+   "failures": 0,
+   "unique_id": "test.shop.unique_stg_orders_order_id.e3b841c71a"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.732878Z",
+     "completed_at": "2026-12-24T11:05:56.739657Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.748821Z",
+     "completed_at": "2026-12-24T11:05:56.778663Z"
+    }
+   ],
+   "execution_time": 0.05107426643371582,
+   "failures": 0,
+   "unique_id": "test.shop.not_null_customers_customer_id.5c9bf9911d"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.497350Z",
+     "completed_at": "2026-12-24T11:05:56.500209Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.505094Z",
+     "completed_at": "2026-12-24T11:05:56.828994Z"
+    }
+   ],
+   "execution_time": 0.33721280097961426,
+   "message": "INSERT 0 0",
+   "unique_id": "snapshot.shop.customers_snap"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.786628Z",
+     "completed_at": "2026-12-24T11:05:56.802175Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.803281Z",
+     "completed_at": "2026-12-24T11:05:56.853143Z"
+    }
+   ],
+   "execution_time": 0.07743048667907715,
+   "failures": 0,
+   "unique_id": "test.shop.relationships_stg_orders_customer_id__customer_id__ref_customers_.ce85de0fbf"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.840013Z",
+     "completed_at": "2026-12-24T11:05:56.853837Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.856082Z",
+     "completed_at": "2026-12-24T11:05:56.921803Z"
+    }
+   ],
+   "execution_time": 0.08646750450134277,
+   "failures": 0,
+   "unique_id": "test.shop.unique_customers_customer_id.c5af1ff4b1"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.870573Z",
+     "completed_at": "2026-12-24T11:05:56.877182Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.878563Z",
+     "completed_at": "2026-12-24T11:05:56.978799Z"
+    }
+   ],
+   "execution_time": 0.11487388610839844,
+   "message": "SELECT 3",
+   "unique_id": "model.shop.fct_orders"
+  },
+  {
+   "status": "success",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.929587Z",
+     "completed_at": "2026-12-24T11:05:56.939265Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:56.940239Z",
+     "completed_at": "2026-12-24T11:05:57.013357Z"
+    }
+   ],
+   "execution_time": 0.08730316162109375,
+   "message": "CREATE VIEW",
+   "unique_id": "model.shop.mv_status"
+  },
+  {
+   "status": "fail",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:56.993109Z",
+     "completed_at": "2026-12-24T11:05:57.005490Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.006573Z",
+     "completed_at": "2026-12-24T11:05:57.038123Z"
+    }
+   ],
+   "execution_time": 0.04921317100524902,
+   "message": "Got 1 result, configured to fail if != 0",
+   "failures": 1,
+   "unique_id": "test.shop.accepted_values_fct_orders_status__new__paid.72d6ed708f"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.018543Z",
+     "completed_at": "2026-12-24T11:05:57.022939Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.023691Z",
+     "completed_at": "2026-12-24T11:05:57.047580Z"
+    }
+   ],
+   "execution_time": 0.03998446464538574,
+   "failures": 0,
+   "unique_id": "test.shop.not_null_fct_orders_customer_id.16fe324f7b"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.048123Z",
+     "completed_at": "2026-12-24T11:05:57.053685Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.054794Z",
+     "completed_at": "2026-12-24T11:05:57.082973Z"
+    }
+   ],
+   "execution_time": 0.03955507278442383,
+   "failures": 0,
+   "unique_id": "test.shop.not_null_fct_orders_order_id.4e687af8d0"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.063829Z",
+     "completed_at": "2026-12-24T11:05:57.071834Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.072830Z",
+     "completed_at": "2026-12-24T11:05:57.102684Z"
+    }
+   ],
+   "execution_time": 0.0438385009765625,
+   "failures": 0,
+   "unique_id": "test.shop.relationships_fct_orders_country__code__ref_country_codes_.faeb64bae8"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.088804Z",
+     "completed_at": "2026-12-24T11:05:57.096834Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.097762Z",
+     "completed_at": "2026-12-24T11:05:57.127495Z"
+    }
+   ],
+   "execution_time": 0.04326987266540527,
+   "failures": 0,
+   "unique_id": "test.shop.relationships_fct_orders_customer_id__customer_id__ref_customers_.00a9e332cf"
+  },
+  {
+   "status": "fail",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.109418Z",
+     "completed_at": "2026-12-24T11:05:57.117208Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.118824Z",
+     "completed_at": "2026-12-24T11:05:57.145648Z"
+    }
+   ],
+   "execution_time": 0.04058408737182617,
+   "message": "Got 1 result, configured to fail if != 0",
+   "failures": 1,
+   "unique_id": "test.shop.unique_fct_orders_amount.922b2b76bb"
+  },
+  {
+   "status": "pass",
+   "timing": [
+    {
+     "name": "compile",
+     "started_at": "2026-12-24T11:05:57.134094Z",
+     "completed_at": "2026-12-24T11:05:57.140257Z"
+    },
+    {
+     "name": "execute",
+     "started_at": "2026-12-24T11:05:57.141195Z",
+     "completed_at": "2026-12-24T11:05:57.165581Z"
+    }
+   ],
+   "execution_time": 0.035283565521240234,
+   "failures": 0,
+   "unique_id": "test.shop.unique_fct_orders_order_id.523ddb6ce5"
+  }
+ ]
+}

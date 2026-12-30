@@ -138,9 +138,9 @@ func NewPostAPIV1QueryRunBadRequest() *PostAPIV1QueryRunBadRequest {
 
 // PostAPIV1QueryRunBadRequest describes a response with status code 400, with default header values.
 //
-// Bad Request
+// The query is not valid or failed. With the code source_unavailable, the source did not accept the pipeline's sign-in
 type PostAPIV1QueryRunBadRequest struct {
-	Payload *models.ErrorResponse
+	Payload *models.SourceUnavailableResponse
 }
 
 // IsSuccess returns true when this post API v1 query run bad request response has a 2xx status code
@@ -183,13 +183,13 @@ func (o *PostAPIV1QueryRunBadRequest) String() string {
 	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunBadRequest %s", 400, payload)
 }
 
-func (o *PostAPIV1QueryRunBadRequest) GetPayload() *models.ErrorResponse {
+func (o *PostAPIV1QueryRunBadRequest) GetPayload() *models.SourceUnavailableResponse {
 	return o.Payload
 }
 
 func (o *PostAPIV1QueryRunBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ErrorResponse)
+	o.Payload = new(models.SourceUnavailableResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -274,9 +274,9 @@ func NewPostAPIV1QueryRunNotFound() *PostAPIV1QueryRunNotFound {
 
 // PostAPIV1QueryRunNotFound describes a response with status code 404, with default header values.
 //
-// Not Found
+// There is no such source to query, and why, with the code source_unavailable
 type PostAPIV1QueryRunNotFound struct {
-	Payload *models.ErrorResponse
+	Payload *models.SourceUnavailableResponse
 }
 
 // IsSuccess returns true when this post API v1 query run not found response has a 2xx status code
@@ -319,13 +319,13 @@ func (o *PostAPIV1QueryRunNotFound) String() string {
 	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunNotFound %s", 404, payload)
 }
 
-func (o *PostAPIV1QueryRunNotFound) GetPayload() *models.ErrorResponse {
+func (o *PostAPIV1QueryRunNotFound) GetPayload() *models.SourceUnavailableResponse {
 	return o.Payload
 }
 
 func (o *PostAPIV1QueryRunNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ErrorResponse)
+	o.Payload = new(models.SourceUnavailableResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -342,9 +342,9 @@ func NewPostAPIV1QueryRunConflict() *PostAPIV1QueryRunConflict {
 
 // PostAPIV1QueryRunConflict describes a response with status code 409, with default header values.
 //
-// The query was cancelled
+// The query was cancelled, or the source answers no queries, and why, with the code source_unavailable
 type PostAPIV1QueryRunConflict struct {
-	Payload *models.ErrorResponse
+	Payload *models.SourceUnavailableResponse
 }
 
 // IsSuccess returns true when this post API v1 query run conflict response has a 2xx status code
@@ -387,13 +387,13 @@ func (o *PostAPIV1QueryRunConflict) String() string {
 	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunConflict %s", 409, payload)
 }
 
-func (o *PostAPIV1QueryRunConflict) GetPayload() *models.ErrorResponse {
+func (o *PostAPIV1QueryRunConflict) GetPayload() *models.SourceUnavailableResponse {
 	return o.Payload
 }
 
 func (o *PostAPIV1QueryRunConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ErrorResponse)
+	o.Payload = new(models.SourceUnavailableResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

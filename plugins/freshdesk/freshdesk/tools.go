@@ -110,7 +110,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search solution articles",
-			Description: "Returns the published solution articles matching a query: title, link, folder, category, tags and the start of the text. Article text is written by people.",
+			Description: "Returns the published solution articles matching a query: title, link, folder, category, tags and the start of the text. Something may be missing: articles in a folder that is not for everyone, or that the connection may not read, are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},
@@ -154,8 +154,8 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrState refuses a change the target's state does not allow, such as moving a closed ticket.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a ticket or article Freshdesk does not return.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a ticket or article Freshdesk does not return and, in the same words, for an article that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Freshdesk, the connection may lack a permission: it needs the API key of an agent who may see the ticket, or the article and its folder. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

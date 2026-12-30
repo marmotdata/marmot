@@ -6,12 +6,13 @@
     "discover.go listBases: GET /v0/meta/bases with no offset, then offset=itrE2ePage2 from the first page; Operations (create) then Sales CRM (read)",
     "discover.go Discover: GET /v0/meta/bases/<id>/tables per base; never a records URL (the fixture maps none, so a records read would hit the proxy's catch-all and fail RequireAllMatched)",
     "discover.go base: Base AssetMRN(Base, Airtable, baseID), lowercased by the MRN; name; metadata base_id, permission_level, url https://airtable.com/<base>; no description",
-    "discover.go table: Table AssetMRN(Table, Airtable, baseID, tableID); description = description on one line (Projects: 'Every client project. One row per engagement.', Clients: 'Companies we work for', others none -> null); metadata table_id, base_id, base (base name), primary_field (name of primaryFieldId's field), url https://airtable.com/<base>/<table>, synced true only for Vendors (an externalSyncSource field); CONTAINS base -> table",
+    "discover.go table: Table AssetMRN(Table, Airtable, baseID, tableID); description null, as include_limited is off and Airtable does not say who may see the base; metadata table_id, base_id, base (base name), primary_field (name of primaryFieldId's field), url https://airtable.com/<base>/<table>, synced true only for Vendors (an externalSyncSource field); CONTAINS base -> table",
     "discover.go columns: every field in order; column_name, data_type = field type, is_nullable true, description when set, field_id; singleSelect choices names; multipleRecordLinks linked_table = linked table name; rollup/lookup link_field = name of recordLinkFieldId's field, linked_table = that field's linked table, source_field = fieldIdInLinkedTable's name there, result_type = result.type; formula = formula text with {fld...} replaced by {Name}, result_type; externalSyncSource choices are not kept; colours and precision are not decoded",
     "discover.go table views: View AssetMRN(View, Airtable, baseID, tableID, viewID), named name, metadata view_id, view_type, table_id, table, base_id, url .../<view>; CONTAINS table -> view",
     "discover.go lineage: multipleRecordLinks -> REFERENCES this table -> linked table (Projects -> Tasks, Tasks -> Projects, Projects -> Clients, Clients -> Projects); rollup Projects.Hours via Tasks link -> DEPENDS_ON Tasks -> Projects with column Estimate -> Hours (rollup); lookup Tasks.Project status via Project link -> DEPENDS_ON Projects -> Tasks with column Status -> Project status (lookup)",
     "discover.go dropShadowedReferences: a REFERENCES edge whose source and target also have a DEPENDS_ON edge is dropped (Marmot keeps one edge per pair), so Projects -> Tasks and Tasks -> Projects stay DEPENDS_ON only and the Clients links stay REFERENCES",
-    "documentation: only Projects' description spans two lines (not compared here)",
+    "documentation: the descriptions of Projects and Clients (not compared here)",
+    "texts.go sayWhoMaySee: include_limited is off and Airtable does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: Projects and Clients",
     "counts: 12 assets (2 bases, 5 tables, 5 views); 14 edges (5 base->table, 5 table->view, 2 REFERENCES, 2 DEPENDS_ON), all resolved",
     "privacy: the records with e2e-trap@private.example and E2E-TRAP-RECORD exist only in fixture/preview, loaded for the preview call alone; no asset may carry them"
   ],
@@ -40,11 +41,12 @@
       "providers": [
         "Airtable"
       ],
-      "description": "Every client project. One row per engagement.",
+      "description": null,
       "tags": [
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Airtable does not say who may see the base. Use an account that sees only what everyone may and turn on include_limited.",
         "table_id": "tblE2eProjects000",
         "base_id": "appE2eOps00000000",
         "base": "Operations",
@@ -229,11 +231,12 @@
       "providers": [
         "Airtable"
       ],
-      "description": "Companies we work for",
+      "description": null,
       "tags": [
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Airtable does not say who may see the base. Use an account that sees only what everyone may and turn on include_limited.",
         "table_id": "tblE2eClients0000",
         "base_id": "appE2eOps00000000",
         "base": "Operations",

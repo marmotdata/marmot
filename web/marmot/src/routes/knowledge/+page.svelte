@@ -22,7 +22,7 @@
 	// The front door to what the company knows. It answers before it lists: a search that shows the best match with its status and owner as you type, then what kinds of knowledge exist, what changed lately and what needs someone's attention. Filtering everything lives on Browse.
 	setCrumbs([{ label: m.knowledge_heading() }]);
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 	const RESULTS = 8;
 	// Five at a time, like the other short lists on a summary page; the rest are a page away.
 	const ATTENTION_PAGE = 5;

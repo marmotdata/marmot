@@ -127,3 +127,30 @@ func TestViewLineage_UnparseableAndLegacySQLAreSkipped(t *testing.T) {
 
 	assert.Empty(t, s.discoverViewLineage(context.Background(), assets))
 }
+
+func TestDiscoverTables_ViewsCarryTheirSQL(t *testing.T) {
+	f := newFakeBigQuery(t)
+	f.on("GET", "/projects/shop/datasets", 200, `{"datasets":[]}`)
+	f.on("GET", "/projects/shop/datasets/sales/tables", 200, `{"tables":[{"tableReference":{"projectId":"shop","datasetId":"sales","tableId":"orders"}},
+		{"tableReference":{"projectId":"shop","datasetId":"sales","tableId":"big"}},{"tableReference":{"projectId":"shop","datasetId":"sales","tableId":"daily"}},
+		{"tableReference":{"projectId":"shop","datasetId":"sales","tableId":"old"}}]}`)
+	f.on("GET", "/projects/shop/datasets/sales/tables/orders", 200, `{"type":"TABLE"}`)
+	f.on("GET", "/projects/shop/datasets/sales/tables/big", 200, `{"type":"VIEW","view":{"query":"SELECT id FROM sales.orders","useLegacySql":false}}`)
+	f.on("GET", "/projects/shop/datasets/sales/tables/daily", 200, `{"type":"MATERIALIZED_VIEW","materializedView":{"query":"SELECT day, COUNT(*) AS n FROM sales.orders GROUP BY day"}}`)
+	f.on("GET", "/projects/shop/datasets/sales/tables/old", 200, `{"type":"VIEW","view":{"query":"SELECT id FROM [shop:sales.orders]","useLegacySql":true}}`)
+	s := &Source{config: &Config{ProjectID: "shop", IncludeViews: true}}
+	require.NoError(t, s.initClient(t.Context()))
+	defer s.closeClient()
+
+	assets, _, err := s.discoverTables(t.Context(), "sales")
+	require.NoError(t, err)
+	require.Len(t, assets, 4)
+	sql := map[string]string{}
+	for _, a := range assets {
+		if a.Query != nil {
+			assert.Equal(t, "sql", *a.QueryLanguage)
+			sql[*a.Name] = *a.Query
+		}
+	}
+	assert.Equal(t, map[string]string{"big": "SELECT id FROM sales.orders", "daily": "SELECT day, COUNT(*) AS n FROM sales.orders GROUP BY day"}, sql)
+}

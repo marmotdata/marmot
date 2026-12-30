@@ -42,7 +42,8 @@ func (s *Source) connect(ctx context.Context) error {
 	}
 
 	if err := cluster.WaitUntilReady(connectTimeout, &gocb.WaitUntilReadyOptions{Context: ctx}); err != nil {
-		_ = cluster.Close(nil)
+		// Closing waits for TLS handshakes under way, which a server that never answers does not end.
+		go func() { _ = cluster.Close(nil) }()
 		return fmt.Errorf("waiting for cluster: %w", err)
 	}
 

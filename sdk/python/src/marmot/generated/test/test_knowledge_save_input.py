@@ -39,6 +39,7 @@ class TestKnowledgeSaveInput(unittest.TestCase):
                     },
                 links = [
                     marmot.generated.models.knowledge_link_input.KnowledgeLinkInput(
+                        field = '',
                         relation = '',
                         target_id = '', )
                     ],

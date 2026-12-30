@@ -1,0 +1,62 @@
+source:
+  name: brightwater
+  description: The laundry's own database, with every pickup, client, machine and fault.
+teams:
+  - {name: Laundry Operations, description: Runs the depots and the vans.}
+  - {name: Client Accounts, description: Looks after clients and what they are billed.}
+terms:
+  - {name: Pickup, definition: One collection of linen from a client by a van. It counts as a pickup even when it is called off later.}
+  - {name: Lot, definition: A number of pieces of the same article that came in one pickup.}
+tables:
+  - name: pickups
+    description: Every pickup, from collection to delivery.
+    owners: [Laundry Operations]
+    tags: [core, daily]
+    terms: [Pickup]
+  - name: clients
+    description: Everyone the laundry washes for, one row for each address.
+    owners: [Client Accounts]
+    tags: [core]
+    columns:
+      - {name: contact_email, description: Where the client's office can be written to., pii: true}
+  - name: faults
+    owners: [Laundry Operations]
+    tags: [maintenance]
+  - name: pickup_items
+    owners: [me]
+    terms: [Lot]
+  - name: machines
+    tags: [maintenance]
+others:
+  - name: Depot morning board
+    type: Dashboard
+    provider: Grafana
+    description: What is in the wash, what goes out today and which machines are down at each depot.
+    owners: [Laundry Operations]
+    reads: [pickups, faults]
+  - name: Monthly client statements
+    type: Dashboard
+    provider: Metabase
+    description: What each client was billed in the month.
+    reads: [pickups, clients]
+knowledge:
+  - kind: runbook
+    name: A machine has broken down
+    description: What to do between noticing a fault and closing it.
+    about: [faults, machines]
+    text: |
+      ## Steps
+
+      1. Switch the machine off at the wall and hang the red card on it.
+      2. Record the fault with the time you noticed it.
+      3. Move its load to another machine of the same kind.
+      4. Ring the engineer before noon to have it seen the same day.
+      5. Fill in the day it was mended once it has run a full load.
+  - kind: policy
+    name: Pickups that are called off
+    description: What happens when a client calls a pickup off.
+    about: [pickups]
+    text: |
+      ## What the policy says
+
+      A pickup that is called off keeps its row and the amount worked out for it, but the client does not pay it. When you give a figure for what was billed, say whether these pickups are in it.

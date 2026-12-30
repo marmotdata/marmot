@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -65,7 +64,7 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if s.watchInterval > 0 {
 		every = s.watchInterval
 	}
-	w := &watch{client: s.client(ctx, config, "marmot-plugin-guru/triggers"), collections: collections, emit: emit}
+	w := &watch{client: s.client(ctx, config, "marmot-plugin-guru/triggers"), includeLimited: config.IncludeLimited, collections: collections, emit: emit}
 	for {
 		if err := w.poll(ctx); err != nil {
 			if ctx.Err() != nil {
@@ -93,6 +92,7 @@ type watchedCard struct {
 	LastVerified       string         `json:"lastVerified"`
 	InitiatedAt        string         `json:"verificationInitiationDate"`
 	Archived           bool           `json:"archived"`
+	ShareStatus        string         `json:"shareStatus"`
 }
 
 // key names one lapse of one card: a card verified and then due again is a new lapse.
@@ -101,8 +101,9 @@ func (c *watchedCard) key() string {
 }
 
 type watch struct {
-	client      *client
-	collections []string
+	client         *client
+	includeLimited bool
+	collections    []string
 	// seen holds the lapses at the last poll; nil until the first poll, which only records them.
 	seen map[string]bool
 	emit func(pluginsdk.TriggerEvent) error
@@ -123,11 +124,25 @@ func (w *watch) poll(ctx context.Context) error {
 		log.Warn().Err(err).Msg("Could not read the unverified cards; trying again at the next poll")
 		return ctx.Err()
 	}
+	// Who may see the watched collections is read again in each poll.
+	l := &limits{client: w.client, off: w.includeLimited}
+	open := map[string]bool{}
+	for _, id := range w.collections {
+		hidden, err := l.limited(ctx, id)
+		if err != nil {
+			if fatal(err) {
+				return err
+			}
+			log.Warn().Err(err).Msg("Could not read who may see the watched collections; trying again at the next poll")
+			return ctx.Err()
+		}
+		open[id] = !hidden
+	}
 	now := map[string]bool{}
 	var fresh []*watchedCard
 	for i := range cards {
 		c := &cards[i]
-		if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(w.collections, c.Collection.ID) || c.VerificationState == "TRUSTED" {
+		if c.Archived || !sharedStatus(c.ShareStatus) || !idPattern.MatchString(c.ID) || c.Collection == nil || !open[c.Collection.ID] || c.VerificationState == "TRUSTED" {
 			continue
 		}
 		k := c.key()

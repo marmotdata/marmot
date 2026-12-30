@@ -10,6 +10,7 @@ import (
 // those names into the ids the link table stores.
 
 func TestResolveTermIDs_MapsNamesToIDs(t *testing.T) {
+	t.Parallel()
 	ids := resolveTermIDs(
 		[]string{"BusinessTerms.Customer", "BusinessTerms.Order"},
 		map[string]string{
@@ -22,6 +23,7 @@ func TestResolveTermIDs_MapsNamesToIDs(t *testing.T) {
 }
 
 func TestResolveTermIDs_DropsANameTheGlossaryDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	// A source can tag an asset with a term it never sent. Linking the
 	// terms it did send still has to work.
 	ids := resolveTermIDs(
@@ -33,6 +35,7 @@ func TestResolveTermIDs_DropsANameTheGlossaryDoesNotKnow(t *testing.T) {
 }
 
 func TestResolveTermIDs_DropsARepeatedTerm(t *testing.T) {
+	t.Parallel()
 	ids := resolveTermIDs(
 		[]string{"BusinessTerms.Customer", "BusinessTerms.Customer"},
 		map[string]string{"BusinessTerms.Customer": "term-1"},
@@ -42,6 +45,7 @@ func TestResolveTermIDs_DropsARepeatedTerm(t *testing.T) {
 }
 
 func TestResolveTermIDs_IgnoresSurroundingSpace(t *testing.T) {
+	t.Parallel()
 	ids := resolveTermIDs(
 		[]string{" BusinessTerms.Customer "},
 		map[string]string{"BusinessTerms.Customer": "term-1"},
@@ -51,6 +55,7 @@ func TestResolveTermIDs_IgnoresSurroundingSpace(t *testing.T) {
 }
 
 func TestResolveTermIDs_ReturnsNothingWithoutAGlossary(t *testing.T) {
+	t.Parallel()
 	// No terms were synced, so there is nothing to link and the run must
 	// not try.
 	assert.Empty(t, resolveTermIDs([]string{"BusinessTerms.Customer"}, nil))

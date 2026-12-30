@@ -56,7 +56,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "nifi",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache NiFi",
 		Description:   "Discover process groups, processors and data flow lineage from Apache NiFi",
 		Icon:          "nifi",
@@ -151,6 +151,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return &pluginsdk.DiscoveryResult{
 		Assets:       d.assets,
 		Lineage:      d.lineage,
+		NotRead:      d.notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }

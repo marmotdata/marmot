@@ -1,5 +1,7 @@
 import { browser } from '$app/env';
 import { readonly, writable } from 'svelte/store';
+import { setStrings } from '@marmotdata/elements/core/strings.js';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	baseLocale,
 	extractLocaleFromNavigator,
@@ -39,6 +41,9 @@ function computeLocale(): Locale {
 function apply(next: Locale): void {
 	current = next;
 	document.documentElement.lang = next;
+	// The library calls it PII on a tag and personal data on a switch
+	const personalData = m.discover_blade_personal_data();
+	setStrings({ tagPii: personalData, schemaPersonalData: personalData });
 	localeStore.set(next);
 }
 

@@ -3,6 +3,8 @@ package redshift
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,8 +20,10 @@ var (
 	colsTables   = []string{"database_name", "schema_name", "table_name", "table_type", "remarks"}
 	colsColumns  = []string{"database_name", "schema_name", "table_name", "column_name", "ordinal_position", "data_type", "column_default", "is_nullable", "encoding", "distkey", "sortkey", "remarks"}
 	colsRels     = []string{"oid", "nspname", "relname", "releffectivediststyle"}
+	colsKeys     = []string{"nspname", "relname", "conname", "attname", "nspname", "relname", "attname", "oid"}
 	colsMVs      = []string{"schema", "name", "autorefresh", "autorewrite"}
 	colsViews    = []string{"schemaname", "viewname", "definition"}
+	colsReads    = []string{"nspname", "relname", "nspname", "relname"}
 	colsLB       = []string{"view_schema", "view_name", "col_name", "col_type", "col_num"}
 	colsExtS     = []string{"schemaname", "databasename", "eskind"}
 	colsExtT     = []string{"schemaname", "tablename", "location", "input_format", "serialization_lib"}
@@ -63,12 +67,14 @@ func seedWarehouse(f *fakeRedshift) {
 		[]any{"sales_share", "public", "products", "sku", 1, "character varying(32)", nil, "NO", "lzo", false, 0, nil},
 	)
 	f.set("analytics", "relations", colsRels, []any{100101, "public", "customers", 1}, []any{100102, "public", "orders", 12})
+	f.set("analytics", "foreign_keys", colsKeys, []any{"public", "orders", "orders_customer", "customer_id", "public", "customers", "customer_id", int64(1)})
 	f.set("analytics", "materialized_views", colsMVs, []any{"public", "daily_sales", "t", "f"})
 	f.set("analytics", "view_definitions", colsViews,
 		[]any{"public", "big_orders", "SELECT orders.order_id, orders.amount FROM orders WHERE orders.amount > 100::numeric;"},
 		[]any{"public", "daily_sales", "create materialized view daily_sales auto refresh yes as select trunc(ordered_at) as day, sum(amount) as total from public.orders group by 1;"},
 		[]any{"public", "orders_lb", "create view orders_lb as select order_id, customer_id from public.orders with no schema binding;"},
 	)
+	f.set("analytics", "view_reads", colsReads, []any{"public", "big_orders", "public", "orders"}, []any{"public", "daily_sales", "public", "mv_tbl__daily_sales__0"})
 	f.set("analytics", "late_binding_columns", colsLB, []any{"public", "orders_lb", "order_id", "integer", 1}, []any{"public", "orders_lb", "customer_id", "integer", 2})
 	f.set("analytics", "external_schemas", colsExtS, []any{"spectrum", "lake", 1})
 	f.set("analytics", "external_tables", colsExtT, []any{"spectrum", "events", "s3://e2e-lake/events/", "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat", "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe"})
@@ -76,7 +82,7 @@ func seedWarehouse(f *fakeRedshift) {
 		[]any{"spectrum", "events", "event_id", "bigint", 1, 0, "true"},
 		[]any{"spectrum", "events", "dt", "date", 2, 1, "true"},
 	)
-	for _, m := range []string{"relations", "materialized_views", "view_definitions", "late_binding_columns", "external_schemas", "external_tables", "external_columns"} {
+	for _, m := range []string{"relations", "foreign_keys", "materialized_views", "view_definitions", "view_reads", "late_binding_columns", "external_schemas", "external_tables", "external_columns"} {
 		f.set("dev", m, []string{"x"})
 	}
 	f.set("analytics", "table_lineage", colsLineage, []any{100101, 100102}, []any{999, 100102})
@@ -132,6 +138,7 @@ func TestDiscoverCluster(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"database": "analytics", "schema": "public", "table_name": "orders", "object_type": "table", "database_type": "local",
 		"comment": "Customer orders", "dist_style": "AUTO(KEY)", "dist_key": "order_id", "sort_keys": []string{"order_id", "ordered_at"}, "sort_key_type": "compound",
+		"foreign_keys": []tableKey{{Name: "orders_customer", Columns: []string{"customer_id"}, ReferencedTable: "public.customers", ReferencedColumns: []string{"customer_id"}}},
 	}, orders.Metadata)
 	cols := columnsOf(t, orders)
 	require.Len(t, cols, 4)
@@ -149,6 +156,11 @@ func TestDiscoverCluster(t *testing.T) {
 	assert.Equal(t, false, mv.Metadata["auto_rewrite"])
 	_, storage := assets["mrn://asset/table/redshift@eu-prod/analytics.public.mv_tbl__daily_sales__0"]
 	assert.False(t, storage, "a materialised view's storage table is not catalogued")
+
+	assert.Nil(t, orders.Query, "a table has no SQL")
+	require.NotNil(t, mv.Query)
+	assert.Equal(t, "create materialized view daily_sales auto refresh yes as select trunc(ordered_at) as day, sum(amount) as total from public.orders group by 1;", *mv.Query)
+	assert.Equal(t, "sql", *mv.QueryLanguage)
 
 	lb := assets["mrn://asset/view/redshift@eu-prod/analytics.public.orders_lb"]
 	assert.Equal(t, "late_binding_view", lb.Metadata["object_type"])
@@ -191,6 +203,63 @@ func TestDiscoverCluster(t *testing.T) {
 	for k := range edges {
 		assert.NotContains(t, k, "FEEDS-> mrn://asset/table/redshift@eu-prod/analytics.public.orders", "table lineage is off by default")
 	}
+}
+
+// pg_views leaves out the schemas on the login's search path, so a view of one schema can read the same name in public.
+func TestAViewReadsTheTableRedshiftRecorded(t *testing.T) {
+	seed := func(f *fakeRedshift) {
+		seedWarehouse(f)
+		f.set("dev", "tables", colsTables,
+			[]any{"analytics", "public", "orders", "TABLE", nil}, []any{"analytics", "a", "orders", "TABLE", nil},
+			[]any{"analytics", "a", "of_public", "VIEW", nil}, []any{"analytics", "a", "of_both", "VIEW", nil}, []any{"analytics", "a", "late", "VIEW", nil})
+		var columns [][]any
+		for _, schema := range []string{"public", "a"} {
+			columns = append(columns, []any{"analytics", schema, "orders", "id", 1, "integer", nil, "YES", "none", false, 0, nil}, []any{"analytics", schema, "orders", "amount", 2, "integer", nil, "YES", "none", false, 0, nil})
+		}
+		f.set("dev", "columns", colsColumns, columns...)
+		f.set("analytics", "view_definitions", colsViews,
+			[]any{"a", "of_public", "SELECT orders.id FROM orders;"},
+			[]any{"a", "of_both", "SELECT x.id, y.amount FROM a.orders x JOIN orders y ON y.id = x.id;"},
+			[]any{"a", "late", "create view a.late as select id from a.orders with no schema binding;"})
+		f.set("analytics", "view_reads", colsReads, []any{"a", "of_both", "a", "orders"}, []any{"a", "of_both", "public", "orders"}, []any{"a", "of_public", "public", "orders"})
+	}
+	reads := func(f *fakeRedshift) map[string][]string {
+		res, err := f.source().Discover(context.Background(), clusterConfig(nil))
+		require.NoError(t, err)
+		found := map[string][]string{}
+		for _, e := range res.Lineage {
+			if e.Type == "DEPENDS_ON" {
+				for _, c := range e.ColumnLineage {
+					view := strings.TrimPrefix(e.Target, "mrn://asset/view/redshift/analytics.a.")
+					found[view] = append(found[view], strings.TrimPrefix(e.Source, "mrn://asset/table/redshift/analytics.")+"."+strings.Join(c.FromColumns, ","))
+				}
+			}
+		}
+		for _, columns := range found {
+			slices.Sort(columns)
+		}
+		return found
+	}
+
+	f := newFake()
+	seed(f)
+	assert.Equal(t, map[string][]string{"of_public": {"public.orders.id"}, "of_both": {"a.orders.id", "public.orders.amount"}, "late": {"a.orders.id"}}, reads(f))
+
+	f = newFake()
+	seed(f)
+	f.setResult("analytics", "view_reads", fakeResult{fail: "ERROR: permission denied for relation pg_depend"})
+	_, err := f.source().Discover(context.Background(), clusterConfig(nil))
+	require.ErrorContains(t, err, "reading view dependencies", "a run that could not read them would take the known links for removed")
+
+	f = newFake()
+	seed(f)
+	usual := viewLimit
+	t.Cleanup(func() { viewLimit = usual })
+	viewLimit = time.Nanosecond
+	res, err := f.source().Discover(context.Background(), clusterConfig(nil))
+	require.NoError(t, err)
+	require.Len(t, res.NotRead, 3)
+	assert.Equal(t, "mrn://asset/view/redshift/analytics.a.late", res.NotRead[0].Under)
 }
 
 func TestDiscoverTableLineageAndZones(t *testing.T) {

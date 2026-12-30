@@ -266,6 +266,7 @@ test('the pipeline form asks once, at save time, to allow a local host', async (
 	const confirm = page.getByTestId('allowance-confirm');
 	await expect(confirm.getByText('This pipeline connects to localhost:5433. Allow?')).toBeVisible();
 	expect(created).toHaveLength(0);
+	await expect(page.getByTestId('allowance-confirm')).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
 
 	await expect.poll(() => created.length).toBe(1);

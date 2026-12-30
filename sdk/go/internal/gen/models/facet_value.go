@@ -14,6 +14,9 @@ import (
 // swagger:model FacetValue
 type FacetValue struct {
 
+	// AtLeast says that more may match than the count, which is then of the first matches only. A count of 0 says that it is not known.
+	AtLeast bool `json:"at_least,omitempty"`
+
 	// count
 	Count int64 `json:"count,omitempty"`
 

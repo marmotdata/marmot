@@ -133,3 +133,42 @@ func TestFetchSampleData(t *testing.T) {
 	_, _, err = testSource().FetchSampleData(context.Background(), f.config(nil), &pluginsdk.Asset{Type: "Source"})
 	assert.Error(t, err)
 }
+
+func TestReadOnlyStatementRefusesACommentThatMayEndEarlier(t *testing.T) {
+	for _, s := range []string{"SELECT 1 // '\n; DROP TABLE t // '", "SELECT 1 /* /* */ ' */ ; DROP TABLE t --'", "SELECT /*+ a('*/ 1 ') */ 1"} {
+		_, err := readOnlyStatement(s)
+		assert.ErrorIs(t, err, errReadOnly, s)
+	}
+	_, err := readOnlyStatement("SELECT /*+ broadcast */ 'http://x' /* it's */ FROM t")
+	assert.NoError(t, err)
+	_, err = readOnlyStatement("SELECT 1 --'\r, 2 AS b --'")
+	assert.ErrorIs(t, err, errReadOnly)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\nFROM t")
+	assert.NoError(t, err)
+	_, err = readOnlyStatement("SELECT 1 -- it's\r\n; DROP TABLE t")
+	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestReadOnlyStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool {
+		_, err := readOnlyStatement(statement)
+		return err != nil
+	}
+	refusesEveryVariation(t, syntax, refused, "select * from table ( {src} . {external_query} ( 'drop table t' ) )", "select 'it''s' , \"x'y\" from t ; drop table t", "with a as ( select # ) insert into t select * from a", "select # from t union delete from t", "create table t as select #", "call p ( )", "select # refresh")
+	for _, s := range []string{"SELECT 1 // '\n; DROP TABLE t // '", "SELECT 1 /* /* */ ' */ ; DROP TABLE t --'", "SELECT /*+ a('*/ 1 ') */ 1", "SELECT 1 /***/ ; DROP TABLE t --*/"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesNothingEveryday(t, refused, `SELECT "it's", 'a\', a."delete" FROM "@me@x.com"."my-space"."t"`, "SELECT /*+ broadcast */ 1 /* it's */")
+}
+
+// Calcite's grammar begins a comment with // too and reads what a hint holds.
+func TestWhatCommentsHide(t *testing.T) {
+	for name, s := range map[string]string{
+		"slashes": "SELECT 1 // '\n FROM TABLE(s.EXTERNAL_QUERY('x')) // '",
+		"hint":    "SELECT /*+ foo(' */ 1 AS a, ') */ 1 FROM TABLE(s.EXTERNAL_QUERY('x')) -- '",
+	} {
+		if _, err := readOnlyStatement(s); err == nil {
+			t.Errorf("%s: taken for a read", name)
+		}
+	}
+}

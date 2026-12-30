@@ -1,0 +1,38 @@
+# A second and a third question that lean on the first.
+- id: boats-talk-month
+  group: follow-ups
+  turns:
+    - question: How much did we charge for hires that started in {{last_month_name}}, with cancelled ones and no-shows left out?
+      expect_figure: ["{{last_month_charged}}"]
+    - question: Same again for {{month_before_name}}
+      expect_figure: ["{{month_before_charged}}"]
+    - question: Now {{last_month_name}} again, but only the Premier boats.
+      expect_figure: ["{{last_month_charged_premier}}"]
+
+- id: boats-talk-stranded
+  group: follow-ups
+  turns:
+    - question: Are any boats that have already left the fleet still booked for hires to come? How many boats?
+      expect_figure: ["{{withdrawn_boats_booked}}"]
+    - question: Which ones, and how many hires each?
+      expect_rows_equal: withdrawn_boats_booked_rows
+
+- id: boats-talk-yard
+  group: follow-ups
+  holdout: true
+  turns:
+    - question: how many repairs were reported more than three weeks ago and still aren't finished
+      expect_figure: ["{{unfinished_over_three_weeks}}"]
+    - question: Show me the boat, base, fault and day reported for each of those.
+      expect_rows_equal: unfinished_over_three_weeks_rows
+
+- id: boats-gespraech-quartal
+  group: follow-ups
+  lang: de
+  turns:
+    - question: Was haben wir für Mieten berechnet, die im {{last_quarter_name_de}} begonnen haben? Ohne Stornierungen und ohne Mieter, die nicht erschienen sind.
+      expect_figure: ["{{last_quarter_charged}}"]
+    - question: Und im {{quarter_before_name_de}}?
+      expect_figure: ["{{quarter_before_charged}}"]
+    - question: Wie groß ist der Unterschied?
+      expect_figure: ["{{quarter_change}}"]

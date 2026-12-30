@@ -38,7 +38,7 @@ type Config struct {
 	Connection string `json:"connection,omitempty" label:"Asana connection" description:"Set by Marmot when the pipeline is connected to Asana." hidden:"true" sensitive:"true"`
 
 	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID. Leave empty for every workspace the token can see."`
-	Teams      []string `json:"teams,omitempty" label:"Teams" description:"Only catalog these teams, by name or ID, with their projects and goals. Leave empty for every team the token can see."`
+	Teams      []string `json:"teams,omitempty" label:"Teams" description:"Only catalog these teams, by name or ID, with their projects and goals. Leave empty for every team that is not secret. A secret team is cataloged only when it is named here."`
 
 	IncludePortfolios     bool `json:"include_portfolios" group:"What to include" label:"Portfolios" description:"Catalog portfolios and the projects in each." default:"true"`
 	IncludeSections       bool `json:"include_sections" group:"What to include" label:"Sections" description:"Catalog the sections of each project." default:"true"`
@@ -51,7 +51,7 @@ type Config struct {
 
 	MaxTasks int `json:"max_tasks_per_project,omitempty" group:"Advanced" label:"Most tasks per project" description:"Stop reading a project's tasks after this many, in the project's own order." default:"1000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -74,7 +74,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "asana",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(WorkspaceFields{}, workspaceType, "Asana workspace metadata fields"),

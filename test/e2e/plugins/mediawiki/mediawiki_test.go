@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package mediawiki tests the mediawiki plugin against a real MediaWiki on SQLite, seeded with fixture/seed.sh: a main page, a protected runbook with a redirect to it, a pipeline page linking through that redirect, to a project page and to code on GitHub and GitLab, a project-namespace style guide, a user page and a talk page that must not be catalogued, and categories two levels deep. It runs the plugin through Marmot as a pipeline run over the main and project namespaces and checks what lands against expected.json, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting the style guide withdraws it and its now empty category, and the read and write tools run over the plugin protocol with fixture/toolcall, signed in with a bot password.
+// Package mediawiki tests the mediawiki plugin against a real MediaWiki on SQLite, seeded with fixture/seed.sh: a main page, a protected runbook with a redirect to it, a pipeline page linking through that redirect, to a project page and to code on GitHub and GitLab, a project-namespace style guide, a user page, a talk page and a page limited to some that must not be catalogued, and categories two levels deep. It runs the plugin through Marmot as a pipeline run over the main and project namespaces and checks what lands against expected.json, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting the style guide withdraws it and its now empty category, limiting the runbook does the same, a private wiki that may limit pages fails a run and one that does not gives every page, and the read and write tools run over the plugin protocol with fixture/toolcall, signed in with a bot password.
 package mediawiki
 
 import (
@@ -109,7 +109,7 @@ func TestMediaWiki(t *testing.T) {
 	want := harness.LoadExpected(t, fx.Path("expected.json"), vars)
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-mediawiki"), "mediawiki", map[string]any{
-		"url": api, "namespaces": []any{0, 4}, "zone": zone,
+		"url": api, "username": botUser, "bot_password": botPassword, "namespaces": []any{0, 4}, "zone": zone,
 	})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 
@@ -151,7 +151,32 @@ func TestMediaWiki(t *testing.T) {
 	}
 	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
 
+	// Limiting: the runbook, the only page in Operations, is kept from everyone but bots and administrators.
+	script(t, "limit.sh")
+	gone = append(gone, `mrn://asset/page/mediawiki@`+zone+`/"wiki.e2e.test".`+vars["RUNBOOKS"], `mrn://asset/category/mediawiki@`+zone+`/"wiki.e2e.test".operations`)
+	fourth := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 2 {
+		t.Errorf("run after limiting a page deleted %d assets, want 2", fourth.AssetsDeleted)
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+
 	testTools(t, api)
+
+	// Private: the wiki does not tell which pages its hook keeps from whom, so the run catalogues every page it reads and keeps the texts closed. Runbooks and Operations come back, and Pay bands and Salaries come new.
+	script(t, "private.sh")
+	closed := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, closed)
+	if closed.AssetsCreated != 4 || closed.AssetsDeleted != 0 {
+		t.Errorf("a run over a private wiki that may limit pages created %d assets and deleted %d, want 4 and 0", closed.AssetsCreated, closed.AssetsDeleted)
+	}
+	// Without the hook every account reads every page.
+	script(t, "unlimit.sh")
+	open := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, open)
+	if open.AssetsCreated != 0 || open.AssetsDeleted != 0 {
+		t.Errorf("a run over a private wiki without limits created %d assets and deleted %d, want none", open.AssetsCreated, open.AssetsDeleted)
+	}
 }
 
 func buildPlugin(t *testing.T) string {
@@ -236,11 +261,14 @@ func testTools(t *testing.T, api string) {
 	if read.Result == nil || !read.Result.Untrusted || !strings.Contains(string(read.Result.Output), "loads orders nightly") {
 		t.Errorf("read_page %s answered %+v", title, read)
 	}
-	for _, refused := range []string{"User:Ada", "Runbooks", "Talk:Runbooks"} {
+	for _, refused := range []string{"User:Ada", "Main Page", "Talk:Runbooks"} {
 		a := call(t, binary, config, "execute", toolRequest("read_page", map[string]any{"title": refused}, ""))
 		if a.Code != "PermissionDenied" {
 			t.Errorf("read_page %s answered %q (%s), want PermissionDenied", refused, a.Code, a.Error)
 		}
+	}
+	if a := call(t, binary, config, "execute", toolRequest("read_page", map[string]any{"title": "Pay bands"}, "")); a.Code != "NotFound" {
+		t.Errorf("read_page on a limited page answered %q (%s), want NotFound", a.Code, a.Error)
 	}
 	search := call(t, binary, config, "execute", toolRequest("search_pages", map[string]any{"query": "orders"}, ""))
 	if search.Result == nil || !strings.Contains(string(search.Result.Output), `"Orders pipeline"`) || strings.Contains(string(search.Result.Output), "User:Ada") {

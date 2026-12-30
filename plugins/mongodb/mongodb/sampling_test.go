@@ -36,9 +36,11 @@ func TestDiscoverCollectionsSamplesSchemaAndRecordsIndexes(t *testing.T) {
 		require.NoError(mt, err)
 		s.client = mt.Client
 
-		assets, err := s.discoverCollections(context.Background(), "shop")
+		assets, statistics, err := s.discoverCollections(context.Background(), "shop")
 		require.NoError(mt, err)
 		require.Len(mt, assets, 1)
+		assert.NotContains(mt, assets[0].Metadata, "size")
+		assert.Equal(mt, []pluginsdk.Statistic{{AssetMRN: *assets[0].MRN, MetricName: "asset.size_bytes", Value: 120}}, statistics)
 		assert.JSONEq(mt, `[
 			{"column_name":"_id","data_type":"int","is_nullable":false,"is_primary_key":true},
 			{"column_name":"address","data_type":"object","is_nullable":false},

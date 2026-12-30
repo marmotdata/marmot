@@ -303,18 +303,19 @@ func (f *fakeOrg) discovery() {
 		fld("Id", "id", nil),
 		fld("Title", "string", nil),
 		fld("Notes__c", "textarea", nil),
+		fld("IsVisibleInPkb", "boolean", nil),
 		fld("Answer__c", "textarea", map[string]any{"extraTypeInfo": "richtextarea"}),
 	}, nil))
 }
 
 // knowledge serves two published articles.
 func (f *fakeOrg) knowledge() {
-	soql := "SELECT Id, KnowledgeArticleId, ArticleNumber, Title, Summary, UrlName, Owner.Name, Answer__c, (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName) FROM Knowledge__kav WHERE PublishStatus = 'Online' AND IsLatestVersion = true ORDER BY KnowledgeArticleId"
+	soql := "SELECT Id, KnowledgeArticleId, ArticleNumber, Title, Summary, UrlName, Owner.Name, Answer__c, IsVisibleInPkb, (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName) FROM Knowledge__kav WHERE PublishStatus = 'Online' AND IsLatestVersion = true ORDER BY KnowledgeArticleId"
 	f.query(soql,
-		map[string]any{"attributes": map[string]any{"type": "Knowledge__kav"}, "Id": idVersionA, "KnowledgeArticleId": idArticleA, "ArticleNumber": "000001001", "Title": "Resetting a customer password", "Summary": "How support resets a portal password", "UrlName": "reset-password",
+		map[string]any{"attributes": map[string]any{"type": "Knowledge__kav"}, "Id": idVersionA, "IsVisibleInPkb": false, "KnowledgeArticleId": idArticleA, "ArticleNumber": "000001001", "Title": "Resetting a customer password", "Summary": "How support resets a portal password", "UrlName": "reset-password",
 			"Owner": map[string]any{"attributes": map[string]any{"type": "User"}, "Name": "Dana Support"}, "Answer__c": "<p>Open the <b>Contact</b> record.</p><script>alert(1)</script>",
 			"DataCategorySelections": map[string]any{"totalSize": 1, "done": true, "records": []any{map[string]any{"attributes": map[string]any{"type": "Knowledge__DataCategorySelection"}, "DataCategoryGroupName": "Products", "DataCategoryName": "Portal"}}}},
-		map[string]any{"attributes": map[string]any{"type": "Knowledge__kav"}, "Id": idVersionB, "KnowledgeArticleId": idArticleB, "ArticleNumber": "000001002", "Title": "Refund policy", "Summary": nil, "UrlName": "refund-policy",
+		map[string]any{"attributes": map[string]any{"type": "Knowledge__kav"}, "Id": idVersionB, "IsVisibleInPkb": true, "KnowledgeArticleId": idArticleB, "ArticleNumber": "000001002", "Title": "Refund policy", "Summary": nil, "UrlName": "refund-policy",
 			"Owner": map[string]any{"Name": "Lee Billing"}, "Answer__c": "<p>Refunds &amp; credits " + strings.Repeat("are issued within thirty days ", 30) + "</p>",
 			"DataCategorySelections": nil},
 	)

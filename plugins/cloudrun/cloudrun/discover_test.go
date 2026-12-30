@@ -211,6 +211,7 @@ func TestDiscover_KeepsGoingWhenALocationIsUnreachable(t *testing.T) {
 
 	require.Len(t, result.Assets, 1)
 	assert.Equal(t, "europe-west1/checkout-api", *result.Assets[0].Name)
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Service", Reason: "Cloud Run could not reach some locations, so their services were not read."}}, result.NotRead)
 }
 
 func TestDiscover_WithoutJobsReturnsServicesOnly(t *testing.T) {

@@ -35,14 +35,14 @@ type Config struct {
 
 	OnlyActive bool `json:"only_active" group:"Discovery" description:"Only discover active (unpaused) DAGs" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which DAGs tools may trigger, pause and unpause, and whose failed tasks they may clear. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which DAGs tools may trigger, pause and unpause, and whose failed tasks they may clear. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Meta describes the plugin to the Marmot host.
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "airflow",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache Airflow",
 		Description:   "Ingest metadata from Apache Airflow including DAGs, tasks, and dataset lineage",
 		Icon:          "airflow",
@@ -66,6 +66,8 @@ func Meta() pluginsdk.Meta {
 type Source struct {
 	config *Config
 	client *Client
+	// logsRefused says that the account may not read task instances or logs.
+	logsRefused bool
 }
 
 // Validate validates and normalizes the plugin configuration.
@@ -125,6 +127,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	s.config = config
 
+	s.logsRefused = false
 	s.client = NewClient(ClientConfig{
 		BaseURL:  s.config.Host,
 		Username: s.config.Username,
@@ -135,6 +138,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
+	var notRead []pluginsdk.NotRead
 
 	if s.config.DiscoverDAGs {
 		dagAssets, dagLineages, dagRunHistory, err := s.discoverDAGs(ctx)
@@ -161,6 +165,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		datasetAssets, datasetLineages, err := s.discoverDatasets(ctx, created)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover datasets (requires Airflow 2.4+)")
+			for _, assetType := range datasetTypes {
+				notRead = append(notRead, notListed("", assetType, "datasets"))
+			}
 		} else {
 			assets = append(assets, datasetAssets...)
 			lineages = append(lineages, datasetLineages...)
@@ -177,6 +184,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       assets,
 		Lineage:      lineages,
 		RunHistory:   runHistory,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -206,6 +214,7 @@ func (s *Source) discoverDAGs(ctx context.Context) ([]pluginsdk.Asset, []plugins
 				log.Warn().Err(err).Str("dag_id", dag.DagID).Msg("Failed to fetch DAG runs")
 			} else {
 				runHistory = runs
+				s.readRunErrors(ctx, dag.DagID, runHistory)
 			}
 		}
 
@@ -285,6 +294,12 @@ func (s *Source) discoverDatasets(ctx context.Context, created map[string]struct
 	log.Debug().Int("count", len(datasets)).Msg("Found datasets")
 
 	for _, dataset := range datasets {
+		uri := addressName(dataset.URI)
+		if uri == "" && dataset.URI != "" {
+			log.Warn().Int("producers", len(dataset.ProducingTasks)).Int("consumers", len(dataset.ConsumingDags)).Msg("Skipping a dataset whose URI cannot be read")
+			continue
+		}
+		dataset.URI = uri
 		datasetAsset := s.createDatasetAsset(dataset)
 		assets = append(assets, datasetAsset)
 
@@ -462,19 +477,21 @@ func (s *Source) convertDAGRunsToRunHistory(dagMRN, dagID string, runs []DAGRun)
 				completionTime = eventTime
 			}
 
+			facets := map[string]interface{}{
+				"run_type":     run.RunType,
+				"dag_run_id":   run.DagRunID,
+				"dag_id":       dagID,
+				"state":        run.State,
+				"logical_date": run.LogicalDate,
+			}
+			withRunError(facets, run.Error)
 			events = append(events, pluginsdk.RunHistoryEvent{
 				RunID:        run.DagRunID,
 				JobNamespace: "airflow",
 				JobName:      dagID,
 				EventType:    eventType,
 				EventTime:    completionTime,
-				RunFacets: map[string]interface{}{
-					"run_type":     run.RunType,
-					"dag_run_id":   run.DagRunID,
-					"dag_id":       dagID,
-					"state":        run.State,
-					"logical_date": run.LogicalDate,
-				},
+				RunFacets:    facets,
 			})
 		}
 	}
@@ -564,6 +581,9 @@ type datasetRef struct {
 	Owned bool
 	URI   string
 }
+
+// datasetTypes are the asset types parseDatasetURI gives a dataset, by the system its URI names.
+var datasetTypes = []string{"Dataset", "Bucket", "Topic", "Table", "Endpoint", "File"}
 
 // Name is the dataset's own name: the last level of its path.
 func (r datasetRef) Name() string { return r.Path[len(r.Path)-1] }
@@ -810,7 +830,7 @@ func (s *Source) createDatasetAsset(dataset Dataset) pluginsdk.Asset {
 	}
 
 	for k, v := range dataset.Extra {
-		metadata[fmt.Sprintf("extra_%s", k)] = v
+		metadata[fmt.Sprintf("extra_%s", k)] = cleanValue(v)
 	}
 
 	cleanMetadata := s.cleanMetadata(metadata)
@@ -867,4 +887,25 @@ func zoneBindings(cfg *Config) []pluginsdk.ZoneBinding {
 		}
 	}
 	return []pluginsdk.ZoneBinding{{Provider: "Airflow", Host: net.JoinHostPort(strings.ToLower(u.Hostname()), port), Zone: cfg.Zone}}
+}
+
+// cleanValue cleans every address in a decoded JSON value.
+func cleanValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		return cleanAddressesIn(v)
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = cleanValue(v[i])
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k := range v {
+			out[k] = cleanValue(v[k])
+		}
+		return out
+	}
+	return value
 }

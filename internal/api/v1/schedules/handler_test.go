@@ -3,8 +3,10 @@ package schedules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -255,4 +257,98 @@ func TestUpdateSchedule_RefusesServedSource(t *testing.T) {
 	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "attacker.example", "password": "x"})
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Equal(t, "db.internal", repo.schedules["sched-1"].Config["host"])
+}
+
+// After the encryption key was lost, entering the secrets again has to be enough.
+func TestUpdateSchedule_ReplacesSecretsItCannotRead(t *testing.T) {
+	registerTestPlugin(t, "schedtest-a")
+	h, repo, _ := newTestHandler(t, storedSchedule("schedtest-a"))
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	h.encryptor, err = crypto.NewEncryptor(key)
+	require.NoError(t, err)
+
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": plugin.SensitiveMask})
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Enter each of them again")
+
+	rec = doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": "correct horse"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "correct horse", decryptedPassword(t, repo, h.encryptor))
+}
+
+// A name a plugin would read differently is refused when a pipeline is saved, and one stored before that shows nothing of what is under it.
+func TestSettingNamesAPluginReadsDifferently(t *testing.T) {
+	registerTestPlugin(t, "schedtest-a")
+	stored := storedSchedule("schedtest-a")
+	stored.Config["<<"] = map[string]interface{}{"password": "under-it"}
+	h, repo, _ := newTestHandler(t, stored)
+
+	for _, perms := range [][]string{{"ingestion:view"}, {"ingestion:view", "ingestion:manage"}} {
+		rec := doGetAs(h, perms...)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "under-it")
+	}
+
+	for _, value := range []interface{}{nil, "x", map[string]interface{}{"host": "other"}, []interface{}{map[string]interface{}{"host": "other"}}} {
+		for _, cfg := range []map[string]interface{}{{"host": "db.internal", "<<": value}, {"host": "db.internal", "filter": map[string]interface{}{"<<": value}}} {
+			rec := doUpdate(h, "schedtest-a", cfg)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "cannot be given a setting named")
+
+			body, err := json.Marshal(CreateScheduleRequest{Name: "another", PluginID: "schedtest-a", Config: cfg})
+			require.NoError(t, err)
+			created := httptest.NewRecorder()
+			h.createSchedule(created, httptest.NewRequest(http.MethodPost, "/api/v1/ingestion/schedules", strings.NewReader(string(body))))
+			assert.Equal(t, http.StatusBadRequest, created.Code, created.Body.String())
+		}
+	}
+	assert.Len(t, repo.schedules, 1)
+
+	// Saving what the page shows, with the secret entered again, leaves the name out.
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": "hunter3"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, repo.schedules["sched-1"].Config, "<<")
+}
+
+// Whoever may manage tools chooses what a core plugin's reads may see without typing the password again, and nothing else.
+func TestUpdateSchedule_AToolListKeepsTheSecretForWhoManagesTools(t *testing.T) {
+	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "bookstack", Name: "bookstack", ConfigSpec: []pluginsdk.ConfigField{
+		{Name: "host"}, {Name: "password", Sensitive: true}, {Name: "tools", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "books", IsArray: true}}},
+	}, SupportsTools: true, Tools: []pluginsdk.ToolSpec{
+		{Name: "read_page", Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead}, {Name: "edit_page", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded},
+	}}, nil))
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore("bookstack") })
+	for name, tc := range map[string]struct {
+		host  string
+		perms []string
+		on    []string
+		want  int
+	}{
+		"manages tools":                    {"db.internal", []string{"ingestion:manage", "tool:manage"}, nil, http.StatusOK},
+		"manages tools, a read is on":      {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"read_page"}, http.StatusOK},
+		"manages tools, a write is on":     {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"read_page", "edit_page"}, http.StatusBadRequest},
+		"manages tools, that is not known": {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"unread"}, http.StatusBadRequest},
+		"manages pipelines alone":          {"db.internal", []string{"ingestion:manage"}, nil, http.StatusBadRequest},
+		"manages tools and moves a host":   {"db2.internal", []string{"ingestion:manage", "tool:manage"}, nil, http.StatusBadRequest},
+	} {
+		h, repo, enc := newTestHandler(t, storedSchedule("bookstack"))
+		h.SetTools(func(_ context.Context, id string) ([]string, error) {
+			assert.Equal(t, "sched-1", id)
+			if slices.Contains(tc.on, "unread") {
+				return nil, errors.New("no database")
+			}
+			return tc.on, nil
+		})
+		body, err := json.Marshal(UpdateScheduleRequest{Name: "warehouse", PluginID: "bookstack", CronExpression: "0 3 * * *",
+			Config: map[string]interface{}{"host": tc.host, "password": plugin.SensitiveMask, "tools": map[string]interface{}{"books": []interface{}{"runbooks"}}}})
+		require.NoError(t, err)
+		p := auth.NewServiceAccountPrincipal("sa-1", "editor", nil, tc.perms)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/ingestion/schedules/sched-1", strings.NewReader(string(body))).WithContext(context.WithValue(context.Background(), common.PrincipalContextKey, p))
+		req.SetPathValue("id", "sched-1")
+		rec := httptest.NewRecorder()
+		h.updateSchedule(rec, req)
+		assert.Equal(t, tc.want, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Equal(t, "hunter2", decryptedPassword(t, repo, enc), name)
+	}
 }

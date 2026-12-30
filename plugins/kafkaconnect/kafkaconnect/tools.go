@@ -21,7 +21,7 @@ import (
 
 // ToolsConfig bounds what the write tools may change, on top of what the Connect credentials may do. It is the runner's own config, so a caller choosing a tool cannot widen it. Reads need no entry.
 type ToolsConfig struct {
-	Connectors []string `json:"connectors,omitempty" label:"Connectors" description:"Names of the connectors the write tools may pause, resume and restart, or glob patterns such as orders-*. Empty allows none"`
+	Connectors []string `json:"connectors,omitempty" label:"Connectors" description:"Names of the connectors tools may pause, resume and restart, or glob patterns such as orders-*. Empty allows none"`
 }
 
 // Validate checks the tools settings.

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -30,8 +30,12 @@ class LineageResponse(BaseModel):
     """
 
     edges: list[LineageEdge] | None = None
+    more_links: StrictInt | None = Field(
+        default=None,
+        description="MoreLinks is how many links between sources are left out, where one asset has very many.",
+    )
     nodes: list[LineageNode] | None = None
-    __properties: ClassVar[list[str]] = ["edges", "nodes"]
+    __properties: ClassVar[list[str]] = ["edges", "more_links", "nodes"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -98,6 +102,7 @@ class LineageResponse(BaseModel):
                 "edges": [LineageEdge.from_dict(_item) for _item in obj["edges"]]
                 if obj.get("edges") is not None
                 else None,
+                "more_links": obj.get("more_links"),
                 "nodes": [LineageNode.from_dict(_item) for _item in obj["nodes"]]
                 if obj.get("nodes") is not None
                 else None,

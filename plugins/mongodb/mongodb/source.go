@@ -20,7 +20,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mongodb",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MongoDB",
 		Description:   "Discover databases and collections from MongoDB instances",
 		Icon:          "mongodb",
@@ -43,7 +43,7 @@ func Meta() pluginsdk.Meta {
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
-	ConnectionURI string `json:"connection_uri" label:"Connection URI" description:"MongoDB connection URI (overrides host/port/user/password)" validate:"omitempty,uri"`
+	ConnectionURI string `json:"connection_uri" label:"Connection URI" description:"MongoDB connection URI (overrides host/port/user/password)" validate:"omitempty,uri" sensitive:"true"`
 	Host          string `json:"host" description:"MongoDB server hostname or IP address" validate:"required_without=ConnectionURI"`
 	Port          int    `json:"port" description:"MongoDB server port" default:"27017" validate:"omitempty,min=1,max=65535"`
 	User          string `json:"user" description:"Username for authentication"`
@@ -121,7 +121,7 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
-	if config.ConnectionURI == "" && config.Host == "" {
+	if config.ConnectionURI == "" && len(config.hosts()) == 0 {
 		return nil, fmt.Errorf("either host or connection_uri is required")
 	}
 
@@ -156,15 +156,16 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var statistics []pluginsdk.Statistic
 
 	if s.config.IncludeDatabases {
-		databaseAssets, err := s.discoverDatabases(ctx)
+		databaseAssets, sizes, err := s.discoverDatabases(ctx)
 		if err != nil {
-			log.Warn().Err(err).Msg("Failed to discover databases")
-		} else {
-			assets = append(assets, databaseAssets...)
-			log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
+			return nil, err
 		}
+		assets = append(assets, databaseAssets...)
+		statistics = append(statistics, sizes...)
+		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 
 		for _, dbAsset := range databaseAssets {
 			if dbAsset.Type != "Database" {
@@ -179,13 +180,14 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 
 			if s.config.IncludeCollections {
-				collectionAssets, err := s.discoverCollections(ctx, dbName)
+				collectionAssets, sizes, err := s.discoverCollections(ctx, dbName)
 				if err != nil {
 					log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover collections")
 					continue
 				}
 
 				assets = append(assets, collectionAssets...)
+				statistics = append(statistics, sizes...)
 				log.Debug().Str("database", dbName).Int("count", len(collectionAssets)).Msg("Discovered collections")
 
 				lineages = append(lineages, buildCollectionLineage(dbName, dbAsset, collectionAssets)...)
@@ -201,6 +203,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:       assets,
 		Lineage:      lineages,
+		Statistics:   statistics,
 		ZoneBindings: bindings,
 	}, nil
 }

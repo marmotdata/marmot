@@ -27,14 +27,14 @@ const (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "bookstack",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "BookStack",
 		Description:   "Discover shelves, books, chapters and pages from a BookStack wiki, with each page's text as documentation",
 		Icon:          "bookstack",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each catalogued page is read on its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -53,7 +53,7 @@ type Config struct {
 
 	URL string `json:"url" label:"BookStack URL" description:"The wiki's address, such as https://wiki.example.com." validate:"required"`
 
-	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile." validate:"required"`
+	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile. The account's role needs permission to manage the permissions of all content, so that content only some may see can be left out." validate:"required"`
 	TokenSecret string `json:"token_secret" group:"Authentication" label:"Token secret" description:"The secret shown once when the API token was created." validate:"required" sensitive:"true"`
 
 	Books            []string `json:"books,omitempty" group:"Discovery" label:"Books" description:"Catalogue only these books, by slug, and the shelves holding them. Leave empty for every book the token's user can see."`
@@ -62,11 +62,12 @@ type Config struct {
 	IncludeLinks     bool     `json:"include_links" group:"Discovery" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page it links to." default:"true"`
 	IncludeDrafts    bool     `json:"include_drafts" group:"Discovery" label:"Drafts" description:"Also catalogue unpublished draft pages. BookStack shows a draft only to the person who wrote it, so these are the token's user's own drafts." default:"false"`
 	IncludeTemplates bool     `json:"include_templates" group:"Discovery" label:"Templates" description:"Also catalogue pages marked as templates." default:"false"`
+	IncludeLimited   bool     `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalogue shelves, books, chapters and pages that only some of the wiki's people may see, and let the tools read them. Everyone who can view assets in Marmot then sees them too." default:"false"`
 
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=1000000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the books tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the books tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds the pages the plugin's tools may read and change, on top of what the token's user may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
@@ -191,6 +192,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := w.build()
+	if n := len(w.left); n > 0 {
+		log.Info().Int("items", n).Msg("Left out shelves, books, chapters and pages that only some people may see")
+		letGo(ctx, result, append(w.left, w.pastMax()...))
+	}
+	if n := len(w.unknown); n > 0 {
+		log.Warn().Int("items", n).Msg("BookStack does not say that every role may see some shelves, books, chapters and pages, so search and assistants leave their texts closed. The metadata of each page says what opens it")
+	}
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("BookStack discovery completed")
 	return result, nil
 }

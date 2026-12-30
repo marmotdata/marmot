@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import DocEditor from './DocEditor.svelte';
+	import SourceTexts from './SourceTexts.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,6 +40,8 @@
 		tabs?: boolean;
 	} = $props();
 
+	// Whether a source holds a text of this, which then stands in for the note that nobody has written one.
+	let sourced = $state(false);
 	let pageTree = $state<PageTree | null>(null);
 	let single = $derived(tabs);
 	// Pages in tree order, for the tab row.
@@ -77,7 +80,7 @@
 		if (naming && nameField) nameField.focus();
 	});
 
-	const canEdit = auth.hasPermission('assets', 'manage');
+	const canEdit = $derived(auth.hasPermission('assets', 'manage'));
 
 	$effect(() => {
 		const el = emojiPickerElement;
@@ -436,6 +439,14 @@
 	</mm-callout>
 {:else if pageTree && pageTree.pages.length === 0 && naming}
 	{@render nameForm()}
+{:else if pageTree && pageTree.pages.length === 0 && sourced}
+	{#if canEdit}
+		<div>
+			<mm-button variant="ghost" size="sm" icon="note-add" onclick={() => startNaming('add')}>
+				{m.docs_add_page()}
+			</mm-button>
+		</div>
+	{/if}
 {:else if pageTree && pageTree.pages.length === 0}
 	<mm-empty-state
 		heading={m.docs_no_documentation_yet()}
@@ -631,6 +642,12 @@
 	</div>
 {/if}
 
+{#if entityType === 'asset'}
+	<div class="sourced">
+		<SourceTexts mrn={entityId} bind:found={sourced} />
+	</div>
+{/if}
+
 <mm-confirm-dialog
 	bind:this={deleteDialog}
 	heading={m.asset_page_docs_delete_heading({ title: pageToDelete?.title ?? '' })}
@@ -641,13 +658,16 @@
 ></mm-confirm-dialog>
 
 <style>
+	.sourced:not(:empty) {
+		margin-block-start: var(--space-6);
+	}
 	.docs {
 		display: grid;
 		grid-template-columns: 13rem minmax(0, 1fr);
 		gap: var(--space-6);
 		align-items: start;
 	}
-	@media (max-width: 720px) {
+	@container (max-width: 720px) {
 		.docs {
 			grid-template-columns: minmax(0, 1fr);
 		}

@@ -5,7 +5,7 @@ description: Server settings, command flags, policy file keys, Kubernetes trigge
 
 # Runner reference
 
-Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart.
+Every setting for [runners](serving-plugins.md): the server's serving config, the runner's flags, its policy file, the Kubernetes plugin's triggers and the tools chart. The [runner that comes with Marmot](plugin-tools.md#limit-what-tools-may-do) has a smaller policy file of its own.
 
 ## Server configuration
 
@@ -51,7 +51,7 @@ The runner reads `MARMOT_HOST`, which must be HTTPS, and `MARMOT_API_KEY`.
 | --- | --- |
 | `marmot admin serve-keys` | List the serving key generations, their fingerprints and when they activate and retire |
 | `marmot admin rotate-serve-keys` | Rotate the serving keys gracefully. `--immediate` switches at once and closes every connection |
-| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines |
+| `marmot ingest verify-audit-log <path>` | Check a runner's audit log for edited or removed lines. Give the `audit` folder to check the [built-in runner](plugin-tools.md#audit-log), and `--with-database` to find missing files too |
 
 `rotate-serve-keys` takes `--ca-key-uri`, `--signing-key-uri` and `--approval-key-uri` to move the keys into a KMS or change them. Name all 3 or none.
 
@@ -66,6 +66,8 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `approvals.trust` | How the runner trusts approvals. `marmot` is the only value. Required when any write needs approval |
 | `approvals.max_age` | The longest an approval stays valid, at most `1h` |
 | `approvals.key_fingerprint` | Accept only the approval key with this fingerprint, from `marmot admin serve-keys` |
+| `approvals.sole_admin` | With `true`, 1 admin can approve a tool of the highest risk in place of 2 people when nobody else in Marmot may approve it. `false` when unset |
+| `approvals.standing` | With `true`, the runner accepts an approval someone gave in advance for one tool on one target until a date. It never covers a tool of the highest risk, one that can't be undone or one that needs 2 people. `false` when unset |
 | `sources.<name>` | A source the runner serves, by its pipeline name |
 
 ### Sources
@@ -75,12 +77,14 @@ Unknown keys are an error, so a misspelt key can't loosen the policy. The runner
 | `query` | Whether the source answers queries. `false` refuses them | `true` |
 | `max_rows` | A ceiling on rows. A query signed with a higher limit is cut to it | No ceiling |
 | `actors` | Patterns the signed actor must match, such as `user:alice` or `service_account:*` | Any actor |
-| `origins` | Patterns the signed origin must match, such as `task_run:*`. Tools only ever come from task runs, whatever this says | Any origin |
+| `origins` | Patterns the signed origin must match, such as `task_run:*` for tasks, `chat_turn:*` for Ask Marmot or `mcp_call:*` for MCP | Any origin |
 | `manifest` | `sha256:<hex>` pin of the plugin's tools. Any change to them refuses every tool until updated | No pin |
 | `tools.<name>` | A read or tool the runner serves. One the policy doesn't name is refused | |
 | `triggers.<name>` | A trigger the runner runs | |
 
 In patterns, `*` matches any run of characters.
+
+An undo is signed as the person who asked for the undo, not as whoever asked for the change. If you limit `actors`, include the people who may undo.
 
 ### Tools
 
@@ -138,14 +142,17 @@ Values of `marmotdata/marmot-kubernetes-tools`:
 | `namespaces` | Namespaces tools may change. Each gets its own Role. Match the plugin's `tools.namespaces` | `[]` |
 | `tools.scale` | Grant scaling Deployments and StatefulSets | `true` |
 | `tools.rolloutRestart` | Grant restarting Deployments, StatefulSets and DaemonSets | `true` |
+| `tools.setImage` | Grant changing the image of one container of a Deployment, StatefulSet or DaemonSet | `false` |
+| `tools.breakGlass` | Grant `break_glass_scale` and `break_glass_set_image`, for emergencies on a workload that something else manages | `false` |
 | `tools.cronJobs` | Grant suspending and resuming CronJobs | `true` |
 | `tools.cordon` | Grant cordoning and uncordoning nodes, through a ClusterRole | `false` |
 | `tools.observe` | Grant the reads: pods, their logs and events | `true` |
 | `triggers.enabled` | Grant watching workloads and events in `namespaces` | `true` |
 | `triggers.clusterWide` | Grant watching every namespace and nodes. Reads every pod's status, never a Secret or log | `false` |
+| `discovery.enabled` | Grant what the pipeline's own runs read in `namespaces`. Needed when the pipeline signs in as this service account | `false` |
 | `maxReplicas` | Most replicas the admission policy admits. At or above the plugin's `tools.max_replicas` | `20` |
 | `selector` | Labels every changed object must carry. Match the plugin's `tools.selector` | `{}` |
 | `admissionPolicy.enabled` | Install the admission policy | `true` |
-| `serviceAccount.name` | The runner's service account | The release name |
+| `serviceAccount.name` | The runner's service account | `<release name>-marmot-kubernetes-tools` |
 
 The chart grants no access to Secrets, no create or delete, no `exec` and nothing on RBAC. Its admission policy refuses, from the runner, any change beyond the fields a tool touches, and refuses every change if it can't be evaluated. It doesn't grant rolling back, because admission can't tell a rollback from any other change to a pod template.

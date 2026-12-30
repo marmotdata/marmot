@@ -36,6 +36,16 @@ An asset shows only the tabs that apply to it:
 
 **Query table** opens the table in [Query](query-data.md) with a starter query written in the source's dialect. It appears on tables for people who can query data.
 
+### Links to other systems
+
+These links are part of [what Marmot works out by itself](what-marmot-works-out.md).
+
+Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. It also links a dashboard or alert rule to the Kubernetes namespace or workload its queries name exactly. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
+
+A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in. It can when the pipeline reached the source by its Service name, such as `grafana.monitoring.svc`. An IP address alone doesn't tell, as other networks use the same ones. When Marmot can't tell, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline. The question says which pipeline read each cluster, or who sent it when Marmot didn't read it itself. A cluster needs a name of its own when another has things of the same name, so the page first asks for the **Cluster name** of those that lack one. The page then says who chose it and when, and they can take it back there. They can also change a cluster that Marmot found itself.
+
+You see a link only when you may view both assets. [Lineage](lineage.md) follows links too, so the graph of a Kubernetes Service goes on to the dashboards behind it. A link starts no agent or notification.
+
 ## Describe an asset
 
 Anyone with `assets:manage` can add to what the catalog says about an asset, alongside what its plugins record:
@@ -46,6 +56,14 @@ Anyone with `assets:manage` can add to what the catalog says about an asset, alo
 - **Glossary terms**: select the plus beside **What it means** and find a term. Terms on single columns are set on the **Schema** tab.
 - **Notes**: open the menu beside the asset's name and select **Edit notes**. Notes are a short line on what the asset is and who uses it, shown with the description its plugin sent.
 - **Documentation**: on the **Documentation** tab select **Write the first page**. A good first page says what one row means, how the asset is built and who to ask. Add sub-pages for anything longer, and images where a diagram says it better.
+
+### Say that a table is replaced
+
+When a new table takes over from an old one, open the old one, select **Add replacement** and choose the new one. The old table's page then says what replaces it, who said so and when. Ask Marmot, agents and AI tools connected over [MCP](MCP/index.md) are told the same, unless they can't view the new table. People without an account aren't told.
+
+One person's word is shown as not confirmed yet. An owner of the old table confirms it with **Confirm**, or a second person with `assets:manage` where the table has no owner. An owner who says it confirms it at the same time. From then on searches and lists of tables to query put the new table before the old one, and models are told to use it and to say why. The owners are notified when somebody else says that their table is replaced.
+
+**Undo** takes it back at once. It also stops applying while either table is gone from the catalog, and it follows both when they are renamed.
 
 To hear about changes to an asset you don't own, follow it with the bell beside its name. See [notifications](Notifications/index.md#owned-and-followed-assets).
 

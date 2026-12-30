@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -141,76 +142,28 @@ func configHash(c *Config) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readStatementKeywords are the only statement kinds Marmot ever runs through
-// this path. Everything else, including PL/SQL blocks, CALL, EXEC, ALTER
-// SESSION, LOCK TABLE and every DML and DDL statement, is refused before it
-// reaches Oracle, because DDL auto-commits and would end the read-only
-// transaction before it could protect anything.
-var readStatementKeywords = map[string]bool{"SELECT": true, "WITH": true}
+// syntax is Oracle's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, names: `"`, texts: `'`, brackets: true}
 
 // isReadStatement reports whether a statement is a single read with no
-// locking clause and no inline PL/SQL declared in a WITH clause. It walks
-// the same tokenizer view reference extraction uses, so a semicolon, a FOR
-// UPDATE clause or a FUNCTION/PROCEDURE keyword hidden inside a comment, a
-// string literal or a quoted identifier is never mistaken for a real one;
-// conversely, anything genuinely hidden behind an unterminated comment or
-// string is left for Oracle's own parser to reject, since go-ora sends the
-// whole statement text as a single call and Oracle accepts only one
-// statement per call.
-func isReadStatement(statement string) bool {
-	tokens := tokenize(statement)
-
-	i := 0
-	for i < len(tokens) && !tokens[i].quoted && tokens[i].text == "(" {
-		i++
-	}
-	if i >= len(tokens) || tokens[i].quoted || !readStatementKeywords[strings.ToUpper(tokens[i].text)] {
-		return false
-	}
-	if strings.EqualFold(tokens[i].text, "WITH") && withClauseDeclaresPLSQL(tokens, i) {
-		return false
-	}
-
-	for j, t := range tokens {
-		if t.quoted {
-			continue
-		}
-		if t.text == ";" {
-			// A trailing semicolon or a second statement. This also catches
-			// every other way to declare inline PL/SQL in a WITH clause,
-			// since a function or procedure body cannot be written without
-			// at least one PL/SQL statement terminator of its own; the
-			// explicit check above exists so that refusal does not depend
-			// on this incidentally catching it too.
-			return false
-		}
-		if strings.EqualFold(t.text, "FOR") && j+1 < len(tokens) && !tokens[j+1].quoted && strings.EqualFold(tokens[j+1].text, "UPDATE") {
-			return false
-		}
-	}
-	return true
-}
-
-// withClauseDeclaresPLSQL reports whether the WITH clause starting at
-// tokens[with] opens with an inline FUNCTION or PROCEDURE declaration.
+// locking clause and no inline PL/SQL declared in a WITH clause. A semicolon
+// refuses it, be it at the end or not, as Oracle takes one statement per
+// call. Everything but SELECT and WITH, including PL/SQL blocks, CALL, EXEC,
+// ALTER SESSION, LOCK TABLE and every DML and DDL statement, is refused before
+// it reaches Oracle, because DDL auto-commits and would end the read-only
+// transaction before it could protect anything. UPDATE is a reserved word that no name can be without quotes, so in
+// a query it is always that of FOR UPDATE.
+//
 // Oracle 12c and later let a WITH clause declare PL/SQL ahead of its
 // subquery factoring list, and a function or procedure declared that way can
 // mark itself PRAGMA AUTONOMOUS_TRANSACTION, which commits independently of
-// the read-only transaction this package starts around the statement. The
-// keyword is only ever a declaration here, not a name, because FUNCTION and
-// PROCEDURE are reserved words Oracle will not accept as an unquoted CTE
-// name.
-func withClauseDeclaresPLSQL(tokens []token, with int) bool {
-	i := with + 1
-	if i >= len(tokens) || tokens[i].quoted {
+// the read-only transaction this package starts around the statement.
+func isReadStatement(statement string) bool {
+	words, err := syntax.read(statement)
+	if err != nil || !words.first().is("select", "with") || words.uses(map[string]bool{"update": true}) != "" {
 		return false
 	}
-	switch strings.ToUpper(tokens[i].text) {
-	case "FUNCTION", "PROCEDURE":
-		return true
-	default:
-		return false
-	}
+	return !words.has("with", "function") && !words.has("with", "procedure") && !slices.ContainsFunc(words, func(w sqlWord) bool { return w.sign(";") })
 }
 
 // readOnly runs fn inside a transaction that issues Oracle's own SET

@@ -44,6 +44,7 @@ type discovery struct {
 	client  *client
 	version string
 	now     time.Time
+	notRead []pluginsdk.NotRead
 
 	groups    []*group
 	groupMRNs map[string]string
@@ -130,6 +131,8 @@ func (d *discovery) walkChildren(ctx context.Context, parent *group, depth int) 
 		flow, err := d.client.processGroupFlow(ctx, child.ID)
 		if err != nil {
 			log.Warn().Err(err).Str("group", child.Component.Name).Msg("Failed to read process group, skipping it")
+			path := append(append([]string{}, parent.path...), names[child.ID])
+			d.notRead = append(d.notRead, notListed(d.assetMRN("Pipeline", path...), "Pipeline", "contents of some process groups"))
 			continue
 		}
 
@@ -476,6 +479,9 @@ func simpleTypeName(fullType string) string {
 // maskedValue replaces every sensitive property value.
 const maskedValue = "****"
 
+// parameterMark stands for #{ while an address is cleaned.
+const parameterMark = "$${"
+
 // publicProperties returns the set properties with sensitive ones
 // masked. NiFi already hides those values before they leave the server,
 // but the descriptor is the authority, not the value.
@@ -489,7 +495,12 @@ func publicProperties(config processorConfig) map[string]any {
 			out[name] = maskedValue
 			continue
 		}
-		out[name] = *value
+		// A parameter is written #{name}, where an address has its fragment.
+		clean := strings.ReplaceAll(cleanAddressesIn(strings.ReplaceAll(*value, "#{", parameterMark)), parameterMark, "#{")
+		if clean == "" && *value != "" {
+			clean = maskedValue
+		}
+		out[name] = clean
 	}
 	return out
 }

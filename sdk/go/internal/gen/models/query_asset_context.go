@@ -43,6 +43,9 @@ type QueryAssetContext struct {
 	// What the catalog says about the table as data: who owns it, how big it is, which of its columns hold personal data and whether it is certified. ColumnsRead counts the table's catalogued columns among the result's columns, matched by name, so it is nil when the catalog has no columns for the table.
 	Owners []string `json:"owners"`
 
+	// Partitions are the referenced MRNs this entry stands for when the query read several partitions of one table.
+	Partitions []string `json:"partitions"`
+
 	// personal data
 	PersonalData []*QueryPersonalDataColumn `json:"personal_data"`
 

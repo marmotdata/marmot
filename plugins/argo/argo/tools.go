@@ -497,7 +497,7 @@ func (e *toolEngine) planSubmit(ctx context.Context, req pluginsdk.ToolRequest) 
 			if len(existing) > 0 {
 				return &pluginsdk.ToolResult{
 					Target: target, TargetKind: kindWorkflowTemplate,
-					Summary:  fmt.Sprintf("This task run already submitted workflow %s from %s; no second workflow was started", existing[0].Metadata.Name, name),
+					Summary:  fmt.Sprintf("The same request already submitted workflow %s from %s; no second workflow was started", existing[0].Metadata.Name, name),
 					After:    raw(map[string]any{"workflow": existing[0].Metadata.Name, "phase": existing[0].Status.Phase}),
 					Warnings: []string{"the same plan was executed before"},
 				}, nil
@@ -702,7 +702,7 @@ func (e *toolEngine) readableApp(app *application) error {
 func sourceSummary(a *application) []map[string]string {
 	var out []map[string]string
 	for _, s := range a.sources() {
-		out = append(out, map[string]string{"repo_url": s.RepoURL, "path": s.Path, "chart": s.Chart, "target_revision": s.TargetRevision})
+		out = append(out, map[string]string{"repo_url": cleanAddress(s.RepoURL, true), "path": s.Path, "chart": s.Chart, "target_revision": s.TargetRevision})
 	}
 	return out
 }

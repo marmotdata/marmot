@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,14 +34,26 @@ const (
 	defaultBackoff = 10 * time.Second
 )
 
+// missingPermissions is the code of a query that asks for something the token has no scope for.
+const missingPermissions = "missingRequiredPermissions"
+
 // apiError is a failed GraphQL call. Its message is monday.com's own, never the request, so the token cannot end up in it.
 type apiError struct {
 	Status  int
 	Code    string
 	Message string
+	// Scopes are the permissions monday.com says the token lacks.
+	Scopes []string
 }
 
 func (e *apiError) Error() string {
+	if e.Code == missingPermissions {
+		scopes := strings.Join(e.Scopes, " and ")
+		if scopes == "" {
+			scopes = "boards:read and workspaces:read"
+		}
+		return "monday.com refused the request. The connection may lack a permission: it needs " + scopes
+	}
 	if e.Code != "" {
 		return fmt.Sprintf("monday.com: %s: %s", e.Code, e.Message)
 	}
@@ -104,8 +117,9 @@ func newClient(ctx context.Context, base, token, userAgent string) *client {
 type gqlError struct {
 	Message    string `json:"message"`
 	Extensions struct {
-		Code           string `json:"code"`
-		RetryInSeconds *int   `json:"retry_in_seconds"`
+		Code           string   `json:"code"`
+		RetryInSeconds *int     `json:"retry_in_seconds"`
+		RequiredScopes []string `json:"requiredScopes"`
 	} `json:"extensions"`
 }
 
@@ -190,7 +204,7 @@ func (c *client) send(ctx context.Context, q string, vars map[string]any, read b
 		e := &apiError{Status: resp.StatusCode, Message: http.StatusText(resp.StatusCode)}
 		if decodeErr == nil {
 			if m, code := firstMessage(&env); m != "" {
-				e.Message, e.Code = m, code
+				e.Message, e.Code, e.Scopes = m, code, env.scopes()
 			}
 		}
 		var wait time.Duration
@@ -207,7 +221,7 @@ func (c *client) send(ctx context.Context, q string, vars map[string]any, read b
 	}
 	// Partial data with errors is still a failure: a field that failed would otherwise arrive empty.
 	if m, code := firstMessage(&env); m != "" {
-		return nil, 0, &apiError{Status: resp.StatusCode, Code: code, Message: m}
+		return nil, 0, &apiError{Status: resp.StatusCode, Code: code, Message: m, Scopes: env.scopes()}
 	}
 	if len(env.Data) == 0 || string(env.Data) == "null" {
 		return nil, 0, errors.New("monday.com answered with no data")
@@ -251,6 +265,19 @@ func waitFor(retryIn *int, message string, resp *http.Response) time.Duration {
 		return 0
 	}
 	return max(wait, time.Second)
+}
+
+// scopes are the permissions monday.com says a refused query needs.
+func (env *envelope) scopes() []string {
+	var out []string
+	for _, e := range env.Errors {
+		for _, s := range e.Extensions.RequiredScopes {
+			if s = capText(oneLine(s), 60); s != "" && !slices.Contains(out, s) && len(out) < 10 {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 func firstMessage(env *envelope) (string, string) {

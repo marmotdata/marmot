@@ -36,6 +36,8 @@ class TestKnowledgeEntriesResponse(unittest.TestCase):
                 entries = [
                     marmot.generated.models.knowledge_summary.KnowledgeSummary(
                         asset_id = '',
+                        check_failing = True,
+                        confirmed = null,
                         effective_from = '',
                         kind = '',
                         mrn = '',
@@ -46,10 +48,13 @@ class TestKnowledgeEntriesResponse(unittest.TestCase):
                                 name = '',
                                 type = '', )
                             ],
+                        passed_on = True,
                         review_by = '',
                         review_due = True,
+                        review_reason = '',
                         state = 'pending',
                         status = '',
+                        suggested = True,
                         summary = '',
                         updated_at = '', )
                     ],

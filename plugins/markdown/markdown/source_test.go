@@ -294,3 +294,11 @@ func TestGitHubLinks(t *testing.T) {
 	assert.Equal(t, "https://github.com/acme/handbook/blob/main/docs/On%20call/kafka.md", b.link("On call/kafka.md"))
 	assert.Equal(t, "docs/On call/kafka.md", b.repoPath("On call/kafka.md"))
 }
+
+func TestTheFormSaysThatPathIsNeeded(t *testing.T) {
+	for _, f := range Meta().ConfigSpec {
+		if f.Name == "path" {
+			assert.True(t, f.Required)
+		}
+	}
+}

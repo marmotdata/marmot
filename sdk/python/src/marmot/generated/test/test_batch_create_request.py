@@ -35,6 +35,12 @@ class TestBatchCreateRequest(unittest.TestCase):
             return BatchCreateRequest(
                 assets = [
                     marmot.generated.models.run_create_asset_request.RunCreateAssetRequest(
+                        answers_to = [
+                            marmot.generated.models.pluginsdk_identifier.PluginsdkIdentifier(
+                                kind = 'host',
+                                scope = '',
+                                value = '', )
+                            ],
                         attach_only = True,
                         description = '',
                         external_links = [
@@ -45,6 +51,14 @@ class TestBatchCreateRequest(unittest.TestCase):
                         metadata = { },
                         mrn = '',
                         name = '',
+                        points_at = [
+                            marmot.generated.models.pluginsdk_pointer.PluginsdkPointer(
+                                evidence = 'address',
+                                kind = 'host',
+                                relation = 'served_by',
+                                scope = '',
+                                value = '', )
+                            ],
                         previous_mrns = [
                             ''
                             ],
@@ -110,7 +124,21 @@ class TestBatchCreateRequest(unittest.TestCase):
                         target = '',
                         type = '', )
                     ],
+                not_read = [
+                    marmot.generated.models.not_read.NotRead(
+                        reason = '',
+                        type = '',
+                        under = '', )
+                    ],
                 pipeline_name = '',
+                reached_at = [
+                    marmot.generated.models.pluginsdk_identifier.PluginsdkIdentifier(
+                        kind = 'host',
+                        scope = '',
+                        value = '', )
+                    ],
+                read_in_full = True,
+                remove_all = True,
                 run_history = [
                     marmot.generated.models.create_run_history_request.CreateRunHistoryRequest(
                         asset_mrn = '',

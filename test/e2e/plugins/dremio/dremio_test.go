@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package dremio tests the dremio plugin against Dremio OSS with a PostgreSQL source. The test seeds PostgreSQL, bootstraps Dremio's first user over its API and builds the catalog fixture/dremio.json describes, then runs the plugin through Marmot as a pipeline run and checks what lands against expected.json. A second run changes nothing, a data query through Marmot reads a view and names it as what the statement read, tools plan and execute over the plugin protocol with fixture/toolcall, the source going down fails a run without withdrawing anything, and deleting a view removes its asset and edges.
+// Package dremio tests the dremio plugin against Dremio OSS with a PostgreSQL source. The test seeds PostgreSQL, bootstraps Dremio's first user over its API and builds the catalog fixture/dremio.json describes, then runs the plugin through Marmot as a pipeline run and checks what lands against expected.json. A second run changes nothing, a data query through Marmot reads a view and names it as what the statement read, tools plan and execute over the plugin protocol with fixture/toolcall, the source going down fails a run without withdrawing anything, deleting a view removes its asset and edges, and deleting the last one in a folder keeps it with a warning.
 package dremio
 
 import (
@@ -290,7 +290,7 @@ func TestDremio(t *testing.T) {
 	// Source down: with Dremio unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
-	// Removal: delete one view; its asset and every edge touching it go.
+	// Removal: delete one of the folder's two views; its asset and every edge touching it go.
 	var removal struct {
 		Delete []string `json:"delete"`
 	}
@@ -304,6 +304,16 @@ func TestDremio(t *testing.T) {
 	if third.AssetsDeleted != 1 {
 		t.Errorf("run after deleting a view deleted %d assets, want 1", third.AssetsDeleted)
 	}
+	harness.AssertCatalog(t, c, want.Without(gone), gone)
+	if t.Failed() {
+		return
+	}
+
+	// Emptied: revenue_by_country is now the folder's only view. A Dremio with access control lists only what the user may see, so an empty folder may be one the user lost the right to, and Marmot keeps the view and says so.
+	dremio.remove([]string{"analytics", "marts", "revenue_by_country"})
+	last := c.RunPipeline(t, p.ID, 5*time.Minute)
+	harness.RequireSucceeded(t, last)
+	harness.AssertEmptiedKept(t, last)
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 }
 

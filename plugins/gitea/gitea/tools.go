@@ -16,11 +16,11 @@ import (
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the token itself may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Repos          []string `json:"repos,omitempty" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
+	Repos          []string `json:"repos,omitempty" label:"Repositories" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
 	BranchPrefix   string   `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only pull requests from such a branch can be closed or reopened" default:"marmot/"`
-	MaxEdits       int      `json:"max_edits,omitempty" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
-	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one open_pull_request may change, from 1 to 10. Defaults to max_edits"`
-	MaxFileBytes   int      `json:"max_file_bytes,omitempty" description:"Largest file, in bytes, a pull request may edit, up to 1 MiB" default:"524288"`
+	MaxEdits       int      `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_pull_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int      `json:"max_files,omitempty" label:"Most files" description:"Most files one open_pull_request may change, from 1 to 10. The same as the most edits when empty"`
+	MaxFileBytes   int      `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a pull request may edit, up to 1 MiB" default:"524288"`
 	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change Actions workflows (.gitea, .forgejo or .github workflows and actions). A pull request from a branch in the repository runs its own workflow changes, with the repository's secrets"`
 }
 
@@ -184,13 +184,13 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolOpenPullRequest,
 			Version: 1,
 			Title:   "Open a pull request",
-			Description: "Creates a branch under the runner's branch prefix from the base branch, commits text edits to existing files in one commit (up to the runner's tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
-				"Changes to Actions workflows are refused unless the runner allows CI changes. Undone by closing the pull request.",
+			Description: "Creates a branch from the base branch, with a name that starts with tools.branch_prefix, commits text edits to existing files in one commit (up to tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
+				"Changes to Actions workflows are refused unless tools.allow_ci_changes is on. Undone by closing the pull request.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
 				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "fingerprint", Description: "Names the finding this change fixes. With it, every request for one finding uses one branch: if that branch already has an open pull request it is returned and nothing changes, and if its pull request was closed or merged the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: fingerprintPattern},

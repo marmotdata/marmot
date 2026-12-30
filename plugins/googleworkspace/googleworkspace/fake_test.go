@@ -70,7 +70,7 @@ func userObj(email, fullName string) map[string]any {
 	return map[string]any{
 		"kind": "admin#directory#user", "id": "1" + strings.Repeat("0", 10), "primaryEmail": email,
 		"name":          map[string]any{"fullName": fullName, "givenName": strings.Fields(fullName)[0]},
-		"phones":        []map[string]any{{"value": "+44 7700 900123", "type": "mobile"}},
+		"phones":        []map[string]any{{"value": "+44 770000770077 900123", "type": "mobile"}},
 		"addresses":     []map[string]any{{"formatted": "1 Secret Lane, London", "type": "home"}},
 		"relations":     []map[string]any{{"value": "boss@example.com", "type": "manager"}},
 		"organizations": []map[string]any{{"title": "Staff Engineer", "department": "Platform"}},

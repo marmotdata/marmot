@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -293,11 +296,49 @@ func TestValidate(t *testing.T) {
 
 func TestMetaSpec(t *testing.T) {
 	m := Meta()
-	assert.Equal(t, ">=0.13.0", m.MarmotVersion)
+	assert.Equal(t, ">=0.17.0", m.MarmotVersion)
 	sensitive := map[string]bool{}
 	for _, f := range m.ConfigSpec {
 		sensitive[f.Name] = f.Sensitive
 	}
 	assert.True(t, sensitive["client_id"])
 	assert.True(t, sensitive["client_secret"])
+}
+
+// Everyone may keep dashboards of their own, and reading one is a request.
+func TestPersonalDashboardsAreReadOnlyForATileThatWouldStay(t *testing.T) {
+	const mine = maxPersonalRead + 50
+	personal := func() *fake {
+		f := newFake(t)
+		f.set("GET /folders", j(`[{"id":"1","name":"Shared","is_shared_root":true},{"id":"7","name":"Ada Lovelace","is_personal":true},{"id":"5","name":"Finance","parent_id":"7","is_personal_descendant":true}]`))
+		var list []any
+		for i := range mine {
+			list = append(list, map[string]any{"id": strconv.Itoa(1000 + i), "title": "Mine", "folder": map[string]any{"id": "7"}})
+		}
+		f.set("GET /dashboards", append(list, map[string]any{"id": "31", "title": "Revenue", "folder": map[string]any{"id": "5"}}))
+		return f
+	}
+	run := func(f *fake, extra map[string]any) *pluginsdk.DiscoveryResult {
+		r, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(extra))
+		require.NoError(t, err)
+		return r
+	}
+	for name, extra := range map[string]map[string]any{"folder": {"folders": []any{"Shared", "Markting"}}, "model": {"models": []any{"ecomerce"}}} {
+		t.Run("a "+name+" the config misspells", func(t *testing.T) {
+			f := personal()
+			require.NotEmpty(t, run(f, extra).NotRead)
+			assert.Equal(t, maxPersonalRead, f.count("GET /dashboards/"), "without a tile sent Marmot would keep those it has")
+
+			f = personal()
+			f.set("GET /dashboards", append(f.routes["GET /dashboards"].([]any), map[string]any{"id": "32", "title": "Shared", "folder": map[string]any{"id": "1"}}))
+			f.set("GET /dashboards/32", j(`{"id":"32","title":"Shared","folder":{"id":"1"},"dashboard_elements":[{"id":"201","title":"Orders","look_id":"11"}]}`))
+			require.NotEmpty(t, run(f, extra).NotRead)
+			assert.Equal(t, 1, f.count("GET /dashboards/"), "only the shared one")
+		})
+	}
+
+	f := personal()
+	r := run(f, map[string]any{"folders": []any{"Finance"}, "models": []any{"none"}, "include_connections": false})
+	assert.Equal(t, maxPersonalRead, f.count("GET /dashboards/"))
+	assert.True(t, slices.ContainsFunc(r.Assets, func(a pluginsdk.Asset) bool { return strings.HasSuffix(*a.MRN, "31.101") }), "the folder the config names comes first")
 }

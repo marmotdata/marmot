@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -99,6 +98,7 @@ type databaseResult struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 }
 
 // listDatabases connects once to read the cluster's databases and version,
@@ -121,7 +121,7 @@ func (s *Source) listDatabases(ctx context.Context) ([]database, string, error) 
 	defer cancel()
 
 	var serverVersion string
-	if err := conn.QueryRow(queryCtx, "SELECT version()").Scan(&serverVersion); err != nil {
+	if err := conn.QueryRow(queryCtx, "SELECT pg_catalog.version()").Scan(&serverVersion); err != nil {
 		log.Warn().Err(err).Msg("Failed to read server version")
 	}
 
@@ -156,6 +156,26 @@ func (s *Source) listDatabases(ctx context.Context) ([]database, string, error) 
 
 	log.Debug().Int("count", len(selected)).Msg("Selected databases")
 	return selected, serverVersion, nil
+}
+
+// droppedMeanwhile returns, by MRN, which of the databases that could not be read are gone, going by the server's list read again rather than by the error. Where the list can't be read, nothing counts as gone.
+func (s *Source) droppedMeanwhile(ctx context.Context, unread []string) map[string]bool {
+	if len(unread) == 0 {
+		return nil
+	}
+	databases, _, err := s.listDatabases(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to check whether the databases that could not be read still exist")
+		return nil
+	}
+	gone := map[string]bool{}
+	for _, name := range unread {
+		if !slices.ContainsFunc(databases, func(db database) bool { return db.Name == name }) {
+			log.Info().Str("database", name).Msg("Database was dropped during the run")
+			gone[assetMRN(s.config, "Database", name)] = true
+		}
+	}
+	return gone
 }
 
 // discoverDatabase reads everything about one database over one connection.
@@ -267,16 +287,25 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName string) (*database
 	}
 
 	if s.config.DiscoverForeignKeys {
-		edges, err := listForeignKeys(ctx, s.config, conn, dbName, byKey)
+		edges, keys, err := listForeignKeys(ctx, s.config, conn, dbName, byKey)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign keys")
+			result.notRead = append(result.notRead, linksNotRead(result.assets, "Table", "foreign keys", dbName, err)...)
 		} else {
+			keys.attach(result.assets)
 			result.lineage = append(result.lineage, edges...)
 		}
 	}
 
 	if s.config.IncludeViews {
-		result.lineage = append(result.lineage, viewLineage(ctx, s.config, dbName, relations, definitions, byKey, columns)...)
+		reads, err := listViewReads(ctx, conn)
+		if err != nil {
+			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view lineage")
+			result.notRead = append(result.notRead, linksNotRead(result.assets, "View", "views", dbName, err)...)
+		}
+		edges, unread := viewLineage(ctx, s.config, dbName, relations, definitions, reads, byKey, columns)
+		result.lineage = append(result.lineage, edges...)
+		result.notRead = append(result.notRead, viewsNotRead(unread)...)
 	}
 
 	return result, nil
@@ -589,7 +618,7 @@ func listTableSizes(ctx context.Context, conn *pgx.Conn, dbName string) (map[str
 // column count statistic agrees with the columns shown in the schema.
 func listColumnCounts(ctx context.Context, conn *pgx.Conn, dbName string) (map[string]int64, error) {
 	rows, err := conn.Query(ctx, `
-		SELECT table_schema, table_name, count(*)
+		SELECT table_schema, table_name, pg_catalog.count(*)
 		FROM information_schema.columns
 		WHERE table_catalog = $1
 		  AND is_hidden = 'NO'
@@ -617,29 +646,34 @@ func listColumnCounts(ctx context.Context, conn *pgx.Conn, dbName string) (map[s
 }
 
 // listForeignKeys turns every foreign key into an edge from the referencing
-// table to the referenced one. CockroachDB cannot reference a table in
-// another database, so both ends are always in the relations just listed.
-func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName string, known map[string]relation) ([]pluginsdk.LineageEdge, error) {
+// table to the referenced one, and returns each table's keys. CockroachDB
+// cannot reference a table in another database, so both ends are always in
+// the relations just listed.
+func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName string, known map[string]relation) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	rows, err := conn.Query(ctx, `
-		SELECT ns.nspname, s.relname, nt.nspname, t.relname
+		SELECT ns.nspname, s.relname, nt.nspname, t.relname, con.conname, sa.attname, ta.attname
 		FROM pg_catalog.pg_constraint con
 		JOIN pg_catalog.pg_class s ON s.oid = con.conrelid
 		JOIN pg_catalog.pg_namespace ns ON ns.oid = s.relnamespace
 		JOIN pg_catalog.pg_class t ON t.oid = con.confrelid
 		JOIN pg_catalog.pg_namespace nt ON nt.oid = t.relnamespace
+		CROSS JOIN LATERAL pg_catalog.generate_subscripts(con.conkey, 1) AS k(position)
+		JOIN pg_catalog.pg_attribute sa ON sa.attrelid = con.conrelid AND sa.attnum = con.conkey[k.position]
+		JOIN pg_catalog.pg_attribute ta ON ta.attrelid = con.confrelid AND ta.attnum = con.confkey[k.position]
 		WHERE con.contype = 'f'
-		LIMIT 1000`)
+		ORDER BY ns.nspname, s.relname, con.conname, k.position`)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var edges []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	seen := make(map[string]struct{})
 
 	for rows.Next() {
-		var sourceSchema, sourceTable, targetSchema, targetTable string
-		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
+		var sourceSchema, sourceTable, targetSchema, targetTable, name, column, targetColumn string
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable, &name, &column, &targetColumn); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
@@ -658,6 +692,7 @@ func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName st
 			Target: assetMRN(cfg, target.assetType(), dbName, target.Schema, target.Name),
 			Type:   "FOREIGN_KEY",
 		}
+		keys.add(edge.Source, name, column, target.Schema+"."+target.Name, targetColumn)
 		if edge.Source == edge.Target {
 			continue
 		}
@@ -670,67 +705,7 @@ func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName st
 		edges = append(edges, edge)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
-	return edges, nil
-}
-
-// viewLineage links every view to the relations its definition reads from.
-// Edges run in the direction the data flows, base relation to view, the
-// same way the MongoDB plugin draws its VIEW_OF edges. Each edge carries the
-// column lineage the SQL extractor derives from the definition; a view whose
-// definition the extractor cannot parse keeps its table-level edges.
-func viewLineage(ctx context.Context, cfg *Config, dbName string, relations []relation, definitions map[string]string, known map[string]relation, columns map[string][]column) []pluginsdk.LineageEdge {
-	var edges []pluginsdk.LineageEdge
-	seen := make(map[string]struct{})
-
-	sources := viewExtractSources(cfg, dbName, known, columns)
-
-	for _, view := range relations {
-		if !view.isView() {
-			continue
-		}
-		definition, ok := definitions[view.key()]
-		if !ok {
-			continue
-		}
-
-		viewMRN := assetMRN(cfg, view.assetType(), dbName, view.Schema, view.Name)
-		columnEdges := viewColumnLineage(ctx, dbName, view, definition, sources)
-
-		var sourceMRNs []string
-		for _, ref := range viewReferences(definition) {
-			base, ok := resolveReference(ref, dbName, view.Schema, known)
-			if !ok {
-				log.Debug().Str("view", view.key()).Strs("reference", ref).Msg("Skipping VIEW_OF edge, reference not discovered")
-				continue
-			}
-			sourceMRNs = append(sourceMRNs, assetMRN(cfg, base.assetType(), dbName, base.Schema, base.Name))
-		}
-		// The parser also resolves relations the reference scan cannot
-		// reach, such as those read inside a CTE; only discovered relations
-		// are passed in, so every MRN it returns has an asset behind it.
-		for _, mrn := range slices.Sorted(maps.Keys(columnEdges)) {
-			if !slices.Contains(sourceMRNs, mrn) {
-				sourceMRNs = append(sourceMRNs, mrn)
-			}
-		}
-
-		for _, sourceMRN := range sourceMRNs {
-			if sourceMRN == viewMRN {
-				continue
-			}
-			if _, dup := seen[sourceMRN+":"+viewMRN]; dup {
-				continue
-			}
-			seen[sourceMRN+":"+viewMRN] = struct{}{}
-			edges = append(edges, pluginsdk.LineageEdge{
-				Source:        sourceMRN,
-				Target:        viewMRN,
-				Type:          "VIEW_OF",
-				ColumnLineage: columnEdges[sourceMRN],
-			})
-		}
-	}
-	return edges
+	return edges, keys, nil
 }

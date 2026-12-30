@@ -7,6 +7,7 @@
     "assets.go assetName/assetMRN: names are <cluster>/<namespace>/<name>, MRN AssetMRN(<kind>, Kubernetes, name) with '/' turned into '-'; addObjectMeta adds created_at (volatile, set by the API server), cluster and labels (labels_to_metadata defaults to true, and the API server adds kubernetes.io/metadata.name to every namespace)",
     "assets.go createDeploymentAsset/createStatefulSetAsset/createServiceAsset/createCronJobAsset: the fields listed in expected.json, images sorted and joined, ports name:port/protocol, selector sorted k=v, volume claims name:size/class, suspended/concurrency_policy/timezone",
     "source.go discoverNamespace: deployments, stateful sets, services, cron jobs (pods off by default); CONTAINS from the namespace to each; EXPOSES from a service to each workload whose pod template labels its selector matches; custom_resources.go ownerLineage adds nothing because no catalogued object has an owner",
+    "managed.go managersOf/managedByMetadata: every workload has managed_by, empty without a mark; web carries Helm's two release annotations, so its one entry is manager helm with the release's name and namespace and the key meta.helm.sh/release-name, although annotations_to_metadata is off; its managed-by label adds no second helm entry",
     "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
   ],
   "assets": [
@@ -98,8 +99,17 @@
         "cluster": "e2e",
         "labels": {
           "app": "web",
-          "team": "shop"
-        }
+          "team": "shop",
+          "app.kubernetes.io/managed-by": "Helm"
+        },
+        "managed_by": [
+          {
+            "manager": "helm",
+            "name": "shop",
+            "namespace": "e2e-shop",
+            "key": "meta.helm.sh/release-name"
+          }
+        ]
       },
       "volatile_metadata": {
         "created_at": "timestamp"
@@ -129,7 +139,8 @@
         "cluster": "e2e",
         "labels": {
           "app": "db"
-        }
+        },
+        "managed_by": []
       },
       "volatile_metadata": {
         "created_at": "timestamp"
@@ -205,7 +216,8 @@
         "cluster": "e2e",
         "labels": {
           "app": "nightly"
-        }
+        },
+        "managed_by": []
       },
       "volatile_metadata": {
         "created_at": "timestamp"
@@ -234,7 +246,8 @@
         "cluster": "e2e",
         "labels": {
           "team": "ops"
-        }
+        },
+        "managed_by": []
       },
       "volatile_metadata": {
         "created_at": "timestamp"

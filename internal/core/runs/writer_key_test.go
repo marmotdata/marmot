@@ -13,6 +13,7 @@ import (
 
 // Pipeline "p" running "alice/foo" and pipeline "p/alice" running "foo" once shared a writer key, so one could withdraw the other's contributions.
 func TestWriterKeysOfACommunitySourceAndASlashedPipelineDiffer(t *testing.T) {
+	t.Parallel()
 	a := WriterKey("p", "alice/foo", "user:u1")
 	b := WriterKey("p/alice", "foo", "user:u1")
 	assert.NotEqual(t, a, b)
@@ -25,6 +26,7 @@ func TestWriterKeysOfACommunitySourceAndASlashedPipelineDiffer(t *testing.T) {
 
 // A contribution row written before this change, under the old key form, still parses, and the community source's row parses back to its ID, both read from the database.
 func TestStoredWriterKeysParseInBothForms(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	svc := asset.NewService(asset.NewPostgresRepository(pool, recorderStub{}))

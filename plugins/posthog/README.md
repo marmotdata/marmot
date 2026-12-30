@@ -4,7 +4,7 @@ The PostHog plugin reads the PostHog REST API and catalogues each project with i
 
 Create a personal API key in PostHog under **Settings > Personal API keys**, limited to the organizations or projects to catalogue, with these read scopes: `organization:read`, `project:read`, `event_definition:read`, `property_definition:read`, `insight:read`, `dashboard:read`, `cohort:read`, `feature_flag:read`, `warehouse_table:read`, `warehouse_view:read`, `external_data_source:read` and `batch_export:read`. A scope can be left out when its part of the catalog is turned off. The plugin needs no `person:read`, `session_recording:read` or `query:read`.
 
-The write tools need `event_definition:write` for event descriptions and the verified mark, and `feature_flag:write` for switching flags. They also only act on the projects listed in `tools.event_projects` and the flags listed in `tools.feature_flags`, so a key with write scopes changes nothing until a runner allows it. Event descriptions and the verified mark need a PostHog plan that includes them. PostHog records the key's owner as the person who made a change.
+The write tools need `event_definition:write` for event descriptions and the verified mark, and `feature_flag:write` for switching flags. They also only act on the projects listed in `tools.event_projects` and the flags listed in `tools.feature_flags`, so a key with write scopes changes nothing until you list something there. Event descriptions and the verified mark need a PostHog plan that includes them. PostHog records the key's owner as the person who made a change.
 
 ## Naming
 

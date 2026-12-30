@@ -4,7 +4,11 @@ package azureblob
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
@@ -33,6 +37,9 @@ func Meta() pluginsdk.Meta {
 		},
 	}
 }
+
+// accountPattern is what a storage account may be called. A geo-redundant account's second copy is reached under its name with -secondary.
+var accountPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,63}$`)
 
 // Config for Azure Blob Storage plugin
 type Config struct {
@@ -108,6 +115,11 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
+	if config.ConnectionString == "" {
+		if _, err := config.endpoint(); err != nil {
+			return nil, err
+		}
+	}
 
 	s.config = config
 	return rawConfig, nil
@@ -151,14 +163,25 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}, nil
 }
 
+// endpoint is the address of the storage account, which only an endpoint setting can place elsewhere than at Azure.
+func (c *Config) endpoint() (string, error) {
+	if c.Endpoint != "" {
+		return c.Endpoint, nil
+	}
+	if !accountPattern.MatchString(c.AccountName) {
+		return "", errors.New("account_name must be the storage account's name, the first part of https://<account>.blob.core.windows.net")
+	}
+	return "https://" + c.AccountName + ".blob.core.windows.net/", nil
+}
+
 func (s *Source) createClient(ctx context.Context) (*azblob.Client, error) {
 	if s.config.ConnectionString != "" {
 		return azblob.NewClientFromConnectionString(s.config.ConnectionString, nil)
 	}
 
-	endpoint := s.config.Endpoint
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("https://%s.blob.core.windows.net/", s.config.AccountName)
+	endpoint, err := s.config.endpoint()
+	if err != nil {
+		return nil, err
 	}
 
 	if creds := s.config.azureCredentials(); creds.Federated() {
@@ -189,7 +212,7 @@ func (s *Source) discoverContainers(ctx context.Context) ([]*service.ContainerIt
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("listing containers: %w", err)
+			return nil, fmt.Errorf("listing containers: %w", withoutQuery(err))
 		}
 		containers = append(containers, page.ContainerItems...)
 	}
@@ -283,7 +306,7 @@ func (s *Source) countBlobs(ctx context.Context, containerName string) (int64, e
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return 0, err
+			return 0, withoutQuery(err)
 		}
 		count += int64(len(page.Segment.BlobItems))
 	}
@@ -300,4 +323,12 @@ func (c *Config) azureCredentials() *pluginsdk.AzureCredentials {
 // containerMRN is the single place a AzureBlob container MRN is built. The account is the zone, so the path is the container name alone.
 func (s *Source) containerMRN(name string) string {
 	return s.config.AssetMRN("Container", "AzureBlob", name)
+}
+
+// withoutQuery takes the query from the address in a failed request's error, since a shared access signature is part of it.
+func withoutQuery(err error) error {
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		failed.URL, _, _ = strings.Cut(failed.URL, "?")
+	}
+	return err
 }

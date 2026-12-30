@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/answers"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog/log"
 )
@@ -52,6 +53,7 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 		Str("mcp-session-id", r.Header.Get("Mcp-Session-Id")).
 		Msg("MCP request received")
 
+	r = r.WithContext(answers.From(asker(r.Context()), common.ClientAddress(r)))
 	mcpHandler := mcpsdk.NewStreamableHTTPHandler(
 		func(req *http.Request) *mcpsdk.Server {
 			rootURL, _ := common.PublicRootURL(req, h.config)

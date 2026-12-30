@@ -132,12 +132,27 @@ func (f *fakeTeamService) GetTeamByName(ctx context.Context, name string) (*Team
 	return nil, errors.New("not found")
 }
 
+func (f *fakeTeamService) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	if t, err := f.GetTeamByName(ctx, name); err == nil {
+		return []*Team{t}, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeTeamService) ClosedAddresses(context.Context, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func (f *fakeTeamService) FindSimilarTeamNames(ctx context.Context, term string, limit int) ([]string, error) {
 	return nil, nil
 }
 
 func (f *fakeTeamService) ListAssetOwners(ctx context.Context, assetID string) ([]Owner, error) {
 	return f.owners, nil
+}
+
+func (f *fakeTeamService) OwnersNamed(context.Context, []string) (map[string]Owner, error) {
+	return nil, nil
 }
 
 func (f *fakeTeamService) AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error {

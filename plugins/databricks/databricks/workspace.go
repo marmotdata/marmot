@@ -1,6 +1,7 @@
 package databricks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -107,6 +108,8 @@ type jobRun struct {
 	AttemptNumber int          `json:"attempt_number"`
 	Tasks         []runTask    `json:"tasks"`
 	RepairHistory []repairItem `json:"repair_history"`
+	// failure is the error of the run's first failed task, read only for the newest failed runs.
+	failure string
 }
 
 type runState struct {
@@ -282,6 +285,7 @@ func (d *discovery) discoverJobs(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("listing runs of job %d: %w", j.JobID, err)
 			}
+			d.readRunErrors(ctx, runs)
 			if history := runHistory(*asset.MRN, j, runs); len(history.Runs) > 0 {
 				d.runHistory = append(d.runHistory, history)
 			}
@@ -365,6 +369,9 @@ func runHistory(jobMRN string, j job, runs []jobRun) pluginsdk.AssetRunHistory {
 			end[k] = v
 		}
 		setString(end, "result_state", r.State.ResultState)
+		if runEventType(r.State.ResultState) == "FAIL" {
+			withRunError(end, cmp.Or(r.failure, r.State.StateMessage))
+		}
 		history.Runs = append(history.Runs, pluginsdk.RunHistoryEvent{
 			RunID: runID, JobNamespace: "databricks", JobName: j.Settings.Name,
 			EventType: runEventType(r.State.ResultState), EventTime: time.UnixMilli(r.EndTime).UTC(), RunFacets: end,

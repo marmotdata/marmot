@@ -28,6 +28,7 @@ func TestMaskJobRunConfig_MasksSecretsOfAKnownPlugin(t *testing.T) {
 
 // Without the plugin's spec, as while plugins are still loading, nothing says which fields are secret, so none of the config is returned.
 func TestMaskJobRunConfig_DropsTheConfigOfAnUnknownPlugin(t *testing.T) {
+	t.Parallel()
 	run := &JobRun{SourceName: "jobrunmask-unregistered", Config: map[string]interface{}{"password": "hunter2"}}
 
 	(&SchedulePostgresRepository{}).maskJobRunConfig(run)

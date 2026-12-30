@@ -23,13 +23,13 @@ type FieldAnnotationInput struct {
 	// glossary term IDs
 	GlossaryTermIDs []string `json:"glossary_term_ids"`
 
-	// path
+	// Path is the field's name after those of the fields it is in, such as customer.email, or $ for the whole schema.
 	Path string `json:"path,omitempty"`
 
 	// pii
 	Pii bool `json:"pii,omitempty"`
 
-	// schema
+	// Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.
 	Schema string `json:"schema,omitempty"`
 }
 

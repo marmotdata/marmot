@@ -30,6 +30,10 @@ type Documentation struct {
 	GlobalDocs []string  `json:"global_docs,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+	// MarkedOpen says that the run that last wrote or confirmed the document marked it as open: see OpenStatistic.
+	MarkedOpen bool `json:"-"`
+	// ReadAt is when a run last found the document at its source, changed or not. It is zero for one that somebody wrote through the API.
+	ReadAt time.Time `json:"-"`
 } // @name Documentation
 
 type Service interface {
@@ -37,10 +41,12 @@ type Service interface {
 	Create(ctx context.Context, doc Documentation) error
 	CreateGlobal(ctx context.Context, doc GlobalDocumentation) error
 	CombineDocumentation(ctx context.Context, docs []Documentation) ([]Documentation, error)
-	// Upsert stores an asset's document from one source, replacing the one it had.
-	Upsert(ctx context.Context, mrn, source, content string) error
-	// Ensure stores an asset's document from one source only when it has none from that source yet.
-	Ensure(ctx context.Context, mrn, source, content string) error
+	// Upsert stores an asset's document from one source, replacing the one it had. open says that the run marked it so: see OpenStatistic.
+	Upsert(ctx context.Context, mrn, source, content string, open bool) error
+	// Confirm stores an asset's document from one source when it has none from that source yet. One that is there is opened only if it says the same, and closed whatever it says.
+	Confirm(ctx context.Context, mrn, source, content string, open bool) error
+	// Close closes an asset's document from one source until a run marks it as open again.
+	Close(ctx context.Context, mrn, source string) error
 	// Delete deletes an asset's document from one source and reports whether there was one.
 	Delete(ctx context.Context, mrn, source string) (bool, error)
 }
@@ -78,12 +84,16 @@ func (s *service) Create(ctx context.Context, doc Documentation) error {
 	return s.repo.CreateDocumentation(ctx, doc)
 }
 
-func (s *service) Upsert(ctx context.Context, mrn, source, content string) error {
-	return s.repo.CreateDocumentation(ctx, Documentation{MRN: mrn, Source: source, Content: content})
+func (s *service) Upsert(ctx context.Context, mrn, source, content string, open bool) error {
+	return s.repo.CreateDocumentation(ctx, Documentation{MRN: mrn, Source: source, Content: content, MarkedOpen: open})
 }
 
-func (s *service) Ensure(ctx context.Context, mrn, source, content string) error {
-	return s.repo.EnsureDocumentation(ctx, mrn, source, content)
+func (s *service) Confirm(ctx context.Context, mrn, source, content string, open bool) error {
+	return s.repo.ConfirmDocumentation(ctx, mrn, source, content, open)
+}
+
+func (s *service) Close(ctx context.Context, mrn, source string) error {
+	return s.repo.CloseDocumentation(ctx, mrn, source)
 }
 
 func (s *service) Delete(ctx context.Context, mrn, source string) (bool, error) {

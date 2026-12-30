@@ -34,6 +34,10 @@ type fakeAtlassian struct {
 	extraSites []map[string]any
 	noUsers    bool
 	limited    int
+	// answers holds what is answered on the paths that tell who may see a space or project, which are not found otherwise: a status, or a body.
+	answers map[string]any
+	// states holds the restriction states other than OPEN, by kind and id, such as pages/p-run.
+	states map[string]string
 }
 
 func newFake(t *testing.T) *fakeAtlassian {
@@ -86,7 +90,31 @@ func (f *fakeAtlassian) serve(w http.ResponseWriter, r *http.Request) {
 	path = strings.TrimPrefix(path, "/ex/confluence/"+testCloudID)
 	q := r.URL.Query()
 
+	if content, ok := strings.CutSuffix(path, "/restriction-state"); ok {
+		state := f.states[strings.TrimPrefix(content, "/wiki/api/v2/")]
+		if state == "" {
+			state = "OPEN"
+		}
+		write(map[string]any{"state": state})
+		return
+	}
+
+	key := path
+	if id := q.Get("id"); id != "" {
+		key += "?" + id
+	}
+	if a, ok := f.answers[key]; ok {
+		if status, ok := a.(int); ok {
+			w.WriteHeader(status)
+			a = map[string]any{}
+		}
+		write(a)
+		return
+	}
+
 	switch path {
+	case "/wiki/api/v2/folders/f-1":
+		write(map[string]any{"id": "f-1", "type": "folder", "title": "Drafts", "parentId": "p-home", "parentType": "page"})
 	case "/oauth/token/accessible-resources":
 		write(append([]map[string]any{{"id": testCloudID, "name": "acme", "url": f.srv.URL, "scopes": []string{"read:jira-work"}}}, f.extraSites...))
 	case "/rest/api/3/project/search":

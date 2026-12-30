@@ -79,6 +79,27 @@ func TestFigma(t *testing.T) {
 	}
 	harness.AssertCatalog(t, c, want.Without(file, style), file, style)
 	px.RequireAllMatched(t, host)
+
+	// Limits: Design system becomes invite-only, so it goes with its file and what that published.
+	px.Load(t, fx.Path("fixture/limit"), nil)
+	gone := []string{
+		file, style,
+		"mrn://asset/project/figma@" + zone + "/2001",
+		"mrn://asset/file/figma@" + zone + "/libcore1",
+		"mrn://asset/component-set/figma@" + zone + "/c0ffee11223344556677889900aabbccddeeff00",
+		"mrn://asset/component/figma@" + zone + "/4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+		"mrn://asset/component/figma@" + zone + "/a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+		"mrn://asset/style/figma@" + zone + "/5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+		"mrn://asset/style/figma@" + zone + "/5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+		"mrn://asset/variable-collection/figma@" + zone + "/vc9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0",
+	}
+	fourth := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if want := len(gone) - 2; fourth.AssetsDeleted != want {
+		t.Errorf("run after a project became invite-only deleted %d assets, want %d", fourth.AssetsDeleted, want)
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+	px.RequireAllMatched(t, host)
 }
 
 // assertNoTraps reads every expected asset as Marmot serves it and fails on any trap value.

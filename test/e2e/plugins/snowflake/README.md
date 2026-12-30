@@ -9,6 +9,7 @@ fakesnow cannot create or show tasks, run the `TASK_HISTORY` table function, str
 | Mapping | Statement | Answer |
 |---|---|---|
 | `analytics-*.json` | `SHOW DYNAMIC TABLES`, `SHOW STREAMS`, `SHOW TASKS` and the `PIPES`, `FUNCTIONS` and `PROCEDURES` views for `ANALYTICS` | no rows |
+| `analytics-foreign-keys-*.json` | `SHOW IMPORTED KEYS IN SCHEMA` for each schema of `ANALYTICS` | `RAW.ORDERS` references `RAW.CUSTOMERS`; none in `MART` |
 | `pipelines-*.json` | every per-database statement for `PIPELINES`, which exists in fakesnow only so `SHOW DATABASES` lists it | one schema, `ETL`, with a dynamic table, a materialised view, a Snowpipe target table, a stage, a pipe, a stream on `ANALYTICS.RAW.ORDERS`, two chained tasks, a function and a procedure |
 | `pipelines-tasks.json`, `pipelines-tasks-result.json` | `SHOW TASKS IN DATABASE "PIPELINES"` | 202 with a statement handle, then the rows on `GET` of that handle |
 | `warehouses-throttled.json`, `warehouses.json` | `SHOW WAREHOUSES` | 429 with `Retry-After: 1` once (scenario `throttle`), then two warehouses |

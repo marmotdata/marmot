@@ -7,6 +7,7 @@ import (
 
 	"github.com/centrifugal/centrifuge"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
 )
@@ -132,12 +133,7 @@ func (h *Handler) Routes() []common.Route {
 			Path:   "/api/v1/ingestion/ws",
 			Method: http.MethodGet,
 			Handler: func(w http.ResponseWriter, r *http.Request) {
-				defer func() {
-					if rec := recover(); rec != nil {
-						log.Error().Interface("panic", rec).Msg("Websocket handler panic")
-						http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-					}
-				}()
+				defer fault.Caught(nil, "Websocket handler panic", func() { http.Error(w, "Internal Server Error", http.StatusInternalServerError) })
 
 				log.Debug().
 					Str("path", r.URL.Path).

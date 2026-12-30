@@ -39,7 +39,10 @@ class TestDestroyRunResponse(unittest.TestCase):
                     ],
                 documentation_deleted = 56,
                 glossary_terms_deleted = 56,
-                lineage_deleted = 56
+                lineage_deleted = 56,
+                warnings = [
+                    ''
+                    ]
             )
         else:
             return DestroyRunResponse(

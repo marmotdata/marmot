@@ -1,4 +1,4 @@
-The Prefect plugin catalogues Prefect 3 flows from Prefect Cloud or a self-hosted server. Each flow becomes a pipeline carrying its deployments, schedules and tags, with recent flow runs as run history. Each distinct task of the flow's most recent run becomes a task contained by its flow, with dependency edges to the tasks it consumed.
+The Prefect plugin catalogues Prefect 3 flows from Prefect Cloud or a self-hosted server. Each flow becomes a pipeline carrying its deployments, schedules and tags, with recent flow runs as run history and the error of each run that failed. Each distinct task of the flow's most recent run becomes a task contained by its flow, with dependency edges to the tasks it consumed.
 
 Flows that declare assets with `@materialize` (Prefect 3.4 and later) get lineage to the tables and buckets other plugins catalogue: an asset a run read feeds its flow, and an asset it materialized is produced by it. The plugin reads these from Prefect's asset events and, on Prefect Cloud, its Assets API.
 

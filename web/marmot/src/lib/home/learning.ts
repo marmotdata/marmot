@@ -1,0 +1,166 @@
+import { columnList } from '#components/schema/columnFacts.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { formatNumber, formatRelativeTime } from '../utils/format.ts';
+
+export type Doing = 'reading' | 'writing' | 'counting' | 'joining' | 'linking' | 'placing';
+
+/** One thing that Marmot is at now. */
+export interface Now {
+	doing: Doing;
+	of?: string;
+	with?: string;
+	id?: string;
+	with_id?: string;
+	mrn?: string;
+	with_mrn?: string;
+}
+
+/** What Home is told of what Marmot learns. */
+export interface Learned {
+	working: boolean;
+	now: Now[];
+	things: number;
+	links: number;
+	joins: { proved: number };
+	last_learned_at?: string;
+	newest: Lesson[];
+	to_confirm: Question[];
+}
+
+/** One thing that Marmot has learned. */
+export interface Lesson {
+	what: 'join' | 'link' | 'replaces' | 'span' | 'repeats';
+	of: string;
+	id?: string;
+	mrn?: string;
+	with?: string;
+	with_id?: string;
+	with_mrn?: string;
+	columns?: string[];
+	to_columns?: string[];
+	values?: number;
+	values_found?: number;
+	/** What a column runs from and to, in a few words. */
+	said?: string;
+	standing: 'fact' | 'likely';
+	at: string;
+}
+
+/** A guess that a person can settle. */
+export interface Question extends Lesson {
+	/** The line of the table's facts that says it. */
+	line?: string;
+	may_confirm?: boolean;
+}
+
+/** Whether there is anything to tell. */
+export const worthTelling = (l: Learned): boolean =>
+	l.working || !!l.last_learned_at || l.links + l.joins.proved + l.to_confirm.length > 0;
+
+/** What is being done now, of the first thing named, or nothing where nothing runs. */
+export function doingNow(l: Learned): string {
+	if (!l.working) return '';
+	const now = l.now[0];
+	if (!now) return m.home_learning_working();
+	const { of, with: other } = now;
+	switch (now.doing) {
+		case 'reading':
+			return of ? m.home_learning_reading({ name: of }) : m.home_learning_phase_reading();
+		case 'writing':
+			return of ? m.home_learning_writing({ name: of }) : m.home_learning_phase_writing();
+		case 'counting':
+			return of ? m.home_learning_counting({ name: of }) : m.home_learning_phase_counting();
+		case 'joining':
+			return of && other && of !== other
+				? m.home_learning_joining({ name: of, other })
+				: m.home_learning_phase_joining();
+		case 'linking':
+			return of ? m.home_learning_linking({ name: of }) : m.home_learning_phase_linking();
+		case 'placing':
+			return m.home_learning_phase_placing();
+		default:
+			return m.home_learning_working();
+	}
+}
+
+/** The phase alone, for reading out: the names within one change too fast to be heard. */
+export const phaseNow = (l: Learned): string =>
+	l.working ? doingNow({ ...l, now: l.now.slice(0, 1).map(({ doing }) => ({ doing })) }) : '';
+
+/** How long ago, to stand within a sentence. */
+export function ago(at: string): string {
+	const when = formatRelativeTime(at);
+	return when === m.common_just_now() ? when.toLocaleLowerCase() : when;
+}
+
+/** When it last learned something, for when nothing runs. */
+export function lastLearned(l: Learned): string {
+	return l.last_learned_at ? m.home_learning_last({ when: ago(l.last_learned_at) }) : '';
+}
+
+const count = (n: number) => ({ count: n, formatted: formatNumber(n) });
+
+/** What Marmot knows, in numbers. One that is none is left out. */
+export function known(l: Learned): string[] {
+	return [
+		l.links ? m.home_learning_links(count(l.links)) : '',
+		l.joins.proved ? m.home_learning_joins(count(l.joins.proved)) : '',
+		l.to_confirm.length ? m.home_learning_to_confirm(count(l.to_confirm.length)) : ''
+	].filter(Boolean);
+}
+
+const SECOND = 1000;
+
+/** How long until Home asks again: soon while something runs or has changed, and twice as long each time the answer was the same. */
+export function pace(before: number, working: boolean, changed: boolean): number {
+	const [first, most] = working ? [3 * SECOND, 10 * SECOND] : [5 * SECOND, 120 * SECOND];
+	return changed || !before ? first : Math.min(before * 2, most);
+}
+
+/** A piece of a sentence. One with a thing is its name and leads to it. */
+export interface Piece {
+	text: string;
+	mrn?: string;
+}
+
+const OF = '\u0001';
+const WITH = '\u0002';
+
+/** What was learned, in plain words, with the names apart so that each can be a link. */
+export function lessonWords(l: Lesson): Piece[] {
+	return sentenceOf(l)
+		.split(new RegExp(`(${OF}|${WITH})`))
+		.flatMap((text): Piece[] => {
+			if (text === OF) return [{ text: l.of, mrn: l.mrn }];
+			if (text === WITH) return [{ text: l.with ?? '', mrn: l.with_mrn }];
+			return text ? [{ text }] : [];
+		});
+}
+
+function sentenceOf(l: Lesson): string {
+	const name = { of: OF, other: WITH };
+	const columns = columnList(l.columns ?? []);
+	switch (l.what) {
+		case 'join': {
+			if (!l.values || l.values_found === undefined)
+				return m.home_learned_join({ ...name, columns });
+			const { count: all, formatted } = count(l.values);
+			return l.values_found >= all
+				? m.home_learned_join_all({ ...name, columns, count: all, formatted })
+				: m.home_learned_join_some({
+						...name,
+						columns,
+						found: formatNumber(l.values_found),
+						formatted
+					});
+		}
+		case 'replaces':
+			return m.home_learned_replaces(name);
+		case 'span':
+			return m.home_learned_span({ of: OF, said: l.said ?? columns });
+		case 'repeats':
+			return m.home_learned_repeats({ of: OF, columns });
+		default:
+			return l.with ? m.home_learned_link(name) : OF;
+	}
+}

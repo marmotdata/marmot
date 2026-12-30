@@ -13,7 +13,9 @@ import (
 
 var (
 	ErrAgentNotFound = errors.New("agent not found")
-	ErrRunNotFound   = errors.New("agent run not found")
+	// ErrMarmotAgent is returned for a run reported against an agent Marmot runs itself, whose runs are recorded where only those who may read them can. It is an ErrAgentNotFound, since no agent that reports its runs has that MRN.
+	ErrMarmotAgent = fmt.Errorf("%w: this agent runs in Marmot, which records its runs itself", ErrAgentNotFound)
+	ErrRunNotFound = errors.New("agent run not found")
 )
 
 // Run is a single agent invocation as recorded by the SDK.

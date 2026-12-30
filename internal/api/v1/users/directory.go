@@ -43,6 +43,9 @@ func RequireDirectoryAccess(userService user.Service) func(http.HandlerFunc) htt
 // holdsPermission answers one permission check the way RequirePermission does: from the anonymous role for anonymous requests, from the database for members so a role change applies at once, and from the principal otherwise.
 func holdsPermission(r *http.Request, userService user.Service, resourceType, action string) (bool, error) {
 	ctx := r.Context()
+	if common.BeyondAudience(ctx, resourceType, action) {
+		return false, nil
+	}
 	if usr, ok := common.GetAuthenticatedUser(ctx); ok {
 		if anon, isAnon := common.GetAnonymousContext(ctx); isAnon && usr.Username == "anonymous" {
 			perms, err := userService.GetPermissionsByRoleName(ctx, anon.RoleName)

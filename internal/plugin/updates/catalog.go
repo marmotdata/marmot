@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 )
@@ -129,7 +130,11 @@ func (m *Manager) fetchSummary(f indexPlugin) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		s, err := m.readSummary(ctx, m.InstallOptions(), f.name, f.digest)
+		var s install.Summary
+		err := fault.Try(fault.About{"plugin": f.name}, "Reading a plugin's metadata failed", func() (err error) {
+			s, err = m.readSummary(ctx, m.InstallOptions(), f.name, f.digest)
+			return err
+		})
 		m.sums.mu.Lock()
 		defer m.sums.mu.Unlock()
 		delete(m.sums.pending, f.digest)

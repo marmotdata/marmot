@@ -62,7 +62,7 @@ type Config struct {
 	IncludeMembers           bool     `json:"include_members" group:"Discovery" label:"Members" description:"Record each group's direct members by display name and email. Off by default." default:"false"`
 	MaxMembers               int      `json:"max_members,omitempty" group:"Discovery" label:"Most members per group" description:"Most members recorded for one group; a larger group is marked as cut short." default:"200" validate:"omitempty,min=1,max=2000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -774,10 +774,10 @@ func (b *builder) addClient(realm string, c *gocloak.Client, mrn string) {
 	if n := oneLine(str(c.Name)); !strings.HasPrefix(n, "${") {
 		putIf(metadata, "display_name", n)
 	}
-	putIf(metadata, "root_url", oneLine(str(c.RootURL)))
+	putIf(metadata, "root_url", cleanAddress(str(c.RootURL), true))
 	var uris []string
 	for _, u := range c.RedirectURIs {
-		if u = oneLine(u); u != "" {
+		if u = addressName(oneLine(u)); u != "" {
 			uris = append(uris, u)
 		}
 	}

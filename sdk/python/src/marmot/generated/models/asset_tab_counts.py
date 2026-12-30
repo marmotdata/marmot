@@ -35,7 +35,7 @@ class AssetTabCounts(BaseModel):
     )
     queries: StrictInt | None = Field(
         default=None,
-        description="Queries counts queries through Marmot that read the asset in the last 14 days.",
+        description="Queries counts queries through Marmot that read the asset, or a partition of it, in the last 14 days.",
     )
     runs: StrictInt | None = Field(
         default=None,

@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming the task run.
-	commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming what asked for it.
+	commentFooterPrefix = "\n\n[Posted by Marmot, "
 
 	toolCardFields  = "id,name,idBoard,idList,closed,dateLastActivity"
 	toolListFields  = "id,name,closed,idBoard"
@@ -175,19 +175,42 @@ func notFound(err error) bool {
 	return s == http.StatusNotFound || s == http.StatusBadRequest || s == http.StatusUnauthorized
 }
 
+// sharedBoard reports whether a refusal may say what is on a board: one tools.boards names, or one discovery would catalogue.
+func (e *engine) sharedBoard(ctx context.Context, id string) (bool, error) {
+	if e.config.Tools.writable(id) {
+		return true, nil
+	}
+	if !idPattern.MatchString(id) {
+		return false, nil
+	}
+	var bd board
+	if err := e.c.get(ctx, "/boards/"+pathID(id), url.Values{"fields": {"id,prefs"}}, &bd); err != nil {
+		if notFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return bd.shared(), nil
+}
+
 // scopedCard reads a card and refuses one the token cannot see and one on a board tools may not change.
 func (e *engine) scopedCard(ctx context.Context, id string) (*toolCard, error) {
 	var card toolCard
 	if err := e.c.get(ctx, "/cards/"+pathID(id), url.Values{"fields": {toolCardFields}}, &card); err != nil {
 		if notFound(err) {
-			return nil, fmt.Errorf("card %s is %w for this token", id, ErrNotFound)
+			return nil, fmt.Errorf("card %s: %w", id, ErrNotFound)
 		}
 		return nil, err
 	}
 	if !strings.EqualFold(card.ID, id) {
-		return nil, fmt.Errorf("card %s is %w for this token", id, ErrNotFound)
+		return nil, fmt.Errorf("card %s: %w", id, ErrNotFound)
 	}
 	if !e.config.Tools.writable(card.IDBoard) {
+		if ok, err := e.sharedBoard(ctx, card.IDBoard); err != nil {
+			return nil, fmt.Errorf("reading who may see card %s: %w", id, err)
+		} else if !ok {
+			return nil, fmt.Errorf("card %s: %w", id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("card %s is on board %s, which is %w: allow it in tools.boards", id, card.IDBoard, ErrOutOfScope)
 	}
 	return &card, nil
@@ -198,14 +221,19 @@ func (e *engine) openList(ctx context.Context, listID, boardID string) (*toolLis
 	var l toolList
 	if err := e.c.get(ctx, "/lists/"+pathID(listID), url.Values{"fields": {toolListFields}}, &l); err != nil {
 		if notFound(err) {
-			return nil, fmt.Errorf("list %s is %w for this token", listID, ErrNotFound)
+			return nil, fmt.Errorf("list %s: %w", listID, ErrNotFound)
 		}
 		return nil, err
 	}
 	if !strings.EqualFold(l.ID, listID) {
-		return nil, fmt.Errorf("list %s is %w for this token", listID, ErrNotFound)
+		return nil, fmt.Errorf("list %s: %w", listID, ErrNotFound)
 	}
 	if !strings.EqualFold(l.IDBoard, boardID) {
+		if ok, err := e.sharedBoard(ctx, l.IDBoard); err != nil {
+			return nil, fmt.Errorf("reading who may see list %s: %w", listID, err)
+		} else if !ok {
+			return nil, fmt.Errorf("list %s: %w", listID, ErrNotFound)
+		}
 		return nil, fmt.Errorf("list %s is on another board, not board %s: %w", listID, boardID, ErrState)
 	}
 	if l.Closed {
@@ -227,7 +255,7 @@ func (e *engine) createCard(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 	}
 	if err := e.c.get(ctx, "/boards/"+pathID(boardID), url.Values{"fields": {toolBoardFields}}, &bd); err != nil {
 		if notFound(err) {
-			return nil, fmt.Errorf("board %s is %w for this token", boardID, ErrNotFound)
+			return nil, fmt.Errorf("board %s: %w", boardID, ErrNotFound)
 		}
 		return nil, err
 	}
@@ -353,7 +381,7 @@ func (e *engine) addComment(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 	if card.Closed {
 		return nil, fmt.Errorf("card %s is archived: %w", card.ID, ErrState)
 	}
-	text := strings.TrimSpace(stripControl(req.StringParam("text"))) + commentFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	text := strings.TrimSpace(stripControl(req.StringParam("text"))) + commentFooterPrefix + e.origin + "]"
 	p := &prepared{
 		target:       "card/" + card.ID,
 		kind:         kindCard,

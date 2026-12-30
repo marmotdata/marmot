@@ -1,0 +1,207 @@
+{
+  "plugin": "tailscale",
+  "trace": [
+    "Written from fixture/devices.json, fixture/policy.hujson and the plugin source before the first run. MRNs: assets.go deviceMRN is the device's ID alone, tailnet and policy are named after domainOf, what most device names end with",
+    "device.fields: hostname is joinName of the reported one, so Media becomes media; a device with tags has no owner; key_expires is never when key expiry is off; the two routes to everywhere make exit_node and leave subnet_routes; what is offered and not approved is routes_waiting",
+    "policy.go rule.line and sshLine give one line for each rule, acls before grants; comments, application settings and node attributes are never shown",
+    "client.management: settings say the policy is not managed elsewhere, so managed_at is empty and left out",
+    "linkMachine: nas is linux, so its host name is sent as a Docker host and a Proxmox node; laptop is windows, so as a Docker host only; phone calls itself localhost and is not linked. Nothing describes those machines at first; the test then adds the Docker host media and the edge lands",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/tailnet/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "type": "Tailnet",
+      "name": "tail1a2b3c.ts.net",
+      "providers": [
+        "Tailscale"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dns_name": "tail1a2b3c.ts.net"
+      }
+    },
+    {
+      "mrn": "mrn://asset/access-policy/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "type": "Access Policy",
+      "name": "Access policy of tail1a2b3c.ts.net",
+      "providers": [
+        "Tailscale"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "version": "e0b2816b418b3f26",
+        "rule_count": 2,
+        "test_count": 1,
+        "managed_elsewhere": false,
+        "rules": [
+          "group:family can reach tag:server:443, printer:631",
+          "group:family can use example.com/cap/media on tag:server"
+        ],
+        "ssh_rules": [
+          "group:family can use SSH to tag:server as ada after signing in again"
+        ],
+        "hosts": [
+          "printer is 192.0.2.7"
+        ],
+        "groups": [
+          "group:family"
+        ],
+        "policy_tags": [
+          "tag:server"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/device/tailscale@${ZONE}/nnas1cntrl",
+      "type": "Device",
+      "name": "nas",
+      "providers": [
+        "Tailscale"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_version": "1.94.1",
+        "update_available": false,
+        "exit_node": true,
+        "ssh_enabled": true,
+        "blocks_incoming": false,
+        "authorized": true,
+        "shared_in": false,
+        "ephemeral": false,
+        "added": "2026-01-02T03:04:05Z",
+        "dns_name": "nas.tail1a2b3c.ts.net",
+        "hostname": "media",
+        "addresses": [
+          "100.64.0.1",
+          "fd7a:115c:a1e0::1"
+        ],
+        "os": "linux",
+        "tailscale_tags": [
+          "tag:server"
+        ],
+        "key_expires": "never",
+        "subnet_routes": [
+          "192.0.2.0/24"
+        ],
+        "routes_waiting": [
+          "198.51.100.0/24"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/device/tailscale@${ZONE}/nphone1cntrl",
+      "type": "Device",
+      "name": "phone",
+      "providers": [
+        "Tailscale"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_version": "1.94.1",
+        "update_available": true,
+        "exit_node": false,
+        "ssh_enabled": false,
+        "blocks_incoming": false,
+        "authorized": true,
+        "shared_in": false,
+        "ephemeral": false,
+        "added": "2026-01-02T03:04:05Z",
+        "dns_name": "phone.tail1a2b3c.ts.net",
+        "hostname": "localhost",
+        "addresses": [
+          "100.64.0.2"
+        ],
+        "os": "iOS",
+        "owner": "ada@example.com",
+        "key_expires": "2020-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/device/tailscale@${ZONE}/nlaptop1cntrl",
+      "type": "Device",
+      "name": "laptop",
+      "providers": [
+        "Tailscale"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_version": "1.94.1",
+        "update_available": false,
+        "exit_node": false,
+        "ssh_enabled": false,
+        "blocks_incoming": false,
+        "authorized": true,
+        "shared_in": false,
+        "ephemeral": false,
+        "added": "2026-01-02T03:04:05Z",
+        "dns_name": "laptop.tail1a2b3c.ts.net",
+        "hostname": "laptop",
+        "addresses": [
+          "100.64.0.3"
+        ],
+        "os": "windows",
+        "owner": "ben@example.com",
+        "key_expires": "2099-01-01T00:00:00Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/tailnet/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "target": "mrn://asset/access-policy/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tailnet/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nnas1cntrl",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tailnet/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nphone1cntrl",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tailnet/tailscale@${ZONE}/tail1a2b3c.ts.net",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nlaptop1cntrl",
+      "type": "CONTAINS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/media",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nnas1cntrl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/node/proxmox@${ZONE}/media",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nnas1cntrl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/host/docker@${ZONE}/laptop",
+      "target": "mrn://asset/device/tailscale@${ZONE}/nlaptop1cntrl",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 4
+  }
+}

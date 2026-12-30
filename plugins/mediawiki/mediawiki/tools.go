@@ -150,6 +150,7 @@ type engine struct {
 	client *client
 	site   *site
 	origin string
+	limits *limits
 }
 
 func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
@@ -166,7 +167,11 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 	if err != nil {
 		return nil, err
 	}
-	return &engine{config: config, client: c, site: st, origin: req.Origin}, nil
+	l, err := s.limits(ctx, config, c)
+	if err != nil {
+		return nil, err
+	}
+	return &engine{config: config, client: c, site: st, origin: req.Origin, limits: l}, nil
 }
 
 // fingerprint is a precondition over the state a plan looked at.
@@ -184,7 +189,7 @@ type current struct {
 
 func (c *current) text() string { return c.rev.Slots.Main.Content }
 
-// readPage reads a page by title with its latest revision.
+// readPage reads a page by title with its latest revision. One that only some may read is answered for as if it were not there.
 func (e *engine) readPage(ctx context.Context, title string) (*current, error) {
 	set := newPageSet()
 	err := e.client.query(ctx, url.Values{
@@ -204,6 +209,13 @@ func (e *engine) readPage(ctx context.Context, title string) (*current, error) {
 		return nil, status.Error(codes.NotFound, "no page "+oneLine(title))
 	}
 	p := pages[0]
+	limited, err := e.limits.limited(ctx, []string{p.Title})
+	if err != nil {
+		return nil, err
+	}
+	if limited[p.Title] {
+		return nil, status.Error(codes.NotFound, "no page "+oneLine(title))
+	}
 	rev := p.latest()
 	if rev == nil {
 		return nil, status.Error(codes.NotFound, "page "+oneLine(p.Title)+" has no readable revision")
@@ -414,13 +426,17 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	return nil, status.Error(codes.InvalidArgument, "tool "+req.Tool+" has no plan")
 }
 
-// summary is an edit summary naming the run that made the edit.
+// summary is an edit summary naming what asked for the edit.
 func (e *engine) summary(given, fallback string) string {
 	s := oneLine(given)
 	if s == "" {
 		s = fallback
 	}
-	return capText(s, maxSummary) + " (Marmot task run " + capText(oneLine(e.origin), 150) + ")"
+	by := capText(oneLine(e.origin), 150)
+	if strings.HasPrefix(by, pluginsdk.TaskRunOrigin) {
+		by = "task run " + by
+	}
+	return capText(s, maxSummary) + " (Marmot " + by + ")"
 }
 
 type oldRevision struct {
@@ -677,6 +693,14 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			}
 		}
 	}
+	titles := make([]string, len(out.Query.Search))
+	for i, h := range out.Query.Search {
+		titles[i] = h.Title
+	}
+	limited, err := e.limits.limited(ctx, titles)
+	if err != nil {
+		return nil, err
+	}
 	type match struct {
 		PageID  int64  `json:"page_id"`
 		Title   string `json:"title"`
@@ -688,7 +712,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		if int64(len(matches)) >= limit {
 			break
 		}
-		if forbiddenNamespace(h.NS) != "" || (!slices.Contains(e.config.Tools.Namespaces, h.NS) && !inCategory[h.PageID]) {
+		if limited[h.Title] || forbiddenNamespace(h.NS) != "" || (!slices.Contains(e.config.Tools.Namespaces, h.NS) && !inCategory[h.PageID]) {
 			continue
 		}
 		snippet := html.UnescapeString(searchMatchTag.ReplaceAllString(h.Snippet, ""))

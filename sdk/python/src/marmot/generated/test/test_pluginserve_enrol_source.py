@@ -38,6 +38,7 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                     },
                 name = '',
                 plugin_id = '',
+                queries = True,
                 tools = marmot.generated.models.pluginserve_served_tools.PluginserveServedTools(
                     manifest = [
                         marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
@@ -60,6 +61,7 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                                     required = True,
                                     type = 'string', )
                                 ],
+                            path = '',
                             reversibility = 'reversible',
                             risk = 0,
                             targets = [
@@ -69,10 +71,13 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                             version = 56, )
                         ],
                     manifest_digest = '',
+                    no_queries = True,
                     policy = marmot.generated.models.pluginserve_policy_summary.PluginservePolicySummary(
                         approval_max_age = '',
                         approval_trust = '',
                         pinned_manifest = '',
+                        sole_admin = True,
+                        standing = True,
                         tools = [
                             marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                                 approvals = 56,

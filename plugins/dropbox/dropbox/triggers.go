@@ -78,7 +78,7 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if s.watchInterval > 0 {
 		every = s.watchInterval
 	}
-	w := &watch{client: c, folders: folders, cursors: map[string]string{}, seen: map[string]bool{}, emit: emit}
+	w := &watch{config: config, client: c, folders: folders, cursors: map[string]string{}, seen: map[string]bool{}, emit: emit}
 	for {
 		if err := w.poll(ctx); err != nil {
 			if ctx.Err() != nil {
@@ -96,7 +96,10 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 }
 
 type watch struct {
-	client  *client
+	config *Config
+	client *client
+	// limits says what discovery leaves out, as it was at the last poll that found changes, or when the watch began.
+	limits  *limits
 	folders []string
 	// cursors holds each watched folder's list_folder cursor.
 	cursors map[string]string
@@ -141,6 +144,16 @@ func (w *watch) latest(ctx context.Context, folder string) error {
 
 // poll reads what changed in each watched folder since the last poll. A failed read is logged and tried again at the next poll, except when Dropbox refuses the plugin's identity, which polling again will not fix. A cursor Dropbox has reset is replaced with the folder's latest, so changes in between are not reported.
 func (w *watch) poll(ctx context.Context) error {
+	if w.limits == nil {
+		var err error
+		if w.limits, err = newLimits(ctx, w.config, w.client, w.folders); err != nil {
+			if fatal(err) {
+				return err
+			}
+			log.Warn().Err(err).Msg("Could not read who may see Dropbox's shared folders; trying again at the next poll")
+			return ctx.Err()
+		}
+	}
 	for _, folder := range w.folders {
 		if err := w.pollFolder(ctx, folder); err != nil {
 			if fatal(err) {
@@ -169,10 +182,32 @@ func (w *watch) pollFolder(ctx context.Context, folder string) error {
 			}
 			return err
 		}
-		for i := range out.Entries {
-			if err := w.handle(folder, &out.Entries[i]); err != nil {
+		if len(out.Entries) > 0 {
+			before := w.limits
+			now, err := newLimits(ctx, w.config, w.client, w.folders)
+			if err != nil {
 				return err
 			}
+			for i := range out.Entries {
+				e := &out.Entries[i]
+				if e.Tag != "file" && e.Tag != "deleted" || e.PathLower == "" {
+					continue
+				}
+				// A shared folder that was deleted is no longer in the list, but it was at the last poll.
+				leftOut := e.Tag == "deleted" && before.known(e.PathLower)
+				if !leftOut {
+					if leftOut, err = now.leavesOut(ctx, e); err != nil {
+						return err
+					}
+				}
+				if leftOut {
+					continue
+				}
+				if err := w.handle(folder, e); err != nil {
+					return err
+				}
+			}
+			w.limits = now
 		}
 		if out.Cursor != "" {
 			w.cursors[folder] = out.Cursor

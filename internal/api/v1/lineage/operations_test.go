@@ -9,7 +9,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,8 +30,9 @@ func (s *recordingService) CreateDeclaredLineage(_ context.Context, _, _, _, _, 
 	return "edge-1", nil
 }
 
-func (s *recordingService) EdgeExists(context.Context, string, string) (bool, error) {
-	return false, nil
+func (s *recordingService) DeclareLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (lineage.DeclareOutcome, error) {
+	id, err := s.CreateDeclaredLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
+	return lineage.DeclareOutcome{EdgeID: id}, err
 }
 
 func TestCreateDirectLineageStoresColumnLineage(t *testing.T) {
@@ -60,24 +66,20 @@ func TestCreateDirectLineageStoresColumnLineage(t *testing.T) {
 	}
 }
 
-// failingEdgeService fails to write, or to check, the edges whose source it names.
+// failingEdgeService fails to write the edges whose source it names.
 type failingEdgeService struct {
 	recordingService
 	failCreate, failCheck string
 }
 
-func (s *failingEdgeService) EdgeExists(_ context.Context, source, _ string) (bool, error) {
+func (s *failingEdgeService) DeclareLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (lineage.DeclareOutcome, error) {
 	if source == s.failCheck {
-		return false, errors.New("connection reset")
+		return lineage.DeclareOutcome{}, errors.New("connection reset")
 	}
-	return false, nil
-}
-
-func (s *failingEdgeService) CreateDeclaredLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (string, error) {
 	if source == s.failCreate {
-		return "", errors.New("insert or update on table \"lineage_edges\" violates foreign key constraint")
+		return lineage.DeclareOutcome{}, errors.New("insert or update on table \"lineage_edges\" violates foreign key constraint")
 	}
-	return s.recordingService.CreateDeclaredLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
+	return s.recordingService.DeclareLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
 }
 
 func TestBatchLineageReportsEveryEdge(t *testing.T) {
@@ -104,4 +106,46 @@ func TestBatchLineageReportsEveryEdge(t *testing.T) {
 	}
 	assert.Equal(t, edges[1].Source, results[1].Edge.Source)
 	assert.Equal(t, edges[2].Source, results[2].Edge.Source)
+}
+
+type noLookups struct{ lookups.Recorder }
+
+func (noLookups) Record(context.Context, lookups.Category) {}
+
+func (*recordingService) GetAssetLineage(context.Context, string, int, string) (*lineage.LineageResponse, error) {
+	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "a", Asset: &asset.Asset{ID: "a", CreatedBy: "ada"}}, {ID: "gone"}}, Edges: []lineage.LineageEdge{{ID: "e", DeclaredBy: "ada"}}}, nil
+}
+
+func TestAVisitorDoesNotSeeWhoCreatedAnAssetInItsLineage(t *testing.T) {
+	h := &Handler{lineageService: &recordingService{}, lookups: noLookups{}}
+	ask := func(p auth.Principal) string {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/lineage/assets/a", nil)
+		req.SetPathValue("id", "a")
+		rec := httptest.NewRecorder()
+		h.getAssetLineage(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, p)))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	assert.Contains(t, ask(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"})), "ada")
+	assert.NotContains(t, ask(auth.NewUserPrincipal(&user.User{Username: "anonymous"})), "ada")
+}
+
+func (*recordingService) GetDirectLineage(context.Context, string) (*lineage.LineageEdge, error) {
+	return &lineage.LineageEdge{ID: "e", DeclaredBy: "ada"}, nil
+}
+
+func TestAVisitorDoesNotSeeWhoDeclaredALink(t *testing.T) {
+	h := &Handler{lineageService: &recordingService{}, lookups: noLookups{}}
+	for name, handle := range map[string]http.HandlerFunc{"the lineage": h.getAssetLineage, "the link": h.getDirectLineage} {
+		ask := func(p auth.Principal) string {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/lineage/direct/e", nil)
+			req.SetPathValue("id", "e")
+			rec := httptest.NewRecorder()
+			handle(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, p)))
+			require.Equal(t, http.StatusOK, rec.Code)
+			return rec.Body.String()
+		}
+		assert.Contains(t, ask(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"})), `"declared_by":"ada"`, name)
+		assert.NotContains(t, ask(auth.NewUserPrincipal(&user.User{Username: "anonymous"})), "ada", name)
+	}
 }

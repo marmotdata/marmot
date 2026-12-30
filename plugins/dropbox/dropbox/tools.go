@@ -27,6 +27,8 @@ const (
 	defaultSearchLimit = 20
 	maxSearchLimit     = 50
 	maxSearchQuery     = 200
+	// maxSearchPages bounds how far a search reads on in place of the files it leaves out.
+	maxSearchPages = 5
 	// maxToolText caps the text read_file returns, well inside the SDK's bound on a read's output once encoded.
 	maxToolText = 64 << 10
 )
@@ -63,6 +65,8 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 var (
 	// ErrOutOfScope is returned for a folder or file the tools config does not allow.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotFound is returned for a file or folder that is not there and, in the same words, for one that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Dropbox, the connection may lack a permission: it needs files.metadata.read, files.content.read and sharing.read, and an account the folder is shared with. Marmot also leaves out what only some people may see")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )
@@ -94,6 +98,9 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 		}
 	}
 	e := &engine{config: config, client: c}
+	if e.limits, err = newLimits(ctx, config, c, config.Tools.Folders); err != nil {
+		return nil, wireError(err)
+	}
 	var result *pluginsdk.ToolResult
 	switch req.Tool {
 	case toolSearchFiles:
@@ -109,6 +116,33 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 type engine struct {
 	config *Config
 	client *client
+	limits *limits
+}
+
+func notFound(kind, id string) error { return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound) }
+
+func notThere(err error) bool {
+	return statusOf(err) == http.StatusConflict && strings.HasPrefix(summaryOf(err), "path/not_found")
+}
+
+// openFolder refuses a folder that is not there, or that discovery leaves out, unless the settings name it.
+func (e *engine) openFolder(ctx context.Context, folder string) error {
+	p := normalisePath(folder)
+	if strings.ToLower(p) == e.limits.nearest(strings.ToLower(p)) {
+		return nil
+	}
+	f, err := getMetadata(ctx, e.client, p)
+	if err != nil && !notThere(err) {
+		return err
+	}
+	if err != nil || f.Tag != "folder" {
+		return notFound("folder", folder)
+	}
+	out, err := e.limits.leavesOut(ctx, f)
+	if err == nil && out {
+		return notFound("folder", folder)
+	}
+	return err
 }
 
 // inScope reports whether a lower-case path lies in or under a folder in folders.
@@ -139,6 +173,12 @@ func folderAllowed(folders []string, folder string) bool {
 	return false
 }
 
+// searchPage is how many matches come at once, whatever the caller asks for, so an answer does not depend on how many are left out.
+const (
+	searchPage   = 100
+	stoppedEarly = "The search stopped early, so there may be more. Make the query narrower to see it."
+)
+
 type match struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -154,6 +194,9 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		if !folderAllowed(folders, f) {
 			return nil, fmt.Errorf("%w: folder %s is not under a folder in tools.folders", ErrOutOfScope, f)
 		}
+		if err := e.openFolder(ctx, f); err != nil {
+			return nil, err
+		}
 		folders = []string{f}
 	}
 	limit, ok := req.IntParam("limit")
@@ -165,35 +208,68 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		return nil, status.Error(codes.InvalidArgument, "give words to search for")
 	}
 	matches := []match{}
-	seen := map[string]bool{}
+	var warnings []string
+	seen, atOnce := map[string]bool{}, int64(folderReaders)
 	for _, f := range folders {
-		options := map[string]any{"max_results": limit, "file_status": "active", "filename_only": false}
+		options := map[string]any{"max_results": searchPage, "file_status": "active", "filename_only": false}
 		if p := normalisePath(f); p != "" {
 			options["path"] = p
 		}
-		var out struct {
-			Matches []struct {
-				Metadata struct {
-					Metadata entry `json:"metadata"`
-				} `json:"metadata"`
-			} `json:"matches"`
-		}
-		if err := e.client.rpc(ctx, "files/search_v2", map[string]any{"query": query, "options": options}, &out); err != nil {
-			return nil, fmt.Errorf("searching: %w", err)
-		}
-		for i := range out.Matches {
-			it := &out.Matches[i].Metadata.Metadata
-			if it.Tag != "file" || !fileIDPattern.MatchString(it.ID) || seen[it.ID] || !inScope(e.config.Tools.Folders, it.PathLower) || int64(len(matches)) >= limit {
-				continue
+		route, arg := "files/search_v2", map[string]any{"query": query, "options": options}
+		for page := 1; ; page++ {
+			var out struct {
+				Matches []struct {
+					Metadata struct {
+						Metadata entry `json:"metadata"`
+					} `json:"metadata"`
+				} `json:"matches"`
+				HasMore bool   `json:"has_more"`
+				Cursor  string `json:"cursor"`
 			}
-			seen[it.ID] = true
-			matches = append(matches, match{ID: it.ID, Name: oneLine(it.Name), Path: oneLine(it.PathDisplay), Extension: it.extension(), Modified: it.ServerModified, URL: webURL("file", it.PathDisplay)})
+			if err := e.client.rpc(ctx, route, arg, &out); err != nil {
+				return nil, fmt.Errorf("searching: %w", err)
+			}
+			var hits []*entry
+			for i := range out.Matches {
+				it := &out.Matches[i].Metadata.Metadata
+				if it.Tag == "file" && fileIDPattern.MatchString(it.ID) && !seen[it.ID] && inScope(e.config.Tools.Folders, it.PathLower) {
+					seen[it.ID] = true
+					hits = append(hits, it)
+				}
+			}
+			// No more folders are looked up than for the places left, and more at a time only once some files were left out.
+			for len(hits) > 0 && int64(len(matches)) < limit {
+				some := hits[:min(int64(len(hits)), max(limit-int64(len(matches)), atOnce))]
+				atOnce *= 2
+				hits = hits[len(some):]
+				if err := e.limits.readAbove(ctx, some); err != nil {
+					return nil, err
+				}
+				for _, it := range some {
+					leftOut, err := e.limits.leavesOut(ctx, it)
+					if err != nil {
+						return nil, err
+					}
+					if !leftOut && int64(len(matches)) < limit {
+						matches = append(matches, match{ID: it.ID, Name: oneLine(it.Name), Path: oneLine(it.PathDisplay), Extension: it.extension(), Modified: it.ServerModified, URL: webURL("file", it.PathDisplay)})
+					}
+				}
+			}
+			if !out.HasMore || out.Cursor == "" || int64(len(matches)) >= limit {
+				break
+			}
+			if page == maxSearchPages {
+				warnings = []string{stoppedEarly}
+				break
+			}
+			route, arg = "files/search/continue_v2", map[string]any{"cursor": out.Cursor}
 		}
 	}
 	return &pluginsdk.ToolResult{
 		Target: "search", TargetKind: kindFile,
 		Summary:   fmt.Sprintf("%d files match", len(matches)),
 		Output:    mustJSON(map[string]any{"files": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }
@@ -204,11 +280,16 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		return nil, status.Error(codes.InvalidArgument, "file_id is not a Dropbox file ID")
 	}
 	f, err := getMetadata(ctx, e.client, id)
-	if err != nil {
+	if err != nil && !notThere(err) {
 		return nil, err
 	}
-	if f.Tag != "file" || f.ID != id {
-		return nil, status.Error(codes.NotFound, "file "+id+" not found")
+	if err != nil || f.Tag != "file" || f.ID != id || f.PathLower == "" {
+		return nil, notFound("file", id)
+	}
+	if leftOut, err := e.limits.leavesOut(ctx, f); err != nil {
+		return nil, err
+	} else if leftOut {
+		return nil, notFound("file", id)
 	}
 	if !inScope(e.config.Tools.Folders, f.PathLower) {
 		return nil, fmt.Errorf("%w: file %s is not under a folder in tools.folders", ErrOutOfScope, id)
@@ -239,6 +320,8 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
 	}

@@ -38,15 +38,16 @@ type CategoryFields struct {
 // PageFields represents MediaWiki page metadata fields
 // +marmot:metadata
 type PageFields struct {
-	PageID       int64    `json:"page_id" metadata:"page_id" description:"MediaWiki page ID, which stays the same when the page is renamed"`
-	Title        string   `json:"title" metadata:"title" description:"The page's full title, with its namespace prefix"`
-	Namespace    string   `json:"namespace" metadata:"namespace" description:"Name of the namespace holding the page"`
-	NamespaceID  int      `json:"namespace_id" metadata:"namespace_id" description:"Numeric ID of the namespace holding the page"`
-	Categories   []string `json:"categories" metadata:"categories" description:"Visible categories the page is in, without the namespace prefix"`
-	Language     string   `json:"language" metadata:"language" description:"The page's content language code"`
-	ContentModel string   `json:"content_model" metadata:"content_model" description:"How the page's content is stored, such as wikitext"`
-	Protection   []string `json:"protection" metadata:"protection" description:"The page's protections, as action=level, such as edit=sysop"`
-	Aliases      []string `json:"aliases" metadata:"aliases" description:"Titles of the redirects that lead to the page"`
-	LastEditedBy string   `json:"last_edited_by" metadata:"last_edited_by" description:"Username of the account that made the latest revision; anonymous and temporary editors are left out"`
-	URL          string   `json:"url" metadata:"url" description:"Link to the page"`
+	PageID           int64    `json:"page_id" metadata:"page_id" description:"MediaWiki page ID, which stays the same when the page is renamed"`
+	Title            string   `json:"title" metadata:"title" description:"The page's full title, with its namespace prefix"`
+	Namespace        string   `json:"namespace" metadata:"namespace" description:"Name of the namespace holding the page"`
+	NamespaceID      int      `json:"namespace_id" metadata:"namespace_id" description:"Numeric ID of the namespace holding the page"`
+	Categories       []string `json:"categories" metadata:"categories" description:"Visible categories the page is in, without the namespace prefix"`
+	Language         string   `json:"language" metadata:"language" description:"The page's content language code"`
+	ContentModel     string   `json:"content_model" metadata:"content_model" description:"How the page's content is stored, such as wikitext"`
+	Protection       []string `json:"protection" metadata:"protection" description:"The page's protections, as action=level, such as edit=sysop"`
+	Aliases          []string `json:"aliases" metadata:"aliases" description:"Titles of the redirects that lead to the page"`
+	LastEditedBy     string   `json:"last_edited_by" metadata:"last_edited_by" description:"Username of the account that made the latest revision; anonymous and temporary editors are left out"`
+	URL              string   `json:"url" metadata:"url" description:"Link to the page"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the page, and what opens it"`
 }

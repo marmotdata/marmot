@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/worker"
 	"github.com/rs/zerolog/log"
 )
@@ -30,7 +31,15 @@ const (
 	TypeAssetDeleted           = "asset_deleted"
 	TypeAccessExpiry           = "access_expiry"
 	TypeAccessRequest          = "access_request"
+	// TypeAgentResult says that an agent Marmot runs finished a run
+	TypeAgentResult = "agent_result"
 )
+
+// Kinds are the kinds of notification a person may turn on or off, which is every kind there is.
+var Kinds = []string{
+	TypeSystem, TypeSchemaChange, TypeAssetChange, TypeTeamInvite, TypeMention, TypeJobComplete, TypeUpstreamSchemaChange,
+	TypeDownstreamSchemaChange, TypeLineageChange, TypeAssetDeleted, TypeAccessExpiry, TypeAccessRequest, TypeAgentResult,
+}
 
 const (
 	MaxBatchSize     = 500
@@ -432,7 +441,10 @@ func (s *Service) doFanout(ctx context.Context, input CreateNotificationInput) (
 	if s.externalNotifier != nil {
 		for _, r := range input.Recipients {
 			if r.Type == RecipientTypeTeam {
-				go s.externalNotifier.DispatchToTeam(ctx, r.ID, input.Type, input.Title, input.Message, input.Data)
+				go func() {
+					defer fault.Caught(fault.About{"team_id": r.ID}, "Notifying a team's webhooks failed")
+					s.externalNotifier.DispatchToTeam(ctx, r.ID, input.Type, input.Title, input.Message, input.Data)
+				}()
 			}
 		}
 	}

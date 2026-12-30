@@ -19,6 +19,16 @@ tools:
   scale: true
   # rollout_restart: patch Deployments, StatefulSets and DaemonSets.
   rolloutRestart: true
+  # set_image: patch Deployments, StatefulSets and DaemonSets. Off by
+  # default, since whoever may use it decides what code runs in the
+  # namespaces, with the access of the workload it changes.
+  setImage: false
+  # break_glass_scale and break_glass_set_image, for emergencies on objects
+  # that something else manages: patch Deployments, StatefulSets and
+  # DaemonSets. Off by default. It gives what scale and setImage give, for
+  # writes marked as break-glass. Keep it in step with the plugin's
+  # tools.break_glass.
+  breakGlass: false
   # rollout_undo is not offered: see "Rolling back" in the README.
   # suspend_cronjob and resume_cronjob: patch CronJobs.
   cronJobs: true
@@ -41,6 +51,14 @@ triggers:
   # any trigger watching every namespace. It lets the runner read every
   # pod's status in the cluster, though never a Secret or a log.
   clusterWide: false
+
+# What the pipeline that catalogs these namespaces reads, for a pipeline that
+# signs in as this ServiceAccount for its runs as well as for its tools.
+discovery:
+  # get on each namespace in namespaces, and get and list in it on services,
+  # pods, Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs and
+  # CronJobs.
+  enabled: false
 
 # Highest replica count the admission policy admits from the runner. Keep it
 # at or above the plugin's tools.max_replicas, which refuses first.

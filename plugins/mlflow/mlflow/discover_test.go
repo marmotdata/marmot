@@ -432,4 +432,5 @@ func TestDiscover_SurvivesAFailingExperimentListing(t *testing.T) {
 	assert.Equal(t, "1", churn.Metadata["experiment_id"])
 	assert.NotContains(t, churn.Metadata, "experiment", "the name is unknown without the listing")
 	assert.Nil(t, findAsset(result, "Experiment", "churn"))
+	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Type: "Experiment", Reason: "The experiments could not be listed. The login may lack the right to list them."})
 }

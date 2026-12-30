@@ -21,6 +21,8 @@ const (
 	maxErrorMessage  = 300
 	requestTimeout   = 60 * time.Second
 	userAgent        = "marmot-plugin-rabbitmq"
+	// accept asks for JSON and takes anything else, because the calls that answer without a body, such as purging a queue, are refused with 406 when JSON is all the request accepts.
+	accept = "application/json, */*;q=0.1"
 )
 
 // apiError is a failed management API call. Its message is the broker's own reason, never the request, so the credentials cannot end up in it.
@@ -96,7 +98,7 @@ func (c *client) do(ctx context.Context, method, path string, body any) (*http.R
 	if err != nil {
 		return nil, nil, fmt.Errorf("building request for %s: %w", path, err)
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

@@ -22,9 +22,12 @@ var placeholderHash = sync.OnceValue(func() []byte {
 	return hash
 })
 
+// comparePassword checks a password against a hash. Every sign-in goes through it, so that a test can count what each one costs.
+var comparePassword = bcrypt.CompareHashAndPassword
+
 // comparePlaceholder does the work of checking a password without anything to check it against, so a sign-in for an unknown, deactivated or password-less account takes as long as a wrong password does.
 func comparePlaceholder(password string) {
-	_ = bcrypt.CompareHashAndPassword(placeholderHash(), []byte(password))
+	_ = comparePassword(placeholderHash(), []byte(password))
 }
 
 // PasswordSignInAvailable reports whether the person can sign in with a password today: they are active, have a password, and password sign-in is on for them. It is what a confirm-it's-you prompt offers, so it follows Authenticate's rules exactly.

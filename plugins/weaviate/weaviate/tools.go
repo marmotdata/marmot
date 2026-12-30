@@ -441,7 +441,7 @@ func (e *toolEngine) planBackup(ctx context.Context, req pluginsdk.ToolRequest) 
 	id := backupID(req.Origin, cl.Class)
 	for _, b := range existing {
 		if b.ID == id {
-			return nil, refuse("this task run already took backup %s of %s (%s)", id, cl.Class, b.Status)
+			return nil, refuse("this request already took backup %s of %s (%s)", id, cl.Class, b.Status)
 		}
 		if backupRunning(b) {
 			return nil, refuse("backup %s is still running, and Weaviate takes one backup at a time", b.ID)

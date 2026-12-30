@@ -23,7 +23,6 @@
 	let form = $state<RuleInput>(empty());
 	let saving = $state(false);
 	let error = $state('');
-	let toggling = $state<string | null>(null);
 	let toDelete = $state<Rule | null>(null);
 	let deleting = $state(false);
 	let lastOpened: string | null = null;
@@ -81,8 +80,8 @@
 		}
 	}
 
+	// The switch stays enabled while a choice is saved, since one that is disabled for the save can stay disabled after it
 	async function toggle(rule: Rule, on: boolean) {
-		toggling = rule.id;
 		try {
 			await updateRule(product.id, rule.id, payload({ ...rule, is_enabled: on }));
 			await onChanged?.();
@@ -92,8 +91,6 @@
 				message: e instanceof Error ? e.message : m.products_error_save_rule()
 			});
 			await onChanged?.();
-		} finally {
-			toggling = null;
 		}
 	}
 
@@ -206,7 +203,7 @@
 										label={m.products_rule_apply({ name: rule.name })}
 										hide-label
 										checked={rule.is_enabled}
-										disabled={!canManage || toggling === rule.id}
+										disabled={!canManage}
 										onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
 											toggle(rule, e.detail.checked)}
 									></mm-switch>

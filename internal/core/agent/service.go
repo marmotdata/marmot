@@ -89,6 +89,9 @@ func (s *service) RecordRun(ctx context.Context, in RunInput) (*Run, error) {
 	if agent == nil {
 		return nil, ErrAgentNotFound
 	}
+	if asset.MarmotAgentID(agent) != "" {
+		return nil, ErrMarmotAgent
+	}
 
 	run := &Run{
 		AgentID:   agent.ID,

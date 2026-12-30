@@ -46,6 +46,7 @@
 	// Who a writer is, in words; the raw writer key stays available as a tooltip for anyone matching it to a pipeline or API key
 	function writerLabel(c: Contribution): string {
 		const w = c.writer_info;
+		if (c.writer === 'agents') return m.nav_agents();
 		if (!w) return c.writer;
 		const who =
 			w.principal_name ||
@@ -86,7 +87,10 @@
 	// Only the fields a writer actually set are worth naming
 	function fieldNames(c: Contribution): string {
 		return Object.entries(c.fields ?? {})
-			.filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0))
+			.filter(
+				([k, v]) =>
+					k !== 'links_off' && v != null && v !== '' && !(Array.isArray(v) && v.length === 0)
+			)
 			.map(([k]) => k)
 			.join(', ');
 	}

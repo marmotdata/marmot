@@ -1,0 +1,1530 @@
+{
+ "altinity/clickhouse-server:23.8.11.29.altinitystable": {
+  "env": [
+   "CLICKHOUSE_CONFIG",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "PATH",
+   "TZ"
+  ],
+  "exposed": [
+   "8123/tcp",
+   "9000/tcp",
+   "9009/tcp"
+  ]
+ },
+ "apache/airflow:2.10.3": {
+  "env": [
+   "ADDITIONAL_RUNTIME_APT_COMMAND",
+   "ADDITIONAL_RUNTIME_APT_DEPS",
+   "AIRFLOW_HOME",
+   "AIRFLOW_INSTALLATION_METHOD",
+   "AIRFLOW_PIP_VERSION",
+   "AIRFLOW_UID",
+   "AIRFLOW_USER_HOME_DIR",
+   "AIRFLOW_USE_UV",
+   "AIRFLOW_UV_VERSION",
+   "AIRFLOW_VERSION",
+   "AIRFLOW__CORE__LOAD_EXAMPLES",
+   "BUILD_ID",
+   "COMMIT_SHA",
+   "DEBIAN_FRONTEND",
+   "DUMB_INIT_SETSID",
+   "GPG_KEY",
+   "GUNICORN_CMD_ARGS",
+   "INSTALL_MSSQL_CLIENT",
+   "INSTALL_MYSQL_CLIENT",
+   "INSTALL_MYSQL_CLIENT_TYPE",
+   "INSTALL_POSTGRES_CLIENT",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LC_CTYPE",
+   "LC_MESSAGES",
+   "LD_LIBRARY_PATH",
+   "PATH",
+   "PS1",
+   "PYTHON_BASE_IMAGE",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION",
+   "RUNTIME_APT_COMMAND",
+   "RUNTIME_APT_DEPS",
+   "VIRTUAL_ENV"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "apachesuperset.docker.scarf.sh/apache/superset:4.1.1": {
+  "env": [
+   "FLASK_APP",
+   "GPG_KEY",
+   "LANG",
+   "LC_ALL",
+   "PATH",
+   "PYTHONPATH",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION",
+   "SUPERSET_ENV",
+   "SUPERSET_HOME",
+   "SUPERSET_PORT"
+  ],
+  "exposed": [
+   "8088/tcp"
+  ]
+ },
+ "caddy:2": {
+  "env": [
+   "CADDY_VERSION",
+   "PATH",
+   "XDG_CONFIG_HOME",
+   "XDG_DATA_HOME"
+  ],
+  "exposed": [
+   "2019/tcp",
+   "443/tcp",
+   "443/udp",
+   "80/tcp"
+  ]
+ },
+ "clickhouse/clickhouse-server:24.3.3.102-alpine": {
+  "env": [
+   "CLICKHOUSE_CONFIG",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "PATH",
+   "TZ"
+  ],
+  "exposed": [
+   "8123/tcp",
+   "9000/tcp",
+   "9009/tcp"
+  ]
+ },
+ "confluentinc/cp-kafka:7.7.1": {
+  "env": [
+   "CLUSTER_ID",
+   "COMPONENT",
+   "CUB_CLASSPATH",
+   "KAFKA_ADVERTISED_LISTENERS",
+   "KAFKA_ZOOKEEPER_CONNECT",
+   "LANG",
+   "PATH",
+   "container"
+  ],
+  "exposed": [
+   "9092/tcp"
+  ]
+ },
+ "confluentinc/cp-schema-registry:7.6.1": {
+  "env": [
+   "COMPONENT",
+   "CUB_CLASSPATH",
+   "LANG",
+   "PATH",
+   "container"
+  ],
+  "exposed": [
+   "8081/tcp"
+  ]
+ },
+ "confluentinc/cp-zookeeper:7.6.1": {
+  "env": [
+   "COMPONENT",
+   "CUB_CLASSPATH",
+   "LANG",
+   "PATH",
+   "container"
+  ],
+  "exposed": [
+   "2181/tcp",
+   "2888/tcp",
+   "3888/tcp"
+  ]
+ },
+ "coollabsio/coolify:latest": {
+  "env": [
+   "APP_BASE_DIR",
+   "COMPOSER_ALLOW_SUPERUSER",
+   "COMPOSER_HOME",
+   "COMPOSER_MAX_PARALLEL_HTTP",
+   "COOLIFY_VERSION",
+   "DISABLE_DEFAULT_CONFIG",
+   "GPG_KEYS",
+   "HEALTHCHECK_PATH",
+   "LOG_OUTPUT_LEVEL",
+   "NGINX_ACCESS_LOG",
+   "NGINX_CLIENT_MAX_BODY_SIZE",
+   "NGINX_ERROR_LOG",
+   "NGINX_FASTCGI_BUFFERS",
+   "NGINX_FASTCGI_BUFFER_SIZE",
+   "NGINX_HTTPS_PORT",
+   "NGINX_HTTP_PORT",
+   "NGINX_LISTEN_IP_PROTOCOL",
+   "NGINX_SERVER_TOKENS",
+   "NGINX_WEBROOT",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_DATE_TIMEZONE",
+   "PHP_DISABLE_FUNCTIONS",
+   "PHP_DISPLAY_ERRORS",
+   "PHP_DISPLAY_STARTUP_ERRORS",
+   "PHP_ERROR_LOG",
+   "PHP_ERROR_REPORTING",
+   "PHP_FILE_UPLOADS",
+   "PHP_FPM_PM_CONTROL",
+   "PHP_FPM_PM_MAX_CHILDREN",
+   "PHP_FPM_PM_MAX_REQUESTS",
+   "PHP_FPM_PM_MAX_SPARE_SERVERS",
+   "PHP_FPM_PM_MIN_SPARE_SERVERS",
+   "PHP_FPM_PM_START_SERVERS",
+   "PHP_FPM_PM_STATUS_PATH",
+   "PHP_FPM_POOL_NAME",
+   "PHP_FPM_PROCESS_CONTROL_TIMEOUT",
+   "PHP_HTML_ERRORS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_MAX_EXECUTION_TIME",
+   "PHP_MAX_FILE_UPLOADS",
+   "PHP_MAX_INPUT_TIME",
+   "PHP_MAX_INPUT_VARS",
+   "PHP_MEMORY_LIMIT",
+   "PHP_OPCACHE_ENABLE",
+   "PHP_OPCACHE_ENABLE_CLI",
+   "PHP_OPCACHE_ENABLE_FILE_OVERRIDE",
+   "PHP_OPCACHE_FORCE_RESTART_TIMEOUT",
+   "PHP_OPCACHE_INTERNED_STRINGS_BUFFER",
+   "PHP_OPCACHE_JIT",
+   "PHP_OPCACHE_JIT_BUFFER_SIZE",
+   "PHP_OPCACHE_MAX_ACCELERATED_FILES",
+   "PHP_OPCACHE_MEMORY_CONSUMPTION",
+   "PHP_OPCACHE_PRELOAD",
+   "PHP_OPCACHE_PRELOAD_USER",
+   "PHP_OPCACHE_REVALIDATE_FREQ",
+   "PHP_OPCACHE_SAVE_COMMENTS",
+   "PHP_OPCACHE_VALIDATE_TIMESTAMPS",
+   "PHP_OPEN_BASEDIR",
+   "PHP_POST_MAX_SIZE",
+   "PHP_REALPATH_CACHE_SIZE",
+   "PHP_REALPATH_CACHE_TTL",
+   "PHP_SESSION_COOKIE_HTTPONLY",
+   "PHP_SESSION_COOKIE_SECURE",
+   "PHP_SESSION_UPLOAD_PROGRESS_ENABLED",
+   "PHP_SHA256",
+   "PHP_UPLOAD_MAX_FILE_SIZE",
+   "PHP_URL",
+   "PHP_VERSION",
+   "PHP_ZEND_DETECT_UNICODE",
+   "PHP_ZEND_MULTIBYTE",
+   "S6_BEHAVIOUR_IF_STAGE2_FAILS",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_KEEP_ENV",
+   "S6_VERBOSITY",
+   "SHOW_WELCOME_MESSAGE",
+   "SSL_CERTIFICATE_FILE",
+   "SSL_MODE",
+   "SSL_PRIVATE_KEY_FILE",
+   "TRUSTED_PROXY"
+  ],
+  "exposed": [
+   "8080/tcp",
+   "8443/tcp",
+   "9000/tcp"
+  ]
+ },
+ "docker.elastic.co/elasticsearch/elasticsearch:8.15.3": {
+  "env": [
+   "ELASTIC_CONTAINER",
+   "PATH"
+  ],
+  "exposed": [
+   "9200/tcp",
+   "9300/tcp"
+  ]
+ },
+ "docker.elastic.co/kibana/kibana:8.15.3": {
+  "env": [
+   "ELASTIC_CONTAINER",
+   "PATH"
+  ],
+  "exposed": [
+   "5601/tcp"
+  ]
+ },
+ "docker.elastic.co/logstash/logstash:8.15.3": {
+  "env": [
+   "ELASTIC_CONTAINER",
+   "LANG",
+   "LC_ALL",
+   "PATH"
+  ],
+  "exposed": [
+   "5044/tcp",
+   "9600/tcp"
+  ]
+ },
+ "docker.redpanda.com/redpandadata/console:v2.7.2": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "docker.redpanda.com/redpandadata/redpanda:v24.2.7": {
+  "env": [
+   "EDITOR",
+   "PATH"
+  ],
+  "exposed": [
+   "8081/tcp",
+   "8082/tcp",
+   "9092/tcp",
+   "9644/tcp"
+  ]
+ },
+ "docker:27-dind": {
+  "env": [
+   "DIND_COMMIT",
+   "DOCKER_BUILDX_VERSION",
+   "DOCKER_COMPOSE_VERSION",
+   "DOCKER_TLS_CERTDIR",
+   "DOCKER_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "2375/tcp",
+   "2376/tcp"
+  ]
+ },
+ "dpage/pgadmin4:8": {
+  "env": [
+   "PATH",
+   "PYTHONPATH"
+  ],
+  "exposed": [
+   "443/tcp",
+   "80/tcp"
+  ]
+ },
+ "eclipse-temurin:21-jre": {
+  "env": [
+   "JAVA_HOME",
+   "JAVA_VERSION",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "gcr.io/datadoghq/agent:7": {
+  "env": [
+   "CURL_CA_BUNDLE",
+   "DD_GIT_COMMIT_SHA",
+   "DD_GIT_REPOSITORY_URL",
+   "DD_SECRET_BACKEND_COMMAND_ALLOW_GROUP_EXEC_PERM",
+   "DEBIAN_FRONTEND",
+   "DOCKER_DD_AGENT",
+   "JAVA_TOOL_OPTIONS",
+   "LD_PRELOAD",
+   "PATH",
+   "S6_BEHAVIOUR_IF_STAGE2_FAILS",
+   "S6_KEEP_ENV",
+   "S6_LOGGING",
+   "S6_READ_ONLY_ROOT"
+  ],
+  "exposed": [
+   "8125/udp",
+   "8126/tcp"
+  ]
+ },
+ "getsentry/relay:24.11.0": {
+  "env": [
+   "PATH",
+   "RELAY_GID",
+   "RELAY_UID"
+  ],
+  "exposed": [
+   "3000/tcp"
+  ]
+ },
+ "getsentry/sentry:24.11.0": {
+  "env": [
+   "GPG_KEY",
+   "GRPC_POLL_STRATEGY",
+   "LANG",
+   "PATH",
+   "PIP_DISABLE_PIP_VERSION_CHECK",
+   "PIP_NO_CACHE_DIR",
+   "PYTHON_VERSION",
+   "SENTRY_BUILD",
+   "SENTRY_CONF",
+   "UWSGI_NEED_PLUGIN"
+  ],
+  "exposed": [
+   "9000/tcp"
+  ]
+ },
+ "getsentry/snuba:24.11.0": {
+  "env": [
+   "FLASK_DEBUG",
+   "GPG_KEY",
+   "LANG",
+   "LD_PRELOAD",
+   "PATH",
+   "PIP_DISABLE_PIP_VERSION_CHECK",
+   "PIP_NO_CACHE_DIR",
+   "PYTHONDONTWRITEBYTECODE",
+   "PYTHONUNBUFFERED",
+   "PYTHON_GET_PIP_SHA256",
+   "PYTHON_GET_PIP_URL",
+   "PYTHON_PIP_VERSION",
+   "PYTHON_SETUPTOOLS_VERSION",
+   "PYTHON_VERSION",
+   "SNUBA_RELEASE",
+   "UWSGI_DOGSTATSD_EXTRA_TAGS",
+   "UWSGI_ENABLE_METRICS",
+   "UWSGI_NEED_PLUGIN",
+   "UWSGI_STATS_PUSH"
+  ],
+  "exposed": [
+   "1218/tcp",
+   "1219/tcp"
+  ]
+ },
+ "getsentry/symbolicator:24.11.0": {
+  "env": [
+   "PATH",
+   "SYMBOLICATOR_GID",
+   "SYMBOLICATOR_UID"
+  ],
+  "exposed": [
+   "3021/tcp"
+  ]
+ },
+ "ghcr.io/immich-app/postgres:19-vectorchord1.5.0": {
+  "env": [
+   "DB_STORAGE_TYPE",
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "ghcr.io/plausible/community-edition:v2.1.4": {
+  "env": [
+   "BUILD_METADATA",
+   "DEFAULT_DATA_DIR",
+   "LANG",
+   "LISTEN_IP",
+   "MIX_ENV",
+   "PATH"
+  ],
+  "exposed": [
+   "8000/tcp"
+  ]
+ },
+ "ghcr.io/tecnativa/docker-socket-proxy:latest": {
+  "env": [
+   "ALLOW_RESTARTS",
+   "ALLOW_START",
+   "ALLOW_STOP",
+   "AUTH",
+   "BUILD",
+   "COMMIT",
+   "CONFIGS",
+   "CONTAINERS",
+   "DISABLE_IPV6",
+   "DISTRIBUTION",
+   "EVENTS",
+   "EXEC",
+   "GRPC",
+   "HAPROXY_SHA256",
+   "HAPROXY_URL",
+   "HAPROXY_VERSION",
+   "IMAGES",
+   "INFO",
+   "LOG_LEVEL",
+   "NETWORKS",
+   "NODES",
+   "PATH",
+   "PING",
+   "PLUGINS",
+   "POST",
+   "SECRETS",
+   "SERVICES",
+   "SESSION",
+   "SOCKET_PATH",
+   "SWARM",
+   "SYSTEM",
+   "TASKS",
+   "VERSION",
+   "VOLUMES"
+  ],
+  "exposed": [
+   "2375/tcp"
+  ]
+ },
+ "gitlab/gitlab-ce:17.5.1-ce.0": {
+  "env": [
+   "EDITOR",
+   "GITLAB_ALLOW_SHA1_RSA",
+   "LANG",
+   "PATH",
+   "TERM"
+  ],
+  "exposed": [
+   "22/tcp",
+   "443/tcp",
+   "80/tcp"
+  ]
+ },
+ "gitlab/gitlab-runner:alpine": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "golang:1.23": {
+  "env": [
+   "GOLANG_VERSION",
+   "GOPATH",
+   "GOTOOLCHAIN",
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "grafana/grafana:11.3.0": {
+  "env": [
+   "GF_PATHS_CONFIG",
+   "GF_PATHS_DATA",
+   "GF_PATHS_HOME",
+   "GF_PATHS_LOGS",
+   "GF_PATHS_PLUGINS",
+   "GF_PATHS_PROVISIONING",
+   "PATH"
+  ],
+  "exposed": [
+   "3000/tcp"
+  ]
+ },
+ "gvenzl/oracle-free:23-slim": {
+  "env": [
+   "NLS_LANG",
+   "ORACLE_BASE",
+   "ORACLE_BASE_CONFIG",
+   "ORACLE_BASE_HOME",
+   "ORACLE_HOME",
+   "ORACLE_SID",
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "hello-world:latest": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "jc21/nginx-proxy-manager:latest": {
+  "env": [
+   "CURL_CA_BUNDLE",
+   "NODE_ENV",
+   "NODE_OPTIONS",
+   "NPM_BUILD_COMMIT",
+   "NPM_BUILD_DATE",
+   "NPM_BUILD_VERSION",
+   "OPENRESTY_VERSION",
+   "PATH",
+   "S6_BEHAVIOUR_IF_STAGE2_FAILS",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_FIX_ATTRS_HIDDEN",
+   "S6_KILL_FINISH_MAXTIME",
+   "S6_VERBOSITY",
+   "SSL_CERT_FILE",
+   "SUPPRESS_NO_CONFIG_WARNING"
+  ],
+  "exposed": [
+   "443/tcp",
+   "80/tcp",
+   "81/tcp"
+  ]
+ },
+ "jenkins/jenkins:lts": {
+  "env": [
+   "COPY_REFERENCE_FILE_LOG",
+   "JAVA_HOME",
+   "JENKINS_HOME",
+   "JENKINS_INCREMENTALS_REPO_MIRROR",
+   "JENKINS_SLAVE_AGENT_PORT",
+   "JENKINS_UC",
+   "JENKINS_UC_EXPERIMENTAL",
+   "JENKINS_VERSION",
+   "LANG",
+   "PATH",
+   "REF"
+  ],
+  "exposed": [
+   "50000/tcp",
+   "8080/tcp"
+  ]
+ },
+ "koenkk/zigbee2mqtt:latest": {
+  "env": [
+   "NODE_ENV",
+   "PATH"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "listmonk/listmonk:latest": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": [
+   "9000/tcp"
+  ]
+ },
+ "lscr.io/linuxserver/nextcloud:latest": {
+  "env": [
+   "HOME",
+   "LD_PRELOAD",
+   "LSIO_FIRST_PARTY",
+   "PATH",
+   "PHP_INI_SCAN_DIR",
+   "PS1",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_STAGE2_HOOK",
+   "S6_VERBOSITY",
+   "TERM",
+   "VIRTUAL_ENV"
+  ],
+  "exposed": [
+   "443/tcp",
+   "80/tcp"
+  ]
+ },
+ "lscr.io/linuxserver/plex:latest": {
+  "env": [
+   "ATTACHED_DEVICES_PERMS",
+   "DEBIAN_FRONTEND",
+   "HOME",
+   "LANG",
+   "LANGUAGE",
+   "LSIO_FIRST_PARTY",
+   "NVIDIA_DRIVER_CAPABILITIES",
+   "PATH",
+   "PLEX_ARCH",
+   "PLEX_DOWNLOAD",
+   "PLEX_MEDIA_SERVER_APPLICATION_SUPPORT_DIR",
+   "PLEX_MEDIA_SERVER_HOME",
+   "PLEX_MEDIA_SERVER_INFO_DEVICE",
+   "PLEX_MEDIA_SERVER_INFO_VENDOR",
+   "PLEX_MEDIA_SERVER_MAX_PLUGIN_PROCS",
+   "PLEX_MEDIA_SERVER_USER",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_STAGE2_HOOK",
+   "S6_VERBOSITY",
+   "TERM",
+   "TMPDIR",
+   "VIRTUAL_ENV"
+  ],
+  "exposed": [
+   "1900/udp",
+   "32400/tcp",
+   "32410/udp",
+   "32412/udp",
+   "32413/udp",
+   "32414/udp",
+   "32469/tcp",
+   "5353/udp",
+   "8324/tcp"
+  ]
+ },
+ "lscr.io/linuxserver/prowlarr:latest": {
+  "env": [
+   "COMPlus_EnableDiagnostics",
+   "HOME",
+   "LSIO_FIRST_PARTY",
+   "PATH",
+   "PGGSSENCMODE",
+   "PS1",
+   "S6_CMD_WAIT_FOR_SERVICES_MAXTIME",
+   "S6_STAGE2_HOOK",
+   "S6_VERBOSITY",
+   "TERM",
+   "TMPDIR",
+   "VIRTUAL_ENV",
+   "XDG_CONFIG_HOME"
+  ],
+  "exposed": [
+   "9696/tcp"
+  ]
+ },
+ "mcr.microsoft.com/azure-storage/azurite:latest": {
+  "env": [
+   "NODE_ENV",
+   "NODE_VERSION",
+   "PATH",
+   "YARN_VERSION"
+  ],
+  "exposed": [
+   "10000/tcp",
+   "10001/tcp",
+   "10002/tcp"
+  ]
+ },
+ "mcr.microsoft.com/mssql/server:2019-latest": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": [
+   "1433/tcp"
+  ]
+ },
+ "memcached:1.6.26-alpine": {
+  "env": [
+   "MEMCACHED_SHA1",
+   "MEMCACHED_URL",
+   "MEMCACHED_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "11211/tcp"
+  ]
+ },
+ "metabase/metabase:v0.51.4": {
+  "env": [
+   "FC_LANG",
+   "GIT_COMMIT_SHA",
+   "JAVA_HOME",
+   "JAVA_VERSION",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LC_CTYPE",
+   "PATH"
+  ],
+  "exposed": [
+   "3000/tcp"
+  ]
+ },
+ "mongo-express:1": {
+  "env": [
+   "ME_CONFIG_BASICAUTH",
+   "ME_CONFIG_MONGODB_ENABLE_ADMIN",
+   "ME_CONFIG_MONGODB_URL",
+   "ME_CONFIG_SITE_SESSIONSECRET",
+   "NODE_VERSION",
+   "PATH",
+   "VCAP_APP_HOST",
+   "YARN_VERSION"
+  ],
+  "exposed": [
+   "8081/tcp"
+  ]
+ },
+ "mongo:6": {
+  "env": [
+   "GOSU_VERSION",
+   "HOME",
+   "JSYAML_CHECKSUM",
+   "JSYAML_VERSION",
+   "MONGO_MAJOR",
+   "MONGO_PACKAGE",
+   "MONGO_REPO",
+   "MONGO_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "27017/tcp"
+  ]
+ },
+ "nats:2.10-alpine": {
+  "env": [
+   "NATS_SERVER",
+   "PATH"
+  ],
+  "exposed": [
+   "4222/tcp",
+   "6222/tcp",
+   "8222/tcp"
+  ]
+ },
+ "neo4j:5.24": {
+  "env": [
+   "JAVA_HOME",
+   "LANG",
+   "NEO4J_EDITION",
+   "NEO4J_HOME",
+   "NEO4J_SHA256",
+   "NEO4J_TARBALL",
+   "PATH"
+  ],
+  "exposed": [
+   "7473/tcp",
+   "7474/tcp",
+   "7687/tcp"
+  ]
+ },
+ "nginx:1.25.4-alpine": {
+  "env": [
+   "NGINX_VERSION",
+   "NJS_VERSION",
+   "PATH",
+   "PKG_RELEASE"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ },
+ "node:20": {
+  "env": [
+   "NODE_VERSION",
+   "PATH",
+   "YARN_VERSION"
+  ],
+  "exposed": []
+ },
+ "node:20-alpine": {
+  "env": [
+   "NODE_VERSION",
+   "PATH",
+   "YARN_VERSION"
+  ],
+  "exposed": []
+ },
+ "odoo:17.0": {
+  "env": [
+   "LANG",
+   "ODOO_RC",
+   "ODOO_VERSION",
+   "PATH"
+  ],
+  "exposed": [
+   "8069/tcp",
+   "8071/tcp",
+   "8072/tcp"
+  ]
+ },
+ "pgvector/pgvector:pg16": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "php:8.2-apache": {
+  "env": [
+   "APACHE_CONFDIR",
+   "APACHE_ENVVARS",
+   "GPG_KEYS",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_SHA256",
+   "PHP_URL",
+   "PHP_VERSION"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ },
+ "php:8.3-apache": {
+  "env": [
+   "APACHE_CONFDIR",
+   "APACHE_ENVVARS",
+   "GPG_KEYS",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_SHA256",
+   "PHP_URL",
+   "PHP_VERSION"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ },
+ "phpmyadmin:5": {
+  "env": [
+   "APACHE_CONFDIR",
+   "APACHE_ENVVARS",
+   "GPG_KEYS",
+   "MAX_EXECUTION_TIME",
+   "MEMORY_LIMIT",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_SHA256",
+   "PHP_URL",
+   "PHP_VERSION",
+   "PMA_SSL_DIR",
+   "SESSION_SAVE_PATH",
+   "SHA256",
+   "TZ",
+   "UPLOAD_LIMIT",
+   "UPLOAD_PROGRESS_EXT_URL",
+   "UPLOAD_PROGRESS_SHA256",
+   "URL",
+   "VERSION"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ },
+ "postgres:13-alpine": {
+  "env": [
+   "DOCKER_PG_LLVM_DEPS",
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_SHA256",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:14": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:14.11": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93": {
+  "env": [
+   "DOCKER_PG_LLVM_DEPS",
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_SHA256",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8": {
+  "env": [
+   "DOCKER_PG_LLVM_DEPS",
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_SHA256",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "public.ecr.aws/supabase/mailpit:v1.22.3": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": [
+   "1025/tcp",
+   "1110/tcp",
+   "8025/tcp"
+  ]
+ },
+ "public.ecr.aws/supabase/postgres-meta:v0.88.2": {
+  "env": [
+   "NODE_VERSION",
+   "PATH",
+   "PG_META_PORT",
+   "YARN_VERSION"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "public.ecr.aws/supabase/postgres:15.8.1.060": {
+  "env": [
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LC_COLLATE",
+   "LC_CTYPE",
+   "LOCALE_ARCHIVE",
+   "PATH",
+   "PGDATA",
+   "POSTGRES_DB",
+   "POSTGRES_HOST",
+   "POSTGRES_USER"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "public.ecr.aws/supabase/realtime:v2.34.43": {
+  "env": [
+   "ECTO_IPV6",
+   "ERL_AFLAGS",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "MIX_ENV",
+   "PATH",
+   "SLOT_NAME_SUFFIX"
+  ],
+  "exposed": []
+ },
+ "public.ecr.aws/supabase/storage-api:v1.22.3": {
+  "env": [
+   "NODE_VERSION",
+   "PATH",
+   "VERSION",
+   "YARN_VERSION"
+  ],
+  "exposed": [
+   "5000/tcp"
+  ]
+ },
+ "python:3.11": {
+  "env": [
+   "GPG_KEY",
+   "LANG",
+   "PATH",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION"
+  ],
+  "exposed": []
+ },
+ "python:3.11-slim": {
+  "env": [
+   "GPG_KEY",
+   "LANG",
+   "PATH",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION"
+  ],
+  "exposed": []
+ },
+ "python:3.12-slim": {
+  "env": [
+   "GPG_KEY",
+   "LANG",
+   "PATH",
+   "PYTHON_SHA256",
+   "PYTHON_VERSION"
+  ],
+  "exposed": []
+ },
+ "qdrant/qdrant:v1.12.1": {
+  "env": [
+   "DIR",
+   "PATH",
+   "RUN_MODE",
+   "TZ"
+  ],
+  "exposed": [
+   "6333/tcp",
+   "6334/tcp"
+  ]
+ },
+ "qmcgaw/gluetun:latest": {
+  "env": [
+   "AMNEZIAWG_ADDRESSES",
+   "AMNEZIAWG_ADDRESSES_SECRETFILE",
+   "AMNEZIAWG_ALLOWED_IPS",
+   "AMNEZIAWG_CONF_SECRETFILE",
+   "AMNEZIAWG_CONTENT_PADDING_ADDITION",
+   "AMNEZIAWG_DISABLE_COOKIES",
+   "AMNEZIAWG_ENDPOINT_IP",
+   "AMNEZIAWG_ENDPOINT_PORT",
+   "AMNEZIAWG_H1",
+   "AMNEZIAWG_H2",
+   "AMNEZIAWG_H3",
+   "AMNEZIAWG_H4",
+   "AMNEZIAWG_HEADER_PROTECTION_KEY",
+   "AMNEZIAWG_I1",
+   "AMNEZIAWG_I2",
+   "AMNEZIAWG_I3",
+   "AMNEZIAWG_I4",
+   "AMNEZIAWG_I5",
+   "AMNEZIAWG_JC",
+   "AMNEZIAWG_JMAX",
+   "AMNEZIAWG_JMIN",
+   "AMNEZIAWG_KEEPALIVE_TIMEOUT",
+   "AMNEZIAWG_MAX_HANDSHAKE_ATTEMPTS",
+   "AMNEZIAWG_MTU",
+   "AMNEZIAWG_PERSISTENT_KEEPALIVE_INTERVAL",
+   "AMNEZIAWG_PRESHARED_KEY",
+   "AMNEZIAWG_PRESHARED_KEY_SECRETFILE",
+   "AMNEZIAWG_PRIVATE_KEY",
+   "AMNEZIAWG_PRIVATE_KEY_SECRETFILE",
+   "AMNEZIAWG_PUBLIC_KEY",
+   "AMNEZIAWG_RANDOM_TRAILERS",
+   "AMNEZIAWG_REJECT_AFTER_TIME",
+   "AMNEZIAWG_REKEY_AFTER_TIME",
+   "AMNEZIAWG_REKEY_TIMEOUT",
+   "AMNEZIAWG_S1",
+   "AMNEZIAWG_S2",
+   "AMNEZIAWG_S3",
+   "AMNEZIAWG_S4",
+   "BLOCK_ADS",
+   "BLOCK_MALICIOUS",
+   "DNS_BLOCK_IPS",
+   "DNS_BLOCK_IP_PREFIXES",
+   "DNS_CACHING",
+   "DNS_PUBLIC_NAMESERVER_CIDRS_AS_LOCAL",
+   "DNS_PUBLIC_NAMES_AS_LOCAL",
+   "DNS_REBINDING_PROTECTION_EXEMPT_HOSTNAMES",
+   "DNS_RESOLVERS_CHECK",
+   "DNS_SERVER",
+   "DNS_UNBLOCK_HOSTNAMES",
+   "DNS_UPDATE_PERIOD",
+   "DNS_UPSTREAM_IPV6",
+   "DNS_UPSTREAM_PLAIN_ADDRESSES",
+   "DNS_UPSTREAM_RESOLVERS",
+   "DNS_UPSTREAM_RESOLVER_TYPE",
+   "FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT",
+   "FIREWALL_INPUT_PORTS",
+   "FIREWALL_IPTABLES_LOG_LEVEL",
+   "FIREWALL_OUTBOUND_SUBNETS",
+   "FIREWALL_VPN_INPUT_PORTS",
+   "FREE_ONLY",
+   "HEALTH_ICMP_TARGET_IPS",
+   "HEALTH_RESTART_VPN",
+   "HEALTH_SERVER_ADDRESS",
+   "HEALTH_SMALL_CHECK_TYPE",
+   "HEALTH_TARGET_ADDRESSES",
+   "HTTPPROXY",
+   "HTTPPROXY_LISTENING_ADDRESS",
+   "HTTPPROXY_LOG",
+   "HTTPPROXY_PASSWORD",
+   "HTTPPROXY_PASSWORD_SECRETFILE",
+   "HTTPPROXY_STEALTH",
+   "HTTPPROXY_USER",
+   "HTTPPROXY_USER_SECRETFILE",
+   "HTTP_CONTROL_SERVER_ADDRESS",
+   "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH",
+   "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE",
+   "HTTP_CONTROL_SERVER_LOG",
+   "IPV6_CHECK_ADDRESSES",
+   "ISP",
+   "LOG_LEVEL",
+   "METRICS_PROMETHEUS_LISTENING_ADDRESS",
+   "METRICS_TYPE",
+   "MULTIHOP_ONLY",
+   "OPENVPN_AUTH",
+   "OPENVPN_CERT",
+   "OPENVPN_CIPHERS",
+   "OPENVPN_CLIENTCRT_SECRETFILE",
+   "OPENVPN_CLIENTKEY_SECRETFILE",
+   "OPENVPN_CUSTOM_CONFIG",
+   "OPENVPN_ENCRYPTED_KEY",
+   "OPENVPN_ENCRYPTED_KEY_SECRETFILE",
+   "OPENVPN_ENDPOINT_IP",
+   "OPENVPN_ENDPOINT_PORT",
+   "OPENVPN_FLAGS",
+   "OPENVPN_KEY",
+   "OPENVPN_KEY_PASSPHRASE",
+   "OPENVPN_KEY_PASSPHRASE_SECRETFILE",
+   "OPENVPN_MSSFIX",
+   "OPENVPN_PASSWORD",
+   "OPENVPN_PASSWORD_SECRETFILE",
+   "OPENVPN_PROCESS_USER",
+   "OPENVPN_PROTOCOL",
+   "OPENVPN_USER",
+   "OPENVPN_USER_SECRETFILE",
+   "OPENVPN_VERBOSITY",
+   "OPENVPN_VERSION",
+   "OWNED_ONLY",
+   "PATH",
+   "PGID",
+   "PMTUD_ICMP_ADDRESSES",
+   "PMTUD_TCP_ADDRESSES",
+   "PORT_FORWARD_ONLY",
+   "PPROF_BLOCK_PROFILE_RATE",
+   "PPROF_ENABLED",
+   "PPROF_HTTP_SERVER_ADDRESS",
+   "PPROF_MUTEX_PROFILE_RATE",
+   "PREMIUM_ONLY",
+   "PUBLICIP_API",
+   "PUBLICIP_API_TOKEN",
+   "PUBLICIP_ENABLED",
+   "PUBLICIP_FILE",
+   "PUID",
+   "SECURE_CORE_ONLY",
+   "SERVER_CATEGORIES",
+   "SERVER_CITIES",
+   "SERVER_COUNTRIES",
+   "SERVER_HOSTNAMES",
+   "SERVER_NAMES",
+   "SERVER_NUMBER",
+   "SERVER_REGIONS",
+   "SERVER_SELECTION_MODE",
+   "SHADOWSOCKS",
+   "SHADOWSOCKS_CIPHER",
+   "SHADOWSOCKS_LISTENING_ADDRESS",
+   "SHADOWSOCKS_LOG",
+   "SHADOWSOCKS_PASSWORD",
+   "SHADOWSOCKS_PASSWORD_SECRETFILE",
+   "SOCKS5_ENABLED",
+   "SOCKS5_LISTENING_ADDRESS",
+   "SOCKS5_PASSWORD",
+   "SOCKS5_USER",
+   "STORAGE_SERVERS_DIRECTORY_PATH",
+   "STORAGE_SERVERS_ENABLED",
+   "STREAM_ONLY",
+   "TOR_ONLY",
+   "TZ",
+   "UPDATER_MIN_RATIO",
+   "UPDATER_PERIOD",
+   "UPDATER_PREFER_DIRECT_DOWNLOAD",
+   "UPDATER_PROTONVPN_EMAIL",
+   "UPDATER_PROTONVPN_PASSWORD",
+   "UPDATER_PROTONVPN_TOTP_SECRET",
+   "UPDATER_VPN_SERVICE_PROVIDERS",
+   "VERSION_INFORMATION",
+   "VPN_INTERFACE",
+   "VPN_PORT_FORWARDING",
+   "VPN_PORT_FORWARDING_DOWN_COMMAND",
+   "VPN_PORT_FORWARDING_LISTENING_PORTS",
+   "VPN_PORT_FORWARDING_PASSWORD",
+   "VPN_PORT_FORWARDING_PORTS_COUNT",
+   "VPN_PORT_FORWARDING_PROVIDER",
+   "VPN_PORT_FORWARDING_STATUS_FILE",
+   "VPN_PORT_FORWARDING_UP_COMMAND",
+   "VPN_PORT_FORWARDING_USERNAME",
+   "VPN_SERVICE_PROVIDER",
+   "VPN_TYPE",
+   "WIREGUARD_ADDRESSES",
+   "WIREGUARD_ADDRESSES_SECRETFILE",
+   "WIREGUARD_ALLOWED_IPS",
+   "WIREGUARD_CONF_SECRETFILE",
+   "WIREGUARD_ENDPOINT_IP",
+   "WIREGUARD_ENDPOINT_PORT",
+   "WIREGUARD_GSO",
+   "WIREGUARD_IMPLEMENTATION",
+   "WIREGUARD_MTU",
+   "WIREGUARD_PERSISTENT_KEEPALIVE_INTERVAL",
+   "WIREGUARD_PRESHARED_KEY",
+   "WIREGUARD_PRESHARED_KEY_SECRETFILE",
+   "WIREGUARD_PRIVATE_KEY",
+   "WIREGUARD_PRIVATE_KEY_SECRETFILE",
+   "WIREGUARD_PUBLIC_KEY"
+  ],
+  "exposed": [
+   "1080/tcp",
+   "1080/udp",
+   "8000/tcp",
+   "8388/tcp",
+   "8388/udp",
+   "8888/tcp"
+  ]
+ },
+ "quay.io/debezium/example-postgres:2.7": {
+  "env": [
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_VERSION",
+   "POSTGIS_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "quay.io/jupyter/scipy-notebook:latest": {
+  "env": [
+   "CONDA_DIR",
+   "DEBIAN_FRONTEND",
+   "HOME",
+   "JUPYTER_PORT",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "NB_GID",
+   "NB_UID",
+   "NB_USER",
+   "PATH",
+   "SHELL"
+  ],
+  "exposed": [
+   "8888/tcp"
+  ]
+ },
+ "quay.io/prometheuscommunity/postgres-exporter:v0.15.0": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": [
+   "9187/tcp"
+  ]
+ },
+ "rabbitmq:3.13-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69": {
+  "env": [
+   "ERLANG_INSTALL_PATH_PREFIX",
+   "HOME",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "OPENSSL_INSTALL_PATH_PREFIX",
+   "PATH",
+   "RABBITMQ_DATA_DIR",
+   "RABBITMQ_HOME",
+   "RABBITMQ_PGP_KEY_ID",
+   "RABBITMQ_VERSION",
+   "RUNNING_UNDER_SYSTEMD"
+  ],
+  "exposed": [
+   "15671/tcp",
+   "15672/tcp",
+   "15691/tcp",
+   "15692/tcp",
+   "25672/tcp",
+   "4369/tcp",
+   "5671/tcp",
+   "5672/tcp"
+  ]
+ },
+ "redis:6.2.14-alpine": {
+  "env": [
+   "GOSU_VERSION",
+   "PATH",
+   "REDIS_DOWNLOAD_SHA",
+   "REDIS_DOWNLOAD_URL",
+   "REDIS_VERSION"
+  ],
+  "exposed": [
+   "6379/tcp"
+  ]
+ },
+ "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe": {
+  "env": [
+   "PATH",
+   "REDIS_VERSION"
+  ],
+  "exposed": [
+   "6379/tcp"
+  ]
+ },
+ "redis:7.2": {
+  "env": [
+   "PATH",
+   "REDIS_VERSION"
+  ],
+  "exposed": [
+   "6379/tcp"
+  ]
+ },
+ "ruby:3.3": {
+  "env": [
+   "BUNDLE_APP_CONFIG",
+   "BUNDLE_SILENCE_ROOT_WARNING",
+   "GEM_HOME",
+   "LANG",
+   "PATH",
+   "RUBY_DOWNLOAD_SHA256",
+   "RUBY_DOWNLOAD_URL",
+   "RUBY_VERSION"
+  ],
+  "exposed": []
+ },
+ "sonarqube:10-community": {
+  "env": [
+   "DOCKER_RUNNING",
+   "ES_TMPDIR",
+   "JAVA_HOME",
+   "JAVA_VERSION",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "PATH",
+   "SONARQUBE_HOME",
+   "SONAR_VERSION",
+   "SQ_DATA_DIR",
+   "SQ_EXTENSIONS_DIR",
+   "SQ_LOGS_DIR",
+   "SQ_TEMP_DIR"
+  ],
+  "exposed": [
+   "9000/tcp"
+  ]
+ },
+ "sonatype/nexus3:3.73.0": {
+  "env": [
+   "DOCKER_TYPE",
+   "INSTALL4J_ADD_VM_PARAMS",
+   "NEXUS_CONTEXT",
+   "NEXUS_DATA",
+   "NEXUS_HOME",
+   "PATH",
+   "SONATYPE_DIR",
+   "SONATYPE_WORK",
+   "container"
+  ],
+  "exposed": [
+   "8081/tcp"
+  ]
+ },
+ "tabulario/iceberg-rest:1.6.0": {
+  "env": [
+   "CATALOG_CATALOG__IMPL",
+   "CATALOG_JDBC_PASSWORD",
+   "CATALOG_JDBC_USER",
+   "CATALOG_URI",
+   "JAVA_HOME",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "PATH",
+   "REST_PORT"
+  ],
+  "exposed": [
+   "8181/tcp"
+  ]
+ },
+ "timescale/timescaledb:2.17.2-pg16": {
+  "env": [
+   "DOCKER_PG_LLVM_DEPS",
+   "GOSU_VERSION",
+   "LANG",
+   "PATH",
+   "PGDATA",
+   "PG_MAJOR",
+   "PG_SHA256",
+   "PG_VERSION"
+  ],
+  "exposed": [
+   "5432/tcp"
+  ]
+ },
+ "tomcat:9-jdk17": {
+  "env": [
+   "CATALINA_HOME",
+   "JAVA_HOME",
+   "JAVA_VERSION",
+   "LANG",
+   "LANGUAGE",
+   "LC_ALL",
+   "LD_LIBRARY_PATH",
+   "PATH",
+   "TOMCAT_MAJOR",
+   "TOMCAT_NATIVE_LIBDIR",
+   "TOMCAT_SHA512",
+   "TOMCAT_VERSION"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "trinodb/trino:455": {
+  "env": [
+   "CATALOG_MANAGEMENT",
+   "JAVA_HOME",
+   "PATH",
+   "container"
+  ],
+  "exposed": [
+   "8080/tcp"
+  ]
+ },
+ "ubuntu:22.04": {
+  "env": [
+   "PATH"
+  ],
+  "exposed": []
+ },
+ "valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7": {
+  "env": [
+   "PATH",
+   "VALKEY_VERSION"
+  ],
+  "exposed": [
+   "6379/tcp"
+  ]
+ },
+ "wordpress:6-php8.2-apache": {
+  "env": [
+   "APACHE_CONFDIR",
+   "APACHE_ENVVARS",
+   "GPG_KEYS",
+   "PATH",
+   "PHPIZE_DEPS",
+   "PHP_ASC_URL",
+   "PHP_CFLAGS",
+   "PHP_CPPFLAGS",
+   "PHP_INI_DIR",
+   "PHP_LDFLAGS",
+   "PHP_SHA256",
+   "PHP_URL",
+   "PHP_VERSION"
+  ],
+  "exposed": [
+   "80/tcp"
+  ]
+ }
+}

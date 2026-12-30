@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	gproto "google.golang.org/protobuf/proto"
 
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
@@ -43,6 +44,8 @@ type ApprovalSubject struct {
 	// ToolID is the tool's id in Marmot's log.
 	ToolID    string
 	ExpiresAt time.Time
+	// Binding is the pipeline and the settings the tool was planned against, or nil on a runner outside Marmot.
+	Binding *Binding
 }
 
 // ApprovalSubjectFor is the subject of a ToolCall, encoding its parameters exactly as the hub does when it sends them.
@@ -65,12 +68,13 @@ func ApprovalSubjectFor(call ToolCall, expiresAt time.Time) (ApprovalSubject, er
 		Actor:          call.Request.Identity,
 		ToolID:         call.ID,
 		ExpiresAt:      expiresAt,
+		Binding:        call.Binding,
 	}, nil
 }
 
 // ApprovalDigest returns the 32 bytes an approval is about, which Marmot's approval signature covers.
 //
-// Version 1 is SHA-256 over "marmot tool approval\x00", then the version as a big-endian uint32, then source, tool, canonical params, precondition, manifest digest, origin, actor and tool id, each as a big-endian uint32 length followed by its bytes, then expires_at as big-endian int64 unix seconds. Canonical params are the JSON object with keys sorted, whole numbers in decimal, and strings and booleans as encoding/json writes them; nothing else is a valid parameter, so anything else fails. Length prefixes make the encoding unambiguous: no two subjects share a digest by moving bytes between fields.
+// Version 1 is SHA-256 over "marmot tool approval\x00", then the version as a big-endian uint32, then source, tool, canonical params, precondition, manifest digest, origin, actor and tool id, each as a big-endian uint32 length followed by its bytes, then expires_at as big-endian int64 unix seconds, then for a bound tool the pipeline's id and its settings' hash, each length-prefixed too. Canonical params are the JSON object with keys sorted, whole numbers in decimal, and strings and booleans as encoding/json writes them; nothing else is a valid parameter, so anything else fails. Length prefixes make the encoding unambiguous: no two subjects share a digest by moving bytes between fields.
 func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 	params, err := canonicalParams(s.Params)
 	if err != nil {
@@ -78,6 +82,9 @@ func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 	}
 	if s.ExpiresAt.IsZero() {
 		return nil, errors.New("an approval needs an expiry")
+	}
+	if err := s.Binding.check(); err != nil {
+		return nil, err
 	}
 	h := sha256.New()
 	h.Write(approvalDomain)
@@ -90,6 +97,7 @@ func ApprovalDigest(s ApprovalSubject) ([]byte, error) {
 		h.Write(field)
 	}
 	_ = binary.Write(h, binary.BigEndian, s.ExpiresAt.Unix())
+	s.Binding.writeTo(h)
 	return h.Sum(nil), nil
 }
 
@@ -150,7 +158,90 @@ const (
 type Approval struct {
 	ExpiresAt time.Time  `json:"expires_at"`
 	Approvers []Approver `json:"approvers"`
-	Signature []byte     `json:"signature"`
+	// Rule names what Marmot made the approval under when it was not the usual people approving this very tool: ApprovalRuleSoleAdmin or ApprovalRuleStanding, or empty for none. It is signed with the rest.
+	Rule string `json:"rule,omitempty"`
+	// Standing is set when, and only when, Rule is ApprovalRuleStanding. It is signed with the rest.
+	Standing  *Standing `json:"standing,omitempty"`
+	Signature []byte    `json:"signature"`
+}
+
+// ApprovalRuleStanding marks an approval nobody gave for this tool in particular: the one approver agreed earlier that this tool may run on this target until a date. A serving process takes it only where its policy says approvals.standing, which PolicySummary.Standing reports.
+const ApprovalRuleStanding = "standing"
+
+// Standing is what somebody agreed to in advance, as Marmot applied it to one tool. The approver's ApprovedAt is when they agreed. Times are signed as whole seconds.
+type Standing struct {
+	// RuleID is the id of the rule Marmot keeps it as.
+	RuleID string `json:"rule_id"`
+	// Target is the target the tool's plan named, byte for byte, never a wider scope the rule may have in Marmot.
+	Target string `json:"target"`
+	// ToolVersion is the ToolSpec.Version it was given for.
+	ToolVersion int       `json:"tool_version"`
+	Until       time.Time `json:"until"`
+	// SignedAt is when Marmot applied it to this tool.
+	SignedAt time.Time `json:"signed_at"`
+}
+
+const (
+	maxRuleIDLength    = 64
+	maxStandingTarget  = 1024
+	standingWantsOne   = "a standing approval names exactly one approver"
+	standingIncomplete = "a standing approval says which rule, tool version and target it is for, until when, and when it was signed"
+)
+
+// checkStanding refuses a standing approval that says less than it must, or whose dates cannot be.
+func (a *Approval) checkStanding() error {
+	st := a.Standing
+	switch {
+	case st == nil || st.RuleID == "" || st.Target == "" || st.ToolVersion < 1 || !after1970(st.Until) || !after1970(st.SignedAt):
+		return errors.New(standingIncomplete)
+	case len(st.RuleID) > maxRuleIDLength || !printable(st.RuleID) || len(st.Target) > maxStandingTarget || !printable(st.Target):
+		return errors.New("a standing approval's rule or target is not valid")
+	case len(a.Approvers) != 1:
+		return errors.New(standingWantsOne)
+	case !after1970(a.Approvers[0].ApprovedAt) || a.Approvers[0].ApprovedAt.Unix() > st.SignedAt.Unix():
+		return errors.New("a standing approval was signed before it was given")
+	case a.ExpiresAt.Unix() > st.Until.Unix():
+		return errors.New("the approval expires after the standing approval it was made under")
+	}
+	return nil
+}
+
+func after1970(t time.Time) bool { return t.Unix() > 0 }
+
+// message is st on the wire, or nil.
+func (st *Standing) message() *pb.StandingApproval {
+	if st == nil {
+		return nil
+	}
+	return &pb.StandingApproval{RuleId: st.RuleID, Target: st.Target, ToolVersion: int64(st.ToolVersion), UntilUnix: st.Until.Unix(), SignedAtUnix: st.SignedAt.Unix()}
+}
+
+// standingOf is message read back.
+func standingOf(m *pb.StandingApproval) *Standing {
+	if m == nil {
+		return nil
+	}
+	return &Standing{RuleID: m.RuleId, Target: m.Target, ToolVersion: int(m.ToolVersion), Until: time.Unix(m.UntilUnix, 0).UTC(), SignedAt: time.Unix(m.SignedAtUnix, 0).UTC()}
+}
+
+// ApprovalRuleSoleAdmin marks a destructive tool approved by one person because Marmot found nobody else who may approve it: an admin, freshly signed in, who typed the target's name. It is a claim, not a permission: a serving process whose policy asks for two approvers runs it only if that policy itself accepts a sole admin, which PolicySummary.SoleAdmin reports.
+const ApprovalRuleSoleAdmin = "sole_admin"
+
+// checkRule refuses a rule nothing defines, a sole admin's approval by any number but one, and a standing approval that is not whole.
+func (a *Approval) checkRule() error {
+	switch {
+	case a.Rule == ApprovalRuleStanding:
+		return a.checkStanding()
+	case a.Standing != nil:
+		return errors.New("an approval that is not a standing one says it is")
+	case a.Rule == "":
+		return nil
+	case a.Rule != ApprovalRuleSoleAdmin:
+		return fmt.Errorf("approval rule %q is not known", a.Rule)
+	case len(a.Approvers) != 1:
+		return errors.New("a sole admin's approval names exactly one approver")
+	}
+	return nil
 }
 
 // Approver is one person who approved, as Marmot identifies them.
@@ -174,6 +265,32 @@ func ApprovalSignedMessage(digest []byte, approvers []Approver) []byte {
 		_ = binary.Write(&b, binary.BigEndian, a.ApprovedAt.Unix())
 	}
 	return b.Bytes()
+}
+
+// ApprovalSignedMessageUnder is ApprovalSignedMessage for an approval made under rule: the same bytes, then the rule as a big-endian uint32 length and its bytes. With no rule it is ApprovalSignedMessage unchanged. The number of approvers comes before them, so the rule can never be read as part of one.
+func ApprovalSignedMessageUnder(rule string, digest []byte, approvers []Approver) []byte {
+	msg := ApprovalSignedMessage(digest, approvers)
+	if rule == "" {
+		return msg
+	}
+	msg = binary.BigEndian.AppendUint32(msg, uint32(len(rule))) //nolint:gosec // G115: checkRule admits one short constant
+	return append(msg, rule...)
+}
+
+// SignedMessage is what the approval key signs for a over the tool's digest: ApprovalSignedMessageUnder its rule, and for a standing approval then its rule id and target, each as a big-endian uint32 length and its bytes, and its tool version, until and signed at as big-endian int64, the times in unix seconds.
+func (a *Approval) SignedMessage(digest []byte) []byte {
+	msg := ApprovalSignedMessageUnder(a.Rule, digest, a.Approvers)
+	if a.Standing == nil {
+		return msg
+	}
+	for _, field := range []string{a.Standing.RuleID, a.Standing.Target} {
+		msg = binary.BigEndian.AppendUint32(msg, uint32(len(field))) //nolint:gosec // G115: checkStanding bounds both
+		msg = append(msg, field...)
+	}
+	for _, n := range []int64{int64(a.Standing.ToolVersion), a.Standing.Until.Unix(), a.Standing.SignedAt.Unix()} {
+		msg = binary.BigEndian.AppendUint64(msg, uint64(n)) //nolint:gosec // G115: the same bytes, read back as int64
+	}
+	return msg
 }
 
 // checkApprovers bounds an approval's approvers: a few, each with a printable id and name, no person twice.
@@ -214,6 +331,9 @@ func (h *Hub) SignApproval(call ToolCall, approval *Approval) error {
 	if err := checkApprovers(approval.Approvers); err != nil {
 		return err
 	}
+	if err := approval.checkRule(); err != nil {
+		return err
+	}
 	subject, err := ApprovalSubjectFor(call, approval.ExpiresAt)
 	if err != nil {
 		return err
@@ -222,7 +342,7 @@ func (h *Hub) SignApproval(call ToolCall, approval *Approval) error {
 	if err != nil {
 		return err
 	}
-	sig, err := h.keyring.SignApproval(ApprovalSignedMessage(digest, approval.Approvers))
+	sig, err := h.keyring.SignApproval(approval.SignedMessage(digest))
 	if err != nil {
 		return fmt.Errorf("signing the approval: %w", err)
 	}
@@ -238,10 +358,13 @@ func encodeApproval(a *Approval) ([]byte, error) {
 	if err := checkApprovers(a.Approvers); err != nil {
 		return nil, err
 	}
+	if err := a.checkRule(); err != nil {
+		return nil, err
+	}
 	if len(a.Signature) == 0 || len(a.Signature) > maxApprovalSig {
 		return nil, errors.New("the approval is not signed")
 	}
-	msg := &pb.Approval{Version: ApprovalDigestVersion, ExpiresAtUnix: a.ExpiresAt.Unix(), Signature: a.Signature}
+	msg := &pb.Approval{Version: ApprovalDigestVersion, ExpiresAtUnix: a.ExpiresAt.Unix(), Signature: a.Signature, Rule: a.Rule, Standing: a.Standing.message()}
 	for _, ap := range a.Approvers {
 		msg.Approvers = append(msg.Approvers, &pb.Approver{UserId: ap.UserID, Name: ap.Name, ApprovedAtUnix: ap.ApprovedAt.Unix()})
 	}
@@ -263,6 +386,10 @@ type ApprovalsPolicy struct {
 	MaxAge time.Duration `yaml:"max_age"`
 	// KeyFingerprint, when set, is the only approval key accepted: sha256:<hex> of its SubjectPublicKeyInfo, as `marmot admin serve-keys` shows it. Without it any approval key pinned from enrolment is.
 	KeyFingerprint string `yaml:"key_fingerprint"`
+	// SoleAdmin accepts one approver in place of two for a tool of the highest risk, when Marmot signed that nobody else may approve it and that the one who did is an admin: ApprovalRuleSoleAdmin. False when unset, so two people are always needed. It changes nothing else about an approval.
+	SoleAdmin bool `yaml:"sole_admin"`
+	// Standing accepts an approval somebody gave in advance, ApprovalRuleStanding, for a tool below the highest risk that can be undone or mends itself and needs no more than one approver. False when unset, so somebody approves every change.
+	Standing bool `yaml:"standing"`
 }
 
 // load checks the approvals section, so a mistake fails at start rather than refusing the first approval.
@@ -297,12 +424,24 @@ func (ap *ApprovalsPolicy) Describe() string {
 	if ap == nil {
 		return "none: every write that needs approval is refused"
 	}
-	return "Marmot-signed"
+	out := "Marmot-signed"
+	if ap.SoleAdmin {
+		out += ", and one admin may approve a tool of the highest risk when nobody else can"
+	}
+	if ap.Standing {
+		out += ", and a tool that can be undone may run on a standing approval that somebody gave for it on one target"
+	}
+	return out
 }
 
 // approvalNeed is how many distinct people a tool needs and which of them count.
 type approvalNeed struct {
 	required int
+	// destructive is set for a tool of the highest risk, the only kind a sole admin may approve alone.
+	destructive bool
+	// standable is set for a tool that may run on a standing approval, and version is the tool's own.
+	standable bool
+	version   int
 	// approvers narrows who counts, by user id or name; empty means anyone Marmot names.
 	approvers []string
 }
@@ -310,8 +449,24 @@ type approvalNeed struct {
 // verifiedApproval is an approval that passed every check, ready to be claimed and recorded.
 type verifiedApproval struct {
 	digest    []byte
+	rule      string
+	standing  *Standing
 	expiresAt time.Time
 	approvers []*pb.Approver
+}
+
+// appliedAt is when Marmot made the approval for this very tool, which tells whether it could have been used before: for a standing one when it was signed, else when the first approver gave it.
+func (v *verifiedApproval) appliedAt() time.Time {
+	if v.standing != nil {
+		return v.standing.SignedAt
+	}
+	first := time.Unix(v.approvers[0].ApprovedAtUnix, 0)
+	for _, a := range v.approvers[1:] {
+		if at := time.Unix(a.ApprovedAtUnix, 0); at.Before(first) {
+			first = at
+		}
+	}
+	return first
 }
 
 func (v *verifiedApproval) names() []string {
@@ -334,7 +489,65 @@ func ApprovalKeyFingerprint(pub *ecdsa.PublicKey) string {
 	return CAFingerprint(der)
 }
 
-// verifyApproval checks an approval against the approval keys this process pinned and a digest computed from the request itself: the signature, the expiry and the policy's max_age, and enough distinct approvers that the tool's own narrowing admits.
+// requiredUnder is how many approvers need asks for once the rule Marmot signed is applied. It is the only place one person is taken for two, and only for a tool of the highest risk, where this process's own policy says so.
+func (ap *ApprovalsPolicy) requiredUnder(a *Approval, need approvalNeed, now time.Time) (int, error) {
+	rule, approvers := a.Rule, len(a.Approvers)
+	switch {
+	case rule == ApprovalRuleStanding:
+		return need.required, ap.acceptsStanding(a, need, now)
+	case a.Standing != nil:
+		return 0, a.checkRule()
+	case rule == "":
+		return need.required, nil
+	case rule != ApprovalRuleSoleAdmin:
+		return 0, fmt.Errorf("it was made under the rule %q, which this process does not know", rule)
+	case !ap.SoleAdmin:
+		return 0, errors.New("it is a sole admin's, and the policy does not accept a sole admin")
+	case !need.destructive:
+		return 0, errors.New("it is a sole admin's, which only a tool of the highest risk may run on")
+	case approvers != 1:
+		return 0, errors.New("a sole admin's approval names exactly one approver")
+	}
+	return min(need.required, 1), nil
+}
+
+// acceptsStanding refuses a standing approval this process does not take for need's tool now. Its target is checked by whoever can ask the plugin for one.
+func (ap *ApprovalsPolicy) acceptsStanding(a *Approval, need approvalNeed, now time.Time) error {
+	switch {
+	case !ap.Standing:
+		return errors.New("it is a standing approval, and the policy does not accept those")
+	case !need.standable:
+		return errors.New("it is a standing approval, and somebody has to approve a tool of the highest risk, or one that cannot be undone, each time")
+	case need.required > 1:
+		return fmt.Errorf("it is a standing approval, and the policy wants %d people to approve this tool each time", need.required)
+	}
+	if err := a.checkStanding(); err != nil {
+		return err
+	}
+	switch st := a.Standing; {
+	case st.ToolVersion != need.version:
+		return fmt.Errorf("the standing approval is for version %d of the tool, and this is version %d", st.ToolVersion, need.version)
+	case now.After(st.Until):
+		return errors.New("the standing approval has ended")
+	case st.SignedAt.After(now.Add(envelopeSkew)):
+		return errors.New("the standing approval was signed in the future; check the clocks of Marmot and of this process")
+	}
+	return nil
+}
+
+// mayStand reports whether a tool may run on a standing approval at all, by what its own plugin says of it. Anything not known to be safe enough is not.
+func mayStand(spec pluginsdk.ToolSpec) bool {
+	return (spec.Risk == pluginsdk.RiskBounded || spec.Risk == pluginsdk.RiskCostly) &&
+		(spec.Reversibility == pluginsdk.ReversibilityReversible || spec.Reversibility == pluginsdk.ReversibilitySelfHealing)
+}
+
+// claimsStanding reports whether data says it is a standing approval. Nothing of it is verified.
+func claimsStanding(data []byte) bool {
+	var msg pb.Approval
+	return len(data) > 0 && len(data) <= maxApprovalBytes && gproto.Unmarshal(data, &msg) == nil && msg.Rule == ApprovalRuleStanding
+}
+
+// verifyApproval checks an approval against the approval keys this process pinned and a digest computed from the request itself: the signature, which covers the rule it was made under, the expiry and the policy's max_age, and enough distinct approvers that the tool's own narrowing admits.
 func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, need approvalNeed, keys []*ecdsa.PublicKey, now time.Time) (*verifiedApproval, error) {
 	if len(data) == 0 {
 		return nil, errors.New("the tool needs an approval and carries none")
@@ -371,6 +584,7 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 	if err != nil {
 		return nil, err
 	}
+	signed := &Approval{ExpiresAt: expires, Approvers: approvers, Rule: msg.Rule, Standing: standingOf(msg.Standing)}
 	trusted := keys
 	if ap.KeyFingerprint != "" {
 		trusted = nil
@@ -384,9 +598,13 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 		return nil, errors.New("no approval key is pinned that the policy accepts")
 	}
 	if len(msg.Signature) == 0 || len(msg.Signature) > maxApprovalSig ||
-		!signedByAny(trusted, nil, ApprovalSignedMessage(digest, approvers), msg.Signature) {
-		// A signature over another digest is an approval of something else, or not Marmot's approval key at all.
+		!signedByAny(trusted, nil, signed.SignedMessage(digest), msg.Signature) {
+		// A signature over another digest or rule is an approval of something else, or not Marmot's approval key at all.
 		return nil, errors.New("it is not signed by Marmot's approval key for this tool")
+	}
+	required, err := ap.requiredUnder(signed, need, now)
+	if err != nil {
+		return nil, err
 	}
 	counted := 0
 	for _, a := range approvers {
@@ -397,54 +615,51 @@ func (ap *ApprovalsPolicy) verifyApproval(data []byte, subject ApprovalSubject, 
 			counted++
 		}
 	}
-	if counted < need.required {
-		return nil, fmt.Errorf("the tool needs %d distinct approvers the policy admits and the approval has %d", need.required, counted)
+	if counted < required {
+		return nil, fmt.Errorf("the tool needs %d distinct approvers the policy admits and the approval has %d", required, counted)
 	}
-	out := &verifiedApproval{digest: digest, expiresAt: expires}
+	out := &verifiedApproval{digest: digest, rule: msg.Rule, standing: signed.Standing, expiresAt: expires}
 	for _, a := range msg.Approvers {
 		out.approvers = append(out.approvers, &pb.Approver{UserId: a.UserId, Name: a.Name, ApprovedAtUnix: a.ApprovedAtUnix})
 	}
 	return out, nil
 }
 
-// spentApprovals remembers every approval digest accepted until it expires, so an approval runs at most once. The audit log holds the same digests, and a restart reads them back, so restarting the process does not make an approval usable again.
+// spentApprovals remembers every approval digest accepted, so an approval runs at most once. None is ever dropped, because a clock that is put back would bring an approval that had expired into force again. The audit log holds the same digests, and a restart reads them back.
 type spentApprovals struct {
 	mu    sync.Mutex
-	spent map[string]time.Time
+	spent map[string]struct{}
 }
 
 func newSpentApprovals() *spentApprovals {
-	return &spentApprovals{spent: map[string]time.Time{}}
+	return &spentApprovals{spent: map[string]struct{}{}}
 }
 
-// claim records digest as spent until expires and reports whether it was not spent already. Expired entries are dropped as it goes, since an expired approval is refused anyway.
-func (s *spentApprovals) claim(digest []byte, expires, now time.Time) bool {
+// claim records digest as spent and reports whether it was not spent already. When it expires and what the clock says make no difference.
+func (s *spentApprovals) claim(digest []byte, _, _ time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for d, t := range s.spent {
-		if now.After(t.Add(envelopeSkew)) {
-			delete(s.spent, d)
-		}
-	}
 	key := hex.EncodeToString(digest)
 	if _, ok := s.spent[key]; ok {
 		return false
 	}
-	s.spent[key] = expires
+	s.spent[key] = struct{}{}
 	return true
 }
 
-// load records the digests of approvals the audit log says were spent and have not yet expired.
+// load records the digests of approvals the audit log says were spent, and returns how many of them could still be in force.
 func (s *spentApprovals) load(entries []AuditEntry, now time.Time) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
 	for _, e := range entries {
-		if e.ApprovalDigest == "" || e.ApprovalExpiresAt == nil || now.After(e.ApprovalExpiresAt.Add(envelopeSkew)) {
+		if e.ApprovalDigest == "" {
 			continue
 		}
-		s.spent[e.ApprovalDigest] = *e.ApprovalExpiresAt
-		n++
+		s.spent[e.ApprovalDigest] = struct{}{}
+		if e.ApprovalExpiresAt != nil && !now.After(e.ApprovalExpiresAt.Add(envelopeSkew)) {
+			n++
+		}
 	}
 	return n
 }

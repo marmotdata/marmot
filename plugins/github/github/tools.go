@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -18,12 +20,12 @@ import (
 // the token itself may do. It is the runner's own config, so a caller
 // choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Repos          []string `json:"repos,omitempty" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
+	Repos          []string `json:"repos,omitempty" label:"Repositories" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
 	BranchPrefix   string   `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only pull requests from such a branch can be closed or reopened" default:"marmot/"`
-	MaxEdits       int      `json:"max_edits,omitempty" description:"Most edits one open_pull_request or push_to_pull_request may make, from 1 to 10" default:"10"`
-	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one open_pull_request or push_to_pull_request may change, from 1 to 10. Defaults to max_edits"`
-	MaxFileBytes   int      `json:"max_file_bytes,omitempty" description:"Largest file, in bytes, a pull request may edit, up to 1 MiB" default:"524288"`
-	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change .github/workflows or .github/actions. A pull request from a branch in the repository runs its own workflow changes, with the repository's secrets"`
+	MaxEdits       int      `json:"max_edits,omitempty" label:"Most edits" description:"Most edits one open_pull_request or push_to_pull_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int      `json:"max_files,omitempty" label:"Most files" description:"Most files one open_pull_request or push_to_pull_request may change, from 1 to 10. The same as the most edits when empty"`
+	MaxFileBytes   int      `json:"max_file_bytes,omitempty" label:"Largest file, in bytes" description:"Size of the largest file a pull request may edit, up to 1 MiB" default:"524288"`
+	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change files that define CI: anything under .github, actions the repository holds, and the files of other CI systems. A pull request from a branch in the repository runs its own changes to them, with the repository's secrets"`
 	// AllowApprove is off by default because an approval from the
 	// plugin's token can satisfy a required review on a protected branch,
 	// though no person looked at the change.
@@ -39,7 +41,7 @@ type ToolsConfig struct {
 	AllowMergeWithoutChecks bool `json:"allow_merge_without_checks,omitempty" label:"Merge without checks" description:"Let merge_pull_request merge a pull request whose head has no check runs or commit statuses at all. Off by default"`
 	// Workflows bounds the Actions tools on top of repos, since a workflow
 	// run can deploy with the repository's secrets.
-	Workflows []string `json:"workflows,omitempty" description:"Workflow files, by file name such as ci.yml, whose runs rerun_failed_jobs, cancel_workflow_run and dispatch_workflow may start or stop in the repositories of repos. Empty allows none"`
+	Workflows []string `json:"workflows,omitempty" description:"Workflow files, by file name such as ci.yml, whose runs rerun_failed_jobs, cancel_workflow_run and dispatch_workflow may start or stop in the repositories listed. Empty allows none"`
 }
 
 const (
@@ -144,6 +146,7 @@ const (
 	toolWithdrawReview     = "withdraw_review"
 	toolMerge              = "merge_pull_request"
 	toolOpenRevert         = "open_revert_pull_request"
+	toolUndoPullRequest    = "undo_pull_request"
 	toolOpenIssue          = "open_issue"
 	toolCloseIssue         = "close_issue"
 	toolReopenIssue        = "reopen_issue"
@@ -227,17 +230,17 @@ func writeSpecs() []pluginsdk.ToolSpec {
 	return append(append([]pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenPullRequest,
-			Version: 3,
+			Version: 4,
 			Title:   "Open a pull request",
-			Description: "Creates a branch under the runner's branch prefix from the base branch, commits text edits to existing files in one commit (up to the runner's tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
-				"Changes to .github/workflows and .github/actions are refused unless the runner allows CI changes. Undone by closing the pull request.",
+			Description: "Creates a branch from the base branch, with a name that starts with tools.branch_prefix, commits text edits to existing files in one commit (up to tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
+				"Changes to files that define CI, such as anything under .github or in an action the repository holds, are refused unless tools.allow_ci_changes is on. Undone by closing the pull request, or by proposing a revert once it is merged.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
 				repoParam,
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
-				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
+				{Name: "branch", Description: "What follows tools.branch_prefix in the name of the new branch. Defaults to one made from the title. Not used with a fingerprint, which names the branch itself", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
-				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. @-mentions, words that close an issue and slash commands in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},
 				{Name: "fingerprint", Description: "Names the finding this change fixes. With it, every request for one finding uses one branch: if that branch already has an open pull request it is returned and nothing changes, and if its pull request was closed or merged the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			}, editParams()...),
@@ -245,7 +248,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			// Nothing reaches the base branch without a person merging it,
 			// so it is bounded, though CI may run on the new branch.
 			Risk:    pluginsdk.RiskBounded,
-			Inverse: toolClosePullRequest,
+			Inverse: toolUndoPullRequest,
 		},
 		{
 			Name:          toolClosePullRequest,
@@ -273,13 +276,13 @@ func writeSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name:        toolComment,
-			Version:     2,
+			Version:     3,
 			Title:       "Comment on a pull request",
 			Description: "Adds a comment to an open pull request. Undone by deleting the comment, though notifications already sent stay sent.",
 			Targets:     []pluginsdk.TargetKind{kindPullRequest},
 			Params: []pluginsdk.ToolParam{
 				repoParam, numberParam,
-				{Name: "body", Description: "Markdown. Short and specific; Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
+				{Name: "body", Description: "Markdown. Short and specific. @-mentions, words that close an issue and slash commands in it do nothing, and Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			},
 			// Reversible rather than irreversible: delete_comment removes
 			// the comment and everything it says, which is the change. The
@@ -320,8 +323,9 @@ func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, re
 	if err != nil {
 		return nil, err
 	}
+	engine.client.patience = answerBackoff
 	plan, err := engine.Plan(ctx, req)
-	return plan, wireError(err)
+	return plan, wireError(unanswered(err))
 }
 
 // ExecuteTool runs a read, or a write against the state its plan saw.
@@ -330,8 +334,44 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 	if err != nil {
 		return nil, err
 	}
+	// A write under way waits a limit out rather than stop half done, and
+	// says all there is to say about how it ended.
+	write := slices.ContainsFunc(writeSpecs(), func(s pluginsdk.ToolSpec) bool { return s.Name == req.Tool })
+	if !write {
+		engine.client.patience = answerBackoff
+	}
 	result, err := engine.Execute(ctx, req)
+	if !write {
+		err = unanswered(err)
+	}
 	return result, wireError(err)
+}
+
+// unanswered is err in words for whoever asked when GitHub is down or takes
+// no more requests, with when to ask again.
+func unanswered(err error) error {
+	var answer *apiError
+	var network net.Error
+	switch {
+	case errors.As(err, &answer) && answer.Limited:
+		return status.Error(codes.ResourceExhausted, "GitHub takes no more requests for now. "+later(answer.RetryAfter))
+	case answer != nil && answer.Status >= http.StatusInternalServerError,
+		answer == nil && errors.As(err, &network):
+		return status.Error(codes.Unavailable, "GitHub did not answer. Try again in a moment.")
+	}
+	return err
+}
+
+func later(wait time.Duration) string {
+	switch minutes := int(math.Ceil(wait.Minutes())); {
+	case wait <= 0:
+		return "Try again in a few minutes."
+	case minutes == 1:
+		return "Try again in a minute."
+	case minutes < 55:
+		return fmt.Sprintf("Try again in %d minutes.", minutes)
+	}
+	return "Try again in an hour."
 }
 
 var (

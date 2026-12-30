@@ -2,6 +2,8 @@ The MariaDB plugin catalogues a database's tables, views and sequences, with col
 
 Objects are identified in their MRN by `database.name`, for example `mrn://asset/table/mariadb/shop.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table in another database is written `database.table`. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
+
 ## Required permissions
 
 The user needs read access to the database and the information schema, and `SHOW VIEW` to read view definitions:
@@ -13,9 +15,9 @@ GRANT SELECT, SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';
 
 ## Queries
 
-Marmot can run read-only queries against the server. Only a plain `SELECT`, `WITH` or `VALUES` is accepted; `FOR UPDATE`, `LOCK IN SHARE MODE`, `INTO OUTFILE`/`DUMPFILE` and user variables are refused. Each query runs on a fresh connection inside a read-only transaction that is always rolled back, with multiple statements off.
+Marmot can run read-only queries against the server. Only a plain `SELECT`, `WITH` or `VALUES` is accepted; `FOR UPDATE`, `LOCK IN SHARE MODE`, `INTO OUTFILE`/`DUMPFILE`, user variables and functions that read files, wait, lock or reach another server, such as `LOAD_FILE` and `SLEEP`, are refused. Each query runs on a fresh connection inside a read-only transaction that is always rolled back, with multiple statements off.
 
-Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Where Marmot cannot tell which tables a statement reads, such as one that calls a stored function, the query needs access to the whole source.
+Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Before a statement runs, MariaDB prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace. Where that does not show every table, the query needs access to the whole source. This is so for a statement that calls a stored function or one the plugin does not know, reads another database, or reads a table with `FOR SYSTEM_TIME` or one that shows the rows of others, such as a `MERGE` table. It is also so for a view, unless the view has `SQL SECURITY INVOKER` and the account has `SHOW VIEW` on it and `SELECT` on the tables under it.
 
 ## Sign in with Marmot's identity
 

@@ -8,6 +8,7 @@ Both are handled by customizing the generated ``ApiClient``
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any, Final
 
 from typing_extensions import Self
@@ -32,6 +33,15 @@ _SCHEME_PREFIXES: Final[dict[SecurityScheme, str]] = {
     SecurityScheme.apikey: "",
     SecurityScheme.bearer: "Bearer",
 }
+
+
+def _error_code(body: str | None) -> str | None:
+    """Return the ``code`` of an error answer, or None when it has none or is not JSON."""
+    try:
+        code = json.loads(body or "").get("code")
+    except (ValueError, AttributeError):
+        return None
+    return code if isinstance(code, str) and code else None
 
 
 class AuthenticatedApiClient(ApiClient):
@@ -100,7 +110,7 @@ class AuthenticatedApiClient(ApiClient):
             return super().response_deserialize(response_data, response_types_map)
         except ApiException as e:
             raise get_exception_type(e.status)(
-                message=e.reason or str(e), status_code=e.status
+                message=e.reason or str(e), status_code=e.status, code=_error_code(e.body)
             ) from e
 
     def _store_token(self, token: str) -> None:

@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -27,6 +30,9 @@ func (probeSource) Validate(c plugin.RawPluginConfig) (plugin.RawPluginConfig, e
 }
 
 func (probeSource) Discover(_ context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	if c["host"] == "plain" && c["tls"] != false {
+		return nil, errors.New("tls: first record does not look like a TLS handshake")
+	}
 	if c["password"] != "hunter2" {
 		return nil, errors.New("password authentication failed")
 	}
@@ -41,7 +47,7 @@ func registerProbePlugin(t *testing.T) {
 	}
 	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
 		ID:         "schedtest-probe",
-		ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}},
+		ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}, {Name: "tls", Type: pluginsdk.FieldTypeBool, Default: "true"}},
 	}, probeSource{}))
 }
 
@@ -68,6 +74,25 @@ func TestTestConnection(t *testing.T) {
 		assert.Nil(t, resp.Result)
 		require.Len(t, resp.Errors, 1)
 		assert.Equal(t, "host", resp.Errors[0].Field)
+	})
+
+	t.Run("a server that speaks plain text names the setting, and TLS stays on", func(t *testing.T) {
+		config := map[string]interface{}{"host": "plain", "password": "hunter2"}
+		_, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", Config: config})
+		require.NotNil(t, resp.Result)
+		assert.False(t, resp.Result.Succeeded)
+		assert.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "tls", Value: false}, resp.Result.LessSafe)
+		config["tls"] = false
+		_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", Config: config})
+		assert.True(t, resp.Result.Succeeded)
+		assert.Nil(t, resp.Result.LessSafe)
+	})
+
+	t.Run("a pipeline that exists is not offered less in one press", func(t *testing.T) {
+		_, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-probe", ScheduleID: stored.ID, Config: map[string]interface{}{"host": "plain", "password": "hunter2"}})
+		require.NotNil(t, resp.Result)
+		assert.False(t, resp.Result.Succeeded)
+		assert.Nil(t, resp.Result.LessSafe)
 	})
 
 	t.Run("a refused connection reports the plugin's error", func(t *testing.T) {
@@ -118,4 +143,113 @@ func TestTestConnection(t *testing.T) {
 		rec, _ := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-nope"})
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
+}
+
+// twoDatabaseSource finds a table in each of two databases, as a PostgreSQL server with more than one application on it does.
+type twoDatabaseSource struct{ probeSource }
+
+func (twoDatabaseSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	orders, invoices := "orders", "invoices"
+	return &plugin.DiscoveryResult{Assets: []asset.Asset{
+		{Name: &orders, Type: "Table", Metadata: map[string]interface{}{"database": "shop"}},
+		{Name: &invoices, Type: "Table", Metadata: map[string]interface{}{"database": "billing"}},
+	}}, nil
+}
+
+// The test is where a person can still choose which database queries run in, before the first one fails.
+func TestTestConnectionWarnsWhenQueriesHaveSeveralDatabases(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	if _, err := plugin.GetRegistry().Get("postgresql"); err != nil {
+		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "postgresql", SupportsQuery: true}, twoDatabaseSource{}))
+	}
+	h, _, _ := newTestHandler(t, storedSchedule("postgresql"))
+
+	rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db"}})
+	require.NotNil(t, resp.Result, rec.Body.String())
+	assert.True(t, resp.Result.Succeeded, "a warning does not fail the test")
+	require.Len(t, resp.Result.Warnings, 1)
+	assert.Contains(t, resp.Result.Warnings[0], "billing, shop")
+	assert.Contains(t, resp.Result.Warnings[0], "Query Database")
+
+	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db", "query_database": "shop"}})
+	require.NotNil(t, resp.Result)
+	assert.Empty(t, resp.Result.Warnings)
+}
+
+// quotingSource puts its whole config in every error, as some drivers do with a connection string.
+type quotingSource struct{ probeSource }
+
+func (quotingSource) Discover(_ context.Context, c plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return nil, fmt.Errorf("cannot connect with %v", c)
+}
+
+func TestTestConnectionNeverQuotesAStoredSecret(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	if _, err := plugin.GetRegistry().Get("schedtest-quoting"); err != nil {
+		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
+			ID:         "schedtest-quoting",
+			ConfigSpec: []pluginsdk.ConfigField{{Name: "host"}, {Name: "password", Sensitive: true}},
+		}, quotingSource{}))
+	}
+	for _, key := range []string{"password", "Password"} {
+		stored := storedSchedule("schedtest-quoting")
+		delete(stored.Config, "password")
+		stored.Config[key] = "hunter2"
+		h, _, _ := newTestHandler(t, stored)
+		rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-quoting", ScheduleID: stored.ID, Config: map[string]interface{}{"host": "db.internal", key: plugin.SensitiveMask}})
+		require.NotNil(t, resp.Result, rec.Body.String())
+		assert.Contains(t, resp.Result.Error, "db.internal")
+		assert.NotContains(t, rec.Body.String(), "hunter2")
+	}
+}
+
+// unansweringRunner fails every query with the config it was sent.
+type unansweringRunner struct {
+	dataquery.QueryRunner
+	asked, stopped int
+}
+
+func (r *unansweringRunner) ExecuteQuery(_ context.Context, _ string, config map[string]any, _ pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	r.asked++
+	return nil, fmt.Errorf("cannot open '%v' with %v", config["query_database"], config["password"])
+}
+
+func TestTestConnectionAsksASourceThatAnswersQueries(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	for id, source := range map[string]plugin.Source{"mysql": probeSource{}, "mariadb": quotingSource{}} {
+		if _, err := plugin.GetRegistry().Get(id); err != nil {
+			require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: id, SupportsQuery: true, ConfigSpec: []pluginsdk.ConfigField{
+				{Name: "host"}, {Name: "query_database", Label: "Query Database"}, {Name: "password", Sensitive: true},
+			}}, source))
+		}
+	}
+	test := func(id string, queryable bool, scheduleID string) (*unansweringRunner, *runs.ConnectionTestResult, string) {
+		stored := storedSchedule(id)
+		stored.Queryable = queryable
+		h, _, _ := newTestHandler(t, stored)
+		runner := &unansweringRunner{}
+		h.SetQueryRunner(func() (dataquery.QueryRunner, func()) { return runner, func() { runner.stopped++ } })
+		if scheduleID != "" {
+			scheduleID = stored.ID
+		}
+		rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: id, ScheduleID: scheduleID, Config: map[string]interface{}{"host": "db.internal", "query_database": "shoop", "password": "hunter2"}})
+		require.NotNil(t, resp.Result, rec.Body.String())
+		return runner, resp.Result, rec.Body.String()
+	}
+
+	runner, result, body := test("mysql", false, "")
+	assert.Equal(t, 1, runner.stopped, "nothing stays connected to the source")
+	assert.True(t, result.Succeeded, "it stops nobody from saving")
+	require.Len(t, result.Warnings, 1)
+	assert.Contains(t, result.Warnings[0], "check Query Database: cannot open 'shoop'")
+	assert.NotContains(t, body, "hunter2")
+
+	_, result, _ = test("mysql", true, "stored")
+	assert.Len(t, result.Warnings, 1)
+	runner, result, _ = test("mysql", false, "stored")
+	assert.Empty(t, result.Warnings, "a pipeline that does not answer queries needs none to work")
+	assert.Zero(t, runner.asked)
+	runner, result, _ = test("mariadb", true, "")
+	assert.False(t, result.Succeeded)
+	assert.Zero(t, runner.asked, "what cannot be read is not asked")
 }

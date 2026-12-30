@@ -36,7 +36,7 @@ func edgeSet(res *pluginsdk.DiscoveryResult) map[string]bool {
 // privacyTraps are values the fake puts in fields the plugin must never read: people's contact details, customer addresses and companies, mailbox and webhook credentials, and the text of automation emails.
 var privacyTraps = []string{
 	"@acme.example", "@customer.example", "+44", "Engineer", "mailbox-secret", "webhook-secret", "webhook-api-key",
-	"Dear customer", "4242", "9911", "hooks.acme.example", "meta_keywords",
+	"Dear customer", "424200424242", "991100119911", "hooks.acme.example", "meta_keywords",
 }
 
 func assertNoTraps(t *testing.T, res *pluginsdk.DiscoveryResult) {
@@ -92,7 +92,7 @@ func TestDiscover(t *testing.T) {
 
 	folder := assets[mrnOf("solution-folder", "22")]
 	assert.Equal(t, map[string]any{"folder_id": "22", "category_id": "11", "category": "Getting started", "parent_folder_id": "21", "visibility": "logged_in_users", "url": portal + "/support/solutions/folders/22"}, folder.Metadata)
-	assert.Equal(t, "selected_companies", assets[mrnOf("solution-folder", "23")].Metadata["visibility"])
+	assert.Equal(t, "agents", assets[mrnOf("solution-folder", "23")].Metadata["visibility"])
 	assert.Nil(t, assets[mrnOf("solution-category", "12")].Description)
 
 	team := assets[mrnOf("team", "41")]

@@ -46,7 +46,7 @@ type Role struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
-	// user count
+	// UserCount is how many people and service accounts hold the role.
 	UserCount int64 `json:"user_count,omitempty"`
 }
 

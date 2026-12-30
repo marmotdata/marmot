@@ -40,14 +40,14 @@ var (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "box",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "Box",
 		Description:   "Discover Box metadata templates, classification labels, folders and documents, with document text as documentation",
 		Icon:          "box",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each folder's metadata and groups, and each document's metadata and text, is a request of its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -88,7 +88,7 @@ type Config struct {
 	// Connection is what "Connect to Box" stores, through Box's OAuth authorization at https://account.box.com/api/oauth2/authorize. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"Box connection" description:"Set by Marmot when the pipeline is connected to Box." hidden:"true" sensitive:"true"`
 
-	Folders []string `json:"folders,omitempty" label:"Folders" description:"IDs of the folders to catalog with everything under them, from the folder's URL in Box. 0 is the root of the account Marmot signs in as."`
+	Folders []string `json:"folders,omitempty" label:"Folders" description:"IDs of the folders to catalog with everything under them, from the folder's URL in Box. 0 is the root of the account Marmot signs in as. Everyone who can view assets in Marmot sees what this account can read. Share only folders everyone may see with it."`
 
 	MaxDepth int `json:"max_depth,omitempty" group:"Discovery" label:"Folder depth" description:"How many levels of folders under each named folder to read. 1 reads only what is directly inside it." default:"10" validate:"omitempty,min=1,max=100"`
 
@@ -100,16 +100,18 @@ type Config struct {
 	IncludeText            bool     `json:"include_text" group:"Discovery" label:"Document text as documentation" description:"Attach the text Box extracts from each document of an allowed type to it as documentation, up to 128 KiB per document." default:"true" show_when:"include_files:true"`
 	TextExtensions         []string `json:"text_extensions,omitempty" group:"Discovery" label:"Document types for text" description:"File extensions whose text is kept, such as pdf or docx. Leave empty for docx, doc, pdf, md, txt, rtf, gdoc and boxnote." show_when:"include_text:true"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants when Marmot signs in to Box as a person. Turn it on when everyone may see what that person sees." default:"false"`
+
 	MaxItems int `json:"max_items,omitempty" group:"Advanced" label:"Most items" description:"Stop listing folders and documents after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the signed-in account may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
 	Folders   []string `json:"folders,omitempty" description:"IDs of the folders, with everything under them, that tools may search and change. Empty allows none"`
-	Templates []string `json:"templates,omitempty" description:"Keys of the enterprise metadata templates tools may apply and remove. Empty allows none"`
+	Templates []string `json:"templates,omitempty" label:"Metadata templates" description:"Keys of the enterprise metadata templates tools may apply and remove. Empty allows none"`
 }
 
 // Example configuration for the plugin
@@ -246,6 +248,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	sayWhoMaySee(result, config.IncludeLimited, func(string) string {
+		// Client credentials sign in as the app's service account, which people share folders with one by one.
+		if config.Token == "" {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Box discovery completed")
 	return result, nil
 }

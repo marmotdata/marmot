@@ -67,7 +67,7 @@ type Config struct {
 	IncludeDashboards   bool `json:"include_dashboards" group:"Discovery" label:"Dashboards" description:"Catalog dashboards." default:"true"`
 	IncludeNotebooks    bool `json:"include_notebooks" group:"Discovery" label:"Notebooks" description:"Catalog notebooks, without their cells." default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func (tc *ToolContext) updateEntity(ctx context.Context, _ *mcpsdk.CallToolReque
 	if plan.asset != nil {
 		title = fmt.Sprintf("%s (%s)", oneLine(deref(plan.asset.Name)), oneLine(plan.asset.Type))
 	} else if plan.term != nil {
-		title = fmt.Sprintf("the glossary term %s", oneLine(plan.term.Name))
+		title = "the glossary term " + tc.whichTerm(ctx, plan.term)
 	}
 
 	if in.PreviewID == "" {
@@ -181,13 +182,9 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 		if denied := tc.requireManage("glossary"); denied != nil {
 			return nil, denied
 		}
-		t, err := tc.findTerm(ctx, strings.TrimPrefix(ref, kindTerm+":"))
-		if err != nil {
-			log.Warn().Err(err).Msg("MCP update_entity term lookup failed")
-			return nil, unavailable("look that term up")
-		}
-		if t == nil {
-			return nil, toolError(codeNotFound, fmt.Sprintf("No glossary term %q.", ref), step{"search terms", "search", map[string]any{"query": strings.TrimPrefix(ref, kindTerm+":"), "kinds": []string{kindTerm}}})
+		t, bad := tc.findTerm(ctx, strings.TrimPrefix(ref, kindTerm+":"), nil)
+		if bad != nil {
+			return nil, bad
 		}
 		plan.term, plan.version = t, strconv.FormatInt(t.UpdatedAt.UnixNano(), 10)
 		if in.Definition != nil {
@@ -209,7 +206,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 	if denied := tc.requireManage("assets"); denied != nil {
 		return nil, denied
 	}
-	a, candidates, err := tc.findAsset(ctx, ref)
+	a, candidates, err := tc.assetCalled(ctx, ref)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP update_entity lookup failed")
 		return nil, unavailable("look that asset up")
@@ -222,7 +219,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 	if in.Documentation != nil {
 		doc := strings.TrimSpace(*in.Documentation)
 		if secret := findSecret(doc); secret != "" {
-			return nil, toolError(codeInvalidArgument, fmt.Sprintf("The summary looks like it contains %s. Remove it; asset summaries are visible to the whole company.", secret))
+			return nil, toolError(codeInvalidArgument, fmt.Sprintf("The summary contains %s. Remove it; asset summaries are visible to the whole company.", secret))
 		}
 		if doc != deref(a.UserDescription) {
 			plan.doc = &doc
@@ -270,7 +267,11 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if !owns[o.kind+":"+o.id] {
 				owns[o.kind+":"+o.id] = true
 				plan.addOwners = append(plan.addOwners, o)
-				plan.changes = append(plan.changes, fmt.Sprintf("add owner %s (%s)", oneLine(o.name), o.kind))
+				change := fmt.Sprintf("add owner %s (%s)", oneLine(o.name), o.kind)
+				if note := tc.closedNote(ctx, o); note != "" {
+					change += ". " + note
+				}
+				plan.changes = append(plan.changes, change)
 			}
 		}
 		for _, name := range in.RemoveOwners {
@@ -294,42 +295,47 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			}
 		}
 		for _, name := range in.AddTerms {
-			t, bad := tc.termByName(ctx, name)
+			t, bad := tc.findTerm(ctx, name, nil)
 			if bad != nil {
 				return nil, bad
 			}
-			if !linked[t.id] {
-				linked[t.id] = true
-				plan.addTerms = append(plan.addTerms, t)
-				plan.changes = append(plan.changes, "link term "+t.name)
+			if !linked[t.ID] {
+				linked[t.ID] = true
+				plan.addTerms = append(plan.addTerms, termRef{t.ID, t.Name})
+				plan.changes = append(plan.changes, "link term "+tc.whichTerm(ctx, t))
 			}
 		}
 		for _, name := range in.RemoveTerms {
-			t, bad := tc.termByName(ctx, name)
+			t, bad := tc.findTerm(ctx, name, linked)
 			if bad != nil {
 				return nil, bad
 			}
-			if linked[t.id] {
-				delete(linked, t.id)
-				plan.removeTerms = append(plan.removeTerms, t)
-				plan.changes = append(plan.changes, "unlink term "+t.name)
+			if linked[t.ID] {
+				delete(linked, t.ID)
+				plan.removeTerms = append(plan.removeTerms, termRef{t.ID, t.Name})
+				plan.changes = append(plan.changes, "unlink term "+tc.whichTerm(ctx, t))
 			}
 		}
 	}
 	return plan, nil
 }
 
-// ownerByName finds a team or person by name, team first, taking "team:" or "user:" to say which.
+// ownerByName finds a team or person by name, taking "team:" or "user:" to say which where both have it.
 func (tc *ToolContext) ownerByName(ctx context.Context, ref string) (ownerRef, *mcpsdk.CallToolResult) {
 	ref = strings.TrimSpace(ref)
 	kinds := []string{"team", "user"}
 	if k, rest, ok := strings.Cut(ref, ":"); ok && (k == "team" || k == "user") {
 		kinds, ref = []string{k}, rest
 	}
+	var found []ownerRef
 	for _, k := range kinds {
-		if id, name, ok := tc.resolveOwner(ctx, k, ref); ok {
-			return ownerRef{kind: k, id: id, name: name}, nil
-		}
+		found = append(found, tc.ownersCalled(ctx, k, ref)...)
+	}
+	if len(found) > 1 {
+		return ownerRef{}, whichOwner(ref, found, func(o ownerRef) string { return o.kind + ":" + o.id })
+	}
+	if len(found) == 1 {
+		return found[0], nil
 	}
 	var next []step
 	if suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, ref, 3); len(suggestions) > 0 {
@@ -342,38 +348,64 @@ func (tc *ToolContext) ownerByName(ctx context.Context, ref string) (ownerRef, *
 	return ownerRef{}, toolError(codeNotFound, fmt.Sprintf("No team or person %q. Use a team's name or a person's username.", ref), next...)
 }
 
-func (tc *ToolContext) termByName(ctx context.Context, ref string) (termRef, *mcpsdk.CallToolResult) {
-	t, err := tc.findTerm(ctx, ref)
-	if err != nil {
-		log.Warn().Err(err).Msg("MCP update_entity term lookup failed")
-		return termRef{}, unavailable("look that term up")
+// termPlace is what tells a term from others of its name.
+func (tc *ToolContext) termPlace(ctx context.Context, t *glossary.GlossaryTerm) string {
+	under := "at the top"
+	if path := tc.termPath(ctx, t.ID); path != "" {
+		under = "under " + path
 	}
-	if t == nil {
-		return termRef{}, toolError(codeNotFound, fmt.Sprintf("No glossary term %q.", ref), step{"search terms", "search", map[string]any{"query": ref, "kinds": []string{kindTerm}}})
-	}
-	return termRef{id: t.ID, name: t.Name}, nil
+	return fmt.Sprintf("%s, %s. Owners: %s", t.ID, under, termOwners(t))
 }
 
-// findTerm reads a term by ID or exact name.
-func (tc *ToolContext) findTerm(ctx context.Context, ref string) (*glossary.GlossaryTerm, error) {
+// whichTerm is a term's name as a preview says it, with which one it is where others share the name.
+func (tc *ToolContext) whichTerm(ctx context.Context, t *glossary.GlossaryTerm) string {
+	name := oneLine(t.Name)
+	if _, total, err := tc.termsNamed(ctx, t.Name); err != nil || total > 1 {
+		return name + " (" + tc.termPlace(ctx, t) + ")"
+	}
+	return name
+}
+
+// findTerm reads the term a change names by ID or exact name. Several of one name are listed for the person to say which, unless only one of them is linked, where only a linked one can be meant.
+func (tc *ToolContext) findTerm(ctx context.Context, ref string, linked map[string]bool) (*glossary.GlossaryTerm, *mcpsdk.CallToolResult) {
 	ref = strings.TrimSpace(ref)
-	if _, err := uuid.Parse(ref); err == nil {
-		t, err := tc.glossaryService.Get(ctx, ref)
-		if errors.Is(err, glossary.ErrTermNotFound) {
-			return nil, nil
-		}
-		return t, err
-	}
-	res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Query: ref, Limit: 10})
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range res.Terms {
-		if strings.EqualFold(t.Name, ref) {
+	var terms []*glossary.GlossaryTerm
+	var total int
+	var err error
+	if _, notID := uuid.Parse(ref); notID == nil {
+		var t *glossary.GlossaryTerm
+		if t, err = tc.glossaryService.Get(ctx, ref); err == nil && t != nil {
 			return t, nil
 		}
+		if errors.Is(err, glossary.ErrTermNotFound) {
+			err = nil
+		}
+	} else {
+		terms, total, err = tc.termsNamed(ctx, ref)
 	}
-	return nil, nil
+	if err != nil {
+		log.Warn().Err(err).Msg("MCP update_entity term lookup failed")
+		return nil, unavailable("look that term up")
+	}
+	if total == 0 {
+		return nil, toolError(codeNotFound, fmt.Sprintf("No glossary term %q.", ref), step{"search terms", "search", map[string]any{"query": ref, "kinds": []string{kindTerm}}})
+	}
+	if total == 1 {
+		return terms[0], nil
+	}
+	if on := slices.DeleteFunc(slices.Clone(terms), func(t *glossary.GlossaryTerm) bool { return !linked[t.ID] }); len(on) == 1 && total == len(terms) {
+		return on[0], nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d glossary terms are called %s", total, named(terms[0].Name))
+	if total > len(terms) {
+		fmt.Fprintf(&b, "; the first %d are here", len(terms))
+	}
+	b.WriteString(". Nothing was changed. Ask which is meant, then give its id:")
+	for _, t := range terms {
+		b.WriteString("\n- " + tc.termPlace(ctx, t))
+	}
+	return nil, toolError(codeAmbiguous, b.String())
 }
 
 func (tc *ToolContext) entityPreviewID(in UpdateEntityInput, version string, expires time.Time) string {

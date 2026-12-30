@@ -3,13 +3,14 @@ package productboard
 // ProductFields represents Productboard product metadata fields
 // +marmot:metadata
 type ProductFields struct {
-	EntityID     string   `json:"entity_id" metadata:"entity_id" description:"Productboard ID of the product"`
-	Archived     bool     `json:"archived" metadata:"archived" description:"Whether the product is archived"`
-	Teams        []string `json:"teams" metadata:"teams" description:"Names of the Productboard teams the product is assigned to"`
-	CustomFields []string `json:"custom_fields" metadata:"custom_fields" description:"Names of the custom fields the workspace defines for products, components and features, as Name (entity types)"`
-	URL          string   `json:"url" metadata:"url" description:"Product URL in Productboard"`
-	CreatedAt    string   `json:"created_at" metadata:"created_at" description:"When the product was created"`
-	UpdatedAt    string   `json:"updated_at" metadata:"updated_at" description:"When the product was last changed"`
+	EntityID         string   `json:"entity_id" metadata:"entity_id" description:"Productboard ID of the product"`
+	Archived         bool     `json:"archived" metadata:"archived" description:"Whether the product is archived"`
+	Teams            []string `json:"teams" metadata:"teams" description:"Names of the Productboard teams the product is assigned to"`
+	CustomFields     []string `json:"custom_fields" metadata:"custom_fields" description:"Names of the custom fields the workspace defines for products, components and features, as Name (entity types)"`
+	URL              string   `json:"url" metadata:"url" description:"Product URL in Productboard"`
+	CreatedAt        string   `json:"created_at" metadata:"created_at" description:"When the product was created"`
+	UpdatedAt        string   `json:"updated_at" metadata:"updated_at" description:"When the product was last changed"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the product, and what opens it"`
 }
 
 // ComponentFields represents Productboard component metadata fields
@@ -25,6 +26,7 @@ type ComponentFields struct {
 	URL               string   `json:"url" metadata:"url" description:"Component URL in Productboard"`
 	CreatedAt         string   `json:"created_at" metadata:"created_at" description:"When the component was created"`
 	UpdatedAt         string   `json:"updated_at" metadata:"updated_at" description:"When the component was last changed"`
+	TextClosedReason  string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the component, and what opens it"`
 }
 
 // FeatureFields represents Productboard feature metadata fields
@@ -47,6 +49,7 @@ type FeatureFields struct {
 	URL                  string   `json:"url" metadata:"url" description:"Feature URL in Productboard"`
 	CreatedAt            string   `json:"created_at" metadata:"created_at" description:"When the feature was created"`
 	UpdatedAt            string   `json:"updated_at" metadata:"updated_at" description:"When the feature was last changed"`
+	TextClosedReason     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the feature, and what opens it"`
 }
 
 // ObjectiveFields represents Productboard objective metadata fields
@@ -63,6 +66,7 @@ type ObjectiveFields struct {
 	URL                  string   `json:"url" metadata:"url" description:"Objective URL in Productboard"`
 	CreatedAt            string   `json:"created_at" metadata:"created_at" description:"When the objective was created"`
 	UpdatedAt            string   `json:"updated_at" metadata:"updated_at" description:"When the objective was last changed"`
+	TextClosedReason     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the objective, and what opens it"`
 }
 
 // KeyResultFields represents Productboard key result metadata fields
@@ -80,6 +84,7 @@ type KeyResultFields struct {
 	URL                  string   `json:"url" metadata:"url" description:"Key result URL in Productboard"`
 	CreatedAt            string   `json:"created_at" metadata:"created_at" description:"When the key result was created"`
 	UpdatedAt            string   `json:"updated_at" metadata:"updated_at" description:"When the key result was last changed"`
+	TextClosedReason     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the key result, and what opens it"`
 }
 
 // ReleaseFields represents Productboard release metadata fields
@@ -96,14 +101,16 @@ type ReleaseFields struct {
 	URL                  string `json:"url" metadata:"url" description:"Release URL in Productboard"`
 	CreatedAt            string `json:"created_at" metadata:"created_at" description:"When the release was created"`
 	UpdatedAt            string `json:"updated_at" metadata:"updated_at" description:"When the release was last changed"`
+	TextClosedReason     string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the release, and what opens it"`
 }
 
 // ReleaseGroupFields represents Productboard release group metadata fields
 // +marmot:metadata
 type ReleaseGroupFields struct {
-	EntityID  string `json:"entity_id" metadata:"entity_id" description:"Productboard ID of the release group"`
-	Archived  bool   `json:"archived" metadata:"archived" description:"Whether the release group is archived"`
-	URL       string `json:"url" metadata:"url" description:"Release group URL in Productboard"`
-	CreatedAt string `json:"created_at" metadata:"created_at" description:"When the release group was created"`
-	UpdatedAt string `json:"updated_at" metadata:"updated_at" description:"When the release group was last changed"`
+	EntityID         string `json:"entity_id" metadata:"entity_id" description:"Productboard ID of the release group"`
+	Archived         bool   `json:"archived" metadata:"archived" description:"Whether the release group is archived"`
+	URL              string `json:"url" metadata:"url" description:"Release group URL in Productboard"`
+	CreatedAt        string `json:"created_at" metadata:"created_at" description:"When the release group was created"`
+	UpdatedAt        string `json:"updated_at" metadata:"updated_at" description:"When the release group was last changed"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the release group, and what opens it"`
 }

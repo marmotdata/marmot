@@ -7,7 +7,7 @@
     "urlPath": "/v1/projects/e2e-project/locations/europe-west2/clusters/e2e-cluster",
     "headers": {
       "Authorization": {
-        "equalTo": "Bearer e2e-gke-token"
+        "equalTo": "Bearer ya29.e2e-access-token"
       }
     }
   },

@@ -38,7 +38,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "asyncapi",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Federates:     true,
 		Name:          "AsyncAPI",
 		Description:   "Discover metadata from AsyncAPI v3 specifications including services, channels, and message schemas",
@@ -274,11 +274,6 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 func (s *Source) createServiceAsset(doc *asyncapi3.Document) pluginsdk.Asset {
 	serviceName := doc.Info.Title
-	description := doc.Info.Description
-	if description == "" {
-		description = fmt.Sprintf("AsyncAPI service: %s", serviceName)
-	}
-
 	mrnValue := s.config.AssetMRN("Service", "AsyncAPI", serviceName)
 
 	metadata := map[string]interface{}{
@@ -341,7 +336,7 @@ func (s *Source) createServiceAsset(doc *asyncapi3.Document) pluginsdk.Asset {
 		MRN:         &mrnValue,
 		Type:        "Service",
 		Providers:   []string{"AsyncAPI"},
-		Description: &description,
+		Description: written(doc.Info.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -527,11 +522,6 @@ func (s *Source) createGenericChannelAsset(doc *asyncapi3.Document, channelName 
 		name = channel.Address
 	}
 
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Channel: %s", channelName)
-	}
-
 	mrnValue := s.channelMRN(doc, name)
 
 	metadata := map[string]interface{}{
@@ -557,7 +547,7 @@ func (s *Source) createGenericChannelAsset(doc *asyncapi3.Document, channelName 
 		MRN:         &mrnValue,
 		Type:        "Channel",
 		Providers:   []string{"AsyncAPI"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -896,7 +886,7 @@ func (s *Source) determineEdgeType(action spec.Action) string {
 
 func (s *Source) addUniqueAsset(assets *[]pluginsdk.Asset, newAsset pluginsdk.Asset, seenAssets map[string]struct{}) {
 	if newAsset.MRN == nil {
-		log.Warn().Interface("asset", newAsset).Msg("Asset has no MRN, skipping")
+		log.Warn().Str("type", newAsset.Type).Msg("Asset has no MRN, skipping")
 		return
 	}
 
@@ -959,4 +949,12 @@ func (s *Source) cleanMetadata(metadata map[string]interface{}) map[string]inter
 func isAsyncAPIFile(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	return ext == ".yaml" || ext == ".yml" || ext == ".json"
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

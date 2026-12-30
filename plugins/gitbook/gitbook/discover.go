@@ -3,6 +3,7 @@ package gitbook
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"sort"
@@ -26,15 +27,18 @@ type organization struct {
 	Type      string  `json:"type"`
 	CreatedAt string  `json:"createdAt"`
 	URLs      appURLs `json:"urls"`
+	// DefaultRole is what a member may do where nothing else says so. GitBook leaves it out for someone who is not a member.
+	DefaultRole defaultLevel `json:"defaultRole"`
 }
 
 type collection struct {
-	ID           string  `json:"id"`
-	Title        string  `json:"title"`
-	Description  string  `json:"description"`
-	Organization string  `json:"organization"`
-	Parent       string  `json:"parent"`
-	URLs         appURLs `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	Organization string       `json:"organization"`
+	Parent       string       `json:"parent"`
+	URLs         appURLs      `json:"urls"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
 }
 
 type gitSync struct {
@@ -44,17 +48,18 @@ type gitSync struct {
 }
 
 type space struct {
-	ID           string   `json:"id"`
-	Title        string   `json:"title"`
-	Visibility   string   `json:"visibility"`
-	CreatedAt    string   `json:"createdAt"`
-	DeletedAt    string   `json:"deletedAt"`
-	Organization string   `json:"organization"`
-	Parent       string   `json:"parent"`
-	Language     string   `json:"language"`
-	Revision     string   `json:"revision"`
-	GitSync      *gitSync `json:"gitSync"`
-	URLs         appURLs  `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Visibility   string       `json:"visibility"`
+	CreatedAt    string       `json:"createdAt"`
+	DeletedAt    string       `json:"deletedAt"`
+	Organization string       `json:"organization"`
+	Parent       string       `json:"parent"`
+	Language     string       `json:"language"`
+	Revision     string       `json:"revision"`
+	GitSync      *gitSync     `json:"gitSync"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
+	URLs         appURLs      `json:"urls"`
 }
 
 // revisionPage is a page in a space's page tree.
@@ -74,13 +79,14 @@ type revisionPage struct {
 }
 
 type site struct {
-	ID         string  `json:"id"`
-	Title      string  `json:"title"`
-	Type       string  `json:"type"`
-	Visibility string  `json:"visibility"`
-	Published  bool    `json:"published"`
-	CreatedAt  string  `json:"createdAt"`
-	URLs       appURLs `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Type         string       `json:"type"`
+	Visibility   string       `json:"visibility"`
+	Published    bool         `json:"published"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
+	CreatedAt    string       `json:"createdAt"`
+	URLs         appURLs      `json:"urls"`
 }
 
 type siteSpace struct {
@@ -120,9 +126,20 @@ type reader struct {
 	spaces      []space
 	pages       []catalogPage
 	sites       []catalogSite
+	// unread are the IDs of the spaces max_pages left pages of unread.
+	unread []string
+	// closed are the IDs of the spaces left out because not every member may open them.
+	closed []string
+	// open are the IDs of the spaces that GitBook says every member may open, and openPages the MRNs of their pages.
+	open, openPages map[string]bool
+	// sitesUnsaid holds the organizations some of whose sites, or the spaces in them, were not read.
+	sitesUnsaid map[string]bool
+	// unplaced are the IDs of those left out because GitBook listed no collection, though the space is in one and takes its access from it.
+	unplaced []string
 }
 
 func (r *reader) read(ctx context.Context) error {
+	r.sitesUnsaid = map[string]bool{}
 	orgs, err := list[organization](ctx, r.client, "/orgs", nil)
 	if err != nil {
 		return fmt.Errorf("listing organizations: %w", err)
@@ -148,10 +165,19 @@ func (r *reader) read(ctx context.Context) error {
 			return fmt.Errorf("space %s is not one the token can read", id)
 		}
 	}
+	r.leaveOutRestricted()
+	if !r.config.IncludeSites {
+		r.sites = nil
+	}
 	r.keepCollections()
 	for i := range r.spaces {
 		if len(r.pages) >= r.config.MaxPages {
 			log.Warn().Int("max_pages", r.config.MaxPages).Msg("Reached max_pages; the remaining spaces' pages are not catalogued")
+			for _, s := range r.spaces[i:] {
+				if !slices.Contains(r.unread, s.ID) {
+					r.unread = append(r.unread, s.ID)
+				}
+			}
 			break
 		}
 		if err := r.readPages(ctx, &r.spaces[i]); err != nil {
@@ -208,29 +234,62 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 		}
 		r.members[o.ID] = names
 	}
-	if r.config.IncludeSites {
-		sites, err := list[site](ctx, r.client, base+"/sites", nil)
-		if err != nil {
-			return fmt.Errorf("listing the sites of %s: %w", oneLine(o.Title), err)
-		}
-		for _, s := range sites {
-			if !idPattern.MatchString(s.ID) {
-				continue
-			}
-			linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
-			if err != nil {
-				return fmt.Errorf("listing the spaces of site %s: %w", oneLine(s.Title), err)
-			}
-			cs := catalogSite{site: s, org: o.ID}
-			for _, l := range linked {
-				if l.Space.ID != "" && !slices.Contains(cs.spaces, l.Space.ID) {
-					cs.spaces = append(cs.spaces, l.Space.ID)
-				}
-			}
-			r.sites = append(r.sites, cs)
-		}
+	// Who may open a space can hang on its site, so sites are read even when they are not catalogued, unless nobody asks.
+	if !r.config.IncludeSites && r.config.IncludeLimited {
+		return nil
 	}
+	sites, err := r.readSites(ctx, o, base)
+	if refused(err) && !r.config.IncludeSites {
+		log.Warn().Str("organization", o.ID).Msg("The token may not read this organization's sites, so a space that only a site closes is not left out; it needs site:read")
+		r.sitesUnsaid[o.ID] = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.sites = append(r.sites, sites...)
 	return nil
+}
+
+// refused reports whether GitBook has nothing there that the token may read, or the plan has no such thing.
+func refused(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := statusOf(err)
+	return s == http.StatusForbidden || s == http.StatusNotFound || s == http.StatusPaymentRequired
+}
+
+// readSites reads an organization's sites and the spaces each publishes.
+func (r *reader) readSites(ctx context.Context, o *organization, base string) ([]catalogSite, error) {
+	sites, err := list[site](ctx, r.client, base+"/sites", nil)
+	if err != nil {
+		return nil, fmt.Errorf("listing the sites of %s: %w", oneLine(o.Title), err)
+	}
+	var out []catalogSite
+	for _, s := range sites {
+		if !idPattern.MatchString(s.ID) {
+			continue
+		}
+		linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
+		if refused(err) {
+			log.Warn().Str("site", s.ID).Msg("The token may not read this site's spaces, so a space that only this site closes is not left out")
+			r.sitesUnsaid[o.ID] = true
+			out = append(out, catalogSite{site: s, org: o.ID})
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("listing the spaces of site %s: %w", oneLine(s.Title), err)
+		}
+		cs := catalogSite{site: s, org: o.ID}
+		for _, l := range linked {
+			if l.Space.ID != "" && !slices.Contains(cs.spaces, l.Space.ID) {
+				cs.spaces = append(cs.spaces, l.Space.ID)
+			}
+		}
+		out = append(out, cs)
+	}
+	return out, nil
 }
 
 // keepCollections drops, when only some spaces are catalogued, the collections that hold none of them.
@@ -275,6 +334,9 @@ func (r *reader) readPages(ctx context.Context, s *space) error {
 			}
 			if len(r.pages) >= r.config.MaxPages {
 				log.Warn().Int("max_pages", r.config.MaxPages).Msg("Reached max_pages; the remaining pages are not catalogued")
+				if !slices.Contains(r.unread, s.ID) {
+					r.unread = append(r.unread, s.ID)
+				}
 				return nil
 			}
 			cp := catalogPage{page: p, space: s, parent: parent}
@@ -310,6 +372,22 @@ func (r *reader) readPages(ctx context.Context, s *space) error {
 func (r *reader) build() *pluginsdk.DiscoveryResult {
 	cfg := r.config
 	result := &pluginsdk.DiscoveryResult{}
+	for _, id := range r.unread {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Type: pageType, Reason: fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", cfg.MaxPages)})
+	}
+	const noCollections = "GitBook listed no collection, though some spaces are in one, so who may open those is not known. The token's user may have lost its access to the collections."
+	if len(r.unplaced) > 0 {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Type: collectionType, Reason: noCollections})
+	}
+	for _, id := range r.unplaced {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Reason: noCollections})
+	}
+	// While something is unread or no space is sent, Marmot keeps what may belong to it, unless the run names what held it.
+	for _, id := range r.closed {
+		if mrn := cfg.AssetMRN(spaceType, provider, id); len(result.NotRead) > 0 || len(r.spaces) == 0 {
+			result.Assets = append(result.Assets, pluginsdk.Asset{MRN: &mrn, Type: spaceType, Providers: []string{provider}, AttachOnly: true})
+		}
+	}
 	edge := func(source, target, kind string) {
 		if source != "" && target != "" && source != target {
 			result.Lineage = append(result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: kind})
@@ -338,7 +416,9 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, c := range r.collections {
 		mrn := collectionMRN[c.ID]
 		metadata := map[string]any{"collection_id": c.ID, "organization_id": c.Organization}
-		setIf(metadata, "parent_collection_id", c.Parent)
+		if collectionMRN[c.Parent] != "" {
+			setIf(metadata, "parent_collection_id", c.Parent)
+		}
 		link := cleanURL(c.URLs.App)
 		setIf(metadata, "url", link)
 		result.Assets = append(result.Assets, r.asset(collectionType, oneLine(c.Title), mrn, strings.TrimSpace(c.Description), link, metadata))
@@ -355,7 +435,9 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		mrn := cfg.AssetMRN(spaceType, provider, s.ID)
 		spaceMRN[s.ID] = mrn
 		metadata := map[string]any{"space_id": s.ID, "organization_id": s.Organization}
-		setIf(metadata, "collection_id", s.Parent)
+		if collectionMRN[s.Parent] != "" {
+			setIf(metadata, "collection_id", s.Parent)
+		}
 		setIf(metadata, "visibility", s.Visibility)
 		setIf(metadata, "language", s.Language)
 		setIf(metadata, "created_at", s.CreatedAt)
@@ -433,6 +515,7 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 			}
 		}
 		if cfg.IncludeContent && strings.TrimSpace(text) != "" {
+			r.openPages[info.mrn] = r.open[p.space.ID]
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: info.mrn, Content: capText(text, maxContentBytes), Source: provider})
 		}
 	}

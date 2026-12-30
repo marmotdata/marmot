@@ -378,11 +378,19 @@ func (e *engine) execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	return result, nil
 }
 
+// askedBy words the origin: a task run in full, any other caller by its kind and id.
+func askedBy(origin string) string {
+	if strings.HasPrefix(origin, pluginsdk.TaskRunOrigin) {
+		return "Marmot task run " + origin
+	}
+	return "Marmot " + origin
+}
+
 // propose opens a change request and puts the page's new text in it. If the text cannot be put in, the empty change request is closed again.
 func (e *engine) propose(ctx context.Context, st *state, subject, text string) (*changeRequest, error) {
 	base := "/spaces/" + pathID(st.space.ID) + "/change-requests"
 	var cr changeRequest
-	if err := e.client.write(ctx, http.MethodPost, base, map[string]any{"subject": subject, "description": paragraphDocument("Proposed by Marmot task run " + e.origin)}, &cr); err != nil {
+	if err := e.client.write(ctx, http.MethodPost, base, map[string]any{"subject": subject, "description": paragraphDocument("Proposed by " + askedBy(e.origin))}, &cr); err != nil {
 		return nil, fmt.Errorf("opening the change request: %w", err)
 	}
 	if !idPattern.MatchString(cr.ID) {

@@ -84,6 +84,18 @@
             "full_path": "e2e-group/platform",
             "parent_id": 100,
             "created_at": "2024-02-01T10:00:00.000Z"
+          },
+          {
+            "id": 102,
+            "web_url": "https://gitlab.com/groups/e2e-group/board",
+            "name": "E2E-TRAP-LIMITED board",
+            "path": "board",
+            "description": "",
+            "visibility": "private",
+            "full_name": "E2E Group / board",
+            "full_path": "e2e-group/board",
+            "parent_id": 100,
+            "created_at": "2024-02-01T10:00:00.000Z"
           }
         ]
       }
@@ -168,7 +180,11 @@
             },
             "visibility": "public",
             "archived": false,
-            "open_issues_count": 1
+            "open_issues_count": 1,
+            "issues_access_level": "enabled",
+            "repository_access_level": "enabled",
+            "merge_requests_access_level": "enabled",
+            "builds_access_level": "enabled"
           }
         ]
       }
@@ -253,7 +269,73 @@
             "forked_from_project": {
               "id": 300,
               "path_with_namespace": "upstream/web"
-            }
+            },
+            "issues_access_level": "enabled",
+            "repository_access_level": "enabled",
+            "merge_requests_access_level": "enabled",
+            "builds_access_level": "enabled"
+          },
+          {
+            "id": 202,
+            "description": "E2E-TRAP-LIMITED",
+            "name": "payroll",
+            "name_with_namespace": "payroll",
+            "path": "payroll",
+            "path_with_namespace": "e2e-group/payroll",
+            "created_at": "2024-03-01T10:00:00.000Z",
+            "default_branch": "main",
+            "topics": [],
+            "web_url": "https://gitlab.com/e2e-group/payroll",
+            "readme_url": null,
+            "forks_count": 0,
+            "star_count": 0,
+            "last_activity_at": "2026-03-01T10:00:00.000Z",
+            "namespace": {
+              "id": 100,
+              "name": "E2E Group",
+              "path": "e2e-group",
+              "kind": "group",
+              "full_path": "e2e-group",
+              "parent_id": null
+            },
+            "visibility": "private",
+            "archived": false,
+            "open_issues_count": 0,
+            "issues_access_level": "enabled",
+            "repository_access_level": "enabled",
+            "merge_requests_access_level": "enabled",
+            "builds_access_level": "enabled"
+          },
+          {
+            "id": 203,
+            "description": "E2E-TRAP-LIMITED",
+            "name": "papers",
+            "name_with_namespace": "papers",
+            "path": "papers",
+            "path_with_namespace": "e2e-group/board/papers",
+            "created_at": "2024-03-01T10:00:00.000Z",
+            "default_branch": "main",
+            "topics": [],
+            "web_url": "https://gitlab.com/e2e-group/board/papers",
+            "readme_url": null,
+            "forks_count": 0,
+            "star_count": 0,
+            "last_activity_at": "2026-03-01T10:00:00.000Z",
+            "namespace": {
+              "id": 102,
+              "name": "board",
+              "path": "board",
+              "kind": "group",
+              "full_path": "e2e-group/board",
+              "parent_id": 100
+            },
+            "visibility": "private",
+            "archived": false,
+            "open_issues_count": 0,
+            "issues_access_level": "enabled",
+            "repository_access_level": "enabled",
+            "merge_requests_access_level": "enabled",
+            "builds_access_level": "enabled"
           }
         ]
       }
@@ -415,6 +497,9 @@
           "state": {
             "equalTo": "opened"
           },
+          "confidential": {
+            "equalTo": "false"
+          },
           "order_by": {
             "equalTo": "updated_at"
           },
@@ -435,6 +520,7 @@
           {
             "id": 9005,
             "iid": 5,
+            "confidential": false,
             "project_id": 200,
             "title": "Crash on start",
             "description": "It crashes.",
@@ -617,6 +703,9 @@
         "queryParameters": {
           "state": {
             "equalTo": "opened"
+          },
+          "confidential": {
+            "equalTo": "false"
           },
           "order_by": {
             "equalTo": "updated_at"

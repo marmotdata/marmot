@@ -1,3 +1,4 @@
+import type { LinkPart } from '#lib/lineage/names.ts';
 import type {
 	LineageColumnMapping,
 	LineageEdgeKind,
@@ -7,8 +8,8 @@ import type {
 	LineageGraphNode
 } from '@marmotdata/elements/classes/lineage-canvas.js';
 import type { Asset } from '#lib/assets/types.ts';
-import { discoverPath, mrnShortName } from '#lib/mrn.ts';
-import type { LineageEdge, LineageResponse } from '#lib/lineage/types.ts';
+import { discoverPath, mrnShortName, parseMRN } from '#lib/mrn.ts';
+import type { LineageEdge, LineageNode, LineageResponse } from '#lib/lineage/types.ts';
 
 const KINDS = new Set<LineageEdgeKind>([
 	'CONTAINS',
@@ -28,12 +29,46 @@ export function isGroupId(id: string): boolean {
 /** Stored lineage calls plain data flow DIRECT; the canvas calls it FEEDS. */
 export function edgeKind(type: string | undefined): LineageEdgeKind {
 	const t = (type ?? '').toUpperCase() as LineageEdgeKind;
-	return KINDS.has(t) ? t : 'FEEDS';
+	if (KINDS.has(t)) return t;
+	return ACTS.has(t) ? 'REFERENCES' : 'FEEDS';
 }
 
-/** Whether a stored edge moves data; CONTAINS (a repository holds a branch) is structure, not flow. */
-export function isFlowEdge(type: string | undefined): boolean {
-	return edgeKind(type) !== 'CONTAINS';
+// One thing deploys, exposes or runs another, is built or deployed from it, leads to it or is the same, without moving data into it. The canvas has no kind for these, so it draws them as references.
+const ACTS = new Set<string>([
+	'DEPLOYS',
+	'EXPOSES',
+	'RUNS',
+	'DEPLOYED_AS',
+	'BUILT_INTO',
+	'LEADS_TO',
+	'SAME_AS'
+]);
+
+// A workload runs an image and gives it nothing, but a job runs a pipeline, whose tables are then its work.
+const WORKLOADS = new Set([
+	'container',
+	'cronjob',
+	'daemonset',
+	'deployment',
+	'pod',
+	'replicaset',
+	'statefulset'
+]);
+
+function isWorkload(mrn: string): boolean {
+	const m = parseMRN(mrn);
+	return !!m && (WORKLOADS.has(m.type) || (m.type === 'job' && m.provider === 'kubernetes'));
+}
+
+function isContainment(type: string | undefined): boolean {
+	return edgeKind(type) === 'CONTAINS';
+}
+
+/** Whether a stored edge moves data. CONTAINS (a repository holds a branch) is structure, and a service in front of a workload is not flow either. */
+export function isFlowEdge(e: Pick<LineageEdge, 'source' | 'type'>): boolean {
+	const type = (e.type ?? '').toUpperCase();
+	if (type === 'RUNS') return !isWorkload(e.source);
+	return !isContainment(type) && !ACTS.has(type);
 }
 
 /** The assets one data-flow edge away from `mrn`. */
@@ -43,11 +78,31 @@ export function flowNeighbourIds(
 ): Set<string> {
 	const ids = new Set<string>();
 	for (const e of edges) {
-		if (!isFlowEdge(e.type) || e.source === e.target) continue;
+		if (!isFlowEdge(e) || e.source === e.target) continue;
 		if (e.source === mrn) ids.add(e.target);
 		else if (e.target === mrn) ids.add(e.source);
 	}
 	return ids;
+}
+
+/** The assets a key alone links to `mrn`: those it points to and those that point to it. The canvas draws keys beside the flow, but nothing flows along them. */
+export function keyNeighbourIds(
+	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],
+	mrn: string
+): { to: Set<string>; from: Set<string> } {
+	const isKey = (e: { type?: string }) => (e.type ?? '').toUpperCase() === 'FOREIGN_KEY';
+	const flows = flowNeighbourIds(
+		edges.filter((e) => !isKey(e)),
+		mrn
+	);
+	const to = new Set<string>();
+	const from = new Set<string>();
+	for (const e of edges) {
+		if (!isKey(e) || e.source === e.target) continue;
+		if (e.source === mrn && !flows.has(e.target)) to.add(e.target);
+		else if (e.target === mrn && !flows.has(e.source)) from.add(e.source);
+	}
+	return { to, from };
 }
 
 /** The distinct assets one data-flow edge away from `mrn`, as the Lineage tab counts them. */
@@ -58,6 +113,56 @@ export function flowNeighbourCount(
 	return flowNeighbourIds(edges, mrn).size;
 }
 
+/** The type a partition is shown as, so that it is told from a table of its own. */
+export const PARTITION = 'partition';
+
+/** The assets that are partitions of the table `mrn`. */
+export function partitionIds(data: LineageResponse | null, mrn: string): Set<string> {
+	if (!data?.nodes.find((n) => n.id === mrn)?.partitions) return new Set();
+	const tables = new Set(data.nodes.filter((n) => n.asset?.type === 'Table').map((n) => n.id));
+	return new Set(
+		data.edges
+			.filter((e) => e.source === mrn && isContainment(e.type) && tables.has(e.target))
+			.map((e) => e.target)
+	);
+}
+
+/** The table `mrn` is a partition of. */
+export function tableOfPartition(
+	data: LineageResponse | null,
+	mrn: string
+): LineageNode | undefined {
+	return data?.nodes.find((n) => partitionIds(data, n.id).has(mrn));
+}
+
+/** Which part of a partitioned table links `a` and `b`: one partition, or some of them. Nothing when it is the table or all of them. */
+export function partOfLink(
+	data: LineageResponse | null,
+	a: string,
+	b: string
+): LinkPart | undefined {
+	const edges = (data?.edges ?? []).filter(
+		(e) =>
+			isFlowEdge(e) && ((e.source === a && e.target === b) || (e.source === b && e.target === a))
+	);
+	const partition = edges[0]?.partition;
+	if (partition && edges.every((e) => e.partition === partition)) return { partition };
+	const of = Math.max(
+		0,
+		...(data?.nodes ?? [])
+			.filter((n) => n.id === a || n.id === b)
+			.map((n) => Math.max(n.partitions ?? 0, n.lowest_partitions ?? 0))
+	);
+	const count = Math.max(0, ...edges.map((e) => e.linked_partitions ?? 0));
+	return edges.every((e) => e.linked_partitions) && count > 0 && count < of
+		? {
+				count,
+				of,
+				mrns: edges.find((e) => e.linked_partitions === count)?.linked_partition_mrns ?? []
+			}
+		: undefined;
+}
+
 /** What `mrn` directly contains, counted by asset type, largest first. */
 export function containedByType(
 	data: LineageResponse | null,
@@ -65,19 +170,22 @@ export function containedByType(
 ): { type: string; count: number }[] {
 	const children = new Set(
 		(data?.edges ?? [])
-			.filter((e) => !isFlowEdge(e.type) && e.source === mrn && e.target !== mrn)
+			.filter((e) => isContainment(e.type) && e.source === mrn && e.target !== mrn)
 			.map((e) => e.target)
 	);
+	const partitions = partitionIds(data, mrn);
 	const counts = new Map<string, number>();
 	for (const n of data?.nodes ?? []) {
 		if (!children.has(n.id)) continue;
-		const type = (n.asset?.type || n.type || '').toLowerCase();
+		const type = partitions.has(n.id) ? PARTITION : (n.asset?.type || n.type || '').toLowerCase();
 		counts.set(type, (counts.get(type) ?? 0) + 1);
 	}
 	return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
 }
 
 function edgeOrigin(e: LineageEdge): LineageEdgeOrigin {
+	// The canvas has no origin for a link between sources. It hides what was observed when asked to, and these are facts
+	if (e.origin === 'linked') return 'declared';
 	if (e.origin) return e.origin;
 	return edgeKind(e.type) === 'AGENT_LOOKUP' ? 'observed' : 'declared';
 }
@@ -120,6 +228,65 @@ interface BuildOptions {
 	containedGroupName: (count: number, type: string) => string;
 	/** A job whose column edges are drawn so their columns can be traced, while the person has it selected. */
 	tracedJob?: string;
+}
+
+/**
+ * One declared relation for each pair of assets, since a second line beside the first would read as another path. The API sends the one that says most of what flows first. Column mappings of the others go on it when it has none.
+ */
+export function oneRelationPerPair(edges: LineageEdge[]): LineageEdge[] {
+	const first = new Map<string, LineageEdge>();
+	const columns = new Map<LineageEdge, LineageEdge['column_lineage']>();
+	const kept = edges.filter((e) => {
+		if (edgeOrigin(e) !== 'declared') return true;
+		const pair = `${e.source}\n${e.target}`;
+		const shown = first.get(pair);
+		if (!shown) first.set(pair, e);
+		if (!shown || (shown.type ?? '').toUpperCase() === (e.type ?? '').toUpperCase()) return true;
+		if (!columns.has(shown) && !shown.column_lineage?.length && e.column_lineage?.length)
+			columns.set(shown, e.column_lineage);
+		return false;
+	});
+	return kept.map((e) => (columns.has(e) ? { ...e, column_lineage: columns.get(e) } : e));
+}
+
+/** The stored links that the line `edge` stands for: every declared one between the two assets, or the observed one alone. */
+export function linksOfLine(edges: LineageEdge[], edge: LineageEdge): LineageEdge[] {
+	if (edgeOrigin(edge) !== 'declared') return [edge];
+	return edges.filter(
+		(e) => edgeOrigin(e) === 'declared' && e.source === edge.source && e.target === edge.target
+	);
+}
+
+/** How many runs observed the edges. A declared edge has a count too, which says nothing of that. */
+export function observedIn(edges: LineageEdge[]): number {
+	return edges
+		.filter((e) => edgeOrigin(e) === 'observed')
+		.reduce((sum, e) => sum + (e.observation_count ?? 0), 0);
+}
+
+export interface ColumnGroup {
+	key: string;
+	source: string;
+	target: string;
+	rows: { key: string; to: string; from: string; how: string }[];
+}
+
+/** The column mappings by the pair of assets they join, each once however many relations of the pair carry it. */
+export function columnsByPair(edges: LineageEdge[]): ColumnGroup[] {
+	const groups = new Map<string, ColumnGroup>();
+	for (const { source, target, column_lineage } of edges) {
+		if (!column_lineage?.length) continue;
+		const key = `${source}\n${target}`;
+		const group = groups.get(key) ?? { key, source, target, rows: [] };
+		groups.set(key, group);
+		for (const c of column_lineage) {
+			const from = (c.from_columns ?? []).join(', ');
+			const row = { to: c.to_column, from, how: c.transform ?? '' };
+			const rowKey = JSON.stringify(row);
+			if (!group.rows.some((r) => r.key === rowKey)) group.rows.push({ key: rowKey, ...row });
+		}
+	}
+	return [...groups.values()];
 }
 
 /**
@@ -227,12 +394,13 @@ export function buildGraph(
 ): LineageGraph {
 	const currentId = current.mrn || current.id;
 	const nodes = new Map<string, LineageGraphNode>();
+	const partitions = partitionIds(data, currentId);
 	for (const n of data?.nodes ?? []) {
 		nodes.set(n.id, {
 			id: n.id,
 			mrn: n.asset?.mrn || n.id,
 			name: n.asset?.name || mrnShortName(n.id) || n.id,
-			type: (n.asset?.type || n.type || '').toLowerCase(),
+			type: partitions.has(n.id) ? PARTITION : (n.asset?.type || n.type || '').toLowerCase(),
 			provider: providerOf(n.asset),
 			...(n.asset?.is_stub
 				? { state: 'stub' as const }
@@ -251,18 +419,20 @@ export function buildGraph(
 		});
 	}
 
-	let edges: LineageGraphEdge[] = withoutJobShortcuts(data?.edges ?? [], nodes, opts.tracedJob).map(
-		(e) => ({
-			source: e.source,
-			target: e.target,
-			kind: edgeKind(e.type),
-			origin: edgeOrigin(e),
-			...(e.observation_count ? { observations: e.observation_count } : {}),
-			...(e.last_seen_at ? { lastSeen: e.last_seen_at } : {}),
-			...(e.job_mrn ? { job: e.job_mrn } : {}),
-			...edgeColumns(e)
-		})
-	);
+	let edges: LineageGraphEdge[] = withoutJobShortcuts(
+		oneRelationPerPair(data?.edges ?? []),
+		nodes,
+		opts.tracedJob
+	).map((e) => ({
+		source: e.source,
+		target: e.target,
+		kind: isFlowEdge(e) && ACTS.has((e.type ?? '').toUpperCase()) ? 'FEEDS' : edgeKind(e.type),
+		origin: edgeOrigin(e),
+		...(e.observation_count ? { observations: e.observation_count } : {}),
+		...(e.last_seen_at ? { lastSeen: e.last_seen_at } : {}),
+		...(e.job_mrn ? { job: e.job_mrn } : {}),
+		...edgeColumns(e)
+	}));
 
 	if (opts.groupContained) {
 		edges = collapse(

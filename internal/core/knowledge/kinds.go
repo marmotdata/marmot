@@ -80,6 +80,7 @@ var lifecycle = []Status{
 	{Value: "retired", Label: "Retired", State: StateHistorical},
 }
 
+// A kind's Template is the headings a new write-up opens with. It is saved as the entry's own words, so it holds nothing that only helps to write them.
 var kinds = []Kind{
 	{
 		ID:            "policy",
@@ -95,7 +96,7 @@ var kinds = []Kind{
 			{Key: "approved_at", Label: "Approved on", Type: FieldDate},
 			{Key: "exceptions_contact", Label: "Exceptions", Type: FieldText, Placeholder: "finance@example.com", Help: "Who to ask for an exception."},
 		},
-		Template: "## What the policy says\n\nState the rule in one or two sentences.\n\n## What to do\n\n- \n\n## Why it exists\n",
+		Template: "## What the policy says\n\n## What to do\n\n## Why it exists\n",
 	},
 	{
 		ID:          "decision",
@@ -115,7 +116,7 @@ var kinds = []Kind{
 			{Key: "decided_at", Label: "Decided on", Type: FieldDate, RequiredWhen: []string{"accepted", "rejected"}, DefaultToday: true},
 			{Key: "deciders", Label: "Decided by", Type: FieldList, Help: "The people or roles who made the call."},
 		},
-		Template: "## Context\n\nThe problem and the constraints at the time.\n\n## Options considered\n\n- \n\n## Consequences\n\nWhat changes as a result, good and bad.\n",
+		Template: "## Context\n\n## Options considered\n\n## Consequences\n",
 	},
 	{
 		ID:            "runbook",
@@ -129,7 +130,7 @@ var kinds = []Kind{
 			{Key: "triggers", Label: "Use it when", Type: FieldList, Help: "Alert names or symptoms that call for this runbook, one per line."},
 			{Key: "escalation_contact", Label: "Escalate to", Type: FieldText, Placeholder: "#data-platform on-call", Help: "Who to contact when the steps do not work."},
 		},
-		Template: "## Before you start\n\n- \n\n## Steps\n\n1. \n\n## How to tell it worked\n\n## If it goes wrong\n",
+		Template: "## Before you start\n\n## Steps\n\n## How to tell it worked\n\n## If it goes wrong\n",
 	},
 	{
 		ID:          "incident",
@@ -167,7 +168,7 @@ var kinds = []Kind{
 				{Key: "url", Label: "Ticket", Type: FieldURL},
 			}},
 		},
-		Template: "## Summary\n\nWhat happened and who it affected, in two or three sentences.\n\n## Timeline\n\n- \n\n## Cause\n\n## What went well\n\n## What we'll change\n",
+		Template: "## Summary\n\n## Timeline\n\n## Cause\n\n## What went well\n\n## What we'll change\n",
 	},
 	{
 		ID:            "guide",
@@ -180,7 +181,7 @@ var kinds = []Kind{
 		Fields: []Field{
 			{Key: "audience", Label: "Written for", Type: FieldText, Placeholder: "New engineers", Help: "Who should read it. Leave it empty if it's for everyone."},
 		},
-		Template: "## Overview\n\nWhat this explains and when you'd need it.\n\n## How it works\n\n## Common questions\n",
+		Template: "## Overview\n\n## How it works\n\n## Common questions\n",
 	},
 	{
 		ID:            "reference",
@@ -222,7 +223,7 @@ var kinds = []Kind{
 				{Key: "label", Label: "Label", Type: FieldText, Placeholder: "#platform thread"},
 			}},
 		},
-		Template: "## Details\n\nAnything that qualifies it, such as where it doesn't hold.\n",
+		Template: "## Details\n",
 	},
 	{
 		ID:            "brand-voice",
@@ -242,7 +243,7 @@ var kinds = []Kind{
 				{Key: "text", Label: "Sample", Type: FieldLongText},
 			}},
 		},
-		Template: "## How we sound\n\nWhat each trait means in practice, and how the tone shifts by audience.\n",
+		Template: "## How we sound\n",
 	},
 	{
 		ID:            "writing-style",
@@ -272,7 +273,7 @@ var kinds = []Kind{
 				{Key: "note", Label: "Note", Type: FieldText},
 			}},
 		},
-		Template: "## Rules\n\n- Sentence case for headings\n\n## Examples\n\nBefore and after, for the rules that need showing.\n",
+		Template: "## Rules\n\n## Examples\n",
 	},
 	{
 		ID:            "design-system",
@@ -301,7 +302,7 @@ var kinds = []Kind{
 			{Key: "platforms", Label: "Platforms", Type: FieldList, Help: "Such as Web, iOS, Android, React or SwiftUI."},
 			{Key: "themes", Label: "Themes and modes", Type: FieldList, Help: "Such as Light, Dark or High contrast."},
 		},
-		Template: "## Principles\n\n- \n\n## Which components to use\n\nThe choices people get wrong, and which components are on their way out.\n",
+		Template: "## Principles\n\n## Which components to use\n",
 	},
 }
 

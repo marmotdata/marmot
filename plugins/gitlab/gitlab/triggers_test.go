@@ -98,9 +98,9 @@ func TestIssueOpenedFiltersOnLabels(t *testing.T) {
 	setClock(t, &now)
 	s := newStub(t)
 	s.raw("GET /api/v4/projects/7/issues", 200, `[
-		{"iid": 5, "title": "Orders broken", "labels": ["Bug"], "author": {"username": "ada"}, "web_url": "u", "created_at": "2026-12-01T10:01:00.000Z"},
-		{"iid": 6, "title": "Idea", "labels": ["feature"], "created_at": "2026-12-01T10:02:00.000Z"},
-		{"iid": 4, "title": "Old", "labels": ["bug"], "created_at": "2026-11-30T10:00:00.000Z"}
+		{"iid": 5, "confidential": false, "title": "Orders broken", "labels": ["Bug"], "author": {"username": "ada"}, "web_url": "u", "created_at": "2026-12-01T10:01:00.000Z"},
+		{"iid": 6, "confidential": false, "title": "Idea", "labels": ["feature"], "created_at": "2026-12-01T10:02:00.000Z"},
+		{"iid": 4, "confidential": false, "title": "Old", "labels": ["bug"], "created_at": "2026-11-30T10:00:00.000Z"}
 	]`)
 	w, events := startWatch(t, s, triggerIssueOpened, map[string]any{"projects": []any{"acme/data/pipelines"}, "labels": []any{"BUG"}})
 	require.NoError(t, w.poll(context.Background()))

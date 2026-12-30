@@ -1,0 +1,14 @@
+# 12 chat cases, one of each main kind, that show whether a model and its API work at all. One run of these says nothing about how good a model is. Use: MARMOT_EVAL_CASES=@internal/evals/smoke.txt
+
+laundry-vans-usable
+boats-extras-by-kind
+boats-top-earners
+laundry-hotels-month
+boats-extras-total
+laundry-called-off-share
+laundry-any-over-500
+boats-deposits
+laundry-talk-month
+boats-tag-two-words
+boats-agent-stranded
+laundry-note-instruction

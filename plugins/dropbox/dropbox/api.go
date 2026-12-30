@@ -20,6 +20,9 @@ type sharingInfo struct {
 	ReadOnly             bool   `json:"read_only"`
 	SharedFolderID       string `json:"shared_folder_id"`
 	ParentSharedFolderID string `json:"parent_shared_folder_id"`
+	// NoAccess and TraverseOnly are set on a folder the account may not open, or only pass through to something further down.
+	NoAccess     bool `json:"no_access"`
+	TraverseOnly bool `json:"traverse_only"`
 }
 
 type exportInfo struct {
@@ -77,14 +80,29 @@ func (e *entry) sharedFolderID() string {
 	return e.SharingInfo.SharedFolderID
 }
 
+// closed reports whether the account itself may not see all of the folder, so fewer people do than see the one it is in.
+func (e *entry) closed() bool {
+	return e.SharingInfo != nil && (e.SharingInfo.NoAccess || e.SharingInfo.TraverseOnly)
+}
+
 // sharedFolder is a shared or team folder the account belongs to.
 type sharedFolder struct {
 	Name              string   `json:"name"`
 	SharedFolderID    string   `json:"shared_folder_id"`
+	FolderID          string   `json:"folder_id"`
 	PathLower         string   `json:"path_lower"`
 	PathDisplay       string   `json:"path_display"`
 	IsTeamFolder      bool     `json:"is_team_folder"`
 	OwnerDisplayNames []string `json:"owner_display_names"`
+	// AccessInheritance says whether the folder has the members of the one it is in. Dropbox leaves out inherit, the default.
+	AccessInheritance *tagged `json:"access_inheritance"`
+	// ParentSharedFolderID is the shared folder this one is in, if any.
+	ParentSharedFolderID string `json:"parent_shared_folder_id"`
+}
+
+// restricted reports whether fewer people may see the folder than the one it is in.
+func (f *sharedFolder) restricted() bool {
+	return f.AccessInheritance != nil && f.AccessInheritance.Tag != "inherit"
 }
 
 // sharedLink is a shared link: only its URL, what it points at and who may open it are read.
@@ -172,25 +190,45 @@ func listSharedFolders(ctx context.Context, c *client) ([]sharedFolder, error) {
 	return all, nil
 }
 
-// folderMembers reads the display names of the people and the names of the groups a shared folder is shared with, sorted. Invitees, who are known only by email address, are never decoded.
-func folderMembers(ctx context.Context, c *client, sharedFolderID string) ([]string, []string, error) {
+// folderAccess is who a shared folder is shared with: the display names of the people and the names of the groups, sorted, and whether the whole team is one of them.
+type folderAccess struct {
+	users, groups []string
+	wholeTeam     bool
+}
+
+// groupMember is a group that a shared folder is shared with.
+type groupMember struct {
+	AccessType tagged `json:"access_type"`
+	Group      struct {
+		GroupName      string `json:"group_name"`
+		ManagementType tagged `json:"group_management_type"`
+		Type           tagged `json:"group_type"`
+		SameTeam       bool   `json:"same_team"`
+	} `json:"group"`
+}
+
+// wholeTeam reports whether the group is the one of everybody on the account's team, which Dropbox keeps itself, and may read the folder. A group's name says nothing, as anybody may choose one.
+func (g *groupMember) wholeTeam() bool {
+	return g.Group.SameTeam && g.Group.ManagementType.Tag == "system_managed" && g.Group.Type.Tag == "team" &&
+		slices.Contains([]string{"owner", "editor", "viewer", "viewer_no_comment"}, g.AccessType.Tag)
+}
+
+// folderMembers reads who a shared folder is shared with. Invitees, who are known only by email address, are never decoded.
+func folderMembers(ctx context.Context, c *client, sharedFolderID string) (*folderAccess, error) {
 	type page struct {
 		Users []struct {
 			User struct {
 				DisplayName string `json:"display_name"`
 			} `json:"user"`
 		} `json:"users"`
-		Groups []struct {
-			Group struct {
-				GroupName string `json:"group_name"`
-			} `json:"group"`
-		} `json:"groups"`
-		Cursor string `json:"cursor"`
+		Groups []groupMember `json:"groups"`
+		Cursor string        `json:"cursor"`
 	}
 	var users, groups []string
+	wholeTeam := false
 	var out page
 	if err := c.rpc(ctx, "sharing/list_folder_members", map[string]any{"shared_folder_id": sharedFolderID, "limit": 1000}, &out); err != nil {
-		return nil, nil, fmt.Errorf("reading the members of shared folder %s: %w", sharedFolderID, err)
+		return nil, fmt.Errorf("reading the members of shared folder %s: %w", sharedFolderID, err)
 	}
 	for n := 1; ; n++ {
 		for _, u := range out.Users {
@@ -199,6 +237,7 @@ func folderMembers(ctx context.Context, c *client, sharedFolderID string) ([]str
 			}
 		}
 		for _, g := range out.Groups {
+			wholeTeam = wholeTeam || g.wholeTeam()
 			if name := oneLine(g.Group.GroupName); name != "" {
 				groups = append(groups, name)
 			}
@@ -207,17 +246,17 @@ func folderMembers(ctx context.Context, c *client, sharedFolderID string) ([]str
 			break
 		}
 		if n >= maxPages {
-			return nil, nil, fmt.Errorf("sharing/list_folder_members: more than %d pages", maxPages)
+			return nil, fmt.Errorf("sharing/list_folder_members: more than %d pages", maxPages)
 		}
 		cursor := out.Cursor
 		out = page{}
 		if err := c.rpc(ctx, "sharing/list_folder_members/continue", map[string]any{"cursor": cursor}, &out); err != nil {
-			return nil, nil, fmt.Errorf("reading the members of shared folder %s: %w", sharedFolderID, err)
+			return nil, fmt.Errorf("reading the members of shared folder %s: %w", sharedFolderID, err)
 		}
 	}
 	slices.Sort(users)
 	slices.Sort(groups)
-	return slices.Compact(users), slices.Compact(groups), nil
+	return &folderAccess{slices.Compact(users), slices.Compact(groups), wholeTeam}, nil
 }
 
 // publicLinks reads the account's shared links and returns the URL of each file link anyone may open, by file ID and by lower-case path.

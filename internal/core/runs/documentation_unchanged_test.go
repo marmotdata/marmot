@@ -19,7 +19,7 @@ func processDocs(t *testing.T, service Service, pipeline string, assets []Create
 	run, err := service.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 
-	response, err := service.ProcessEntities(ctx, run.RunID, assets, nil, docs, nil, nil, pipeline, "postgresql")
+	response, err := service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, nil, docs, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 
 	require.NoError(t, service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
@@ -47,6 +47,7 @@ func responseDocumentationStatuses(response *ProcessAssetsResponse) map[string]i
 }
 
 func TestProcessEntities_ReportsUnchangedDocumentationAsUnchanged(t *testing.T) {
+	t.Parallel()
 	// Running a pipeline twice over documentation that has not changed must not report it as changed, just as it does not report unchanged assets or edges as changed.
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
@@ -71,6 +72,7 @@ func TestProcessEntities_ReportsUnchangedDocumentationAsUnchanged(t *testing.T) 
 }
 
 func TestProcessEntities_ReportsChangedDocumentationAsUpdated(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 
@@ -94,6 +96,7 @@ func TestProcessEntities_ReportsChangedDocumentationAsUpdated(t *testing.T) {
 }
 
 func TestProcessEntities_ReportsDocumentationUpdatedOnceAfterUpgrade(t *testing.T) {
+	t.Parallel()
 	// Checkpoints written before documentation was hashed held field names, so the first run after the upgrade reads each document as updated and the next as unchanged.
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()

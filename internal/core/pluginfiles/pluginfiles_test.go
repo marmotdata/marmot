@@ -129,6 +129,9 @@ func TestExfiltrationAttemptsAreRefused(t *testing.T) {
 		"file url":                 {narrow, "file://" + outside},
 		"git prefix":               {narrow, "git::" + outside},
 		"relative":                 {narrow, "../../../../../../etc/passwd"},
+		"out of a repository":      {p, "git::https://example.com/repo.git//../../../etc/passwd?ref=main"},
+		"last segment climbs":      {p, "git::https://example.com/repo.git//..?ref=main"},
+		"out of a bucket":          {p, "s3://bucket/../../../../etc/passwd"},
 		"missing file outside":     {narrow, filepath.Join(dir, "nope", "token")},
 	}
 	for name, tc := range cases {
@@ -184,4 +187,56 @@ func TestIsFileField(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, IsFileField(tc.field), tc.field.Name)
 	}
+}
+
+func TestTheServersSecretFilesAreNeverAllowed(t *testing.T) {
+	dir := t.TempDir()
+	key := write(t, filepath.Join(dir, "encryption.key"))
+	cert := write(t, filepath.Join(dir, "certs", "ca.pem"))
+	link := filepath.Join(dir, "certs", "link")
+	require.NoError(t, os.Symlink(key, link))
+	password := write(t, filepath.Join(dir, "database", "password"))
+	p := Policy{Allowed: []string{dir}, Denied: []string{key, password}}
+	for _, path := range []string{key, link, dir, password, filepath.Dir(password)} {
+		require.ErrorIs(t, p.CheckPath(path), ErrNotAllowed, path)
+	}
+	require.NoError(t, p.CheckPath(cert))
+	require.NoError(t, p.CheckPath(filepath.Dir(cert)))
+}
+
+// The system follows a link before the .. after it, so the file opened is not the one the cleaned path names.
+func TestDotDotAfterALinkIsRefused(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	varDir := filepath.Join(root, "var")
+	key := write(t, filepath.Join(varDir, "lib", "encryption.key"))
+	cert := write(t, filepath.Join(varDir, "certs", "ca.pem"))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "run"), 0o750))
+	require.NoError(t, os.Symlink("../run", filepath.Join(varDir, "run")))
+	p := Policy{Allowed: []string{varDir}, Denied: []string{key}}
+
+	value := varDir + "/run/../var/lib/encryption.key"
+	_, err = os.ReadFile(value) //nolint:gosec // G304: this test's own file
+	require.NoError(t, err, "the value names the secret file")
+	require.ErrorIs(t, p.CheckPath(value), ErrNotAllowed)
+	require.ErrorIs(t, p.CheckPath("file://"+value), ErrNotAllowed)
+	t.Setenv("HOME", varDir)
+	require.ErrorIs(t, p.CheckPath("~/run/../var/lib/encryption.key"), ErrNotAllowed)
+	require.NoError(t, p.CheckPath("~/certs/ca.pem"))
+	require.NoError(t, p.CheckPath(varDir+"/lib/../certs/ca.pem"), "a .. that leads where it says is no fault")
+	require.NoError(t, p.CheckPath(cert))
+}
+
+func TestAGitSourcePathStaysInTheRepository(t *testing.T) {
+	meta := pluginsdk.Meta{ConfigSpec: []pluginsdk.ConfigField{{Name: "git_source", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "path", Type: pluginsdk.FieldTypeString}}}}}
+	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/../../../etc"}})))
+	assert.Equal(t, []string{"git_source.path"}, refusedFields(t, Policy{}.CheckConfig(meta, map[string]any{"Git_Source": map[string]any{"PATH": "../.."}})))
+	require.NoError(t, Policy{}.CheckConfig(meta, map[string]any{"git_source": map[string]any{"path": "docs/v1..v2"}}))
+}
+
+func TestSettingNamesMatchInAnyLetterCase(t *testing.T) {
+	for _, key := range []string{"ca_cert", "CA_CERT", "Ca_Cert"} {
+		assert.Equal(t, []string{"ca_cert"}, refusedFields(t, Policy{}.CheckConfig(grafanaMeta, map[string]any{key: "/srv/secret"})), key)
+	}
+	assert.Equal(t, []string{"tls.ca_cert_path"}, refusedFields(t, Policy{}.CheckConfig(grafanaMeta, map[string]any{"TLS": map[string]any{"CA_Cert_Path": "/srv/secret"}})))
 }

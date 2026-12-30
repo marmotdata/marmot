@@ -32,7 +32,7 @@ func hostilePlugin(t *testing.T) Binary {
 		t.Skipf("no sandbox on this machine: %s", status.Reason)
 	}
 	hostileOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "marmot-hostile")
+		dir, err := fixtureDir("marmot-hostile")
 		if err != nil {
 			hostileErr = err
 			return

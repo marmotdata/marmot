@@ -19,7 +19,7 @@ import (
 // swagger:model BatchCreateRequest
 type BatchCreateRequest struct {
 
-	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.
+	// Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with remove_all.
 	Assets []*RunCreateAssetRequest `json:"assets"`
 
 	// config
@@ -34,9 +34,21 @@ type BatchCreateRequest struct {
 	// lineage
 	Lineage []*CreateLineageRequest `json:"lineage"`
 
+	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
+	NotRead []*NotRead `json:"not_read"`
+
 	// pipeline name
 	// Required: true
 	PipelineName *string `json:"pipeline_name"`
+
+	// ReachedAt are the addresses the run reached its source at, which show where the source runs.
+	ReachedAt []*PluginsdkIdentifier `json:"reached_at"`
+
+	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.
+	ReadInFull bool `json:"read_in_full,omitempty"`
+
+	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.
+	RemoveAll bool `json:"remove_all,omitempty"`
 
 	// run history
 	RunHistory []*CreateRunHistoryRequest `json:"run_history"`
@@ -76,7 +88,15 @@ func (m *BatchCreateRequest) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateNotRead(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validatePipelineName(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReachedAt(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -226,10 +246,70 @@ func (m *BatchCreateRequest) validateLineage(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *BatchCreateRequest) validateNotRead(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.NotRead) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.NotRead); i++ {
+		if m.NotRead[i] == nil {
+			return validate.Required("not_read"+"."+strconv.Itoa(i), "body", m.NotRead[i])
+		}
+
+		if m.NotRead[i] != nil {
+			if err := m.NotRead[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *BatchCreateRequest) validatePipelineName(formats strfmt.Registry) error {
 
 	if err := validate.Required("pipeline_name", "body", m.PipelineName); err != nil {
 		return err
+	}
+
+	return nil
+}
+
+func (m *BatchCreateRequest) validateReachedAt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.ReachedAt) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.ReachedAt); i++ {
+		if m.ReachedAt[i] == nil {
+			return validate.Required("reached_at"+"."+strconv.Itoa(i), "body", m.ReachedAt[i])
+		}
+
+		if m.ReachedAt[i] != nil {
+			if err := m.ReachedAt[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -363,6 +443,14 @@ func (m *BatchCreateRequest) ContextValidate(ctx context.Context, formats strfmt
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateNotRead(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReachedAt(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRunHistory(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -486,6 +574,64 @@ func (m *BatchCreateRequest) contextValidateLineage(ctx context.Context, formats
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("lineage" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *BatchCreateRequest) contextValidateNotRead(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.NotRead); i++ {
+
+		if m.NotRead[i] != nil {
+
+			if typeutils.IsZero(m.NotRead[i]) { // not required
+				continue
+			}
+
+			if err := m.NotRead[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *BatchCreateRequest) contextValidateReachedAt(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.ReachedAt); i++ {
+
+		if m.ReachedAt[i] != nil {
+
+			if typeutils.IsZero(m.ReachedAt[i]) { // not required
+				continue
+			}
+
+			if err := m.ReachedAt[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("reached_at" + "." + strconv.Itoa(i))
 				}
 
 				return err

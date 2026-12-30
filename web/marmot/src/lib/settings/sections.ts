@@ -11,8 +11,12 @@ export type SettingsHref =
 	| '/settings/service-accounts'
 	| '/settings/roles'
 	| '/settings/authentication'
+	| '/settings/pages'
 	| '/settings/plugins'
 	| '/settings/integrations'
+	| '/settings/models'
+	| '/settings/chat'
+	| '/settings/alert-sources'
 	| '/settings/system';
 
 export interface SettingsItem {
@@ -22,6 +26,8 @@ export interface SettingsItem {
 	description: () => string;
 	/** One short line for the Overview list. */
 	summary: () => string;
+	/** What the line for someone who may not use it calls it, when the label would mislead there. */
+	noun?: () => string;
 	/** Words people search for that the label does not say, such as SSO for Sign-in. */
 	keywords: () => string;
 	icon: string;
@@ -95,6 +101,17 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.settings_authentication_keywords,
 				icon: 'material-symbols:shield-outline',
 				anyOf: ['sso:manage']
+			},
+			{
+				id: 'pages',
+				href: '/settings/pages',
+				label: m.settings_pages,
+				description: m.settings_pages_description,
+				summary: m.settings_pages_summary,
+				noun: m.settings_pages_noun,
+				keywords: m.settings_pages_keywords,
+				icon: 'material-symbols:dashboard-outline',
+				anyOf: ['users:manage']
 			}
 		]
 	},
@@ -121,6 +138,36 @@ export const settingsGroups: SettingsGroup[] = [
 				keywords: m.settings_integrations_keywords,
 				icon: 'material-symbols:link',
 				anyOf: ['ingestion:view', 'ingestion:manage']
+			},
+			{
+				id: 'models',
+				href: '/settings/models',
+				label: m.settings_models,
+				description: m.settings_models_description,
+				summary: m.settings_models_summary,
+				keywords: m.settings_models_keywords,
+				icon: 'material-symbols:psychology-outline',
+				anyOf: ['models:view', 'models:manage']
+			},
+			{
+				id: 'chat',
+				href: '/settings/chat',
+				label: m.settings_chat,
+				description: m.settings_chat_description,
+				summary: m.settings_chat_summary,
+				keywords: m.settings_chat_keywords,
+				icon: 'material-symbols:chat-outline',
+				anyOf: ['chat:manage']
+			},
+			{
+				id: 'alert-sources',
+				href: '/settings/alert-sources',
+				label: m.settings_alert_sources_label,
+				description: m.settings_alert_sources_description,
+				summary: m.settings_alert_sources_summary,
+				keywords: m.settings_alert_sources_keywords,
+				icon: 'material-symbols:notifications-outline',
+				anyOf: []
 			},
 			{
 				id: 'system',
@@ -156,6 +203,7 @@ export function canSee(access: MyAccess, item: SettingsItem): boolean {
 
 /** A section's name as it reads mid-sentence, for the line that says the caller may not use it. */
 export function sectionNoun(item: SettingsItem): string {
+	if (item.noun) return item.noun();
 	const label = item.label();
 	return label.charAt(0).toLocaleLowerCase() + label.slice(1);
 }

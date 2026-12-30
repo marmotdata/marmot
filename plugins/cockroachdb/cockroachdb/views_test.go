@@ -1,192 +1,93 @@
 package cockroachdb
 
 import (
+	"context"
+	"os"
+	"strconv"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The definition CockroachDB stores for the customer_totals view in the e2e
-// fixture: every name fully qualified, aliases introduced with AS.
-const customerTotalsDefinition = "SELECT c.id, c.name, sum(o.total) AS total FROM shop.public.orders AS o JOIN shop.public.customers AS c ON c.id = o.customer_id GROUP BY c.id, c.name"
-
-func TestViewReferences_ReadsEveryFullyQualifiedNameInAJoin(t *testing.T) {
-	refs := viewReferences(customerTotalsDefinition)
-
-	assert.Equal(t, [][]string{
-		{"shop", "public", "orders"},
-		{"shop", "public", "customers"},
-	}, refs)
-}
-
-func TestViewReferences_ReadsABareName(t *testing.T) {
-	assert.Equal(t, [][]string{{"orders"}}, viewReferences("SELECT id FROM orders"))
-}
-
-func TestViewReferences_ReadsASchemaQualifiedName(t *testing.T) {
-	assert.Equal(t, [][]string{{"sales", "regions"}}, viewReferences("SELECT code FROM sales.regions WHERE code = 'eu'"))
-}
-
-func TestViewReferences_FollowsACommaSeparatedFromList(t *testing.T) {
-	refs := viewReferences("SELECT * FROM shop.public.orders o, shop.public.customers AS c, sales.regions WHERE o.customer_id = c.id")
-
-	assert.Equal(t, [][]string{
-		{"shop", "public", "orders"},
-		{"shop", "public", "customers"},
-		{"sales", "regions"},
-	}, refs)
-}
-
-func TestViewReferences_HandlesJoinsWithoutAliases(t *testing.T) {
-	refs := viewReferences("SELECT * FROM shop.public.orders LEFT JOIN shop.public.customers ON customers.id = orders.customer_id")
-
-	assert.Equal(t, [][]string{
-		{"shop", "public", "orders"},
-		{"shop", "public", "customers"},
-	}, refs)
-}
-
-func TestViewReferences_SkipsSubqueries(t *testing.T) {
-	refs := viewReferences("SELECT * FROM (SELECT id FROM shop.public.orders) AS sub JOIN shop.public.customers AS c ON c.id = sub.id")
-
-	// The inner FROM is still scanned, the parenthesised subquery itself
-	// is not a name.
-	assert.Equal(t, [][]string{
-		{"shop", "public", "orders"},
-		{"shop", "public", "customers"},
-	}, refs)
-}
-
-func TestViewReferences_SkipsFunctionCalls(t *testing.T) {
-	refs := viewReferences("SELECT * FROM generate_series(1, 10) AS g JOIN shop.public.orders AS o ON o.id = g")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, refs)
-}
-
-func TestViewReferences_SkipsLateralSubqueries(t *testing.T) {
-	refs := viewReferences("SELECT * FROM shop.public.orders AS o, LATERAL (SELECT 1) AS x")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, refs)
-}
-
-func TestViewReferences_KeepsCaseOfQuotedIdentifiers(t *testing.T) {
-	refs := viewReferences(`SELECT * FROM shop."Sales"."Regions"`)
-
-	assert.Equal(t, [][]string{{"shop", "Sales", "Regions"}}, refs)
-}
-
-func TestViewReferences_UnescapesDoubledQuotes(t *testing.T) {
-	refs := viewReferences(`SELECT * FROM "odd""name"`)
-
-	assert.Equal(t, [][]string{{`odd"name`}}, refs)
-}
-
-func TestViewReferences_LowercasesUnquotedNames(t *testing.T) {
-	// CockroachDB folds unquoted identifiers to lowercase, so the catalog
-	// key for Orders is orders.
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, viewReferences("SELECT * FROM Shop.Public.Orders"))
-}
-
-func TestViewReferences_IgnoresKeywordsInsideStringLiterals(t *testing.T) {
-	refs := viewReferences("SELECT * FROM shop.public.orders WHERE note = 'from nowhere join x'")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, refs)
-}
-
-func TestViewReferences_IgnoresComments(t *testing.T) {
-	refs := viewReferences("SELECT * -- from shop.public.customers\nFROM shop.public.orders /* join sales.regions */")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, refs)
-}
-
-func TestViewReferences_DedupesRepeatedNames(t *testing.T) {
-	refs := viewReferences("SELECT * FROM shop.public.orders AS a JOIN shop.public.orders AS b ON a.id = b.id")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}}, refs)
-}
-
-func TestViewReferences_ReportsCTENamesForTheResolverToDrop(t *testing.T) {
-	refs := viewReferences("WITH recent AS (SELECT * FROM shop.public.orders) SELECT * FROM recent")
-
-	assert.Equal(t, [][]string{{"shop", "public", "orders"}, {"recent"}}, refs)
-}
-
-func TestViewReferences_SurvivesTypeAnnotations(t *testing.T) {
-	// CockroachDB writes casts as value:::TYPE in stored definitions.
-	refs := viewReferences("SELECT id FROM shop.public.customers WHERE created_at > (now():::TIMESTAMPTZ - '1 day':::INTERVAL)")
-
-	assert.Equal(t, [][]string{{"shop", "public", "customers"}}, refs)
-}
-
-func TestViewReferences_EmptyDefinitionHasNoReferences(t *testing.T) {
-	assert.Empty(t, viewReferences(""))
-}
-
-func TestViewReferences_TrailingFromIsNotAName(t *testing.T) {
-	assert.Empty(t, viewReferences("SELECT 1 FROM"))
-}
-
-func knownRelations() map[string]relation {
-	return map[string]relation{
-		"public.orders":  {Schema: "public", Name: "orders", Kind: relkindTable},
-		"sales.regions":  {Schema: "sales", Name: "regions", Kind: relkindTable},
-		"sales.orders":   {Schema: "sales", Name: "orders", Kind: relkindTable},
-		"public.regions": {Schema: "public", Name: "regions", Kind: relkindView},
+// Equal names in several schemas and CTEs named like a table must not lead a view to a table that CockroachDB didn't record.
+func TestViewsReadWhatCockroachDBRecorded(t *testing.T) {
+	host := os.Getenv("MARMOT_TEST_COCKROACHDB_HOST")
+	if host == "" {
+		t.Skip("set MARMOT_TEST_COCKROACHDB_HOST (and MARMOT_TEST_COCKROACHDB_PORT) to read a real CockroachDB")
 	}
-}
+	port := 26257
+	if raw := os.Getenv("MARMOT_TEST_COCKROACHDB_PORT"); raw != "" {
+		var err error
+		port, err = strconv.Atoi(raw)
+		require.NoError(t, err)
+	}
+	const database = "marmot_test_view_reads"
+	ctx := context.Background()
+	s := &Source{}
+	_, err := s.Validate(pluginsdk.RawConfig{"host": host, "port": port, "user": "root"})
+	require.NoError(t, err)
+	server, err := s.connect(ctx, "defaultdb")
+	require.NoError(t, err)
+	defer func() { _ = server.Close(ctx) }()
+	drop := "DROP DATABASE IF EXISTS " + database + " CASCADE"
+	for _, statement := range []string{drop, "CREATE DATABASE " + database} {
+		_, err := server.Exec(ctx, statement)
+		require.NoError(t, err)
+	}
+	defer func() { _, _ = server.Exec(ctx, drop) }()
+	conn, err := s.connect(ctx, database)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(ctx) }()
+	for _, statement := range []string{
+		`CREATE SCHEMA a`,
+		`CREATE SCHEMA b`,
+		`CREATE TYPE public.mood AS ENUM ('ok', 'bad')`,
+		`CREATE TABLE public.orders (id INT PRIMARY KEY, customer_id INT, total DECIMAL, mood public.mood, note STRING)`,
+		`CREATE TABLE a.orders (id INT PRIMARY KEY, customer_id INT, total DECIMAL, a_only STRING)`,
+		`CREATE TABLE a.customers (id INT PRIMARY KEY, name STRING)`,
+		`CREATE TABLE b.customers (id INT PRIMARY KEY, name STRING)`,
+		`CREATE VIEW a.v_public AS SELECT id, total FROM public.orders`,
+		`CREATE VIEW a.v_own AS SELECT id, a_only FROM a.orders`,
+		`CREATE VIEW a.v_cte AS WITH orders AS (SELECT id, total FROM public.orders) SELECT total + 1 AS t FROM orders`,
+		`CREATE VIEW a.v_cte_customers AS WITH customers AS (SELECT customer_id FROM public.orders) SELECT customer_id FROM customers`,
+		`CREATE VIEW a.v_enum AS SELECT m FROM (SELECT coalesce(mood, 'ok') AS m FROM public.orders) x`,
+		`CREATE VIEW a.v_case AS SELECT m FROM (SELECT CASE WHEN note = 'x' THEN total ELSE 0 END AS m FROM public.orders) x`,
+		`CREATE VIEW b.v_exists AS SELECT id FROM a.orders o WHERE EXISTS (SELECT 1 FROM b.customers c WHERE c.id = o.id)`,
+		`CREATE VIEW b.v_view AS SELECT total FROM a.v_public`,
+		`CREATE MATERIALIZED VIEW b.kept AS SELECT total FROM b.v_view`,
+	} {
+		_, err := conn.Exec(ctx, statement)
+		require.NoError(t, err, statement)
+	}
 
-func TestResolveReference_ThreePartNameInThisDatabase(t *testing.T) {
-	r, ok := resolveReference([]string{"shop", "sales", "regions"}, "shop", "public", knownRelations())
-
-	require.True(t, ok)
-	assert.Equal(t, "sales.regions", r.key())
-}
-
-func TestResolveReference_ThreePartNameInAnotherDatabaseIsNotFound(t *testing.T) {
-	// A view cannot read across databases in CockroachDB, and even if the
-	// name matched, the relation lives in another discovery pass.
-	_, ok := resolveReference([]string{"analytics", "public", "orders"}, "shop", "public", knownRelations())
-
-	assert.False(t, ok)
-}
-
-func TestResolveReference_TwoPartNameIsSchemaAndTable(t *testing.T) {
-	r, ok := resolveReference([]string{"sales", "orders"}, "shop", "public", knownRelations())
-
-	require.True(t, ok)
-	assert.Equal(t, "sales.orders", r.key())
-}
-
-func TestResolveReference_TwoPartNameFallsBackToDatabaseAndPublicTable(t *testing.T) {
-	r, ok := resolveReference([]string{"shop", "orders"}, "shop", "sales", knownRelations())
-
-	require.True(t, ok)
-	assert.Equal(t, "public.orders", r.key())
-}
-
-func TestResolveReference_BareNamePrefersTheViewsOwnSchema(t *testing.T) {
-	r, ok := resolveReference([]string{"orders"}, "shop", "sales", knownRelations())
-
-	require.True(t, ok)
-	assert.Equal(t, "sales.orders", r.key())
-}
-
-func TestResolveReference_BareNameFallsBackToPublic(t *testing.T) {
-	r, ok := resolveReference([]string{"orders"}, "shop", "reporting", knownRelations())
-
-	require.True(t, ok)
-	assert.Equal(t, "public.orders", r.key())
-}
-
-func TestResolveReference_UnknownNameIsNotFound(t *testing.T) {
-	_, ok := resolveReference([]string{"nowhere"}, "shop", "public", knownRelations())
-
-	assert.False(t, ok)
-}
-
-func TestResolveReference_TooManyPartsIsNotFound(t *testing.T) {
-	_, ok := resolveReference([]string{"a", "b", "c", "d"}, "shop", "public", knownRelations())
-
-	assert.False(t, ok)
+	found, err := s.discoverDatabase(ctx, database)
+	require.NoError(t, err)
+	mrn := func(kind, schema, name string) string { return assetMRN(s.config, kind, database, schema, name) }
+	orders, aOrders := mrn("Table", "public", "orders"), mrn("Table", "a", "orders")
+	want := map[string]map[string][]pluginsdk.ColumnEdge{
+		mrn("View", "a", "v_public"):        {orders: {{FromColumns: []string{"id"}, ToColumn: "id", Confidence: 1}, {FromColumns: []string{"total"}, ToColumn: "total", Confidence: 1}}},
+		mrn("View", "a", "v_own"):           {aOrders: {{FromColumns: []string{"id"}, ToColumn: "id", Confidence: 1}, {FromColumns: []string{"a_only"}, ToColumn: "a_only", Confidence: 1}}},
+		mrn("View", "a", "v_cte"):           {orders: {{FromColumns: []string{"total"}, ToColumn: "t", Transform: "expression", Confidence: 1}}},
+		mrn("View", "a", "v_cte_customers"): {orders: {{FromColumns: []string{"customer_id"}, ToColumn: "customer_id", Confidence: 1}}},
+		mrn("View", "a", "v_enum"):          {orders: {{FromColumns: []string{"mood"}, ToColumn: "m", Transform: "expression", Confidence: 1}}},
+		mrn("View", "a", "v_case"):          {orders: {{FromColumns: []string{"note", "total"}, ToColumn: "m", Transform: "expression", Confidence: 1}}},
+		mrn("View", "b", "v_exists"):        {aOrders: {{FromColumns: []string{"id"}, ToColumn: "id", Confidence: 1}}, mrn("Table", "b", "customers"): nil},
+		mrn("View", "b", "v_view"):          {mrn("View", "a", "v_public"): {{FromColumns: []string{"total"}, ToColumn: "total", Confidence: 1}}},
+	}
+	got := map[string]map[string][]pluginsdk.ColumnEdge{}
+	for _, e := range found.lineage {
+		if e.Type != "VIEW_OF" {
+			continue
+		}
+		if got[e.Target] == nil {
+			got[e.Target] = map[string][]pluginsdk.ColumnEdge{}
+		}
+		got[e.Target][e.Source] = e.ColumnLineage
+	}
+	for view, reads := range want {
+		assert.Equal(t, reads, got[view], view)
+	}
+	assert.Len(t, got, len(want)+1, "and the materialized view")
 }

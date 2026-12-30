@@ -21,6 +21,8 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.asset_source import AssetSource
+from marmot.generated.models.pluginsdk_identifier import PluginsdkIdentifier
+from marmot.generated.models.pluginsdk_pointer import PluginsdkPointer
 
 
 class RunCreateAssetRequest(BaseModel):
@@ -28,6 +30,10 @@ class RunCreateAssetRequest(BaseModel):
     RunCreateAssetRequest
     """
 
+    answers_to: list[PluginsdkIdentifier] | None = Field(
+        default=None,
+        description="AnswersTo is what the asset is reached or named by, up to 200. Where exactly one asset answers to what another points at, Marmot links them. Only what whoever started the run sends is kept.",
+    )
     attach_only: StrictBool | None = Field(
         default=None,
         description="AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.",
@@ -40,6 +46,10 @@ class RunCreateAssetRequest(BaseModel):
         description="MRN is the plugin's own MRN for the asset. Without it the server builds one from type, provider and name, which cannot tell apart two tables of the same name in different schemas.",
     )
     name: StrictStr | None = None
+    points_at: list[PluginsdkPointer] | None = Field(
+        default=None,
+        description="PointsAt is what the asset names that another asset may answer to, up to 200.",
+    )
     previous_mrns: list[StrictStr] | None = Field(
         default=None,
         description="PreviousMRNs are MRNs earlier versions of the plugin gave the asset.",
@@ -53,12 +63,14 @@ class RunCreateAssetRequest(BaseModel):
     )
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "answers_to",
         "attach_only",
         "description",
         "external_links",
         "metadata",
         "mrn",
         "name",
+        "points_at",
         "previous_mrns",
         "providers",
         "schema",
@@ -105,6 +117,18 @@ class RunCreateAssetRequest(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in answers_to (list)
+        _items = []
+        if self.answers_to:
+            for _item_answers_to in self.answers_to:
+                _items.append(_item_answers_to.to_dict() if _item_answers_to is not None else None)
+            _dict["answers_to"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in points_at (list)
+        _items = []
+        if self.points_at:
+            for _item_points_at in self.points_at:
+                _items.append(_item_points_at.to_dict() if _item_points_at is not None else None)
+            _dict["points_at"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in sources (list)
         _items = []
         if self.sources:
@@ -124,12 +148,18 @@ class RunCreateAssetRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "answers_to": [PluginsdkIdentifier.from_dict(_item) for _item in obj["answers_to"]]
+                if obj.get("answers_to") is not None
+                else None,
                 "attach_only": obj.get("attach_only"),
                 "description": obj.get("description"),
                 "external_links": obj.get("external_links"),
                 "metadata": obj.get("metadata"),
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
+                "points_at": [PluginsdkPointer.from_dict(_item) for _item in obj["points_at"]]
+                if obj.get("points_at") is not None
+                else None,
                 "previous_mrns": obj.get("previous_mrns"),
                 "providers": obj.get("providers"),
                 "schema": obj.get("schema"),

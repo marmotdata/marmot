@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -30,17 +31,19 @@ type Expected struct {
 
 // ExpectedAsset is one asset. Metadata must match key for key; keys in VolatileMetadata must be present with a value of the declared kind but are not compared, because they hold timestamps or sizes the fixture cannot fix. The schema must match too: Columns is schema.columns, Schema holds every other schema key exactly, VolatileSchema names keys that must be present with a value of the declared kind, and any other non-empty schema key, columns included when Columns is absent, fails.
 type ExpectedAsset struct {
-	MRN              string           `json:"mrn"`
-	Type             string           `json:"type"`
-	Name             string           `json:"name"`
-	Providers        []string         `json:"providers"`
-	Description      *string          `json:"description"`
-	Tags             []string         `json:"tags"`
-	Metadata         map[string]any   `json:"metadata"`
-	VolatileMetadata VolatileKeys     `json:"volatile_metadata,omitempty"`
-	Columns          []map[string]any `json:"columns,omitempty"`
-	Schema           map[string]any   `json:"schema,omitempty"`
-	VolatileSchema   VolatileKeys     `json:"volatile_schema,omitempty"`
+	MRN              string         `json:"mrn"`
+	Type             string         `json:"type"`
+	Name             string         `json:"name"`
+	Providers        []string       `json:"providers"`
+	Description      *string        `json:"description"`
+	Tags             []string       `json:"tags"`
+	Metadata         map[string]any `json:"metadata"`
+	VolatileMetadata VolatileKeys   `json:"volatile_metadata,omitempty"`
+	// SizeBytes is the size the plugin measured, or "positive" where the fixture cannot fix it. Where any asset of the file states one, an asset without it must have none.
+	SizeBytes      any              `json:"size_bytes,omitempty"`
+	Columns        []map[string]any `json:"columns,omitempty"`
+	Schema         map[string]any   `json:"schema,omitempty"`
+	VolatileSchema VolatileKeys     `json:"volatile_schema,omitempty"`
 }
 
 // VolatileKeys maps each key whose value the fixture cannot fix to the kind of value it must hold: string, nonempty (a non-empty string), number, integer, boolean, object, array or timestamp (a string in RFC 3339 form, also with an offset written without a colon such as +0000, or in "2006-01-02 15:04:05" form). A dotted key (athena.created) reaches into nested objects.
@@ -186,10 +189,10 @@ func (e *Expected) MRNs() []string {
 	return out
 }
 
-// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, leaving out attach-only assets the run skipped because the catalog does not hold them (a skipped asset is never written, so expected.json does not list it), that none of them failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage it could not write (recorded as failed, such as an edge to an asset nothing catalogues) is exactly expected.json's unresolved_lineage.
+// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, leaving out attach-only assets the run skipped because the catalog does not hold them (a skipped asset is never written, so expected.json does not list it), that nothing failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage waiting for an asset nothing catalogues is exactly expected.json's unresolved_lineage.
 func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	t.Helper()
-	var got, gotEdges, gotFailed []string
+	var got, gotEdges, gotWaiting []string
 	for _, ent := range c.RunEntities(t, run.ID) {
 		switch ent.EntityType {
 		case "asset":
@@ -201,18 +204,21 @@ func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 				t.Errorf("run %s failed to write asset %s", run.ID, ent.EntityMRN)
 			}
 		case "lineage":
-			if ent.Status == "failed" {
-				gotFailed = append(gotFailed, ent.EntityMRN)
-			} else {
+			switch ent.Status {
+			case "failed":
+				t.Errorf("run %s failed lineage %s", run.ID, ent.EntityMRN)
+			case "waiting":
+				gotWaiting = append(gotWaiting, ent.EntityMRN)
+			default:
 				gotEdges = append(gotEdges, ent.EntityMRN)
 			}
 		}
 	}
-	for _, f := range dedupe(gotFailed) {
-		t.Logf("run %s could not write %s", run.ID, f)
+	for _, w := range dedupe(gotWaiting) {
+		t.Logf("run %s left %s waiting", run.ID, w)
 	}
-	if d := setDiff(e.unresolvedKeys(), dedupe(gotFailed)); d != "" {
-		t.Errorf("run %s failed lineage entities differ from expected.json unresolved_lineage:\n%s", run.ID, d)
+	if d := setDiff(e.unresolvedKeys(), dedupe(gotWaiting)); d != "" {
+		t.Errorf("run %s waiting lineage entities differ from expected.json unresolved_lineage:\n%s", run.ID, d)
 	}
 	got = dedupe(got)
 	if d := setDiff(e.MRNs(), got); d != "" {
@@ -241,7 +247,7 @@ func lineageEntityKey(typ, source, target string) string {
 	return "lineage:" + strings.ToLower(typ) + ":" + source + " -> " + target
 }
 
-// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds. A failed lineage entity declared in unresolved_lineage fails the same way on every run, so it is not counted as a change; any other failed entity is.
+// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds. A lineage entity declared in unresolved_lineage waits the same way on every run, so it is not counted as a change; a failed entity always is.
 func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Expected) {
 	t.Helper()
 	if again.AssetsCreated != 0 || again.AssetsUpdated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
@@ -264,7 +270,7 @@ func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Ex
 		if ent.Status == "unchanged" || ent.Status == "skipped" {
 			continue
 		}
-		if ent.EntityType == "lineage" && ent.Status == "failed" && declared[ent.EntityMRN] {
+		if ent.EntityType == "lineage" && ent.Status == "waiting" && declared[ent.EntityMRN] {
 			continue
 		}
 		changed = append(changed, fmt.Sprintf("%s %s %s", ent.Status, ent.EntityType, ent.EntityMRN))
@@ -290,6 +296,7 @@ func firstN(s []string, n int) []string {
 func AssertCatalog(t testing.TB, c *Client, e *Expected, absent ...string) {
 	t.Helper()
 	ids := map[string]string{}
+	sized := slices.ContainsFunc(e.Assets, func(a ExpectedAsset) bool { return a.SizeBytes != nil })
 	for _, want := range e.Assets {
 		got := c.AssetByMRN(t, want.MRN)
 		if got == nil {
@@ -298,6 +305,9 @@ func AssertCatalog(t testing.TB, c *Client, e *Expected, absent ...string) {
 		}
 		ids[want.MRN] = got.ID
 		compareAsset(t, want, got)
+		if sized && want.SizeBytes == nil && got.SizeBytes != nil {
+			t.Errorf("%s: size %d, want none", want.MRN, *got.SizeBytes)
+		}
 	}
 	for _, m := range absent {
 		if id := c.Resolve(t, m); id != "" {
@@ -324,6 +334,17 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 	}
 	if !equalSorted(got.Tags, want.Tags) {
 		t.Errorf("%s: tags %v, want %v", p, got.Tags, want.Tags)
+	}
+	switch size := got.SizeBytes; {
+	case want.SizeBytes == nil:
+	case size == nil:
+		t.Errorf("%s: no size was measured, want %v", p, want.SizeBytes)
+	case want.SizeBytes == "positive":
+		if *size <= 0 {
+			t.Errorf("%s: size %d, want a positive one", p, *size)
+		}
+	case fmt.Sprint(want.SizeBytes) != fmt.Sprint(*size):
+		t.Errorf("%s: size %d, want %v", p, *size, want.SizeBytes)
 	}
 	// A volatile key may be nested with dots (athena.created): it must be present, and it is removed from both sides before the rest is compared exactly.
 	gotMeta := deepCopy(got.Metadata)

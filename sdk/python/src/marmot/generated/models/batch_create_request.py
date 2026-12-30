@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -25,6 +25,8 @@ from marmot.generated.models.create_glossary_term_request import CreateGlossaryT
 from marmot.generated.models.create_lineage_request import CreateLineageRequest
 from marmot.generated.models.create_run_history_request import CreateRunHistoryRequest
 from marmot.generated.models.create_stat_request import CreateStatRequest
+from marmot.generated.models.not_read import NotRead
+from marmot.generated.models.pluginsdk_identifier import PluginsdkIdentifier
 from marmot.generated.models.run_create_asset_request import RunCreateAssetRequest
 from marmot.generated.models.zone_binding import ZoneBinding
 
@@ -36,13 +38,29 @@ class BatchCreateRequest(BaseModel):
 
     assets: list[RunCreateAssetRequest] | None = Field(
         default=None,
-        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all still withdraws what the source sent before.",
+        description="Assets may be empty or absent: a discovery that found only lineage, documentation or glossary terms sends those alone, and one that found nothing at all removes what the source sent before only with remove_all.",
     )
     config: dict[str, Any] | None = None
     documentation: list[CreateDocRequest] | None = None
     glossary_terms: list[CreateGlossaryTermRequest] | None = None
     lineage: list[CreateLineageRequest] | None = None
+    not_read: list[NotRead] | None = Field(
+        default=None,
+        description="NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.",
+    )
     pipeline_name: StrictStr
+    reached_at: list[PluginsdkIdentifier] | None = Field(
+        default=None,
+        description="ReachedAt are the addresses the run reached its source at, which show where the source runs.",
+    )
+    read_in_full: StrictBool | None = Field(
+        default=None,
+        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.",
+    )
+    remove_all: StrictBool | None = Field(
+        default=None,
+        description="RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.",
+    )
     run_history: list[CreateRunHistoryRequest] | None = None
     run_id: StrictStr
     source_name: StrictStr
@@ -57,7 +75,11 @@ class BatchCreateRequest(BaseModel):
         "documentation",
         "glossary_terms",
         "lineage",
+        "not_read",
         "pipeline_name",
+        "reached_at",
+        "read_in_full",
+        "remove_all",
         "run_history",
         "run_id",
         "source_name",
@@ -130,6 +152,18 @@ class BatchCreateRequest(BaseModel):
             for _item_lineage in self.lineage:
                 _items.append(_item_lineage.to_dict() if _item_lineage is not None else None)
             _dict["lineage"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in not_read (list)
+        _items = []
+        if self.not_read:
+            for _item_not_read in self.not_read:
+                _items.append(_item_not_read.to_dict() if _item_not_read is not None else None)
+            _dict["not_read"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in reached_at (list)
+        _items = []
+        if self.reached_at:
+            for _item_reached_at in self.reached_at:
+                _items.append(_item_reached_at.to_dict() if _item_reached_at is not None else None)
+            _dict["reached_at"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in run_history (list)
         _items = []
         if self.run_history:
@@ -182,7 +216,15 @@ class BatchCreateRequest(BaseModel):
                 "lineage": [CreateLineageRequest.from_dict(_item) for _item in obj["lineage"]]
                 if obj.get("lineage") is not None
                 else None,
+                "not_read": [NotRead.from_dict(_item) for _item in obj["not_read"]]
+                if obj.get("not_read") is not None
+                else None,
                 "pipeline_name": obj.get("pipeline_name"),
+                "reached_at": [PluginsdkIdentifier.from_dict(_item) for _item in obj["reached_at"]]
+                if obj.get("reached_at") is not None
+                else None,
+                "read_in_full": obj.get("read_in_full"),
+                "remove_all": obj.get("remove_all"),
                 "run_history": [
                     CreateRunHistoryRequest.from_dict(_item) for _item in obj["run_history"]
                 ]

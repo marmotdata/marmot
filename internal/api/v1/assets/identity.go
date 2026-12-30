@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -85,14 +86,89 @@ func respondExists(w http.ResponseWriter, err error, requested string) {
 	common.RespondJSON(w, http.StatusConflict, resp)
 }
 
+// heldFields says what happens to a request to clear a field that only others wrote.
+type heldFields bool
+
+const (
+	refuseHeld heldFields = true
+	keepHeld   heldFields = false
+)
+
+// heldByOthersError names the fields a caller asked to clear though only others wrote them.
+type heldByOthersError []string
+
+func (e heldByOthersError) Error() string {
+	names := e[len(e)-1]
+	if len(e) > 1 {
+		names = strings.Join(e[:len(e)-1], ", ") + " and " + names
+	}
+	return "A pipeline or someone else wrote this asset's " + names + ", and you have nothing of your own there to remove. Change it where it comes from, or write your own over it"
+}
+
+// clearing says which single-valued fields a request empties.
+type clearing struct{ description, schema, links bool }
+
+func clearingOf(req UpdateRequest) clearing {
+	return clearing{
+		description: req.Description != nil && *req.Description == "",
+		schema:      req.Schema != nil && len(req.Schema) == 0,
+		links:       req.ExternalLinks != nil && len(req.ExternalLinks) == 0,
+	}
+}
+
+// keys are the cleared fields as a contribution stores them.
+func (c clearing) keys() []string {
+	var keys []string
+	if c.description {
+		keys = append(keys, "description")
+	}
+	if c.schema {
+		keys = append(keys, "schema")
+	}
+	if c.links {
+		keys = append(keys, "external_links")
+	}
+	return keys
+}
+
+// heldBy lists the fields to clear that others wrote and where there is nothing the caller may remove. Links that only sources send are not held, as anyone who may edit the asset takes those off.
+func (c clearing) heldBy(removable, others asset.ContributionFields, othersWroteLinks bool) heldByOthersError {
+	var held heldByOthersError
+	if c.description && others.Description != nil && removable.Description == nil {
+		held = append(held, "description")
+	}
+	if c.schema && others.Schema != nil && removable.Schema == nil {
+		held = append(held, "schema")
+	}
+	if c.links && othersWroteLinks && removable.ExternalLinks == nil {
+		held = append(held, "external links")
+	}
+	return held
+}
+
+// emptied is the update that empties the cleared fields nobody writes any more, which rewriting the asset from its contributions leaves as they were.
+func (c clearing) emptied(a *asset.Asset, written asset.ContributionFields) (in asset.UpdateInput, needed bool) {
+	if c.description && written.Description == nil && a.Description != nil {
+		in.Description, needed = new(""), true
+	}
+	if c.schema && written.Schema == nil && len(a.Schema) > 0 {
+		in.Schema, needed = map[string]string{}, true
+	}
+	if c.links && written.ExternalLinks == nil && len(a.ExternalLinks) > 0 {
+		in.ExternalLinks, needed = []asset.ExternalLink{}, true
+	}
+	return in, needed
+}
+
 // applyManualUpdate records what an API caller says about an asset as its own contribution, so it survives the next pipeline run instead of being overwritten by it, and applies the fields that are not writer-owned directly.
-func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateRequest) (*asset.Asset, error) {
+func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateRequest, held heldFields) (*asset.Asset, error) {
 	ctx := r.Context()
 	principal, ok := common.PrincipalFromContext(ctx)
 	if !ok {
 		return nil, fmt.Errorf("%w: authentication required", asset.ErrInvalidInput)
 	}
-	if _, err := h.assetService.Get(ctx, id); err != nil {
+	current, err := h.assetService.Get(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 
@@ -102,9 +178,38 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	if err != nil {
 		return nil, err
 	}
+	clears := clearingOf(req)
+	// Anyone who may edit the asset clears what nobody owns any more, but only when they mean this asset's fields: automation that states empty fields by MRN clears just its own.
+	var unowned []string
+	if held == refuseHeld && clears != (clearing{}) {
+		if unowned, err = h.assetService.UnownedWriters(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	var removable, others []asset.Contribution
 	for _, c := range contribs {
 		if c.Writer == writer {
 			fields = c.Fields
+		}
+		if c.Writer == writer || slices.Contains(unowned, c.Writer) {
+			removable = append(removable, c)
+		} else {
+			others = append(others, c)
+		}
+	}
+	othersWroteLinks := writtenLinks(contribs, others)
+	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others), othersWroteLinks); held == refuseHeld && len(names) > 0 {
+		return nil, names
+	}
+	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here. A tag someone else put on it stays.
+	if held == refuseHeld && req.Tags != nil && !slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return !c.Edited() }) {
+		for _, tag := range current.Tags {
+			if slices.Contains(req.Tags, tag) || slices.ContainsFunc(contribs, func(c asset.Contribution) bool { return slices.Contains(c.Fields.Tags, tag) }) {
+				continue
+			}
+			if _, err := h.assetService.RemoveTag(ctx, id, tag); err != nil {
+				return nil, err
+			}
 		}
 	}
 	touched := false
@@ -134,12 +239,33 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 			return nil, err
 		}
 		fields.ExternalLinks, touched = req.ExternalLinks, true
+		if held == refuseHeld {
+			if fields.ExternalLinks, err = h.ownLinks(ctx, current, writer, req.ExternalLinks, othersWroteLinks); err != nil {
+				return nil, err
+			}
+		}
 	}
 
+	if len(unowned) > 0 {
+		if err := h.assetService.DropContributedFields(ctx, id, unowned, clears.keys()); err != nil {
+			return nil, err
+		}
+	}
 	var updated *asset.Asset
 	if touched {
 		if updated, err = h.assetService.Contribute(ctx, id, writer, asset.RoleManual, fields, false); err != nil {
 			return nil, err
+		}
+	}
+	if clears != (clearing{}) {
+		// Read again, so what a pipeline wrote in the meantime is not emptied.
+		if contribs, err = h.assetService.Contributions(ctx, id); err != nil {
+			return nil, err
+		}
+		if in, needed := clears.emptied(updated, asset.MergeContributions(contribs)); needed {
+			if updated, err = h.assetService.Update(ctx, id, in); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if req.UserDescription != nil || req.Sources != nil || req.Environments != nil {
@@ -157,8 +283,57 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	return updated, nil
 }
 
+// writtenLinks reports whether a person wrote a link on an asset, rather than only kept those its sources send or sent when they were taken off.
+func writtenLinks(contribs, people []asset.Contribution) bool {
+	var sent []asset.ExternalLink
+	for _, c := range contribs {
+		if c.Role != asset.RoleManual {
+			sent = append(append(sent, c.Fields.ExternalLinks...), c.Fields.LinksOff...)
+		}
+	}
+	return slices.ContainsFunc(people, func(c asset.Contribution) bool {
+		return c.Role == asset.RoleManual && slices.ContainsFunc(c.Fields.ExternalLinks, func(l asset.ExternalLink) bool { return !slices.Contains(sent, l) })
+	})
+}
+
+// ownLinks takes the links that sources send and a person left out off an asset, puts back those the person sends again, and returns what is left as the person's own: nothing when the list is the one the asset has without them, so that it keeps following its source.
+func (h *Handler) ownLinks(ctx context.Context, current *asset.Asset, writer string, sent []asset.ExternalLink, othersWrote bool) ([]asset.ExternalLink, error) {
+	if len(sent) == 0 {
+		if othersWrote {
+			return sent, nil
+		}
+		return sent, h.assetService.TakeLinksOff(ctx, current.ID)
+	}
+	var kept, off []string
+	for _, l := range sent {
+		kept = append(kept, l.URL)
+	}
+	for _, l := range current.ExternalLinks {
+		if !slices.Contains(kept, l.URL) {
+			off = append(off, l.URL)
+		}
+	}
+	if len(off) > 0 {
+		if err := h.assetService.TakeLinksOff(ctx, current.ID, off...); err != nil {
+			return nil, err
+		}
+	}
+	if err := h.assetService.PutLinksBack(ctx, current.ID, kept); err != nil {
+		return nil, err
+	}
+	contribs, err := h.assetService.Contributions(ctx, current.ID)
+	if err != nil {
+		return nil, err
+	}
+	others := asset.MergeContributions(slices.DeleteFunc(contribs, func(c asset.Contribution) bool { return c.Writer == writer })).ExternalLinks
+	if len(others) == len(sent) && !slices.ContainsFunc(sent, func(l asset.ExternalLink) bool { return !slices.Contains(others, l) }) {
+		return nil, nil
+	}
+	return sent, nil
+}
+
 // @Summary Create or update an asset by MRN
-// @Description Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one.
+// @Description Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one. An empty description, schema or external_links removes what the caller wrote there and leaves what others wrote.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -205,10 +380,15 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusBadRequest, msg)
 			return
 		}
+		// Whoever sends an asset by its MRN describes it, which its type tells from an edit; the asset keeps the type it has.
+		typ := a.Type
+		if typ == "" {
+			typ = req.Type
+		}
 		updated, err := h.applyManualUpdate(r, a.ID, UpdateRequest{
-			Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
+			Type: typ, Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
 			Schema: req.Schema, Tags: req.Tags, Sources: req.Sources, Environments: req.Environments, ExternalLinks: req.ExternalLinks,
-		})
+		}, keepHeld)
 		if errors.Is(err, asset.ErrInvalidInput) {
 			common.RespondError(w, http.StatusBadRequest, err.Error())
 			return
@@ -229,7 +409,7 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		common.RespondJSON(w, http.StatusOK, updated)
+		common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, updated)[0])
 		return
 	}
 
@@ -271,7 +451,7 @@ func (h *Handler) mergeAsset(w http.ResponseWriter, r *http.Request) {
 		log.Error().Err(err).Msg("Failed to merge assets")
 		common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 	default:
-		common.RespondJSON(w, http.StatusOK, merged)
+		common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, merged)[0])
 	}
 }
 
@@ -313,10 +493,12 @@ func (h *Handler) getIdentity(w http.ResponseWriter, r *http.Request) {
 	if contribs == nil {
 		contribs = []asset.Contribution{}
 	}
+	reader, _ := common.PrincipalFromContext(ctx)
+	visitor := common.IsVisitor(reader)
 	names := map[string]string{}
 	for i := range contribs {
 		info := asset.ParseWriter(contribs[i].Writer)
-		if info.PrincipalType == "user" && info.PrincipalID != "" {
+		if info.PrincipalType == "user" && info.PrincipalID != "" && !visitor {
 			if _, seen := names[info.PrincipalID]; !seen {
 				names[info.PrincipalID] = ""
 				if u, err := h.userService.Get(ctx, info.PrincipalID); err == nil && u != nil {

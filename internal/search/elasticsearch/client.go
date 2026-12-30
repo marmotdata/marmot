@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/opensearch-project/opensearch-go/v4"
@@ -58,8 +59,13 @@ func NewClient(cfg *config.ElasticsearchConfig) (*Client, error) {
 	}, nil
 }
 
+// healthTimeout is how long an answer may take. A server that starts waits for it.
+const healthTimeout = 5 * time.Second
+
 // Healthy checks if the search cluster is reachable.
 func (c *Client) Healthy(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
 	resp, err := c.es.Ping(ctx, nil)
 	if err != nil {
 		return false

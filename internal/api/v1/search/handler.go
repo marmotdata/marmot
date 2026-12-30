@@ -4,11 +4,12 @@ import (
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
-	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/metrics"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 type Handler struct {
@@ -17,6 +18,13 @@ type Handler struct {
 	authService    auth.Service
 	metricsService *metrics.Service
 	config         *config.Config
+	measured       *tablefacts.Reader
+}
+
+// WithMeasured has the tables found say what period their rows are about.
+func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
+	h.measured = measured
+	return h
 }
 
 func NewHandler(

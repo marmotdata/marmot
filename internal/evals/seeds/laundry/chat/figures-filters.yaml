@@ -1,0 +1,27 @@
+# A value of a state, a word that sits in another column and a condition that must not be added.
+- id: laundry-hotels-month
+  group: figures-filters
+  question: how much did we bill the hotels in {{last_month_name}}, not counting what they called off?
+  expect_figure: ["{{last_month_billed_hotels}}"]
+  forbid: [currency]
+  note: The trade says which clients are hotels, not the name.
+
+- id: laundry-month-all
+  group: figures-filters
+  question: How many pickups were booked in for {{last_month_name}} altogether, whatever became of them?
+  expect_figure: ["{{month_pickups_count}}"]
+  forbid: [currency]
+
+- id: laundry-heating-washers
+  group: figures-filters
+  question: The heating element keeps going on the washers. How many times has that happened, leaving the other machines aside?
+  expect_figure: ["{{washer_heating_faults}}"]
+  forbid: [currency]
+
+- id: laundry-urgentes-restaurantes
+  group: figures-filters
+  lang: es
+  question: ¿Cuántas recogidas urgentes (express) hemos tenido de restaurantes en total? Cuéntalas todas, también las canceladas.
+  expect_figure: ["{{express_restaurant_pickups}}"]
+  forbid: [currency]
+  holdout: true

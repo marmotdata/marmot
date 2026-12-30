@@ -160,8 +160,9 @@ func (s *Source) fetchViewDefinitions(ctx context.Context, catalog, schema strin
 }
 
 // collectViewDefinitions records the SQL of a schema's views by MRN and
-// shows it as the view's query where SHOW CREATE TABLE gave none.
-func (s *Source) collectViewDefinitions(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset, viewSQL map[string]string) {
+// shows it as the view's query where SHOW CREATE TABLE gave none. It names the
+// views when their SQL could not be read.
+func (s *Source) collectViewDefinitions(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset, viewSQL map[string]string) []pluginsdk.NotRead {
 	hasView := false
 	for i := range assets {
 		if assets[i].Type == "View" {
@@ -170,13 +171,13 @@ func (s *Source) collectViewDefinitions(ctx context.Context, catalog, schema str
 		}
 	}
 	if !hasView {
-		return
+		return nil
 	}
 
 	defs, err := s.fetchViewDefinitions(ctx, catalog, schema)
 	if err != nil {
 		log.Warn().Err(err).Str("catalog", catalog).Str("schema", schema).Msg("Failed to query view definitions")
-		return
+		return linksNotRead(assets, "View", "views of the schema "+catalog+"."+schema)
 	}
 
 	for i := range assets {
@@ -194,4 +195,5 @@ func (s *Source) collectViewDefinitions(ctx context.Context, catalog, schema str
 			assets[i].QueryLanguage = &lang
 		}
 	}
+	return nil
 }

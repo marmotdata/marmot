@@ -32,6 +32,9 @@ type PluginsdkToolSpec struct {
 	// params
 	Params []*PluginsdkToolParam `json:"params"`
 
+	// Path says which way the tool changes its target. Leave it empty for a tool that acts on the target itself.
+	Path string `json:"path,omitempty"`
+
 	// reversibility
 	Reversibility PluginsdkReversibility `json:"reversibility,omitempty"`
 

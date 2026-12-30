@@ -4,6 +4,8 @@ package sysinfo
 import (
 	"context"
 	"fmt"
+	"net"
+	"os"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -18,6 +20,34 @@ type Build struct {
 	BuiltAt   *time.Time `json:"built_at,omitempty"`
 	Modified  bool       `json:"modified,omitempty"`
 	GoVersion string     `json:"go_version"`
+}
+
+// InContainer reports whether Marmot runs in a Docker or Podman container.
+func InContainer() bool {
+	for _, mark := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(mark); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// MachineNames returns the host name and the addresses of the machine Marmot runs on, or of its container.
+func MachineNames() []string {
+	var out []string
+	if name, err := os.Hostname(); err == nil {
+		out = append(out, name)
+	}
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, a := range addresses {
+		if ip, _, err := net.ParseCIDR(a.String()); err == nil {
+			out = append(out, ip.String())
+		}
+	}
+	return out
 }
 
 // ReadBuild returns the build of the running binary.

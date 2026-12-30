@@ -20,8 +20,11 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.asset_replaced import AssetReplaced
 from marmot.generated.models.result_type import ResultType
+from marmot.generated.models.search_matched_passage import SearchMatchedPassage
 from marmot.generated.models.search_result_owner import SearchResultOwner
+from marmot.generated.models.search_result_span import SearchResultSpan
 
 
 class Result(BaseModel):
@@ -43,6 +46,18 @@ class Result(BaseModel):
         default=None,
         description="LinkedAssetCount is how many assets a glossary term is linked to.",
     )
+    matched_column: StrictStr | None = Field(
+        default=None,
+        description="MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.",
+    )
+    matched_comment: StrictStr | None = Field(
+        default=None,
+        description="MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.",
+    )
+    matched_passage: SearchMatchedPassage | None = Field(
+        default=None,
+        description="MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.",
+    )
     member_count: StrictInt | None = Field(
         default=None, description="MemberCount is how many people are in a team."
     )
@@ -52,13 +67,24 @@ class Result(BaseModel):
         default=None,
         description="Owners are the people and teams that own an asset, glossary term or data product.",
     )
+    partitions: StrictInt | None = Field(
+        default=None,
+        description="Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.",
+    )
     popularity: StrictInt | None = Field(
         default=None,
         description="Popularity is an asset's level from 0 to 4, from its views over the last 30 days.",
     )
     rank: StrictFloat | StrictInt | None = None
+    replaced: AssetReplaced | None = Field(
+        default=None, description="Replaced is the table that somebody said replaces this one."
+    )
     row_count: StrictInt | None = Field(
         default=None, description="RowCount is an asset's row count where its source reports one."
+    )
+    span: SearchResultSpan | None = Field(
+        default=None,
+        description="Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.",
     )
     stale: StrictBool | None = Field(
         default=None,
@@ -73,13 +99,19 @@ class Result(BaseModel):
         "description",
         "id",
         "linked_asset_count",
+        "matched_column",
+        "matched_comment",
+        "matched_passage",
         "member_count",
         "metadata",
         "name",
         "owners",
+        "partitions",
         "popularity",
         "rank",
+        "replaced",
         "row_count",
+        "span",
         "stale",
         "type",
         "updated_at",
@@ -123,12 +155,21 @@ class Result(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of matched_passage
+        if self.matched_passage:
+            _dict["matched_passage"] = self.matched_passage.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
             for _item_owners in self.owners:
                 _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of span
+        if self.span:
+            _dict["span"] = self.span.to_dict()
         return _dict
 
     @classmethod
@@ -147,15 +188,27 @@ class Result(BaseModel):
                 "description": obj.get("description"),
                 "id": obj.get("id"),
                 "linked_asset_count": obj.get("linked_asset_count"),
+                "matched_column": obj.get("matched_column"),
+                "matched_comment": obj.get("matched_comment"),
+                "matched_passage": SearchMatchedPassage.from_dict(obj["matched_passage"])
+                if obj.get("matched_passage") is not None
+                else None,
                 "member_count": obj.get("member_count"),
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),
                 "owners": [SearchResultOwner.from_dict(_item) for _item in obj["owners"]]
                 if obj.get("owners") is not None
                 else None,
+                "partitions": obj.get("partitions"),
                 "popularity": obj.get("popularity"),
                 "rank": obj.get("rank"),
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
+                else None,
                 "row_count": obj.get("row_count"),
+                "span": SearchResultSpan.from_dict(obj["span"])
+                if obj.get("span") is not None
+                else None,
                 "stale": obj.get("stale"),
                 "type": obj.get("type"),
                 "updated_at": obj.get("updated_at"),

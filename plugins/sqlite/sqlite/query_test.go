@@ -106,21 +106,17 @@ func TestCheckStatement_RefusesSemicolonHiddenInsideALineComment(t *testing.T) {
 	assert.Error(t, checkStatement("SELECT 1 -- ; not a real separator\n; SELECT 2"))
 }
 
-func TestMaskStatement_BlanksCommentsAndLiteralsButKeepsLength(t *testing.T) {
-	masked, ok := maskStatement("SELECT 'x' FROM t -- trailing\n WHERE 1=1")
-	require.True(t, ok)
-	assert.Equal(t, len("SELECT 'x' FROM t -- trailing\n WHERE 1=1"), len(masked))
-	assert.NotContains(t, masked, "trailing")
+func TestCheckStatement_LooksPastCommentsAndLiterals(t *testing.T) {
+	assert.NoError(t, checkStatement("SELECT 'load_extension(1); x' FROM t -- load_extension(1); trailing\n WHERE 1=1"))
 }
 
-func TestMaskStatement_FailsClosedOnUnterminatedQuote(t *testing.T) {
-	_, ok := maskStatement("SELECT 'unterminated")
-	assert.False(t, ok)
+func TestCheckStatement_FailsClosedOnUnterminatedQuote(t *testing.T) {
+	assert.ErrorIs(t, checkStatement("SELECT 'unterminated"), errReadOnly)
 }
 
-func TestLeadingKeyword_SkipsParensAndWhitespace(t *testing.T) {
-	assert.Equal(t, "select", leadingKeyword("  (( SELECT 1"))
-	assert.Equal(t, "pragma", leadingKeyword("PRAGMA foo"))
+func TestCheckStatement_SkipsParensAndWhitespaceBeforeTheFirstWord(t *testing.T) {
+	assert.NoError(t, checkStatement("  (( SELECT 1))"))
+	assert.ErrorIs(t, checkStatement("  (( PRAGMA foo"), errReadOnly)
 }
 
 // Connection caching.
@@ -415,4 +411,10 @@ func TestWritesDatabase_JudgesAWriteByItsCursor(t *testing.T) {
 	assert.True(t, writesDatabase([]explainRow{op("OpenEphemeral", 4, 1), op("OpenRead", 4, 3), op("Delete", 4, 0)}), "a reused cursor number stops being scratch")
 	assert.True(t, writesDatabase([]explainRow{op("OpenWrite", 0, 2)}), "opening a table for writing")
 	assert.True(t, writesDatabase([]explainRow{op("IdxInsert", 7, 0)}), "an insert through a cursor nothing opened as scratch")
+}
+
+func TestCheckStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool { return checkStatement(statement) != nil }
+	refusesEveryVariation(t, syntax, refused, "select {load_extension} ( 'x' )", "select 'it''s' , \"x'y\" , [a'b] , {load_extension} ( # ) from t", "select # ; attach 'x' as y", "pragma user_version = #", "attach 'x' as y", "insert into t values ( # )", "vacuum")
+	refusesNothingEveryday(t, refused, "SELECT \"it's\", `a'b`, [c'd], 'a\\', x'00' FROM t", "SELECT a->>'$.b' FROM t WHERE c GLOB '*'")
 }

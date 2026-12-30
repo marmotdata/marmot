@@ -26,7 +26,7 @@
 		errors?: Record<string, string>;
 		/** The entry's own asset ID, never offered as a link. */
 		assetId?: string;
-		/** Hides optional fields and groups until asked for, as the create page does. */
+		/** Hides optional fields and groups until asked for, and what the kind is for, as the create page says that itself. */
 		compact?: boolean;
 	} = $props();
 
@@ -74,7 +74,7 @@
 <div class="mm-stack" style="--mm-gap: var(--space-6)">
 	<mm-section
 		heading={m.knowledge_section_details({ kind: kind.label })}
-		description={kind.description}
+		description={compact ? undefined : kind.description}
 	>
 		<div class="mm-stack" style="--mm-gap: var(--space-5)">
 			{#each fields as f (f.key)}
@@ -209,7 +209,7 @@
 		gap: var(--space-4);
 		align-items: start;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
 		}

@@ -18,6 +18,7 @@ from marmot.errors import NotFoundError
 from marmot.generated import (
     AgentsApi,
     Asset,
+    AssetResponse,
     AssetsApi,
     CreateAssetRequest,
     LineageApi,
@@ -43,6 +44,12 @@ def _isoformat(moment: datetime) -> str:
     """The API expects RFC 3339; naive datetimes are assumed to be UTC."""
 
     return f"{moment.isoformat()}Z" if moment.tzinfo is None else moment.isoformat()
+
+
+def _asset(found: AssetResponse) -> Asset:
+    """The asset in the answer for a single one, which also says what the server works out about it."""
+
+    return Asset.from_dict(found.to_dict()) or Asset()
 
 
 class ToolCall(BaseModel):
@@ -186,13 +193,16 @@ class MarmotCatalog:
         return await self._search.get_search(q=query, limit=limit)
 
     async def aget_asset(self, asset_id: str) -> Asset:
-        return await self._assets.get_assets_id(id=asset_id)
+        return _asset(await self._assets.get_assets_id(id=asset_id))
 
     async def alookup_asset(self, *, asset_type: str, service: str, name: str) -> Asset | None:
         try:
-            return await self._assets.get_assets_lookup(type=asset_type, service=service, name=name)
+            found = await self._assets.get_assets_lookup(
+                type=asset_type, service=service, name=name
+            )
         except NotFoundError:
             return None
+        return _asset(found)
 
     async def aget_upstream_lineage(self, asset_id: str, *, depth: int = 2) -> LineageResponse:
         return await self._lineage.get_lineage_assets_id(id=UUID(asset_id), limit=depth)
@@ -210,7 +220,7 @@ class MarmotCatalog:
             return await self._assets.put_assets_id(
                 id=existing.id, update_asset_request=spec.to_update_request()
             )
-        return existing
+        return _asset(existing)
 
     async def arecord_run(self, run: AgentRunRecord) -> None:
         await self._agents.post_agents_runs(record_run_request=run.to_request())

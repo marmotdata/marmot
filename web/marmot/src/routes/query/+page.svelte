@@ -6,7 +6,7 @@
 	import QueryWorkspace from '#components/dataquery/QueryWorkspace.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
-	const canRun = auth.hasPermission('assets', 'query');
+	const canRun = $derived(auth.hasPermission('assets', 'query'));
 
 	// Links from asset pages, the audit log and Home open the workspace on a source and statement
 	const initialSource = page.url.searchParams.get('source') ?? '';
@@ -14,7 +14,7 @@
 	const autoRun = page.url.searchParams.get('run') === '1';
 
 	// The workspace has no page title, so the top bar names it; the no-access page has its own title
-	setCrumbs([{ label: m.nav_query() }], { showLoneCrumb: canRun });
+	$effect(() => setCrumbs([{ label: m.nav_query() }], { showLoneCrumb: canRun }));
 </script>
 
 <svelte:head>
@@ -26,6 +26,9 @@
 {:else}
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		<mm-page-header heading={m.nav_query()}></mm-page-header>
-		<NoAccess thing={m.dataquery_no_access_thing()} />
+		<NoAccess
+			thing={m.dataquery_no_access_thing()}
+			reason={m.dataquery_workspace_denied_analyst()}
+		/>
 	</div>
 {/if}

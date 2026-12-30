@@ -175,7 +175,7 @@ var (
 	// errRefused is a tool that cannot run against the target as it is, such as verifying an event already verified.
 	errRefused = errors.New("refused")
 	// errOutOfScope is a target the runner's tools settings do not allow.
-	errOutOfScope = errors.New("not allowed by this runner's tools settings")
+	errOutOfScope = errors.New("not allowed by the pipeline's tools settings")
 	// errStale is a target that has moved on since its tool was planned.
 	errStale = errors.New("the target has changed since the tool was planned; plan it again")
 )

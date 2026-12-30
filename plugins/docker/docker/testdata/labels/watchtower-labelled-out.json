@@ -1,0 +1,6 @@
+{
+  "description": "Labelled out of Watchtower",
+  "labels": {"com.centurylinklabs.watchtower.enable": "false"},
+  "watchtower_runs": true,
+  "managed_by": null
+}

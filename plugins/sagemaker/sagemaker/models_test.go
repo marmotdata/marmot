@@ -141,15 +141,13 @@ func TestDiscoverModels_CountsTheVpcSubnets(t *testing.T) {
 	assert.Equal(t, 2, model.Metadata["vpc_subnet_count"])
 }
 
-func TestDiscoverModels_SkipsAModelItCannotDescribe(t *testing.T) {
+func TestDiscoverModels_SendsTheNameOfAModelItCannotDescribe(t *testing.T) {
 	fake := fullFake()
 	fake.models = append(fake.models, types.ModelSummary{ModelName: aws.String("ghost")})
 
 	result := discoverWith(t, fake, nil)
 
-	for _, a := range result.Assets {
-		assert.NotEqual(t, "ghost", *a.Name)
-	}
+	assert.Empty(t, assetNamed(t, result, "Model", "ghost").Metadata)
 	assetNamed(t, result, "Model", "churn-xgb")
 }
 
@@ -279,6 +277,7 @@ func TestDiscoverModelPackageGroups_FailureKeepsTheRestOfTheRun(t *testing.T) {
 	result := discoverWith(t, fake, nil)
 
 	assetNamed(t, result, "Model", "churn-xgb")
+	assert.Equal(t, []pluginsdk.NotRead{{Type: "Model", Reason: "The model package groups could not be listed. The login may lack the right to list them."}}, result.NotRead)
 }
 
 func TestDiscoverModelPackageGroups_KeepsTheGroupWhenVersionsCannotBeListed(t *testing.T) {

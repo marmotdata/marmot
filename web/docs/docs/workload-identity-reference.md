@@ -37,6 +37,8 @@ Every pipeline the API returns also carries an `identity` with its issuer, key s
 
 Every `marmot.io/` claim is present in every token, empty when it doesn't apply, because a Google Cloud attribute mapping that reads a missing claim fails the exchange. Tokens are signed with RS256, and the `kid` header names the key.
 
+A system that trusts a pipeline's subject accepts its tool calls as well as its runs, within the role it gave that subject. To tell them apart, match on `marmot.io/operation`, which is `tool` for a tool call.
+
 ## Subjects
 
 | Subject | Names |

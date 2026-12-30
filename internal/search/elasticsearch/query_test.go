@@ -14,7 +14,7 @@ func TestBuildSearchQuery_TextQuery(t *testing.T) {
 		Offset: 0,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -48,16 +48,25 @@ func TestBuildSearchQuery_TextQuery(t *testing.T) {
 	}
 
 	must, ok := boolQ["must"].([]interface{})
-	if !ok || len(must) == 0 {
-		t.Fatal("expected must clause with multi_match")
+	if !ok || len(must) != 1 {
+		t.Fatal("expected one must clause with the text query")
+	}
+	either, ok := must[0].(map[string]interface{})["bool"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected a bool query for the text")
+	}
+	ways, ok := either["should"].([]interface{})
+	if !ok || len(ways) != 2 || either["minimum_should_match"] != float64(1) {
+		t.Fatalf("expected documents of an earlier release or of this one, got %v", either)
 	}
 
-	// Verify multi_match is present with correct field boosts
-	mm, ok := must[0].(map[string]interface{})
-	if !ok {
-		t.Fatal("expected multi_match object")
+	// Documents of an earlier release keep the search they had
+	earlier := ways[0].(map[string]interface{})["bool"].(map[string]interface{})
+	exists := earlier["must_not"].(map[string]interface{})["exists"].(map[string]interface{})
+	if exists["field"] != "words" {
+		t.Errorf("expected documents without words, got %v", exists)
 	}
-	mmInner, ok := mm["multi_match"].(map[string]interface{})
+	mmInner, ok := earlier["must"].(map[string]interface{})["multi_match"].(map[string]interface{})
 	if !ok {
 		t.Fatal("expected multi_match key")
 	}
@@ -86,7 +95,7 @@ func TestBuildSearchQuery_EmptyQuery(t *testing.T) {
 		Offset: 0,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -115,7 +124,7 @@ func TestBuildSearchQuery_WithFilters(t *testing.T) {
 		Offset:     5,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	// Check size and from
 	if body["size"] != 10 {
@@ -159,7 +168,7 @@ func TestBuildSearchQuery_Aggregations(t *testing.T) {
 		Limit: 20,
 	}
 
-	body := buildSearchQuery(filter)
+	body := buildSearchQuery(filter, textQuery)
 
 	aggs, ok := body["aggs"].(map[string]interface{})
 	if !ok {
@@ -175,22 +184,34 @@ func TestBuildSearchQuery_Aggregations(t *testing.T) {
 }
 
 func TestBuildSearchQuery_Sort(t *testing.T) {
-	body := buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortName, Limit: 20})
+	body := buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortName, Limit: 20}, textQuery)
 	sort := body["sort"].([]interface{})
 	first := sort[0].(map[string]interface{})
 	if _, ok := first["name.keyword"]; !ok {
 		t.Fatalf("name sort should order by name.keyword first, got %v", first)
 	}
 
-	body = buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortUpdated, Limit: 20})
+	body = buildSearchQuery(search.Filter{Query: "orders", Sort: search.SortUpdated, Limit: 20}, textQuery)
 	first = body["sort"].([]interface{})[0].(map[string]interface{})
 	if _, ok := first["updated_at"]; !ok {
 		t.Fatalf("updated sort should order by updated_at first, got %v", first)
 	}
 
-	body = buildSearchQuery(search.Filter{Query: "orders", Limit: 20})
+	body = buildSearchQuery(search.Filter{Query: "orders", Limit: 20}, textQuery)
 	first = body["sort"].([]interface{})[0].(map[string]interface{})
 	if _, ok := first["_score"]; !ok {
 		t.Fatalf("relevance should order by score first, got %v", first)
+	}
+}
+
+func TestBuildSearchQuery_VisibleTypesAndHiddenAssets(t *testing.T) {
+	body := buildSearchQuery(search.Filter{Query: "refund", Limit: 20, Types: []search.ResultType{"asset", "task"}, HiddenAssets: []string{"a1", "a2"}}, textQuery)
+	data, err := json.Marshal(body["query"].(map[string]interface{})["function_score"].(map[string]interface{})["query"].(map[string]interface{})["bool"].(map[string]interface{})["filter"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"terms":{"type":["asset","task"]}},{"bool":{"must_not":[{"ids":{"values":["asset:a1","asset:a2"]}}]}}]`
+	if string(data) != want {
+		t.Fatalf("filter = %s, want %s", data, want)
 	}
 }

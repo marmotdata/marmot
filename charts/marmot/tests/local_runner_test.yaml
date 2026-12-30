@@ -1,0 +1,274 @@
+suite: test the local runner
+templates:
+  - deployment.yaml
+  - configmap.yaml
+tests:
+  - it: should leave the local runner on by default
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'plugins:\n\s+local_runner:\n\s+enabled: true'
+        template: configmap.yaml
+
+  - it: should pass the off switch and the allowed files to the server
+    set:
+      config.plugins.local_runner.enabled: false
+      config.plugins.allowed_file_paths: [/etc/kafka/ca.pem]
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'local_runner:\n\s+enabled: false'
+        template: configmap.yaml
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'allowed_file_paths:\n\s+- /etc/kafka/ca.pem'
+        template: configmap.yaml
+
+  - it: should refuse a local runner setting the server does not have
+    set:
+      config.plugins.local_runner.replicas: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: local_runner
+        template: deployment.yaml
+
+  - it: should give each pod its address when autoscaling is on
+    set:
+      autoscaling.enabled: true
+      replicaCount: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+            value: "$(POD_IP)"
+        template: deployment.yaml
+
+  - it: should give each pod its address with a fixed count above one
+    set:
+      autoscaling.enabled: false
+      replicaCount: 2
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+            value: "$(POD_IP)"
+        template: deployment.yaml
+
+  - it: should give a single pod no address, so it listens on loopback alone
+    set:
+      autoscaling.enabled: false
+      replicaCount: 1
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+          any: true
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+          any: true
+        template: deployment.yaml
+
+  - it: should give no address when the local runner is off
+    set:
+      config.plugins.local_runner.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+          any: true
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+          any: true
+        template: deployment.yaml
+
+  - it: should keep the address for serving plugins when the local runner is off
+    set:
+      config.plugins.local_runner.enabled: false
+      config.query.serve.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+            value: "$(POD_IP)"
+        template: deployment.yaml
+
+  - it: should leave the address to env when env sets it
+    set:
+      env:
+        MARMOT_QUERY_SERVE_REPLICA_ADDRESS: marmot-0.marmot:8443
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_QUERY_SERVE_REPLICA_ADDRESS
+            value: marmot-0.marmot:8443
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+          any: true
+        template: deployment.yaml
+
+  - it: should pass a direct host for an external pooler
+    set:
+      config.database.host: pgbouncer
+      config.database.port: 6432
+      config.database.direct_host: postgres-primary
+      config.database.direct_port: 5432
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'direct_host: postgres-primary'
+        template: configmap.yaml
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'direct_port: 5432'
+        template: configmap.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_HOST
+          any: true
+        template: deployment.yaml
+
+  - it: should reach the CloudNativePG primary past the pooler
+    set:
+      cnpg.enabled: true
+      cnpg.pooler.enabled: true
+      config.database.direct_host: elsewhere
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_HOST
+            value: RELEASE-NAME-marmot-pooler-rw
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_HOST
+            value: RELEASE-NAME-marmot-cnpg-rw
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_PORT
+            value: "5432"
+        template: deployment.yaml
+
+  - it: should reach the CloudNativePG primary without a pooler too
+    set:
+      cnpg.enabled: true
+      cnpg.pooler.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_HOST
+            value: RELEASE-NAME-marmot-cnpg-rw
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_HOST
+            value: RELEASE-NAME-marmot-cnpg-rw
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_PORT
+            value: "5432"
+        template: deployment.yaml
+
+  - it: should reach the embedded PostgreSQL whatever direct_host says
+    set:
+      postgresql.enabled: true
+      config.database.direct_host: elsewhere
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_HOST
+            value: RELEASE-NAME-marmot-postgresql
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_DATABASE_DIRECT_PORT
+            value: "5432"
+        template: deployment.yaml
+
+  - it: should keep the audit log on the plugin volume
+    set:
+      autoscaling.enabled: false
+      plugins.persistence.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_PLUGINS_DIR
+            value: /var/lib/marmot/plugins
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: plugins
+            mountPath: /var/lib/marmot
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            persistentVolumeClaim:
+              claimName: RELEASE-NAME-marmot-plugins
+        template: deployment.yaml
+
+  - it: should keep the pod's security context strict
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+        template: deployment.yaml

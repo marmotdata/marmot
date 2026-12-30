@@ -8,6 +8,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 type ReindexAcceptedResponse struct {
@@ -45,6 +46,7 @@ func (h *Handler) startReindex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
+		defer fault.Caught(nil, "Search reindex failed")
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Hour)
 		defer cancel()
 		if err := h.reindexer.RunOnce(ctx); err != nil {

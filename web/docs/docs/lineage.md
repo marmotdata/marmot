@@ -22,6 +22,7 @@ Open an asset and select its **Lineage** tab, or **Open lineage** from **Where i
 - Upstream assets are on the left and downstream on the right.
 - **Depth** sets how many steps out the graph reaches. An asset with more beyond the depth shows a handle such as "+3 upstream".
 - **Observed** adds edges Marmot saw happen, from an agent's recorded runs or its data queries, to the ones declared for it. **Structure** adds containment, such as the database a table sits in.
+- A partitioned table is one asset on the graph, with the links of all its partitions. Its **Contents** tab lists the partitions.
 - Selecting an asset opens its details beside the graph, with its owners and how it connects to the asset you started from.
 
 Declared edges are solid and observed edges dashed; **Legend** explains the rest.
@@ -45,6 +46,7 @@ An edge that carries column-level lineage shows how many columns it maps. Select
 - **OpenLineage.** Tools that already emit [OpenLineage](open-lineage.md) events can send them to Marmot as they are.
 - **Manually.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
 - **Agent runs.** When an agent records a run, such as through the [Claude Agent SDK](Agents/claude-agent.md) or [LangChain](Agents/langchain.md) integrations, Marmot records an observed edge from each asset it looked up to the agent. The key needs `assets:manage` as well as `agents:emit` for these edges.
+- **Links to other systems.** Marmot adds an edge when one asset names an address that exactly one other answers to; see [links to other systems](assets.md#links-to-other-systems). Nobody can delete these. They go when the source no longer names the address.
 - **Data queries.** When an agent's service account [queries](data-queries.md) a table, Marmot records an observed edge from the table to the agent.
 
 ## Send lineage from your own pipelines
@@ -67,10 +69,11 @@ curl -X POST https://marmot.example.com/api/v1/lineage/batch \
   }]'
 ```
 
-MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, are accepted too. Sending an edge that already exists refreshes its column lineage, so a pipeline can send its lineage on every run. `POST /api/v1/lineage/direct` records a single edge without column lineage. The [API reference](api-reference.md) has the full schema.
+MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, are accepted too. Sending an edge that already exists refreshes its column lineage, so a pipeline can send its lineage on every run. An edge of another `type` between the same two assets is an edge of its own, and a pipeline that stops sending one leaves the other. The graph draws a single line for them, the one that data moves along if there is one. Two assets can have up to 20 edges of types that Marmot doesn't know, and any number of the ones it does, such as `FEEDS`, `DEPENDS_ON` and `REFERENCES`. An edge beyond that is left out, and the answer or the run says so. `POST /api/v1/lineage/direct` records a single edge without column lineage. The [API reference](api-reference.md) has the full schema.
 
 ## Next steps
 
+- [What Marmot works out by itself](what-marmot-works-out.md): the links and joins beside the lineage a source declares.
 - [OpenLineage](open-lineage.md): send lineage from tools that emit OpenLineage events.
 - [Create a community plugin](Develop/create-community-plugin.md): record lineage from a plugin of your own.
 - [Data queries](data-queries.md): query a table you found through its lineage.

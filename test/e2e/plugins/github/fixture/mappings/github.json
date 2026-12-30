@@ -256,6 +256,39 @@
             "topics": [],
             "visibility": "public",
             "default_branch": "main"
+          },
+          {
+            "id": 61203847,
+            "node_id": "R_kgDOE2Esho",
+            "name": "shop",
+            "full_name": "e2e-org/shop",
+            "private": false,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/shop",
+            "description": null,
+            "fork": false,
+            "url": "https://api.github.com/repos/e2e-org/shop",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 0,
+            "watchers_count": 0,
+            "language": null,
+            "forks_count": 0,
+            "archived": false,
+            "disabled": false,
+            "open_issues_count": 0,
+            "license": null,
+            "topics": [],
+            "visibility": "public",
+            "default_branch": "main"
           }
         ]
       }
@@ -287,7 +320,8 @@
               "equalToJson": {
                 "ids": [
                   "R_kgDOE2Ecat",
-                  "R_kgDOE2Etoo"
+                  "R_kgDOE2Etoo",
+                  "R_kgDOE2Esho"
                 ]
               }
             }
@@ -514,6 +548,51 @@
                   },
                   "nodes": []
                 }
+              },
+              {
+                "id": "R_kgDOE2Esho",
+                "name": "shop",
+                "readme0": null,
+                "readme1": null,
+                "readme2": null,
+                "readme3": null,
+                "readme4": null,
+                "readme5": null,
+                "readme6": null,
+                "readme7": null,
+                "readme8": null,
+                "readme9": null,
+                "codeowners0": null,
+                "codeowners1": null,
+                "codeowners2": null,
+                "refs": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "main",
+                      "target": {
+                        "oid": "5555555555555555555555555555555555555555"
+                      }
+                    }
+                  ]
+                },
+                "pullRequests": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                },
+                "decided": {
+                  "nodes": []
+                },
+                "issues": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                }
               }
             ]
           }
@@ -612,6 +691,182 @@
             "protected": false
           }
         ]
+      }
+    },
+    {
+      "name": "catalog file names",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/trees/main",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "recursive": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "6666666666666666666666666666666666666666",
+          "url": "https://api.github.com/repos/e2e-org/catalog/git/trees/6666666666666666666666666666666666666666",
+          "tree": [
+            {
+              "path": ".github",
+              "mode": "040000",
+              "type": "tree",
+              "sha": "6f60a7561cbe623755751b377dd87f39689340ea",
+              "url": "https://api.github.com/repos/e2e-org/catalog/git/trees/6f60a7561cbe623755751b377dd87f39689340ea"
+            },
+            {
+              "path": ".github/CODEOWNERS",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "b1a101a52ade8c5ec1b62d2f93eb629cd0331dc0",
+              "size": 49,
+              "url": "https://api.github.com/repos/e2e-org/catalog/git/blobs/b1a101a52ade8c5ec1b62d2f93eb629cd0331dc0"
+            },
+            {
+              "path": "README.md",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "368726af10f0551d9df995ed11459c4669ca37ae",
+              "size": 25,
+              "url": "https://api.github.com/repos/e2e-org/catalog/git/blobs/368726af10f0551d9df995ed11459c4669ca37ae"
+            }
+          ],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "shop file names",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/shop/git/trees/main",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "recursive": {
+            "equalTo": "1"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "sha": "7777777777777777777777777777777777777777",
+          "url": "https://api.github.com/repos/e2e-org/shop/git/trees/7777777777777777777777777777777777777777",
+          "tree": [
+            {
+              "path": ".env",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "07ecc576c317de344f0970e2576bbd42ca0819de",
+              "size": 39,
+              "url": "https://api.github.com/repos/e2e-org/shop/git/blobs/07ecc576c317de344f0970e2576bbd42ca0819de"
+            },
+            {
+              "path": "Dockerfile",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "c35f1b5f5e29f0e2942c58a7e82005733977ebdd",
+              "size": 13,
+              "url": "https://api.github.com/repos/e2e-org/shop/git/blobs/c35f1b5f5e29f0e2942c58a7e82005733977ebdd"
+            },
+            {
+              "path": "docker-compose.yml",
+              "mode": "100644",
+              "type": "blob",
+              "sha": "bb99103be3aaafdf2bb827a968fd6c20d52459c3",
+              "size": 212,
+              "url": "https://api.github.com/repos/e2e-org/shop/git/blobs/bb99103be3aaafdf2bb827a968fd6c20d52459c3"
+            }
+          ],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "shop's Compose file",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/graphql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "object(oid:\"bb99103be3aaafdf2bb827a968fd6c20d52459c3\")"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "r0": "R_kgDOE2Esho"
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "data": {
+            "r0": {
+              "f0": {
+                "text": "services:\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: e2e-planted-password\n    ports:\n      - \"5433:5432\"\n  cache:\n    image: redis:7\n  app:\n    build: .\n    ports:\n      - \"8080:8080\"\n",
+                "isBinary": false,
+                "isTruncated": false
+              }
+            }
+          }
+        }
       }
     }
   ]

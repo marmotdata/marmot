@@ -49,6 +49,8 @@ func TestDatabricks(t *testing.T) {
 		t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
+	// The first line of the error of the task's last try, which only runs/get-output has.
+	harness.AssertRunError(t, c, "mrn://asset/job/databricks@"+zone+"/1001", "5002", "AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `shop`.`raw`.`orders` cannot be found.")
 	if t.Failed() {
 		return
 	}

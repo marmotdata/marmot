@@ -308,7 +308,7 @@ func (r *PostgresRepository) GetFacets(ctx context.Context) (*Facets, error) {
 	}
 
 	rows, err = r.db.Query(ctx, `
-		SELECT tag, COUNT(*) FROM data_products, unnest(tags) AS tag
+		SELECT tag, COUNT(*) FROM data_products, LATERAL (SELECT DISTINCT t AS tag FROM unnest(tags) t WHERE t <> '') once
 		GROUP BY tag ORDER BY tag ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("listing product tags: %w", err)

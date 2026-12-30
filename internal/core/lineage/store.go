@@ -18,9 +18,20 @@ type Repository interface {
 	GetAssetLineage(ctx context.Context, assetID string, limit int, direction string) (*LineageResponse, error)
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
 	CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
-	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error
+	DeclareLineages(ctx context.Context, edges []Declared, declaredBy string, alongside func(*pgx.Batch, []Declaration)) ([]Declaration, error)
+	// BatchObservedLineage returns the edges that were not there before.
+	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error)
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
+	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
+	// FlowType returns the type of the declared edge that already says data goes from one asset to the other, the one without a kind first, and an empty string when there is none.
+	FlowType(ctx context.Context, source, target string) (string, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
+	// SettleLinks has decide say of each declared link between two assets whose it is now or that it is gone, and returns those that went.
+	SettleLinks(ctx context.Context, source, target string, decide func(pgx.Tx, []Said) error) ([]Said, error)
+	// LinksLeft finds the links that bear declaredBy's name, join the assets of the sent ones and say something else.
+	LinksLeft(ctx context.Context, sent []Declared, declaredBy string) ([]Declared, error)
+	// LinksSentBy finds the links that have the key of a sender.
+	LinksSentBy(ctx context.Context, sender string) ([]Declared, error)
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error
@@ -45,6 +56,8 @@ type ObservedEdge struct {
 type LineageResponse struct {
 	Nodes []LineageNode `json:"nodes"`
 	Edges []LineageEdge `json:"edges"`
+	// MoreLinks is how many links between sources are left out, where one asset has very many.
+	MoreLinks int `json:"more_links,omitempty"`
 } // @name LineageResponse
 
 type LineageNode struct {
@@ -54,6 +67,10 @@ type LineageNode struct {
 	Depth int          `json:"depth"`
 	// LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.
 	LastRunStatus string `json:"last_run_status,omitempty"`
+	// Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.
+	Partitions int `json:"partitions,omitempty"`
+	// LowestPartitions is how many partitions hold its rows, given when some of its partitions are partitioned again.
+	LowestPartitions int `json:"lowest_partitions,omitempty"`
 } // @name LineageNode
 
 type LineageEdge struct {
@@ -68,6 +85,14 @@ type LineageEdge struct {
 	ColumnLineage    []ColumnEdge `json:"column_lineage,omitempty"`
 	// DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.
 	DeclaredBy string `json:"declared_by,omitempty"`
+	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
+	PartitionLinks int `json:"partition_links,omitempty"`
+	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
+	LinkedPartitions int `json:"linked_partitions,omitempty"`
+	// LinkedPartitionMRNs names the partitions linked, where they are up to six and not the whole table.
+	LinkedPartitionMRNs []string `json:"linked_partition_mrns,omitempty"`
+	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
+	Partition string `json:"partition,omitempty"`
 } // @name LineageEdge
 
 // ColumnEdge maps one or more source columns to a target column on a LineageEdge; Transform is a free-form string like "SUM(x)" for display only and Confidence is 0..1 with zero treated as 1.0 by the UI.
@@ -77,6 +102,17 @@ type ColumnEdge struct {
 	Transform   string   `json:"transform,omitempty"`
 	Confidence  float32  `json:"confidence,omitempty"`
 } // @name ColumnEdge
+
+// MissingAssetsError is an edge refused because the catalog does not hold one or both of its ends, which is normal for a link to an asset another source has not brought in yet.
+type MissingAssetsError struct {
+	MRNs []string
+}
+
+func (e *MissingAssetsError) Error() string {
+	return "assets not in the catalog: " + strings.Join(e.MRNs, ", ")
+}
+
+func (e *MissingAssetsError) Unwrap() error { return asset.ErrAssetNotFound }
 
 type PostgresRepository struct {
 	db *pgxpool.Pool
@@ -149,6 +185,37 @@ func (r *PostgresRepository) EdgeExists(ctx context.Context, source, target stri
 	return exists, nil
 }
 
+func (r *PostgresRepository) FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error) {
+	var id string
+	err := r.db.QueryRow(ctx,
+		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 AND "+relationSQL("type")+" = "+relationSQL("$3")+" ORDER BY origin = 'declared' DESC, id LIMIT 1",
+		source, target, Relation(edgeType),
+	).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding lineage edge: %w", err)
+	}
+	return r.GetDirectLineage(ctx, id)
+}
+
+func (r *PostgresRepository) FlowType(ctx context.Context, source, target string) (string, error) {
+	var edgeType string
+	err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(type, '') FROM lineage_edges
+		WHERE source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND `+relationSQL("type")+` = ANY($3::text[])
+		ORDER BY `+relationSQL("type")+` = '`+typeDirect+`' DESC, array_position($3::text[], `+relationSQL("type")+`), id LIMIT 1`,
+		source, target, flows).Scan(&edgeType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("finding what flows between two assets: %w", err)
+	}
+	return edgeType, nil
+}
+
 func (r *PostgresRepository) DeleteDirectLineage(ctx context.Context, edgeID string) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -203,144 +270,65 @@ type DeclareOutcome struct {
 	TookOver bool
 }
 
-// CreateDeclaredLineage writes a declared edge, or returns the existing one. declaredBy, when set, records who declared it and takes over an existing edge, so the latest pipeline to write an edge is the one shown. columnLineage, when set, replaces the edge's column mappings, so the newest parse wins.
+// CreateDeclaredLineage writes a declared edge, or returns the existing one of its relation. declaredBy, when set, records who declared it and takes over an existing edge, so the latest pipeline to write an edge is the one shown. columnLineage, when set, replaces the edge's column mappings, so the newest parse wins.
 func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error) {
-	tx, err := r.db.Begin(ctx)
+	edge := Declared{Source: sourceMRN, Target: targetMRN, Type: lineageType, JobMRN: jobMRN, ColumnLineage: columnLineage}
+	pairs, err := pairsOf([]Declared{edge})
 	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("starting transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	// Writers racing to declare the same edge, such as OpenLineage events for one job arriving together, take turns, so the edge is created once.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || chr(10) || $2, 0))`, sourceMRN, targetMRN); err != nil {
-		return DeclareOutcome{}, fmt.Errorf("locking edge: %w", err)
-	}
-
-	var existingID string
-	err = tx.QueryRow(ctx,
-		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 LIMIT 1",
-		sourceMRN, targetMRN).Scan(&existingID)
-	switch {
-	case err == nil:
-		// Existing edge: keep its ID, but merge in new column lineage if any
-		// was supplied. Newer parse results win over older ones.
-		if len(columnLineage) > 0 {
-			columnLineageJSON, err := json.Marshal(columnLineage)
-			if err != nil {
-				return DeclareOutcome{}, fmt.Errorf("marshaling column lineage: %w", err)
-			}
-			if _, err := tx.Exec(ctx,
-				`UPDATE lineage_edges SET column_lineage = $1 WHERE id = $2`,
-				columnLineageJSON, existingID,
-			); err != nil {
-				return DeclareOutcome{}, fmt.Errorf("updating column lineage: %w", err)
-			}
-		}
-		outcome := DeclareOutcome{EdgeID: existingID, Existed: true}
-		if declaredBy != "" {
-			tag, err := tx.Exec(ctx, `
-				UPDATE lineage_edges SET declared_by = $3
-				WHERE source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND declared_by IS DISTINCT FROM $3`,
-				sourceMRN, targetMRN, declaredBy)
-			if err != nil {
-				return DeclareOutcome{}, fmt.Errorf("recording who declared the edge: %w", err)
-			}
-			outcome.TookOver = tag.RowsAffected() > 0
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return DeclareOutcome{}, fmt.Errorf("committing transaction: %w", err)
-		}
-		return outcome, nil
-	case !errors.Is(err, pgx.ErrNoRows):
-		return DeclareOutcome{}, fmt.Errorf("checking edge existence: %w", err)
-	}
-
-	eventID := uuid.New()
-	edgeID := uuid.New()
-	now := time.Now()
-
-	// Use the actual lineage type (DEPENDS_ON, CREATES, TRANSFORMS, etc.)
-	if lineageType == "" {
-		lineageType = "DIRECT"
-	}
-
-	eventData := map[string]interface{}{
-		"source": sourceMRN,
-		"target": targetMRN,
-		"type":   lineageType,
-	}
-	eventDataJSON, err := json.Marshal(eventData)
-	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("marshaling event data: %w", err)
-	}
-
-	_, err = tx.Exec(ctx, `
-        INSERT INTO lineage_events (
-            event_id,
-            event_time,
-            event_type,
-            event_data
-        )
-        VALUES ($1, $2, $3, $4)`,
-		eventID,
-		now,
-		"DIRECT",
-		eventDataJSON,
-	)
-	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("inserting lineage event: %w", err)
-	}
-
-	if err := r.ensureAssetsExist(ctx, tx, sourceMRN, targetMRN); err != nil {
 		return DeclareOutcome{}, err
 	}
-
-	// job_mrn records which job moved the data. It is optional: most
-	// declared lineage is a plain relationship with no job behind it.
-	var job *string
-	if jobMRN != "" {
-		job = &jobMRN
-	}
-	var declarer *string
-	if declaredBy != "" {
-		declarer = &declaredBy
-	}
-
-	var columnLineageJSON []byte
-	if len(columnLineage) > 0 {
-		columnLineageJSON, err = json.Marshal(columnLineage)
+	var outcome DeclareOutcome
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		stored, err := lockPairs(ctx, tx, pairs, declaredBy)
 		if err != nil {
-			return DeclareOutcome{}, fmt.Errorf("marshaling column lineage: %w", err)
+			return err
 		}
-	}
-
-	_, err = tx.Exec(ctx, `
-        INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, job_mrn, declared_by, column_lineage)
-        VALUES ($1, $2, $3, $4, $5, 'declared', $6, $7, $8)`,
-		edgeID, sourceMRN, targetMRN, eventID, lineageType, job, declarer, columnLineageJSON,
-	)
+		b, columns := &pgx.Batch{}, pairs[0].columns
+		if s := stored[0]; s.id != nil {
+			outcome = DeclareOutcome{EdgeID: *s.id, Existed: true, TookOver: len(s.taken) > 0}
+			var changed changedEdges
+			changed.add(s, columns)
+			changed.queue(b, declaredBy, senderOf(ctx))
+		} else {
+			if err := r.ensureAssetsExist(ctx, tx, sourceMRN, targetMRN); err != nil {
+				return err
+			}
+			if !fits(pairs[0].kind, senderOf(ctx), s.others) {
+				return ErrManyRelations
+			}
+			var added newEdges
+			if outcome.EdgeID, err = added.add(edge, columns); err != nil {
+				return err
+			}
+			added.queue(b, declaredBy, senderOf(ctx))
+		}
+		if err := tx.SendBatch(ctx, b).Close(); err != nil {
+			return fmt.Errorf("writing edge: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("inserting lineage edge: %w", err)
+		return DeclareOutcome{}, err
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return DeclareOutcome{}, fmt.Errorf("committing transaction: %w", err)
-	}
-
-	return DeclareOutcome{EdgeID: edgeID.String()}, nil
+	return outcome, nil
 }
 
 func (r *PostgresRepository) ensureAssetsExist(ctx context.Context, tx pgx.Tx, sourceMRN, targetMRN string) error {
-	var count int
-	err := tx.QueryRow(ctx, `
-        SELECT COUNT(*) FROM assets 
-        WHERE mrn = ANY($1)`, []string{sourceMRN, targetMRN}).Scan(&count)
+	if sourceMRN == targetMRN {
+		return fmt.Errorf("an edge needs two different assets: %s", sourceMRN)
+	}
+	rows, err := tx.Query(ctx, `
+        SELECT m FROM unnest($1::text[]) AS m
+        WHERE NOT EXISTS (SELECT 1 FROM assets WHERE mrn = m)`, []string{sourceMRN, targetMRN})
 	if err != nil {
 		return fmt.Errorf("checking assets existence: %w", err)
 	}
-
-	if count != 2 {
-		return fmt.Errorf("one or both assets do not exist: %s, %s", sourceMRN, targetMRN)
+	missing, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("checking assets existence: %w", err)
+	}
+	if len(missing) > 0 {
+		return &MissingAssetsError{MRNs: missing}
 	}
 	return nil
 }
@@ -371,8 +359,12 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 		return nil, fmt.Errorf("scanning root node: %w", err)
 	}
 
+	w, err := newWalk(ctx, tx, mrn)
+	if err != nil {
+		return nil, err
+	}
 	if direction != "downstream" {
-		upstreamNodes, err := r.getUpstreamNodes(ctx, tx, mrn, limit)
+		upstreamNodes, err := r.getNodes(ctx, tx, w, limit, true)
 		if err != nil {
 			return nil, err
 		}
@@ -380,7 +372,7 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 	}
 
 	if direction != "upstream" {
-		downstreamNodes, err := r.getDownstreamNodes(ctx, tx, mrn, limit)
+		downstreamNodes, err := r.getNodes(ctx, tx, w, limit, false)
 		if err != nil {
 			return nil, err
 		}
@@ -389,9 +381,15 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 
 	nodes = uniqueNodes(nodes)
 
-	edges, err := r.getLineageEdges(ctx, tx, nodes)
+	edges, err := r.getLineageEdges(ctx, tx, nodes, w)
 	if err != nil {
 		return nil, err
+	}
+	for i := range nodes {
+		nodes[i].Partitions = len(w.direct[nodes[i].ID])
+		if n := w.lowest[nodes[i].ID]; n != nodes[i].Partitions {
+			nodes[i].LowestPartitions = n
+		}
 	}
 
 	if err := r.fillLastRunStatus(ctx, tx, nodes); err != nil {
@@ -408,84 +406,51 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 	}, nil
 }
 
-func (r *PostgresRepository) getUpstreamNodes(ctx context.Context, tx pgx.Tx, mrn string, limit int) ([]LineageNode, error) {
+// getNodes reads the assets on one side of the walk's root, with the root's own partitions on the side of what it contains.
+func (r *PostgresRepository) getNodes(ctx context.Context, tx pgx.Tx, w *walk, limit int, upstream bool) ([]LineageNode, error) {
+	depth, err := w.follow(ctx, limit, upstream)
+	if err != nil {
+		return nil, err
+	}
+	if !upstream {
+		for _, p := range w.direct[w.root] {
+			depth[p] = 1
+		}
+	}
+	mrns, depths := make([]string, 0, len(depth)), make([]int, 0, len(depth))
+	for mrn, hops := range depth {
+		if upstream {
+			hops = -hops
+		}
+		mrns, depths = append(mrns, mrn), append(depths, hops)
+	}
 	return r.scanLineageNodes(ctx, tx, `
-	WITH RECURSIVE upstream AS (
-		SELECT DISTINCT
-			source_mrn as mrn,
-			-1::integer as depth,
-			job_mrn
-		FROM lineage_edges
-		WHERE target_mrn = $1
-
-		UNION ALL
-
-		SELECT DISTINCT
-			e.source_mrn,
-			(u.depth - 1)::integer as depth,
-			e.job_mrn
-		FROM lineage_edges e
-		JOIN upstream u ON e.target_mrn = u.mrn
-		WHERE e.source_mrn <> $1
-		AND u.depth > -$2::integer
-	)
-	CYCLE mrn SET is_cycle USING path
-	SELECT DISTINCT ON (a.mrn)
-		a.id, a.name, a.mrn, a.type, a.providers, a.description,
+	SELECT a.id, a.name, a.mrn, a.type, a.providers, a.description,
 		a.metadata, a.schema, a.sources, a.tags,
 		a.created_by, a.created_at, a.updated_at, a.last_sync_at, a.is_stub,
 		u.depth
-	FROM upstream u
+	FROM unnest($1::text[], $2::integer[]) AS u(mrn, depth)
 	JOIN assets a ON a.mrn = u.mrn
-	WHERE NOT u.is_cycle
-	ORDER BY a.mrn, abs(u.depth)`, mrn, limit)
+	ORDER BY a.mrn`, mrns, depths)
 }
 
-func (r *PostgresRepository) getDownstreamNodes(ctx context.Context, tx pgx.Tx, mrn string, limit int) ([]LineageNode, error) {
-	return r.scanLineageNodes(ctx, tx, `
-	WITH RECURSIVE downstream AS (
-		SELECT DISTINCT
-			target_mrn as mrn,
-			1 as depth,
-			job_mrn
-		FROM lineage_edges
-		WHERE source_mrn = $1
-
-		UNION ALL
-
-		SELECT DISTINCT
-			e.target_mrn,
-			d.depth + 1 as depth,
-			e.job_mrn
-		FROM lineage_edges e
-		JOIN downstream d ON e.source_mrn = d.mrn
-		WHERE e.target_mrn <> $1
-		AND d.depth < $2
-	)
-	CYCLE mrn SET is_cycle USING path
-	SELECT DISTINCT ON (a.mrn)
-		a.id, a.name, a.mrn, a.type, a.providers, a.description,
-		a.metadata, a.schema, a.sources, a.tags,
-		a.created_by, a.created_at, a.updated_at, a.last_sync_at, a.is_stub,
-		d.depth
-	FROM downstream d
-	JOIN assets a ON a.mrn = d.mrn
-	WHERE NOT d.is_cycle
-	ORDER BY a.mrn, abs(d.depth)`, mrn, limit)
-}
-
-func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nodes []LineageNode) ([]LineageEdge, error) {
+func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nodes []LineageNode, w *walk) ([]LineageEdge, error) {
 	if len(nodes) == 0 {
 		return []LineageEdge{}, nil
 	}
 
 	nodeMRNs := make([]string, len(nodes))
+	shown := make(map[string]bool, len(nodes))
 	for i, node := range nodes {
+		shown[node.ID] = true
 		if node.Asset.MRN != nil && *node.Asset.MRN != "" {
 			nodeMRNs[i] = *node.Asset.MRN
 		} else {
 			nodeMRNs[i] = node.ID
 		}
+	}
+	for partition := range w.table {
+		nodeMRNs = append(nodeMRNs, partition)
 	}
 
 	rows, err := tx.Query(ctx, `
@@ -538,6 +503,10 @@ func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nod
 		return nil, fmt.Errorf("iterating edges: %w", err)
 	}
 
+	if edges, err = w.fold(ctx, edges, shown); err != nil {
+		return nil, err
+	}
+	flowFirst(edges)
 	return edges, nil
 }
 
@@ -614,25 +583,99 @@ func (r *PostgresRepository) StoreRunHistory(ctx context.Context, entry *RunHist
 		return fmt.Errorf("failed to marshal outputs: %w", err)
 	}
 
-	query := `
-		INSERT INTO run_history (
-			id, asset_id, run_id, job_namespace, job_name, 
-			event_type, event_time, producer, run_facets, job_facets, 
-			inputs, outputs, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING
-	`
-
-	_, err = r.db.Exec(ctx, query,
-		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
-		entry.EventType, entry.EventTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
-		inputsJSON, outputsJSON, entry.CreatedAt,
-	)
-
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to store run history: %w", err)
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 
+	eventTime, sentTime, known, err := dateRunEvent(ctx, tx, entry, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	if known {
+		return nil
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO run_history (
+			id, asset_id, run_id, job_namespace, job_name,
+			event_type, event_time, sent_time, producer, run_facets, job_facets,
+			inputs, outputs, created_at, sent_by
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULLIF($15, ''))
+		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING`,
+		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
+		entry.EventType, eventTime, sentTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
+		inputsJSON, outputsJSON, entry.CreatedAt, entry.SentBy,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	return nil
+}
+
+// dateRunEvent says when an event of a run counts from, the date it was sent with when that is another, and whether the event is stored already. A run whose clock is less than a day ahead of the server's has all its events moved back by one amount, so their order and the run's duration hold. A date further ahead is no clock's, so only the event with it counts from when it came in.
+func dateRunEvent(ctx context.Context, tx pgx.Tx, entry *RunHistoryEntry, received time.Time) (counts time.Time, sent *time.Time, known bool, err error) {
+	// Two events of a run at once would each choose their own amount.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ' ' || $2::text, 0))`, entry.AssetID, entry.RunID); err != nil {
+		return time.Time{}, nil, false, fmt.Errorf("locking the run: %w", err)
+	}
+	at, received := entry.EventTime.Truncate(time.Microsecond), received.Truncate(time.Microsecond)
+	var movedSent, movedTo *time.Time
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM run_history WHERE asset_id = $1 AND run_id = $2 AND event_type = $3 AND COALESCE(sent_time, event_time) = $4), moved.sent_time, moved.event_time
+		FROM (SELECT 1) one LEFT JOIN LATERAL (
+			SELECT sent_time, event_time FROM run_history WHERE asset_id = $1 AND run_id = $2 AND sent_time - INTERVAL '24 hours' < event_time LIMIT 1
+		) moved ON true`, entry.AssetID, entry.RunID, entry.EventType, at).Scan(&known, &movedSent, &movedTo); err != nil {
+		return time.Time{}, nil, false, fmt.Errorf("reading the run's events: %w", err)
+	}
+	if known {
+		return time.Time{}, nil, true, nil
+	}
+
+	if !at.Before(received.Add(farAhead)) {
+		return received, &at, false, nil
+	}
+	if at.Before(firstMovable) {
+		return at, nil, false, nil
+	}
+	var by time.Duration
+	if movedSent != nil {
+		by = movedSent.Sub(*movedTo)
+	}
+	if at.Add(-by).After(received.Add(clockSkew)) {
+		by = at.Sub(received)
+		if err := moveRun(ctx, tx, entry.AssetID, entry.RunID, by, received); err != nil {
+			return time.Time{}, nil, false, err
+		}
+	}
+	if by == 0 {
+		return at, nil, false, nil
+	}
+	return at.Add(-by), &at, false, nil
+}
+
+// farAhead is from when on a date is taken for a mistake and not for a clock that is ahead.
+const farAhead = 24 * time.Hour
+
+// firstMovable is the first date that can go back by farAhead and still be one JSON can say.
+var firstMovable = time.Date(1, 1, 2, 0, 0, 0, 0, time.UTC)
+
+// moveRun counts the stored events of a run from some time before the dates they were sent with, other than those dated far ahead.
+func moveRun(ctx context.Context, tx pgx.Tx, assetID, runID string, by time.Duration, received time.Time) error {
+	// By way of a time long ago, as one event may take the time another still has.
+	for _, park := range []string{"1000 years", "0"} {
+		if _, err := tx.Exec(ctx, `
+			UPDATE run_history SET sent_time = COALESCE(sent_time, event_time), event_time = COALESCE(sent_time, event_time) - $3::interval - $4::text::interval
+			WHERE asset_id = $1 AND run_id = $2 AND COALESCE(sent_time, event_time) >= $5 AND COALESCE(sent_time, event_time) < $6
+				AND (sent_time IS NULL OR sent_time - INTERVAL '24 hours' < event_time OR event_time < sent_time - INTERVAL '900 years')`,
+			assetID, runID, by, park, firstMovable, received.Add(farAhead)); err != nil {
+			return fmt.Errorf("moving the run's events: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -691,14 +734,14 @@ func (r *PostgresRepository) ChildJobs(ctx context.Context, runID string) ([]str
 // otherwise a fresh edge + event row is inserted. Caller must ensure both
 // asset MRNs exist; missing assets are skipped silently (best-effort runtime
 // telemetry should not fail an agent run because a tool returned a stale MRN).
-func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error {
+func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error) {
 	if len(edges) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("starting transaction: %w", err)
+		return nil, fmt.Errorf("starting transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -709,22 +752,23 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
 	}
 	rows, err := tx.Query(ctx, `SELECT mrn FROM assets WHERE mrn = ANY($1)`, mrns)
 	if err != nil {
-		return fmt.Errorf("checking asset existence: %w", err)
+		return nil, fmt.Errorf("checking asset existence: %w", err)
 	}
 	known := make(map[string]struct{})
 	for rows.Next() {
 		var m string
 		if err := rows.Scan(&m); err != nil {
 			rows.Close()
-			return fmt.Errorf("scanning asset mrn: %w", err)
+			return nil, fmt.Errorf("scanning asset mrn: %w", err)
 		}
 		known[m] = struct{}{}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterating asset rows: %w", err)
+		return nil, fmt.Errorf("iterating asset rows: %w", err)
 	}
 
+	var added []ObservedEdge
 	now := time.Now()
 	for _, e := range edges {
 		if e.Type == "" {
@@ -746,7 +790,7 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
 			"origin": "observed",
 		})
 		if err != nil {
-			return fmt.Errorf("marshaling event data: %w", err)
+			return nil, fmt.Errorf("marshaling event data: %w", err)
 		}
 
 		// Insert the event up-front. If the edge already exists we end up with
@@ -757,22 +801,31 @@ func (r *PostgresRepository) BatchObservedLineage(ctx context.Context, edges []O
             VALUES ($1, $2, $3, $4)`,
 			eventID, now, "OBSERVED", eventData,
 		); err != nil {
-			return fmt.Errorf("inserting lineage event: %w", err)
+			return nil, fmt.Errorf("inserting lineage event: %w", err)
 		}
 
-		if _, err := tx.Exec(ctx, `
+		// xmax is only set on a row that was there and got updated.
+		var isNew bool
+		if err := tx.QueryRow(ctx, `
             INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, observation_count, last_seen_at)
             VALUES ($1, $2, $3, $4, $5, 'observed', 1, $6)
             ON CONFLICT (source_mrn, target_mrn, type) WHERE origin = 'observed'
             DO UPDATE SET observation_count = lineage_edges.observation_count + 1,
-                          last_seen_at = EXCLUDED.last_seen_at`,
+                          last_seen_at = EXCLUDED.last_seen_at
+            RETURNING xmax = 0`,
 			edgeID, e.Source, e.Target, eventID, e.Type, now,
-		); err != nil {
-			return fmt.Errorf("upserting observed lineage edge: %w", err)
+		).Scan(&isNew); err != nil {
+			return nil, fmt.Errorf("upserting observed lineage edge: %w", err)
+		}
+		if isNew {
+			added = append(added, e)
 		}
 	}
 
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing transaction: %w", err)
+	}
+	return added, nil
 }
 
 func (r *PostgresRepository) GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error) {

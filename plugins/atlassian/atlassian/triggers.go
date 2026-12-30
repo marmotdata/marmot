@@ -203,6 +203,7 @@ type watchedIssue struct {
 			Key string `json:"key"`
 		} `json:"project"`
 		Created string `json:"created"`
+		issueLimits
 	} `json:"fields"`
 	Changelog *struct {
 		Histories []struct {
@@ -228,7 +229,7 @@ func (is *watchedIssue) name(v *struct {
 }
 
 func (w *issueWatch) pollOnce(ctx context.Context) error {
-	q := url.Values{"jql": {w.jql()}, "maxResults": {"100"}, "fields": {"summary,status,issuetype,priority,project,created"}}
+	q := url.Values{"jql": {w.jql()}, "maxResults": {"100"}, "fields": {"summary,status,issuetype,priority,project,created," + issueLimitFields}}
 	if w.trigger == triggerIssueTransitioned {
 		q.Set("expand", "changelog")
 	}
@@ -247,7 +248,7 @@ func (w *issueWatch) pollOnce(ctx context.Context) error {
 		}
 		for _, raw := range out.Issues {
 			var is watchedIssue
-			if err := json.Unmarshal(raw, &is); err != nil || is.Key == "" {
+			if err := json.Unmarshal(raw, &is); err != nil || is.Key == "" || is.Fields.limited() {
 				continue
 			}
 			if err := w.consider(&is); err != nil {

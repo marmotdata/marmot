@@ -1,11 +1,16 @@
 package dbtcloud
 
-// This file is copied from plugins/dbt/dbt/source.go, which turns a dbt project's manifest.json, catalog.json and run_results.json into assets and lineage. Plugin modules cannot import each other, so the code is copied and must be kept in step with that file: parity_test.go runs both plugins over the same artifacts and fails on any difference in assets, MRNs or lineage.
+// This file is copied from plugins/dbt/dbt/source.go, which turns a dbt project's manifest.json, catalog.json and run_results.json into assets and lineage. Plugin modules cannot import each other, so the code is copied and must be kept in step with that file: parity_test.go runs both plugins over the same artifacts and fails on any difference in assets, MRNs or lineage. Left out on purpose is what plugins/dbt adds to tables from tests, metrics, exposures and owners (facts.go and metrics.go, include_facts).
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -160,24 +165,39 @@ type artifactSource struct {
 // parseArtifacts decodes the artifacts as plugins/dbt's loadArtifacts does. catalog and runResults may be nil when they were not fetched.
 func parseArtifacts(manifestData, catalogData, runResultsData []byte) (*DBTManifest, *DBTCatalog, *DBTRunResults, error) {
 	var manifest DBTManifest
-	if err := json.Unmarshal(manifestData, &manifest); err != nil {
+	if err := json.Unmarshal(withoutNUL(manifestData), &manifest); err != nil {
 		return nil, nil, nil, fmt.Errorf("parsing manifest.json: %w", err)
 	}
 	var catalog *DBTCatalog
 	if catalogData != nil {
 		catalog = &DBTCatalog{}
-		if err := json.Unmarshal(catalogData, catalog); err != nil {
+		if err := json.Unmarshal(withoutNUL(catalogData), catalog); err != nil {
 			return nil, nil, nil, fmt.Errorf("parsing catalog.json: %w", err)
 		}
 	}
 	var runResults *DBTRunResults
 	if runResultsData != nil {
 		runResults = &DBTRunResults{}
-		if err := json.Unmarshal(runResultsData, runResults); err != nil {
+		if err := json.Unmarshal(withoutNUL(runResultsData), runResults); err != nil {
 			return nil, nil, nil, fmt.Errorf("parsing run_results.json: %w", err)
 		}
 	}
 	return &manifest, catalog, runResults, nil
+}
+
+var jsonEscape = regexp.MustCompile(`\\(?:u0000|.)`)
+
+// withoutNUL takes the NUL character out of a JSON document's texts, as a catalog can't store a text with one.
+func withoutNUL(document []byte) []byte {
+	if !bytes.Contains(document, []byte(`\u0000`)) {
+		return document
+	}
+	return jsonEscape.ReplaceAllFunc(document, func(escape []byte) []byte {
+		if string(escape) == `\u0000` {
+			return nil
+		}
+		return escape
+	})
 }
 
 // discover is the part of plugins/dbt's Discover that follows loading the artifacts: models, sources and seeds with their lineage.
@@ -198,6 +218,8 @@ func (s *artifactSource) discover(ctx context.Context) ([]pluginsdk.Asset, []plu
 	if s.manifest != nil {
 		assets = append(assets, s.discoverSeeds()...)
 	}
+
+	assets = onePerTable(assets)
 
 	log.Debug().Int("assets", len(assets)).Int("lineages", len(lineages)).Msg("dbt artifacts turned into assets")
 	return assets, lineages
@@ -231,7 +253,14 @@ func (s *artifactSource) discoverModels(ctx context.Context) ([]pluginsdk.Asset,
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 
-	for nodeID, node := range s.manifest.Nodes {
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
+		node := s.manifest.Nodes[nodeID]
+		if node.ResourceType == "snapshot" && namesItsTable(node) {
+			snapshot := s.createMaterializedTableAsset(node, nodeID)
+			assets = append(assets, snapshot)
+			lineages = append(lineages, s.dependsOn(ctx, node, nodeID, *snapshot.MRN)...)
+			continue
+		}
 		if node.ResourceType != "model" {
 			continue
 		}
@@ -248,6 +277,17 @@ func (s *artifactSource) discoverModels(ctx context.Context) ([]pluginsdk.Asset,
 
 		modelLineages := s.createModelLineage(ctx, node, nodeID)
 		lineages = append(lineages, modelLineages...)
+	}
+
+	// Without its sources a run still catalogues the ones that name a table the project builds.
+	if !s.config.DiscoverSources {
+		catalogued := map[string]bool{}
+		for _, a := range slices.Concat(assets, s.discoverSeeds()) {
+			catalogued[*a.MRN] = true
+		}
+		lineages = slices.DeleteFunc(lineages, func(e pluginsdk.LineageEdge) bool {
+			return e.Type == "DEPENDS_ON" && !catalogued[e.Source]
+		})
 	}
 
 	return assets, lineages
@@ -410,15 +450,27 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	}
 
 	adapter := s.getAdapter()
-	assetType := adapter.AssetTypeForMaterialization(materialization)
-	if assetType == "Ephemeral" {
+	builtType := adapter.AssetTypeForMaterialization(materialization)
+	if builtType == "Ephemeral" {
 		return pluginsdk.Asset{}
 	}
+	assetType := s.relationType(node)
 
 	provider := adapter.Name()
 
 	metadata := make(map[string]interface{})
-	metadata["dbt_model"] = node.Name
+	if node.ResourceType == "snapshot" {
+		metadata["dbt_unique_id"] = node.UniqueID
+		metadata["dbt_package"] = node.PackageName
+		metadata["project_name"] = s.config.ProjectName
+		metadata["environment"] = s.config.Environment
+		metadata["resource_type"] = "snapshot"
+		for k, v := range node.Meta {
+			metadata[fmt.Sprintf("meta_%s", k)] = v
+		}
+	} else {
+		metadata["dbt_model"] = node.Name
+	}
 	metadata["database"] = node.Database
 	metadata["schema"] = node.Schema
 	metadata["table_name"] = tableName
@@ -492,8 +544,19 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 
 	allTags := append([]string{}, node.Tags...)
 	allTags = append(allTags, s.config.Tags...)
+	if node.ResourceType == "snapshot" {
+		allTags = append(allTags, "dbt-snapshot")
+	}
 
 	mrnValue := s.warehouseMRN(adapter, assetType, node.Database, node.Schema, tableName)
+	var previous []string
+	// No earlier release filed snapshots.
+	if node.ResourceType != "snapshot" {
+		previous = previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue)
+		if builtType != assetType {
+			previous = append(previous, s.warehouseMRN(adapter, builtType, node.Database, node.Schema, tableName))
+		}
+	}
 
 	var description *string
 	if node.Description != "" {
@@ -505,7 +568,7 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	return pluginsdk.Asset{
 		Name:         &tableName,
 		MRN:          &mrnValue,
-		PreviousMRNs: previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue),
+		PreviousMRNs: previous,
 		Type:         assetType,
 		Providers:    []string{provider},
 		Description:  description,
@@ -560,76 +623,13 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	}
 	modelMRN := s.modelMRN(node.Database, node.Schema, tableName)
 
-	outputType := adapter.AssetTypeForMaterialization(materialization)
-	if outputType == "Ephemeral" {
+	if adapter.AssetTypeForMaterialization(materialization) == "Ephemeral" {
 		return lineages
 	}
+	outputType := s.relationType(node)
 	outputMRN := s.warehouseMRN(adapter, outputType, node.Database, node.Schema, tableName)
 
-	upstream := map[string]string{}
-	for _, depNodeID := range node.DependsOn.Nodes {
-		var depNode ManifestNode
-		var found bool
-		var resourceType string
-
-		if n, exists := s.manifest.Nodes[depNodeID]; exists {
-			depNode = n
-			found = true
-			resourceType = n.ResourceType
-		}
-
-		if !found {
-			if n, exists := s.manifest.Sources[depNodeID]; exists {
-				depNode = n
-				found = true
-				resourceType = "source"
-			}
-		}
-
-		if !found {
-			continue
-		}
-
-		depName := depNode.Name
-		if depNode.Alias != "" {
-			depName = depNode.Alias
-		}
-		// A source node only becomes an asset when discover_sources is on.
-		// With discover_models on and discover_sources off, an edge here
-		// would point at an MRN the run never creates.
-		if resourceType == "source" && !s.config.DiscoverSources {
-			log.Debug().Str("node", depNodeID).
-				Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
-			continue
-		}
-
-		var sourceMRN string
-		switch {
-		case resourceType == "source" || resourceType == "seed":
-			sourceMRN = s.warehouseMRN(adapter, "Table", depNode.Database, depNode.Schema, depName)
-		case resourceType == "model":
-			depMaterialization := s.getMaterialization(depNode)
-			if depMaterialization == "" {
-				depMaterialization = adapter.DefaultMaterialization()
-			}
-			depType := adapter.AssetTypeForMaterialization(depMaterialization)
-			if depType == "Ephemeral" {
-				depType = "Table"
-			}
-			sourceMRN = s.warehouseMRN(adapter, depType, depNode.Database, depNode.Schema, depName)
-		default:
-			sourceMRN = s.warehouseMRN(adapter, "Table", depNode.Database, depNode.Schema, depName)
-		}
-
-		upstream[depNodeID] = sourceMRN
-		lineages = append(lineages, pluginsdk.LineageEdge{
-			Source: sourceMRN,
-			Target: modelMRN,
-			Type:   "DEPENDS_ON",
-		})
-	}
-
-	s.attachColumnLineage(ctx, node, upstream, lineages)
+	lineages = append(lineages, s.dependsOn(ctx, node, nodeID, modelMRN)...)
 
 	lineages = append(lineages, pluginsdk.LineageEdge{
 		Source: modelMRN,
@@ -640,11 +640,67 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	return lineages
 }
 
+// dependsOn are the edges to a model or snapshot from the tables it reads, with their columns where the SQL tells them.
+func (s *artifactSource) dependsOn(ctx context.Context, node ManifestNode, nodeID, target string) []pluginsdk.LineageEdge {
+	var edges []pluginsdk.LineageEdge
+	upstream := map[string]string{}
+	linked := map[string]bool{target: true}
+	for _, dep := range s.tablesRead(nodeID, node) {
+		mrnValue := s.warehouseMRN(s.getAdapter(), s.relationType(dep), dep.Database, dep.Schema, relationTable(dep))
+		upstream[dep.UniqueID] = mrnValue
+		// Two sources may name one table.
+		if linked[mrnValue] {
+			continue
+		}
+		linked[mrnValue] = true
+		edges = append(edges, pluginsdk.LineageEdge{Source: mrnValue, Target: target, Type: "DEPENDS_ON"})
+	}
+	s.attachColumnLineage(ctx, node, upstream, edges)
+	return edges
+}
+
+// tablesRead are the nodes whose tables a model or snapshot reads. An ephemeral model has no table and is written into the SQL of what reads it, so what it reads itself stands in its place.
+func (s *artifactSource) tablesRead(id string, node ManifestNode) []ManifestNode {
+	seen := map[string]bool{id: true}
+	var out []ManifestNode
+	var read func(ManifestNode)
+	read = func(node ManifestNode) {
+		for _, depID := range node.DependsOn.Nodes {
+			if seen[depID] {
+				continue
+			}
+			seen[depID] = true
+			dep, ok := s.manifest.Nodes[depID]
+			if !ok {
+				if dep, ok = s.manifest.Sources[depID]; !ok {
+					continue
+				}
+				dep.ResourceType = "source"
+			}
+			dep.UniqueID = depID
+			switch {
+			case dep.ResourceType == "model" && s.getMaterialization(dep) == "ephemeral":
+				read(dep)
+			case dep.ResourceType == "snapshot" && !namesItsTable(dep):
+			case slices.Contains([]string{"model", "seed", "snapshot", "source"}, dep.ResourceType):
+				out = append(out, dep)
+			}
+		}
+	}
+	read(node)
+	return out
+}
+
+// namesItsTable reports whether the manifest says where a snapshot is built.
+func namesItsTable(node ManifestNode) bool {
+	return node.Schema != "" && relationTable(node) != ""
+}
+
 func (s *artifactSource) discoverSources() []pluginsdk.Asset {
 	var assets []pluginsdk.Asset
 
-	for _, sourceNode := range s.manifest.Sources {
-		asset := s.createSourceAsset(sourceNode)
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Sources)) {
+		asset := s.createSourceAsset(s.manifest.Sources[nodeID])
 		assets = append(assets, asset)
 	}
 
@@ -652,10 +708,9 @@ func (s *artifactSource) discoverSources() []pluginsdk.Asset {
 }
 
 func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
-	tableName := node.Name
-	if node.Alias != "" {
-		tableName = node.Alias
-	}
+	node.ResourceType = "source"
+	tableName := relationTable(node)
+	assetType := s.relationType(node)
 
 	tableFQN := fmt.Sprintf("%s.%s.%s", node.Database, node.Schema, tableName)
 	provider := s.getProviderName()
@@ -699,7 +754,11 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 	allTags = append(allTags, s.config.Tags...)
 	allTags = append(allTags, "dbt-source")
 
-	mrnValue := s.warehouseMRN(s.getAdapter(), "Table", node.Database, node.Schema, tableName)
+	mrnValue := s.warehouseMRN(s.getAdapter(), assetType, node.Database, node.Schema, tableName)
+	previous := previousWarehouseMRNs("Table", provider, tableFQN, mrnValue)
+	if assetType != "Table" {
+		previous = append(previous, s.warehouseMRN(s.getAdapter(), "Table", node.Database, node.Schema, tableName))
+	}
 	var description *string
 	if node.Description != "" {
 		description = &node.Description
@@ -710,8 +769,8 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 	return pluginsdk.Asset{
 		Name:         &tableName,
 		MRN:          &mrnValue,
-		PreviousMRNs: previousWarehouseMRNs("Table", provider, tableFQN, mrnValue),
-		Type:         "Table",
+		PreviousMRNs: previous,
+		Type:         assetType,
 		Providers:    []string{provider},
 		Description:  description,
 		Metadata:     cleanMetadata,
@@ -729,7 +788,8 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 func (s *artifactSource) discoverSeeds() []pluginsdk.Asset {
 	var assets []pluginsdk.Asset
 
-	for nodeID, node := range s.manifest.Nodes {
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
+		node := s.manifest.Nodes[nodeID]
 		if node.ResourceType != "seed" {
 			continue
 		}
@@ -818,6 +878,77 @@ func (s *artifactSource) createSeedAsset(node ManifestNode, nodeID string) plugi
 			Priority:   1,
 		}},
 	}
+}
+
+// relationTable is what a node's table is called in the warehouse: a source's identifier, else its alias, else its name.
+func relationTable(node ManifestNode) string {
+	return cmp.Or(node.Identifier, node.Alias, node.Name)
+}
+
+// relationType is the asset type the warehouse's own plugin gives a node's table, so that both speak of one asset. A source is a table unless catalog.json says otherwise.
+func (s *artifactSource) relationType(node ManifestNode) string {
+	adapter := s.getAdapter()
+	built := "Table"
+	switch node.ResourceType {
+	case "source":
+		inCatalog, _ := s.catalogNode(node.UniqueID)
+		switch kind := strings.ToLower(strings.ReplaceAll(inCatalog.Metadata.Type, "_", " ")); {
+		case strings.Contains(kind, "materialized view"):
+			built = "Materialized View"
+		case strings.Contains(kind, "view"):
+			built = "View"
+		case kind == "external" && adapter.Name() == "BigQuery":
+			built = "ExternalTable"
+		}
+	case "seed", "snapshot":
+	default:
+		built = adapter.AssetTypeForMaterialization(cmp.Or(s.getMaterialization(node), adapter.DefaultMaterialization()))
+	}
+	switch {
+	case built == "Ephemeral":
+		return "Table"
+	case built == "Dynamic Table" && adapter.Name() == "Snowflake", built == "Materialized View" && adapter.Name() == "BigQuery":
+		return "Table"
+	case built == "Materialized View" && slices.Contains(viewsForMaterialized, adapter.Name()):
+		return "View"
+	}
+	return built
+}
+
+// catalogNode is what catalog.json has for a node, a source included.
+func (s *artifactSource) catalogNode(id string) (CatalogNode, bool) {
+	if s.catalog == nil {
+		return CatalogNode{}, false
+	}
+	if n, ok := s.catalog.Nodes[id]; ok {
+		return n, true
+	}
+	n, ok := s.catalog.Sources[id]
+	return n, ok
+}
+
+// viewsForMaterialized are the warehouses whose plugins file a materialised view as a view.
+var viewsForMaterialized = []string{"PostgreSQL", "Redshift", "Snowflake", "ClickHouse", "Oracle"}
+
+// onePerTable keeps the first asset of each MRN. Two sources may name one table, and a source may name what a model builds, while a run takes one asset for each MRN.
+func onePerTable(assets []pluginsdk.Asset) []pluginsdk.Asset {
+	first := map[string]int{}
+	var out []pluginsdk.Asset
+	for _, a := range assets {
+		i, seen := first[*a.MRN]
+		if !seen {
+			first[*a.MRN] = len(out)
+			out = append(out, a)
+			continue
+		}
+		if out[i].Description == nil {
+			out[i].Description = a.Description
+		}
+		if len(out[i].Schema) == 0 {
+			out[i].Schema = a.Schema
+		}
+	}
+	return out
 }
 
 // sortColumns puts columns in the warehouse's ordinal order from the catalog where it knows them, then the rest by name, so the list is the same on every run rather than following Go's random map order.

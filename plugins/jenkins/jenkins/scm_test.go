@@ -57,10 +57,10 @@ func TestRepoMRN(t *testing.T) {
 	}
 }
 
-func TestRedactURL(t *testing.T) {
-	assert.Equal(t, "https://github.com/shop/orders.git", redactURL("https://ci:s3cret@github.com/shop/orders.git"))
-	assert.Equal(t, "https://github.com/shop/orders.git", redactURL("https://token@github.com/shop/orders.git"))
-	assert.Equal(t, "ssh://git@github.com/shop/orders.git", redactURL("ssh://git@github.com/shop/orders.git"))
-	assert.Equal(t, "ssh://github.com/shop/orders.git", redactURL("ssh://git:pw@github.com/shop/orders.git"))
-	assert.Equal(t, "git@github.com:shop/orders.git", redactURL("git@github.com:shop/orders.git"))
+func TestRepositoryWithoutCredentials(t *testing.T) {
+	assert.Equal(t, "https://github.com/shop/orders.git", cleanAddress("https://ci:s3cret@github.com/shop/orders.git", true))
+	assert.Equal(t, "https://github.com/shop/orders.git", cleanAddress("https://token@github.com/shop/orders.git", true))
+	assert.Equal(t, "ssh://git@github.com/shop/orders.git", cleanAddress("ssh://git@github.com/shop/orders.git", true))
+	assert.Equal(t, "ssh://github.com/shop/orders.git", cleanAddress("ssh://git:pw@github.com/shop/orders.git", true))
+	assert.Equal(t, "git@github.com:shop/orders.git", cleanAddress("git@github.com:shop/orders.git", true))
 }

@@ -27,7 +27,8 @@
               "equalToJson": {
                 "ids": [
                   "R_kgDOE2Ecat",
-                  "R_kgDOE2Etoo"
+                  "R_kgDOE2Etoo",
+                  "R_kgDOE2Esho"
                 ]
               }
             }
@@ -207,6 +208,51 @@
                       "name": "main",
                       "target": {
                         "oid": "3333333333333333333333333333333333333333"
+                      }
+                    }
+                  ]
+                },
+                "pullRequests": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                },
+                "decided": {
+                  "nodes": []
+                },
+                "issues": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                }
+              },
+              {
+                "id": "R_kgDOE2Esho",
+                "name": "shop",
+                "readme0": null,
+                "readme1": null,
+                "readme2": null,
+                "readme3": null,
+                "readme4": null,
+                "readme5": null,
+                "readme6": null,
+                "readme7": null,
+                "readme8": null,
+                "readme9": null,
+                "codeowners0": null,
+                "codeowners1": null,
+                "codeowners2": null,
+                "refs": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "main",
+                      "target": {
+                        "oid": "5555555555555555555555555555555555555555"
                       }
                     }
                   ]

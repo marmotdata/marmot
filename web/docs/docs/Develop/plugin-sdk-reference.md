@@ -23,6 +23,8 @@ type Source interface {
 
 Marmot spawns a fresh plugin process for every call, so `Validate` and `Discover` never share an instance across calls. The SDK runs `Validate` before `Discover` in each process, which means state your `Validate` sets on the `Source` (the parsed config, computed limits) is always there when `Discover` runs.
 
+Pass `ctx` to everything `Discover` and the other calls wait on. It is cancelled when Marmot stops waiting for the call and when Marmot itself is killed. In that second case the plugin has five seconds to return from its calls, then the SDK ends the process. This works on Linux, macOS and Windows, in plugins built with a plugin SDK newer than v0.1.4.
+
 For a community plugin, Marmot treats `Validate` as a yes or no answer. It runs the plugin with the config the pipeline holds. From the config `Validate` returns, Marmot keeps only defaults for settings the pipeline leaves out, and never `audience` or a setting a network, file or sign-in rule reads.
 
 A `Source` can also implement `Querier`, which lets Marmot run read-only data queries against the source:
@@ -59,6 +61,8 @@ pluginsdk.ToolParam{
     Multiline:   true,
 }
 ```
+
+When the caller leaves out an optional parameter and your tool picks the value, show what it picked in the plan's `Before` and `After`, including anything the change takes away. Marmot compares them to decide whether an approval in advance covers the change.
 
 ## Serve the plugin
 
@@ -216,6 +220,29 @@ A sandboxed plugin sees none of the machine's files or environment. The SDK buil
 
 `pluginsdk.Brokered()` reports whether the plugin runs this way. Outside the sandbox the helpers return the standard library's dialer, resolver and HTTP transport.
 
+### Connect to a server with a self-made certificate
+
+A server at home usually has a certificate no authority signed. Let people trust it by its fingerprint, and never offer to switch the check off:
+
+```go
+trust := pluginsdk.CertificateTrust{
+    Product:     "Proxmox",
+    Where:       "the one Proxmox shows under System, Certificates",
+    Fingerprint: config.Fingerprint,
+}
+transport := pluginsdk.HTTPTransport(ctx)
+transport.TLSClientConfig = trust.TLSConfig()
+
+resp, err := (&http.Client{Transport: transport}).Do(req)
+if err != nil {
+    return trust.Explain(err)
+}
+```
+
+Without a fingerprint the usual checks apply. When they fail, `Explain` returns a `*pluginsdk.CertificateError` that shows the fingerprint and says where to compare it. With a fingerprint the plugin connects to exactly that certificate. When the server shows another one, the run fails before anything is sent.
+
+Name the config field `certificate_fingerprint` and check it with `pluginsdk.ParseFingerprint` in `Validate`. Return the error from `Discover` as it is or wrapped with `%w`, so that Marmot can read the fingerprint from it. `Where` finishes the sentence "compare it with" and should name a place on the server itself.
+
 The credential helpers refuse credentials from the machine itself in the sandbox with `pluginsdk.ErrAmbientCredentials`. The ones they accept send their requests through Marmot like every other connection:
 
 | Helper | Accepted | Refused |
@@ -300,6 +327,41 @@ asset.PreviousMRNs = []string{"mrn://table/postgresql/orders"}
 
 Marmot already tries the older form built from the asset's type, provider and `Name`, and the same MRN without a zone, so list only names that differ from those.
 
+### Keep what a run could not read
+
+Marmot removes the assets a successful run no longer sends. When your plugin can't read one part of the source, such as a server that is off, name that part in `NotRead` instead of failing the run:
+
+```go
+result.NotRead = append(result.NotRead,
+    pluginsdk.NotRead{Under: nodeMRN, Reason: "The node pve2 is off."},
+    pluginsdk.NotRead{Type: "Tunnel", Reason: "The token can't read tunnels. Add the permission Cloudflare Tunnel Read."},
+)
+```
+
+Marmot keeps what earlier runs of the pipeline sent of each part, with its links and documentation, and shows the run as succeeded with a warning.
+
+| Field | What it covers |
+| --- | --- |
+| `Under` | The asset with this MRN and everything inside it, by the `CONTAINS` edges your plugin sent before. The run doesn't have to send the asset itself. Use the MRN earlier runs sent it with, or Marmot can't tell what is inside. |
+| `Type` | Every asset of this type and everything inside them. With `Under` as well, only those under that asset. |
+| `Reason` | Which part wasn't read, why, and what to do about it when there is something, in full sentences. Marmot adds how many assets it kept. |
+
+An asset may be in an unread part without any run having told so. While a part with `Under` is unread, Marmot therefore also keeps every other asset the run didn't send, of that `Type` if you give one. It removes only those last seen inside another asset of the same type as `Under` that this run did send. An asset sent outside any holder of that type, while its old holder was named in `Under` without a `Type`, still counts as last seen in the old one. It goes when a later run with a part unread sends that holder but not the asset. The warning counts the rest as assets that may belong to the part.
+
+These assets stay until a run reads everything. If a part can never be read, such as a namespace the token has no access to, tell people in `Reason` how to end that: give access, or leave the part out with a filter so that your plugin no longer names it.
+
+Five rules keep the catalog right:
+
+- **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
+- **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets, and any that may be in it, for good.
+- **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
+- **Name what you leave out on purpose.** Marmot can't tell an asset you left out, because only some people may see it, from one that wasn't read. While a part is unread, or when you send no other asset of its type, send that asset with its `MRN`, `Type`, `Providers` and `AttachOnly`, and no `Name`. Marmot then removes it with everything only it held.
+- **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
+
+Once your plugin names every part it can't read, add `"Unread Parts"` to `Features` in its `Meta`. Without it, Marmot can't tell an empty container from an unread one, so a container that a run sends with nothing in it keeps what it held before. A run that finds no asset at all keeps everything either way, as a login that lost its rights looks the same. For the same reason, Marmot keeps the assets of a type when a run finds none of it and the pipeline had two or more. So you don't have to guess whether a list that came back empty was read: name it only when something else shows that it wasn't.
+
+A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
+
 ### Add to assets other plugins own
 
 Set `AttachOnly` on an asset your plugin describes but does not discover, such as the table a data contract or an imported catalog entry covers. Send it at the MRN the owning plugin gives the asset:
@@ -309,6 +371,54 @@ asset.AttachOnly = true
 ```
 
 Marmot adds your plugin's description, metadata and tags to the asset only when another source already holds it. When nothing else does, or only an OpenLineage event has mentioned it, the run reports the asset as skipped and creates nothing. Your details land on the first run after the owning plugin catalogs the asset. When your plugin stops sending the asset, or the owning plugin stops finding it, your contribution is withdrawn like any other. An attach-only asset never moves an asset listed in `PreviousMRNs`. Marmot releases before attach-only existed ignore the field and create the asset.
+
+To only link to an asset another plugin owns, send the lineage edge without the asset. While the catalog doesn't hold the other asset, the run records the edge as `waiting` and still succeeds. The link appears on your plugin's first run after the owning plugin catalogs the asset, and goes when that asset goes.
+
+### Say what an asset is reached by and what it names
+
+Two plugins can describe two ends of one thing without knowing of each other: Grafana's data source has the address of a server, and Kubernetes has the Service behind that address. Say what an asset is reached or named by in `AnswersTo`, and what it names in `PointsAt`:
+
+```go
+if address, ok := pluginsdk.HostIdentifier("loki.example.com:3100"); ok {
+    service.AnswersTo = append(service.AnswersTo, address)
+}
+if address, ok := pluginsdk.HostIdentifier(dataSource.URL); ok {
+    asset.PointsAt = append(asset.PointsAt, address.As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress))
+}
+```
+
+Marmot links two assets when exactly one answers to what the other points at. Send only what the source states, never a guess from a name.
+
+| Constructor | Takes |
+| --- | --- |
+| `HostIdentifier` | A host name or IP address with its port, or a URL |
+| `RepositoryIdentifier` | The address of a code repository, over HTTPS or SSH |
+| `ImageIdentifier` | A container image; its tag and digest are left out |
+| `VolumeIdentifier` | A server and a path it shares |
+| `ObjectIdentifier` | The levels of a name in its own system, such as `"namespace", "media"` |
+
+Each returns `false` for a value it can't read, and leaves out user names, passwords and query strings. The SDK cleans everything again before it leaves the plugin.
+
+- **Scope**: private IP addresses, one-word names and names such as `loki.monitoring.svc` mean something in one place only. An asset that answers to one must say where with `In`, such as `address.In("kubernetes:" + clusterID)`. Use an ID that stays the same and differs between places. `NeedsScope` reports whether a value needs one.
+- **Names a query holds**: when your source knows which server a query asks but not which place that server is in, point at the object with the server as its scope, such as `namespace.In("host:loki.monitoring.svc/3100")`. Marmot looks for the object in the place where that address is answered, and links nothing when it can't tell.
+- **Where the source runs**: set `ReachedAt` on the result to the host in the settings and the IP address the connection went to. Marmot works out from them which cluster the source is in, so that the names it uses there can be followed.
+- **Limits**: 200 of each for an asset. What is over is left out, and the run says so.
+- **Community plugins**: an asset can answer to hosts the plugin connected to in the run and to objects, which Marmot keeps apart for each plugin. It can point at anything.
+
+Marmot releases before these fields ignore them.
+
+### Keep secrets out of addresses
+
+An address in a source's settings can hold a user name, a password or a token. Clean it before you store it in metadata, a link or a description:
+
+| Function | Keeps |
+| --- | --- |
+| `CleanAddress(address, withPath)` | The scheme, host and port, and the path when you ask for it |
+| `CleanAddressesIn(text)` | The text, with every address in it cleaned |
+| `CleanWebLink(link)` | A link to a page with its query, without the settings that are secrets |
+| `CleanAddressName(address)` | An address you name an asset after, as its source writes it, without a user or secret settings |
+
+Each returns an empty string for an address it can't read. Leave the address out then, and don't write it to a log or an error.
 
 ### Describe how your systems are told apart
 
@@ -396,7 +506,7 @@ Marmot detects the format when the first element has a string `column_name` and 
 | `column_name` | string | Required. The column name. |
 | `data_type` | string | Rendered as the type badge. Falls back to `unknown` when absent. |
 | `is_nullable` | bool or string | Drives the Required/Optional badge. Boolean `false`, or the Trino-style string `"NO"`, marks the column Required. Omit the key to show no badge. |
-| `is_primary_key` | bool | `true` adds a Primary Key annotation. `primary_key` is also accepted. |
+| `is_primary_key` | bool | `true` marks the column as part of the primary key. `primary_key` is also accepted. |
 | `is_sorting_key` | bool | `true` adds a Sorting Key annotation. |
 | `description` | string | Column description. `comment` is also accepted. |
 | `default_expression` | any | Shown as the column default. |

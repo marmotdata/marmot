@@ -72,7 +72,7 @@ func userObj(id, status, email, first, last string) map[string]any {
 		"id": id, "status": status,
 		"profile": map[string]any{
 			"login": email, "email": email, "firstName": first, "lastName": last,
-			"mobilePhone": "+44 7700 900000", "title": "Engineer", "employeeNumber": "1234",
+			"mobilePhone": "+44 770000770077 900000", "title": "Engineer", "employeeNumber": "123400432100",
 		},
 	}
 }

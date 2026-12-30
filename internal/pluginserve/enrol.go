@@ -16,6 +16,9 @@ import (
 // CertLifetime is how long a serving process's certificate lasts. The process enrols again at half-life with its Marmot credential, so once that credential is revoked the process is cut off within one lifetime; deactivating its principal or removing its serve permission cuts it off at the next sweep.
 const CertLifetime = 10 * time.Minute
 
+// ToolTimeout is the longest Marmot waits for one tool to plan or run. A connection that a renewal has replaced lasts at least half of CertLifetime more, which must be no shorter.
+const ToolTimeout = 2 * time.Minute
+
 const maxSourcesPerEnrolment = 100
 
 var (
@@ -35,6 +38,8 @@ type EnrolSource struct {
 	Config   map[string]any `json:"config,omitempty"`
 	// Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.
 	Tools *ServedTools `json:"tools,omitempty"`
+	// Queries says whether the source's plugin answers data queries. A process from before it could say so leaves it out.
+	Queries *bool `json:"queries,omitempty"`
 }
 
 // EnrolInput is a serving process's request for a certificate.
@@ -80,6 +85,23 @@ func NewEnroller(keyring *Keyring, store *Store, sources SourceClaimer, address,
 
 // Enrol claims the requested sources for the principal and issues a short-lived client certificate for the CSR's key, bound to the credential the request authenticated with. The principal must hold ingestion:serve; every source name must be free or already served by this same principal, so a serve credential can never take over a source someone else configured.
 func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput) (*EnrolResult, error) {
+	return e.enrol(ctx, principal, credential, in, sourceName, e.claim)
+}
+
+// EnrolLocal enrols the local runner, for pipelines Marmot itself already holds. It claims nothing, so a pipeline's config, schedule and owner stay as they are; allowed decides whether this source may be served, and every source must pass. Pipeline names are taken as they are, since they were not chosen by the process enrolling.
+func (e *Enroller) EnrolLocal(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput, allowed func(ctx context.Context, name, pluginID string) error) (*EnrolResult, error) {
+	return e.enrol(ctx, principal, credential, in, nil, func(ctx context.Context, _ auth.Principal, sources []EnrolSource) error {
+		for _, src := range sources {
+			if err := allowed(ctx, src.Name, src.PluginID); err != nil {
+				return fmt.Errorf("%w: %v", ErrForbidden, err)
+			}
+		}
+		return nil
+	})
+}
+
+// enrol checks the request, has take decide who serves the sources and issues the certificate.
+func (e *Enroller) enrol(ctx context.Context, principal auth.Principal, credential auth.Credential, in EnrolInput, names *regexp.Regexp, take func(context.Context, auth.Principal, []EnrolSource) error) (*EnrolResult, error) {
 	if principal == nil || !principal.HasPermission("ingestion", "serve") {
 		return nil, ErrForbidden
 	}
@@ -90,7 +112,7 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidEnrolment, err)
 	}
-	if err := validateSources(in.Sources); err != nil {
+	if err := validateSources(in.Sources, names); err != nil {
 		return nil, err
 	}
 
@@ -99,37 +121,31 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 		if err := checkServedTools(src.Name, src.Tools); err != nil {
 			return nil, err
 		}
-		if src.Tools != nil {
-			served[src.Name] = src.Tools
+		none := src.Queries != nil && !*src.Queries
+		if src.Tools == nil && !none {
+			continue
 		}
+		report := ServedTools{}
+		if src.Tools != nil {
+			report = *src.Tools
+		}
+		report.NoQueries = none
+		served[src.Name] = &report
 	}
 
-	principalType, principalID := string(principal.Type()), principal.ID()
-	names := make([]string, 0, len(in.Sources))
-	claims := make([]*runs.Schedule, 0, len(in.Sources))
-	for _, src := range in.Sources {
-		claims = append(claims, &runs.Schedule{
-			Name:         src.Name,
-			PluginID:     src.PluginID,
-			Config:       maskForDisplay(src.PluginID, src.Config),
-			Queryable:    answersQueries(src),
-			ServedByType: &principalType,
-			ServedByID:   &principalID,
-		})
-		names = append(names, src.Name)
-	}
-	if err := e.sources.ClaimServedSources(ctx, claims); err != nil {
-		if errors.Is(err, runs.ErrSourceOwned) {
-			return nil, fmt.Errorf("%w: %v", ErrForbidden, err)
-		}
+	if err := take(ctx, principal, in.Sources); err != nil {
 		return nil, err
+	}
+	sourceNames := make([]string, 0, len(in.Sources))
+	for _, src := range in.Sources {
+		sourceNames = append(sourceNames, src.Name)
 	}
 
 	enrolment := &Enrolment{
-		PrincipalType:   principalType,
-		PrincipalID:     principalID,
+		PrincipalType:   string(principal.Type()),
+		PrincipalID:     principal.ID(),
 		AuditSubject:    principal.AuditSubject(),
-		Sources:         names,
+		Sources:         sourceNames,
 		PublicKeySHA256: publicKeySHA256(csr.RawSubjectPublicKeyInfo),
 		Credential:      credential,
 		ExpiresAt:       e.now().Add(e.lifetime),
@@ -158,6 +174,29 @@ func (e *Enroller) Enrol(ctx context.Context, principal auth.Principal, credenti
 	}, nil
 }
 
+// claim records principal as the one serving the sources, creating those that are new.
+func (e *Enroller) claim(ctx context.Context, principal auth.Principal, sources []EnrolSource) error {
+	principalType, principalID := string(principal.Type()), principal.ID()
+	claims := make([]*runs.Schedule, 0, len(sources))
+	for _, src := range sources {
+		claims = append(claims, &runs.Schedule{
+			Name:         src.Name,
+			PluginID:     src.PluginID,
+			Config:       maskForDisplay(src.PluginID, src.Config),
+			Queryable:    answersQueries(src),
+			ServedByType: &principalType,
+			ServedByID:   &principalID,
+		})
+	}
+	if err := e.sources.ClaimServedSources(ctx, claims); err != nil {
+		if errors.Is(err, runs.ErrSourceOwned) {
+			return fmt.Errorf("%w: %v", ErrForbidden, err)
+		}
+		return err
+	}
+	return nil
+}
+
 // checkCredential refuses a credential whose revocation Marmot could not see. Every enrolment records what it authenticated with so revoking it closes the connection; an API key issued before keys had lookups cannot be tracked that way, so it has to be replaced before it can serve.
 func (e *Enroller) checkCredential(ctx context.Context, c auth.Credential) error {
 	if c.Type == "" {
@@ -176,13 +215,17 @@ func (e *Enroller) checkCredential(ctx context.Context, c auth.Credential) error
 	return nil
 }
 
-func validateSources(sources []EnrolSource) error {
+// validateSources checks the sources' names against names, when it is set, and that each is listed once with its plugin.
+func validateSources(sources []EnrolSource, names *regexp.Regexp) error {
 	if len(sources) == 0 || len(sources) > maxSourcesPerEnrolment {
 		return fmt.Errorf("%w: between 1 and %d sources are required", ErrInvalidEnrolment, maxSourcesPerEnrolment)
 	}
 	seen := make(map[string]bool, len(sources))
 	for _, src := range sources {
-		if !sourceName.MatchString(src.Name) {
+		if src.Name == "" {
+			return fmt.Errorf("%w: a source has no name", ErrInvalidEnrolment)
+		}
+		if names != nil && !names.MatchString(src.Name) {
 			return fmt.Errorf("%w: source name %q must be 1-128 letters, digits, dots, dashes or underscores", ErrInvalidEnrolment, src.Name)
 		}
 		if seen[src.Name] {
@@ -196,10 +239,13 @@ func validateSources(sources []EnrolSource) error {
 	return nil
 }
 
-// answersQueries reports whether a served source answers data queries, so a source served only for its tools, such as Kubernetes, is never offered to people or tasks as one they can query. This server's own copy of the plugin says when it has one. A plugin it does not have is judged by what the serving process reported: it serves a plugin without queries only for its tools, so a source that reports none answers queries.
+// answersQueries reports whether a served source answers data queries, so a source served only for its tools, such as Kubernetes, is never offered to people or tasks as one they can query. This server's own copy of the plugin says when it has one. Of a plugin it does not have the serving process says so itself. One too old to say is judged by its tools: it serves a plugin without queries only for them, so a source that reports none answers queries.
 func answersQueries(src EnrolSource) bool {
 	if entry, err := plugin.GetRegistry().Get(src.PluginID); err == nil {
 		return entry.Meta.SupportsQuery
+	}
+	if src.Queries != nil {
+		return *src.Queries
 	}
 	return src.Tools == nil
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -111,12 +112,16 @@ func listCursor[T any](ctx context.Context, c *client, path string, query url.Va
 			return out[:limit], nil
 		}
 		next := nextCursor(page.Links.Next)
-		if next == "" || next == cursor || len(page.Results) == 0 {
+		if next == "" {
 			return out, nil
+		}
+		// An empty page can have more after it, as Confluence takes out what the login may not view once it has cut the page.
+		if next == cursor {
+			return out, fmt.Errorf("listing %s: Confluence points back at the same page", path)
 		}
 		cursor = next
 	}
-	return out, nil
+	return out, fmt.Errorf("listing %s: more than %d pages", path, maxCursorPages)
 }
 
 func (b *builder) confluence(ctx context.Context) error {
@@ -131,12 +136,16 @@ func (b *builder) confluence(ctx context.Context) error {
 	for _, k := range b.config.Spaces {
 		if !slices.ContainsFunc(spaces, func(s confluenceSpace) bool { return s.Key == k }) {
 			log.Warn().Str("space", k).Msg("Configured Confluence space is not on the site, or the credential cannot view it")
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(spaceType, confluenceProvider, b.host, k), Type: spaceType, Reason: "Some Confluence spaces the pipeline names are not on the site, or the login may not view them. Take those that are gone out of the pipeline."})
 		}
 	}
 
 	var kept []confluenceSpace
 	pages := map[string][]confluencePage{}
+	unread := map[string]pluginsdk.NotRead{}
 	accounts := map[string]bool{}
+	limits := newRestrictions(b.client)
+	limited := 0
 	for _, s := range spaces {
 		if len(b.config.Spaces) > 0 && !slices.Contains(b.config.Spaces, s.Key) {
 			continue
@@ -154,17 +163,54 @@ func (b *builder) confluence(ctx context.Context) error {
 		list, err := listCursor[confluencePage](ctx, b.client, "/wiki/api/v2/spaces/"+url.PathEscape(s.ID)+"/pages", pq, b.config.MaxPages)
 		if err != nil {
 			log.Warn().Err(err).Str("space", s.Key).Msg("Failed to list Confluence pages")
+			unread[s.ID] = notListed("", pageType, "pages of some Confluence spaces")
+		}
+		cut, limitedBefore := len(list) >= b.config.MaxPages, limited
+		who, err := limits.ofPages(ctx, list)
+		if err != nil {
+			return fmt.Errorf("reading who can view the pages of Confluence space %s: %w", s.Key, err)
+		}
+		list = slices.DeleteFunc(list, func(p confluencePage) bool {
+			switch who[p.ID] {
+			case accessLimited:
+				limited++
+				b.left = append(b.left, leftOut{b.config.AssetMRN(pageType, confluenceProvider, b.host, s.Key, p.ID), pageType, confluenceProvider})
+			case accessUnread:
+				if _, ok := unread[s.ID]; !ok {
+					unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: "Who can view some Confluence pages could not be read."}
+				}
+			}
+			return who[p.ID] != accessOpen
+		})
+		// A page whose child pages fall past the limit looks as if they were deleted. Below a limited page they must go, and a page that was not listed can't be told to be below one.
+		if _, ok := unread[s.ID]; !ok && cut && limited == limitedBefore {
+			unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: fmt.Sprintf("Some Confluence spaces have %d pages or more, the pipeline's max_pages_per_space. Raise it to read the rest.", b.config.MaxPages)}
 		}
 		pages[s.ID] = list
 		for _, p := range list {
 			accounts[firstNonEmpty(p.OwnerID, p.AuthorID)] = true
 		}
 	}
+	if limited > 0 {
+		log.Info().Int("pages", limited).Msg("Left out Confluence pages that only some people may view")
+	}
+	// A login that lost the team's spaces still sees its own personal one, which the pipeline may leave out.
+	b.noSpaces = len(kept) == 0 && len(b.config.Spaces) == 0
 	delete(accounts, "")
 	names := b.userNames(ctx, accounts)
 
 	for _, s := range kept {
+		open := false
+		if b.config.IncludeContent && len(pages[s.ID]) > 0 {
+			if open, err = b.spaceOpen(ctx, s); err != nil {
+				return fmt.Errorf("reading who can view Confluence space %s: %w", s.Key, err)
+			}
+		}
 		spaceMRN := b.addSpace(s, names)
+		if n, ok := unread[s.ID]; ok {
+			n.Under = spaceMRN
+			b.result.NotRead = append(b.result.NotRead, n)
+		}
 		pageMRN := map[string]string{}
 		for _, p := range pages[s.ID] {
 			pageMRN[p.ID] = b.config.AssetMRN(pageType, confluenceProvider, b.host, s.Key, p.ID)
@@ -180,7 +226,7 @@ func (b *builder) confluence(ctx context.Context) error {
 					parent = m
 				}
 			}
-			b.addPage(s, p, pageMRN[p.ID], parent, names)
+			b.addPage(s, p, pageMRN[p.ID], parent, names, open)
 		}
 	}
 	return nil
@@ -258,7 +304,7 @@ func (b *builder) addSpace(s confluenceSpace, names map[string]string) string {
 	return mrn
 }
 
-func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent string, names map[string]string) {
+func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent string, names map[string]string, open bool) {
 	link := b.webLink(p.Links.WebUI)
 	metadata := map[string]any{
 		"site":       b.client.site,
@@ -290,6 +336,6 @@ func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent stri
 	}
 	b.contains(parent, mrn)
 	if p.Body != nil && p.Body.AtlasDocFormat != nil {
-		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value))
+		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value), metadata, open)
 	}
 }

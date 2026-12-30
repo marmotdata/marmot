@@ -41,9 +41,11 @@ type Config struct {
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Page text as documentation" description:"Export each page's text as Markdown and attach it to the page as documentation, up to 128 KiB a page. Email addresses in the text are removed." default:"true"`
 	IncludeViews   bool `json:"include_views" group:"What to include" label:"Views" description:"Catalog each table's views, linked to the table they show." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog the docs that are shared with neither their workspace nor the whole company. Everyone who can view assets in Marmot then sees them, and the tools, the trigger and the preview reach them." default:"false"`
+
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Row preview" description:"Let people preview ten rows of a table, without its person and email columns. Discovery never reads rows either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

@@ -10,6 +10,7 @@
     "source.go setColumns + types.go renderDataType: pluginsdk.Column JSON: NUMBER(p), NUMBER(p,s), bare NUMBER, VARCHAR2(n CHAR) only for char semantics, NVARCHAR2(n), TIMESTAMP(3) as ALL_TAB_COLS spells it; is_primary_key from P constraints on tables only; description from ALL_COL_COMMENTS; default_expression trimmed DATA_DEFAULT (an identity column shows its sequence); is_virtual, is_identity",
     "source.go procedureAsset: type Function; host, port, schema, object_name, object_type (procedure, function), status, created and last_ddl_time (volatile); no table_name",
     "types.go resolveForeignKeys + source.go addForeignKeyLineage: FOREIGN_KEY via r_constraint_name, across schemas when both are discovered",
+    "source.go addForeignKeyLineage + foreignkeys.go: the foreign_keys metadata lists each table's keys by constraint name, with the columns in the key's order",
     "source.go addViewLineage + view_lineage.go: VIEW_OF from each object after FROM/JOIN in the view text or materialized view query, column lineage from plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 lineage/sql oracle dialect renamed to the catalog's upper-case names; COUNT(*) has no source column so it has no column edge; the oracle parser marks the renamed GROUP BY key non-plain, so expression (corrected after the first run, see the agent log)",
     "plugin-sdk mrn: mrn://asset/<type>/oracle@<zone>/<service>.<schema>.<object>, lowercased; database .../<service>.<schema>",
     "A literal dollar sign is written ${DOLLAR} because LoadExpected expands $ placeholders. Vendor facts (banner, dictionary type and default text, identity sequence name, constraint layout) read from the seeded fixture before the plugin's first run",
@@ -98,7 +99,7 @@
         "host": "${HOST}",
         "port": ${PORT},
         "schema": "SHOP",
-        "table_count": 3,
+        "table_count": 4,
         "view_count": 1,
         "service_name": "FREEPDB1",
         "db_name": "FREEPDB1",
@@ -175,6 +176,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "ORDERS_CUSTOMER_FK", "columns": ["CUSTOMER_ID"], "referenced_table": "SHOP.CUSTOMERS", "referenced_columns": ["ID"]}
+        ],
         "host": "${HOST}",
         "port": ${PORT},
         "schema": "SHOP",
@@ -217,6 +221,54 @@
       ]
     },
     {
+      "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.shifts",
+      "type": "Table",
+      "name": "SHIFTS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "foreign_keys": [
+          {"name": "SHIFTS_PREVIOUS_FK", "columns": ["SITE", "PREVIOUS_SLOT"], "referenced_table": "SHOP.SHIFTS", "referenced_columns": ["SITE", "SLOT"]}
+        ],
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "SHIFTS",
+        "object_type": "table",
+        "partitioned": false,
+        "temporary": false,
+        "iot": false,
+        "tablespace": "USERS",
+        "compression": "DISABLED",
+        "num_rows": 1
+      },
+      "volatile_metadata": {
+        "last_analyzed": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "SLOT",
+          "data_type": "NUMBER(5)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "SITE",
+          "data_type": "NUMBER(5)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "PREVIOUS_SLOT",
+          "data_type": "NUMBER(5)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
       "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
       "type": "Table",
       "name": "ORDER_ITEMS",
@@ -226,6 +278,10 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "ITEMS_ORDER_FK", "columns": ["ORDER_ID"], "referenced_table": "SHOP.ORDERS", "referenced_columns": ["ID"]},
+          {"name": "ITEMS_PRODUCT_FK", "columns": ["PRODUCT_ID"], "referenced_table": "INVENTORY.PRODUCTS", "referenced_columns": ["ID"]}
+        ],
         "host": "${HOST}",
         "port": ${PORT},
         "schema": "SHOP",
@@ -400,6 +456,11 @@
     },
     {
       "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.shifts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
       "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
       "type": "CONTAINS"
     },
@@ -493,7 +554,7 @@
     }
   ],
   "run": {
-    "assets_created": 10,
-    "lineage_created": 14
+    "assets_created": 11,
+    "lineage_created": 15
   }
 }

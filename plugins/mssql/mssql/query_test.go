@@ -1,6 +1,7 @@
 package mssql
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,13 +62,9 @@ func TestCheckReadStatementRefusesEverythingElse(t *testing.T) {
 	}
 }
 
-func TestMaskTSQLBlanksQuotedText(t *testing.T) {
-	masked, ok := maskTSQL("SELECT 'it''s DROP' AS [a]]b], N'x' -- DELETE\nFROM t /* EXEC */")
-	require.True(t, ok)
-	assert.NotContains(t, masked, "DROP")
-	assert.NotContains(t, masked, "DELETE")
-	assert.NotContains(t, masked, "EXEC")
-	assert.Contains(t, masked, "FROM t")
+func TestCheckReadStatementLooksPastQuotedText(t *testing.T) {
+	assert.NoError(t, checkReadStatement("SELECT 'it''s DROP' AS [a]]b], N'x' -- DELETE\nFROM t /* EXEC */"))
+	assert.ErrorIs(t, checkReadStatement("SELECT 'it''s DROP' AS [a]]b], N'x' -- DELETE\nINTO t /* EXEC */"), errReadOnly)
 }
 
 const planSelect = `<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan" Version="1.599"><BatchSequence><Batch><Statements>
@@ -109,6 +106,19 @@ func TestParseShowPlanRefusesAnythingButOneSelect(t *testing.T) {
 	assert.ErrorIs(t, err, errReadOnly)
 }
 
+func TestParseShowPlanTakesOneReadAsJSONOrXML(t *testing.T) {
+	for _, kind := range []string{"JSON SELECT", "XML SELECT"} {
+		plan := strings.Replace(planSelect, `StatementType="SELECT"`, `StatementType="`+kind+`"`, 1)
+		summary, err := parseShowPlan([][]byte{[]byte(plan)})
+		require.NoError(t, err, kind)
+		assert.Len(t, summary.objects, 2, kind)
+
+		followed := strings.Replace(plan, "</Statements>", `<StmtSimple StatementType="DELETE"/></Statements>`, 1)
+		_, err = parseShowPlan([][]byte{[]byte(followed)})
+		assert.ErrorIs(t, err, errReadOnly, kind)
+	}
+}
+
 func TestParseShowPlanMarksWhatItCannotName(t *testing.T) {
 	udf := `<ShowPlanXML><BatchSequence><Batch><Statements><StmtSimple StatementType="SELECT"><QueryPlan>
 <ScalarOperator><UserDefinedFunction FunctionName="[shop].[dbo].[spend]"/></ScalarOperator>
@@ -129,4 +139,19 @@ func TestQueryDatabaseFallsBack(t *testing.T) {
 	assert.Equal(t, "q", (&Config{QueryDatabase: "q", Database: "d"}).queryDatabase())
 	assert.Equal(t, "d", (&Config{Database: "d"}).queryDatabase())
 	assert.Equal(t, "master", (&Config{}).queryDatabase())
+}
+
+func TestCheckReadStatementEndsACommentAtACarriageReturn(t *testing.T) {
+	assert.Error(t, checkReadStatement("SELECT 1 --x\rDROP TABLE t"))
+	assert.NoError(t, checkReadStatement("SELECT 1 -- drop it\r\nFROM t"))
+}
+
+func TestCheckReadStatementHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool { return checkReadStatement(statement) != nil }
+	for _, s := range []string{"SELECT a = 1INTO made", "SELECT a = 2.5E3INTO made", "SELECT a =\u00a01INTO made", "SELECT 1 WHERE 1=0x1DROP TABLE t"} {
+		assert.True(t, refused(s), s)
+	}
+	refusesEveryVariation(t, syntax, refused, "select # into x from t", "select 'it''s' , \"x'y\" , [a'b] into x from t", "select # ; drop table t", "select * from openrowset ( 'a' , 'b' , 'c' )", "select next value for s", "select # from t with ( tablockx )", "with a as ( select # as b ) delete from a",
+		"exec p", "insert into t values ( # )", "select * from t where a = # update t set a = #")
+	refusesNothingEveryday(t, refused, "SELECT TOP 5 [it's], \"a'b\", N'x', #tmp.a FROM #tmp WITH (NOLOCK) OPTION (MAXDOP 1)", "/* /* a */ b */ SELECT 1 -- it's\rFROM t", "SELECT @@VERSION, a.b.value('(/x)[1]', 'int') FROM a")
 }

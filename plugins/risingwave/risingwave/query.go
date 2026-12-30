@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -140,92 +139,31 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
+// syntax is RisingWave's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, nests: true, names: `"`, texts: `'`, escapesAfter: []string{"e"}, tags: true}
+
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+2:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool { return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') })
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
+	words, err := syntax.read(statement)
+	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
 }
-
-var callPattern = regexp.MustCompile(`((?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*))*)\s*\(`)
 
 // sessionFunctions change the session rather than compute a value. A rolled-back transaction does not undo a session-level set_config, which a pooled connection would carry into the next caller's query, so a call is refused outright.
 var sessionFunctions = map[string]bool{"set_config": true}
 
 // callsSessionFunction reports whether a statement calls a session-changing function, ignoring comments and string literals. A statement it cannot read cleanly, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
 func callsSessionFunction(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				i = len(statement)
-				continue
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case statement[i] == '\'':
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	for _, m := range callPattern.FindAllStringSubmatch(code.String(), -1) {
-		name := strings.ToLower(strings.Trim(m[1], `"`))
-		name = strings.TrimPrefix(name, "pg_catalog.")
-		if sessionFunctions[name] {
-			return true
-		}
-	}
-	return false
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool { return sessionFunctions[name] })
 }
 
 // refuseWrite reports why a statement cannot run as a Marmot data query, or nil when it can go to RisingWave.
 func refuseWrite(statement string) error {
 	if !isReadStatement(statement) || callsSessionFunction(statement) {
 		return errReadOnly
+	}
+	if words, err := syntax.read(statement); err != nil || words.callsRefused() {
+		return errRefusedFunction
 	}
 	return nil
 }
@@ -240,6 +178,8 @@ type planNode struct {
 // planSummary is what a statement's plan says it reads.
 type planSummary struct {
 	names []string
+	// text is every expression in the plan, a line each.
+	text string
 	// opaque is set when the plan reads something it does not name as a user relation: RisingWave's own catalog, an external database through a table function, or files.
 	opaque bool
 }
@@ -254,12 +194,29 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 		return nil, fmt.Errorf("parsing plan: %w", err)
 	}
 	summary := &planSummary{}
+	var text strings.Builder
+	var write func(v any)
+	write = func(v any) {
+		switch v := v.(type) {
+		case string:
+			text.WriteString(v + "\n")
+		case []any:
+			for _, e := range v {
+				write(e)
+			}
+		case map[string]any:
+			for _, e := range v {
+				write(e)
+			}
+		}
+	}
 	seen := map[string]bool{}
 	var walk func(n planNode) error
 	walk = func(n planNode) error {
 		if writeNodes[n.Name] {
 			return errReadOnly
 		}
+		write(n.Fields)
 		named := false
 		for _, key := range []string{"table", "lookup table", "source"} {
 			if v, ok := n.Fields[key].(string); ok && v != "" {
@@ -284,6 +241,11 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 	}
 	if err := walk(root); err != nil {
 		return nil, err
+	}
+	summary.text = text.String()
+	// A query that stays inside an expression names its tables nowhere, as with a function in SQL that stands in FROM
+	if strings.Contains(summary.text, "Subquery { kind:") {
+		summary.opaque = true
 	}
 	return summary, nil
 }
@@ -329,7 +291,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	if err := refuseWrite(req.Statement); err != nil {
 		return nil, err
 	}
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, true)
 	if err != nil {
 		return nil, err
 	}
@@ -338,12 +300,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
+	words, err := syntax.read(req.Statement)
+	if err != nil {
+		return nil, errReadOnly
+	}
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
 		var lines []string
 		rows, err := tx.Query(ctx, "EXPLAIN (FORMAT JSON) "+req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 		for rows.Next() {
 			var line string
@@ -355,12 +321,17 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("planning statement: %w", err)
+			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
 		summary, err := parsePlan([]byte(strings.Join(lines, "\n")))
 		if err != nil {
 			return err
+		}
+		// The plan doesn't tell what the functions in an expression do
+		if told, err := planTells(ctx, tx, req.Statement, words, summary.text); err != nil || !told {
+			log.Debug().Err(err).Msg("Statement calls a function that is not known to be harmless")
+			plan.Incomplete = true
 		}
 		if summary.opaque {
 			plan.Incomplete = true
@@ -392,7 +363,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	if err := refuseWrite(req.Statement); err != nil {
 		return err
 	}
-	config, err := parseConfig(raw)
+	config, err := s.queryConfig(ctx, raw, false)
 	if err != nil {
 		return err
 	}
@@ -402,11 +373,17 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)
+		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
+		queryCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, err := tx.Query(queryCtx, req.Statement, pgx.QueryExecModeExec)
 		if err != nil {
-			return fmt.Errorf("executing statement: %w", err)
+			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}
-		defer rows.Close()
+		defer func() {
+			stop()
+			rows.Close()
+		}()
 
 		typeMap := tx.Conn().TypeMap()
 		fields := rows.FieldDescriptions()
@@ -420,6 +397,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 
 		chunk := pluginsdk.QueryResultChunk{Columns: columns}
 		var sent int64
+		var full bool
 		for rows.Next() {
 			values, err := rows.Values()
 			if err != nil {
@@ -431,6 +409,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			chunk.Rows = append(chunk.Rows, values)
 			sent++
 			if req.MaxRows > 0 && sent >= req.MaxRows {
+				full = true
+				stop()
 				break
 			}
 			if len(chunk.Rows) >= executeChunkRows {
@@ -441,8 +421,8 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 			}
 		}
 		rows.Close()
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("iterating rows: %w", err)
+		if err := rows.Err(); err != nil && !full {
+			return fmt.Errorf("iterating rows: %w", explainMissing(err, config.QueryDatabase))
 		}
 		// Always emit the final chunk, even empty, so the schema reaches the host for zero-row results.
 		if len(chunk.Rows) > 0 || chunk.Columns != nil {

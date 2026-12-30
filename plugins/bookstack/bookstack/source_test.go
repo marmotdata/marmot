@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -150,6 +151,48 @@ func TestDiscoverOptions(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, n)
+	reason := "The run stopped at 2 pages, the pipeline's max_pages. Raise it to read the rest."
+	assert.Equal(t, []pluginsdk.NotRead{{Type: chapterType, Reason: reason}, {Type: pageType, Reason: reason}}, r.NotRead)
+}
+
+func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
+	assert.Contains(t, Meta().Features, "Unread Parts")
+	f := newFake(t)
+	require.Empty(t, discover(t, f, nil).NotRead)
+
+	// The only page of a book is deleted: the book is sent empty, and nothing counts as unread.
+	f.pages = slices.DeleteFunc(f.pages, func(p *fakePage) bool { return p.id == 20 })
+	r := discover(t, f, nil)
+	assert.Contains(t, byMRN(r), f.mrn("book", "3"))
+	assert.NotContains(t, byMRN(r), f.mrn("page", "20"))
+	assert.Empty(t, r.NotRead)
+
+	// The last page of a chapter goes the same way.
+	f.pages = slices.DeleteFunc(f.pages, func(p *fakePage) bool { return p.id == 10 })
+	assert.Empty(t, discover(t, f, nil).NotRead)
+
+	for name, c := range map[string]struct {
+		hide   func(f *fake)
+		unread []string
+	}{
+		"no book":    {func(f *fake) { f.hideBooks = true }, []string{bookType, chapterType, pageType}},
+		"no content": {func(f *fake) { f.hideContents = true }, []string{chapterType, pageType}},
+		"no page":    {func(f *fake) { f.pages = nil }, []string{pageType}},
+	} {
+		f := newFake(t)
+		c.hide(f)
+		r := discover(t, f, nil)
+		assert.Contains(t, byMRN(r), f.mrn("shelf", "5"), name)
+		assert.Equal(t, c.unread, unreadTypes(r), name)
+	}
+}
+
+func unreadTypes(r *pluginsdk.DiscoveryResult) []string {
+	var types []string
+	for _, p := range r.NotRead {
+		types = append(types, p.Type)
+	}
+	return types
 }
 
 func TestDiscoverFailures(t *testing.T) {

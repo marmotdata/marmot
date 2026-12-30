@@ -43,7 +43,7 @@ func (c *collector) discoverMLModels(ctx context.Context, client *client) error 
 		metadata := map[string]interface{}{}
 		putIf(metadata, "algorithm", m.Algorithm)
 		putIf(metadata, "target", m.Target)
-		putIf(metadata, "server", m.Server)
+		putIf(metadata, "server", cleanAddress(m.Server, true))
 		putIf(metadata, "feature_count", len(m.MlFeatures))
 		if m.MlStore != nil {
 			putIf(metadata, "storage", m.MlStore.Storage)

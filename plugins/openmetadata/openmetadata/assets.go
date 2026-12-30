@@ -265,11 +265,11 @@ func (c *collector) linksFor(base entityBase, kind string) []pluginsdk.AssetExte
 		})
 	}
 
-	if base.SourceURL != "" {
+	if sourceURL := webLink(base.SourceURL); sourceURL != "" {
 		links = append(links, pluginsdk.AssetExternalLink{
 			Name: "Open in " + projectionFor(base.ServiceType).Provider,
 			Icon: "mdi:open-in-new",
-			URL:  base.SourceURL,
+			URL:  sourceURL,
 		})
 	}
 

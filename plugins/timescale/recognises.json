@@ -1,0 +1,6 @@
+{
+  "plugin": "timescale",
+  "images": ["timescaledb", "timescaledb-ha"],
+  "port": 5432,
+  "settings": { "host": "host", "port": "port" }
+}

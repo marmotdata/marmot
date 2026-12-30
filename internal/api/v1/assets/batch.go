@@ -49,5 +49,5 @@ func (h *Handler) batchGetAssets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, BatchGetResponse{Assets: assets})
+	common.RespondJSON(w, http.StatusOK, BatchGetResponse{Assets: common.ForReader(r.Context(), h.measured, assets...)})
 }

@@ -18,4 +18,4 @@ Up to 5000 branches, pull requests and issues are read per repository, and a run
 
 Links come from the server, so they follow its `ROOT_URL`. A server left on the default public URL detection builds them from the address the plugin calls instead.
 
-Tools run only on a runner that serves them, and a change happens only if both the pipeline's `tools.repos` and the runner's policy allow it. The plugin edits existing files only, pushes only to new branches under its prefix, never force-pushes and never touches repository settings. Nothing it reads is redacted: a secret committed to a repository is returned like any other text.
+A tool runs only once it is switched on, and a change happens only in the repositories listed under **Repositories** in the pipeline's **Tools** settings (`tools.repos`), which is empty unless you set it. The plugin edits existing files only, pushes only to new branches under its prefix, never force-pushes and never touches repository settings. Nothing it reads is redacted: a secret committed to a repository is returned like any other text.

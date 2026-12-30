@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -23,11 +22,6 @@ func (s *Source) createAnypointMQDestination(doc *asyncapi3.Document, channelNam
 		assetType = "Exchange"
 	} else if binding.DestinationType == "fifo-queue" {
 		assetType = "FIFOQueue"
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Anypoint MQ %s for channel %s", assetType, channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, assetType, "AnypointMQ", name)
@@ -57,7 +51,7 @@ func (s *Source) createAnypointMQDestination(doc *asyncapi3.Document, channelNam
 		MRN:         &mrnValue,
 		Type:        assetType,
 		Providers:   []string{"AnypointMQ"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

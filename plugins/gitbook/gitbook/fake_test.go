@@ -88,7 +88,7 @@ func newFake(t *testing.T) *fake {
 		s := map[string]any{
 			"object": "space", "id": id, "title": title, "emoji": "1f4d8", "organization": "org1", "visibility": visibility,
 			"revision": "rev-" + id + "-1", "createdAt": "2025-05-01T08:00:00.000Z", "updatedAt": "2026-12-01T08:00:00.000Z",
-			"comments": 3, "changeRequests": 4, "changeRequestsOpen": 1, "changeRequestsDraft": 0, "language": "en", "editMode": "live",
+			"comments": 3, "changeRequests": 4, "changeRequestsOpen": 1, "changeRequestsDraft": 0, "language": "en", "editMode": "live", "defaultLevel": "inherit",
 			"urls": map[string]any{"location": "https://api.gitbook.com/v1/spaces/" + id, "app": "https://app.gitbook.com/o/org1/s/" + id + "/", "published": published},
 		}
 		if parent != "" {
@@ -116,8 +116,8 @@ func newFake(t *testing.T) *fake {
 			map[string]any{"object": "organization", "id": "org1", "title": "Acme", "type": "business", "createdAt": "2024-03-01T09:00:00.000Z", "emailDomains": []any{"private.example"}, "urls": map[string]any{"app": "https://app.gitbook.com/o/org1/"}},
 		}},
 		"/orgs/org1/collections": map[string]any{"items": []any{
-			map[string]any{"object": "collection", "id": "col1", "title": "Engineering", "description": "How we build things", "organization": "org1", "urls": map[string]any{"app": "https://app.gitbook.com/o/org1/c/col1/"}},
-			map[string]any{"object": "collection", "id": "col2", "title": "Runbooks", "organization": "org1", "parent": "col1", "urls": map[string]any{"app": "https://app.gitbook.com/o/org1/c/col2/"}},
+			map[string]any{"object": "collection", "id": "col1", "title": "Engineering", "description": "How we build things", "organization": "org1", "defaultLevel": "read", "urls": map[string]any{"app": "https://app.gitbook.com/o/org1/c/col1/"}},
+			map[string]any{"object": "collection", "id": "col2", "title": "Runbooks", "organization": "org1", "parent": "col1", "defaultLevel": "inherit", "urls": map[string]any{"app": "https://app.gitbook.com/o/org1/c/col2/"}},
 		}},
 		// The spaces list comes in two pages, to exercise next.page.
 		"/orgs/org1/spaces": map[string]any{"items": []any{

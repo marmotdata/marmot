@@ -2,7 +2,7 @@ The Hightouch plugin catalogues a Hightouch workspace's sources, models, destina
 
 ## Required permissions
 
-Create a workspace API key in Hightouch under **Settings > API keys**. Discovery and the read tools need a user group that can view sources, models, destinations and syncs; the write tools need one that can manage the syncs they change. Hightouch attributes API changes to the user who created the key, so the plugin also writes the task run and the person behind each write to its log.
+Create a workspace API key in Hightouch under **Settings > API keys**. Discovery and the read tools need a user group that can view sources, models, destinations and syncs; the write tools need one that can manage the syncs they change. Hightouch attributes API changes to the user who created the key, so the plugin also writes the task run, chat turn or MCP call and the person behind each write to its log.
 
 ## Naming
 

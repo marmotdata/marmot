@@ -5,9 +5,9 @@ title: GitHub App
 
 # Connect pipelines to GitHub with a GitHub App
 
-A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and gives each run a one-hour token for the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
+A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and reads only the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
 
-The App Marmot creates has read-only access to repository contents, metadata, issues and pull requests. That covers cataloging repositories. A feature that changes repositories, such as opening pull requests, needs write access, which an owner of the App grants on GitHub.
+The App Marmot creates has read-only access to repository contents, metadata, issues, pull requests, checks, commit statuses and workflow runs. That covers cataloging repositories and letting people and agents read them live. A pipeline connected in the UI only reads: to let a pipeline's tools change repositories, give it an access token instead of a connection.
 
 ## Before you start
 
@@ -23,7 +23,7 @@ The App Marmot creates has read-only access to repository contents, metadata, is
 3. Select **Create GitHub App**. GitHub opens with the App's name and permissions filled in.
 4. Select **Create GitHub App** on GitHub. GitHub sends you back to **Settings → Integrations**, which now shows the App.
 
-To use an App you already have, open **Use an existing GitHub App** and enter its App ID, client ID, a client secret and its private key. The App needs read access to contents, issues, metadata and pull requests, and the callback URL shown under the form.
+To use an App you already have, open **Use an existing GitHub App** and enter its App ID, client ID, a client secret and its private key. The App needs read access to Contents, Issues, Metadata and Pull requests, and the callback URL shown under the form. For tools that read checks and workflow runs, give it read access to Actions, Checks and Commit statuses too.
 
 ## Install the App
 
@@ -41,39 +41,46 @@ Repeat for each account. To change the repositories later, open the installation
 
 The pipeline's token only reaches the repositories in the installation that you can access yourself on GitHub.
 
-## Grant write access
+## Let people and agents read repositories
 
-Marmot uses write access only for a pipeline whose connection was allowed to make changes. Every other pipeline keeps a read-only token.
+1. In the pipeline's form, or later on its **Tools** tab, switch on **Let people and agents read live data through this source**.
+   Live data is what GitHub holds now, such as a file as it is today, rather than what the last run cataloged.
+2. Tick the private repositories tools may read, or select **Choose all**. None is ticked to begin with. Public repositories in the connection can be read without choosing them.
 
-| Permission | Read and write access lets Marmot |
-| --- | --- |
-| **Contents** and **Pull requests** | Open, update and merge pull requests. Every change needs these two. |
-| **Issues** | Open, label, assign and comment on issues. |
-| **Actions** | Rerun, cancel and start workflow runs. **Read-only** is enough to list and read runs; it also lets the token download run logs, which the plugin never reads. |
+Everyone who can use tools in Marmot can then read the repositories you chose, whatever they may see on GitHub, and the files go to the AI model in use. Connecting again never adds a repository to the choice.
 
-**Issues** and **Actions** are optional: Marmot asks for them only when the installation holds them, so an App without them keeps the pull request changes. When the App lacks **Contents** or **Pull requests**, Marmot refuses the change and says which permissions are missing. To grant permissions:
+Each question gets a token of its own, for one repository, which Marmot ends with the answer. Before a private repository is read, Marmot checks with GitHub that the person who connected can still read it, and remembers a yes for 5 minutes.
 
-1. On GitHub, open the settings of the account that owns the App: your own **Settings**, or the organisation's **Settings**.
-2. Select **Developer settings**, then **GitHub Apps**, then **Edit** next to the App. **Settings → Integrations** in Marmot links to this list.
-3. Select **Permissions & events**.
-4. Under **Repository permissions**, set each permission the pipelines need to **Read and write**, then select **Save changes**.
+### Allow more on an App you already have
 
-GitHub then asks the owner of each account the App is installed on to accept the new permissions, by email and on the installation's settings page. Until an account accepts, Marmot can't make changes in that account's repositories and says so. The App keeps its read access in the meantime.
+An App made before Marmot asked for checks, commit statuses and workflow runs still reads files and pull requests. A pull request then comes without its checks and commit statuses, and the answer says so. Workflow runs can't be read. To add them:
 
-An App created with write access before Marmot asked for read-only keeps working as it is. Marmot doesn't lower its permissions. To make it read-only, set **Contents**, **Pull requests**, **Issues** and **Actions** back to **Read-only** or **No access** in **Permissions & events**.
+1. On GitHub, open the App's settings and select **Permissions & events**.
+2. Under **Repository permissions**, give **Actions**, **Checks** and **Commit statuses** read-only access, then save.
+3. GitHub asks the owner of each account the App is installed on to accept. Until they do, everything else keeps working.
+
+## Connections only read
+
+**Connect to GitHub** in a pipeline's form always makes a read-only connection. Granting the App write access on GitHub doesn't change that, and neither does connecting again. If you gave the App write access for this, set those permissions back to **Read-only** or **No access** under **Permissions & events** on GitHub.
+
+To let a pipeline's tools open pull requests, work on issues or rerun workflows, select **Use an access token** in the pipeline's form and enter a token with the rights those tools need. The [GitHub plugin's page](/docs/Plugins/GitHub) lists them.
 
 ## Check that it worked
 
-Run the pipeline. It catalogs the repositories you chose. When a feature needs write access, it either works or fails with a message that names the missing permissions.
+Run the pipeline. It catalogs the repositories you chose.
 
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
-| `The GitHub App <name> has read-only access, and making changes needs read and write access to Contents and Pull requests.` | Grant write access, as described in the section on granting write access. |
-| `The GitHub App <name> has read and write access, but its installation on <account> has not accepted write access to Contents and Pull requests yet.` | The owner of that account accepts the new permissions on the installation's settings page on GitHub. |
 | `some repositories are no longer available to the GitHub App; connect to GitHub again` | The repositories were removed from the installation's **Repository access**. Add them back, or connect to GitHub again. |
 | `the GitHub App is no longer installed or no longer grants access; connect to GitHub again` | Install the App on the account again, then connect to GitHub again. |
+| `Tools cannot use the GitHub connection of pipeline "…" as it is` | The pipeline was connected before Marmot noted who connected it, or the connection no longer works. Edit the pipeline and connect to GitHub again. Runs keep working meanwhile. |
+| `… can no longer read "…"` | Whoever connected lost access to that repository on GitHub. Someone who can read it connects to GitHub again. |
+| `This leaves out checks and commit statuses, …` | The pull request was read without them. [Allow them on the App](#allow-more-on-an-app-you-already-have). |
+| `The GitHub App of pipeline "…" may not read …` | [Allow it on the App](#allow-more-on-an-app-you-already-have). |
+| `GitHub takes no more requests for pipeline "…" for now` | GitHub limits how often an App may ask. Ask again at the time the message gives. |
+| `GitHub did not answer for pipeline "…"` | GitHub is down or cannot be reached from Marmot. Try again in a moment. |
 
 ## Next steps
 

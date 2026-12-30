@@ -80,7 +80,11 @@
             },
             "visibility": "public",
             "archived": false,
-            "open_issues_count": 1
+            "open_issues_count": 1,
+            "issues_access_level": "enabled",
+            "repository_access_level": "enabled",
+            "merge_requests_access_level": "enabled",
+            "builds_access_level": "enabled"
           }
         ]
       }

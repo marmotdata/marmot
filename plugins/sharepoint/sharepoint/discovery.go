@@ -28,25 +28,44 @@ type discovery struct {
 	// owners caches each group's owners.
 	owners map[string][]string
 	// files counts the folders and files listed, against max_files.
-	files     int
+	files int
+	// left are the assets that only some of a team or site may see.
+	left []leftOut
+	// limits is nil when the pipeline takes in what only some may see.
+	limits *limits
+	// shared says that the app sees only the sites that somebody shared with it.
+	shared bool
+	// untold counts what Graph does not say who may see.
+	untold    int
+	stats     []pluginsdk.Statistic
 	truncated bool
 }
 
 func newDiscovery(config *Config, c *client) *discovery {
-	return &discovery{config: config, client: c, now: time.Now(), sites: map[string]string{}, drives: map[string]bool{}, owners: map[string][]string{}}
+	d := &discovery{config: config, client: c, now: time.Now(), sites: map[string]string{}, drives: map[string]bool{}, owners: map[string][]string{}}
+	if !config.IncludeLimited {
+		d.limits = newLimits(c, true)
+	}
+	return d
 }
 
 func (d *discovery) result() *pluginsdk.DiscoveryResult {
-	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs}
+	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs, Statistics: d.stats}
 }
 
 func (d *discovery) run(ctx context.Context) error {
+	if d.limits != nil {
+		var err error
+		if d.shared, err = d.client.selected(ctx); err != nil {
+			return err
+		}
+	}
 	for _, ref := range d.config.Sites {
 		path, err := siteRef(ref)
 		if err != nil {
 			return err
 		}
-		s, err := d.getSite(ctx, path)
+		s, err := d.client.getSite(ctx, path)
 		if err != nil {
 			return err
 		}
@@ -70,6 +89,12 @@ func (d *discovery) run(ctx context.Context) error {
 	}
 	if d.truncated {
 		log.Warn().Int("max_files", d.config.MaxFiles).Msg("Stopped listing folders and files at max_files; raise it to catalog the rest")
+	}
+	if len(d.left) > 0 {
+		log.Info().Int("items", len(d.left)).Msg("Left out what only some people may see, private and shared channels and pages that are not published")
+	}
+	if d.untold > 0 {
+		log.Warn().Int("items", d.untold).Msg("Microsoft Graph does not say who may see some libraries, folders, files, lists and pages. Search and assistants leave the texts of those pages closed, and the metadata of each says what opens it")
 	}
 	return nil
 }
@@ -169,19 +194,48 @@ func (d *discovery) addDrive(ctx context.Context, drv *drive, s *site, siteMRN s
 	if name == "" {
 		name = drv.ID
 	}
-	d.assets = append(d.assets, d.asset(libraryType, provider, mrn, name, drv.Description, drv.WebURL, metadata))
-	d.contains(siteMRN, mrn)
+	var lib *libraryLimits
+	if d.limits != nil {
+		siteID := ""
+		if s != nil {
+			siteID = s.ID
+		}
+		var err error
+		if lib, err = d.limits.library(ctx, drv.ID, siteID); err != nil {
+			return err
+		}
+	}
+	top := folder{id: "root", mrn: mrn}
+	if lib != nil && lib.sight == unknown {
+		d.untold++
+	}
+	if lib != nil && lib.sight == limited {
+		d.leaveOut(mrn, libraryType, provider)
+		top.mrn, top.hidden = siteMRN, true
+	} else {
+		d.assets = append(d.assets, d.asset(libraryType, provider, mrn, name, drv.Description, drv.WebURL, metadata))
+		d.contains(siteMRN, mrn)
+	}
 
 	if d.config.IncludeFiles {
-		return d.walk(ctx, drv.ID, provider, mrn)
+		return d.walk(ctx, drv.ID, provider, top, lib)
 	}
 	return nil
 }
 
+func (d *discovery) leaveOut(mrn, assetType, provider string) {
+	d.left = append(d.left, leftOut{mrn, assetType, provider})
+}
+
+// folder is a folder to list, with the asset that holds what is in it: its own, or that of the nearest thing above it which everyone may see. Below a hidden folder neither paths nor links are kept, as they name it.
+type folder struct {
+	id, path, mrn string
+	hidden        bool
+}
+
 // walk lists a drive's folders breadth first and catalogues every folder and file, up to max_files. A folder that cannot be listed fails the run.
-func (d *discovery) walk(ctx context.Context, driveID, provider, libraryMRN string) error {
-	type folder struct{ id, path, mrn string }
-	queue := []folder{{id: "root", path: "", mrn: libraryMRN}}
+func (d *discovery) walk(ctx context.Context, driveID, provider string, top folder, lib *libraryLimits) error {
+	queue := []folder{top}
 	for len(queue) > 0 {
 		f := queue[0]
 		queue = queue[1:]
@@ -207,13 +261,35 @@ func (d *discovery) walk(ctx context.Context, driveID, provider, libraryMRN stri
 			if f.path != "" {
 				path = f.path + "/" + name
 			}
-			if item.Folder != nil {
-				mrn := d.addFolder(driveID, provider, item, path)
-				d.contains(f.mrn, mrn)
-				queue = append(queue, folder{id: item.ID, path: path, mrn: mrn})
+			seen := everyone
+			if lib != nil {
+				if seen, err = d.limits.item(ctx, lib, item.ID); err != nil {
+					return err
+				}
+			}
+			if seen.untold() {
+				d.untold++
+			}
+			if seen == limited {
+				if item.Folder != nil {
+					d.leaveOut(d.config.AssetMRN(folderType, provider, driveID, item.ID), folderType, provider)
+					queue = append(queue, folder{id: item.ID, path: path, mrn: f.mrn, hidden: true})
+				} else {
+					d.leaveOut(d.config.AssetMRN(fileType, provider, driveID, item.ID), fileType, provider)
+				}
 				continue
 			}
-			d.contains(f.mrn, d.addFile(driveID, provider, item, path))
+			shown := path
+			if f.hidden {
+				shown, item.WebURL = "", ""
+			}
+			if item.Folder != nil {
+				mrn := d.addFolder(driveID, provider, item, shown)
+				d.contains(f.mrn, mrn)
+				queue = append(queue, folder{id: item.ID, path: path, mrn: mrn, hidden: f.hidden})
+				continue
+			}
+			d.contains(f.mrn, d.addFile(driveID, provider, item, shown))
 		}
 	}
 	return nil
@@ -224,7 +300,9 @@ func (d *discovery) addFolder(driveID, provider string, item *driveItem, path st
 	metadata := map[string]any{}
 	putIf(metadata, "drive_id", driveID)
 	putIf(metadata, "item_id", item.ID)
-	putIf(metadata, "path", "/"+path)
+	if path != "" {
+		metadata["path"] = "/" + path
+	}
 	putIf(metadata, "created_by", item.CreatedBy.name())
 	putIf(metadata, "url", item.WebURL)
 	d.assets = append(d.assets, d.asset(folderType, provider, mrn, oneLine(item.Name), item.Description, item.WebURL, metadata))
@@ -241,7 +319,9 @@ func (d *discovery) addFile(driveID, provider string, item *driveItem, path stri
 	metadata := map[string]any{}
 	putIf(metadata, "drive_id", driveID)
 	putIf(metadata, "item_id", item.ID)
-	putIf(metadata, "path", "/"+path)
+	if path != "" {
+		metadata["path"] = "/" + path
+	}
 	putIf(metadata, "mime_type", mime)
 	putIf(metadata, "file_type", kindOf(mime, item.Name))
 	putIf(metadata, "author", author)
@@ -268,6 +348,19 @@ func (d *discovery) addLists(ctx context.Context, s *site, siteMRN string) error
 		}
 		if !uuidPattern.MatchString(l.ID) {
 			return fmt.Errorf("Graph returned the list id %q, which is not one", l.ID)
+		}
+		if d.limits != nil {
+			seen, err := d.limits.list(ctx, s.ID, l.ID)
+			if err != nil {
+				return err
+			}
+			if seen.untold() {
+				d.untold++
+			}
+			if seen == limited {
+				d.leaveOut(d.config.AssetMRN(listType, providerSharePoint, strings.ToLower(l.ID)), listType, providerSharePoint)
+				continue
+			}
 		}
 		cols, err := list[column](ctx, d.client, "/sites/"+s.ID+"/lists/"+l.ID+"/columns")
 		if err != nil {
@@ -331,6 +424,19 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 			return fmt.Errorf("Graph returned the page id %q, which is not one", p.ID)
 		}
 		mrn := d.config.AssetMRN(pageType, providerSharePoint, strings.ToLower(p.ID))
+		seen := everyone
+		if p.published() && d.limits != nil {
+			if seen, err = d.limits.page(ctx, s.ID, p); err != nil {
+				return err
+			}
+		}
+		if seen.untold() {
+			d.untold++
+		}
+		if seen == limited || !p.published() {
+			d.leaveOut(mrn, pageType, providerSharePoint)
+			continue
+		}
 		author := p.CreatedBy.name()
 		metadata := map[string]any{}
 		putIf(metadata, "page_id", strings.ToLower(p.ID))
@@ -360,6 +466,12 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 		}
 		if text := strings.TrimSpace(full.text()); text != "" {
 			d.docs = append(d.docs, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: providerSharePoint})
+			// With Sites.Selected Graph gives the app only the sites that somebody shared with it.
+			if seen == everyone || d.shared && (seen == most || seen == unknown) {
+				d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+			} else {
+				metadata["text_closed_reason"] = closedReason
+			}
 		}
 	}
 	return nil
@@ -392,7 +504,7 @@ func (d *discovery) addTeam(ctx context.Context, id string) error {
 	mrn := d.config.AssetMRN(teamType, providerTeams, id)
 	siteMRN, siteID := "", ""
 	if d.config.IncludeTeamSites {
-		s, err := d.getSite(ctx, "/groups/"+id+"/sites/root")
+		s, err := d.client.getSite(ctx, teamSitePath(id))
 		if err != nil {
 			return fmt.Errorf("team %s: %w", id, err)
 		}
@@ -416,6 +528,10 @@ func (d *discovery) addTeam(ctx context.Context, id string) error {
 	for _, ch := range channels {
 		if !channelIDPattern.MatchString(ch.ID) {
 			return fmt.Errorf("Graph returned the channel id %q, which is not one", ch.ID)
+		}
+		if !ch.forWholeTeam() {
+			d.leaveOut(d.config.AssetMRN(channelType, providerTeams, ch.ID), channelType, providerTeams)
+			continue
 		}
 		cm := d.config.AssetMRN(channelType, providerTeams, ch.ID)
 		md := map[string]any{}

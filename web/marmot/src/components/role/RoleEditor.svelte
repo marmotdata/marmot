@@ -329,7 +329,7 @@
 												{#if permission}
 													<mm-checkbox
 														class="inline-flex"
-														label="{column.label} {row.label}"
+														label={row.cellLabels[column.id]}
 														hide-label
 														title={permission.description}
 														checked={selectedSet.has(permission.id)}

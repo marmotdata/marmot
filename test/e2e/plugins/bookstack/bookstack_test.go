@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package bookstack tests the bookstack plugin against a real BookStack on MariaDB. fixture/token.php mints the API token, and the test seeds the rest through the REST API: a shelf holding two books, a chapter, a Markdown runbook and an HTML overview that link to each other, a template and a draft that must not be catalogued (both flags set in the database, which the API cannot set), a book owned by a second person, and that person's email address, a comment and a revision changelog as privacy traps. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json and the runbook's stored text, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting a page withdraws it, and the tools and the trigger run over the plugin protocol with fixture/toolcall.
+// Package bookstack tests the bookstack plugin against a real BookStack on MariaDB. fixture/token.php mints the API token, and the test seeds the rest through the REST API: a shelf holding two books, a chapter, a Markdown runbook and an HTML overview that link to each other, a template and a draft that must not be catalogued (both flags set in the database, which the API cannot set), a book owned by a second person, a page and a book only editors may see, with one page in that book open to everyone, and that person's email address, a comment and a revision changelog as privacy traps. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json and the runbook's stored text, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting a page withdraws it, so does closing one to all but some, and the tools and the trigger run over the plugin protocol with fixture/toolcall.
 package bookstack
 
 import (
@@ -31,6 +31,7 @@ const (
 	// Privacy traps: none may reach the catalog.
 	trapEmail     = "ada@private.e2e.test"
 	trapComment   = "a comment that is never catalogued"
+	trapLimited   = "a text only editors may read"
 	trapChangelog = "revision note that is never catalogued"
 )
 
@@ -127,6 +128,11 @@ func tags(pairs ...string) []any {
 	return out
 }
 
+// fallback is who may view an item apart from the roles set on it: everyone or no one.
+func fallback(view bool) map[string]any {
+	return map[string]any{"inheriting": false, "view": view, "create": false, "update": false, "delete": false}
+}
+
 func seed(t *testing.T, a wikiAPI) seeded {
 	s := seeded{}
 	s["ADA"] = a.create(t, "/api/users", map[string]any{"name": "Ada Lovelace", "email": trapEmail, "password": "correct-horse-battery-staple-1", "roles": []int{2}})
@@ -140,9 +146,17 @@ func seed(t *testing.T, a wikiAPI) seeded {
 	s["TEMPLATE"] = a.create(t, "/api/pages", map[string]any{"book_id": s["HANDBOOK"], "name": "Runbook template", "priority": 3, "markdown": "Template body."})
 	s["DRAFT"] = a.create(t, "/api/pages", map[string]any{"book_id": s["HANDBOOK"], "name": "Unfinished notes", "priority": 4, "markdown": "Half-written notes."})
 	s["WIFI"] = a.create(t, "/api/pages", map[string]any{"book_id": s["OFFICE"], "name": "Guest wifi", "priority": 1, "markdown": "The guest network is **marmot-guest**."})
+	s["ROTA"] = a.create(t, "/api/pages", map[string]any{"book_id": s["HANDBOOK"], "name": "Editors rota", "priority": 5, "markdown": trapLimited})
+	s["PEOPLE"] = a.create(t, "/api/books", map[string]any{"name": "People", "description": trapLimited})
+	s["SALARIES"] = a.create(t, "/api/pages", map[string]any{"book_id": s["PEOPLE"], "name": "Salaries", "priority": 1, "markdown": trapLimited})
+	s["PAYDAY"] = a.create(t, "/api/pages", map[string]any{"book_id": s["PEOPLE"], "name": "Payday", "priority": 2, "markdown": "Payday is the last Friday of the month."})
 	s["COMPANY"] = a.create(t, "/api/shelves", map[string]any{"name": "Company", "description": "Everything the company writes down.", "books": []int64{s["HANDBOOK"], s["OFFICE"]}, "tags": tags("scope", "company")})
 
 	a.call(t, http.MethodPut, fmt.Sprintf("/api/content-permissions/book/%d", s["HANDBOOK"]), map[string]any{"owner_id": s["ADA"]}, nil)
+	editors := map[string]any{"role_permissions": []any{map[string]any{"role_id": 2, "view": true, "create": true, "update": true, "delete": false}}, "fallback_permissions": fallback(false)}
+	a.call(t, http.MethodPut, fmt.Sprintf("/api/content-permissions/page/%d", s["ROTA"]), editors, nil)
+	a.call(t, http.MethodPut, fmt.Sprintf("/api/content-permissions/book/%d", s["PEOPLE"]), editors, nil)
+	a.call(t, http.MethodPut, fmt.Sprintf("/api/content-permissions/page/%d", s["PAYDAY"]), map[string]any{"fallback_permissions": fallback(true)}, nil)
 	sql(t, fmt.Sprintf("UPDATE entity_page_data SET template = 1 WHERE page_id = %d; UPDATE entity_page_data SET draft = 1 WHERE page_id = %d", s["TEMPLATE"], s["DRAFT"]))
 	a.call(t, http.MethodPost, "/api/comments", map[string]any{"page_id": s["DEPLOY"], "html": "<p>" + trapComment + ", from " + trapEmail + "</p>"}, nil)
 	var deploy struct {
@@ -191,9 +205,9 @@ func TestBookStack(t *testing.T) {
 		return
 	}
 
-	// Documentation: the three pages carry their text, the runbook's as the Markdown it was written in.
-	if run.DocumentationAdded != 3 {
-		t.Errorf("first run added documentation to %d assets, want 3", run.DocumentationAdded)
+	// Documentation: the four pages carry their text, the runbook's as the Markdown it was written in.
+	if run.DocumentationAdded != 4 {
+		t.Errorf("first run added documentation to %d assets, want 4", run.DocumentationAdded)
 	}
 	mrn := func(kind, key string) string {
 		return "mrn://asset/" + kind + "/bookstack@" + zone + `/"` + host + `".` + vars[key]
@@ -205,7 +219,7 @@ func TestBookStack(t *testing.T) {
 	for _, as := range want.Assets {
 		raw := string(c.Do(t, http.MethodGet, "/api/v1/assets/"+c.Resolve(t, as.MRN), nil).Body)
 		raw += string(c.Do(t, http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(as.MRN), nil).Body)
-		for _, trap := range []string{trapEmail, trapComment, trapChangelog, "admin@admin.com"} {
+		for _, trap := range []string{trapEmail, trapComment, trapChangelog, trapLimited, "admin@admin.com"} {
 			if strings.Contains(raw, trap) {
 				t.Errorf("%s holds %q, which the plugin must never catalogue", as.MRN, trap)
 			}
@@ -230,6 +244,16 @@ func TestBookStack(t *testing.T) {
 	harness.RequireSucceeded(t, third)
 	if third.AssetsDeleted != len(gone) {
 		t.Errorf("run after deleting a page deleted %d assets, want %d", third.AssetsDeleted, len(gone))
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+
+	// Limiting: the payday page takes the limits of its book again, so only editors may see it and the run withdraws it.
+	a.call(t, http.MethodPut, fmt.Sprintf("/api/content-permissions/page/%d", s["PAYDAY"]), map[string]any{"fallback_permissions": map[string]any{"inheriting": true}}, nil)
+	gone = append(gone, mrn("page", "PAYDAY"))
+	fourth := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 1 {
+		t.Errorf("run after limiting a page deleted %d assets, want 1", fourth.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
 

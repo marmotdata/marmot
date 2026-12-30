@@ -1,0 +1,22 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Page link",
+	"description": "A button to a page of Marmot: the body of a navigate message. Drawn by AssistantPanel.svelte.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["path", "label"],
+	"properties": {
+		"path": {
+			"type": "string",
+			"pattern": "^/"
+		},
+		"label": {
+			"type": "string",
+			"minLength": 1
+		},
+		"provider": {
+			"type": "string",
+			"minLength": 1
+		}
+	}
+}

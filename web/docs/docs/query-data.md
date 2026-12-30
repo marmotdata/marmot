@@ -14,7 +14,7 @@ Run read-only SQL against a catalogued source without leaving Marmot. For how qu
 ## Before you start
 
 - A pipeline for the source uses a plugin marked **Supports querying**, such as PostgreSQL, MySQL or Google BigQuery.
-- You hold `assets:query`. Only `admin` holds it by default.
+- You hold `assets:query`. The `admin` and `analyst` roles have it.
 - To turn querying on for a pipeline, you also hold `access:manage`.
 
 ## Turn on querying for a source
@@ -85,11 +85,15 @@ The query appears under **History** with its row count. If a result says **The r
 
 | What you see | What to do |
 | --- | --- |
-| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for a role that has it |
+| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for the `analyst` role |
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
+| `Queries are switched off for pipeline "…"` | An administrator [turns on querying](#turn-on-querying-for-a-source) for it |
+| `Pipeline "…" is served from outside Marmot, and its runner did not report that it answers queries` | Whoever [runs its plugin](Configure/serving-plugins.md) updates Marmot there and starts it again, if the plugin supports queries |
+| `The system behind pipeline "…" did not accept the account it signs in with` | An administrator corrects the username, password or key in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
+| `Marmot could not connect to the source` | An administrator checks that the source is up and the address in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
-| `relation "…" does not exist` | The table isn't in the database the source queries. For PostgreSQL, set **Query Database** on the pipeline |
+| `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
 
 ## Next steps
 

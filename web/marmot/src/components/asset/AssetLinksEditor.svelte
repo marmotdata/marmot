@@ -4,6 +4,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { linkIcon } from './assetFormat';
 
+	interface Contribution {
+		role: string;
+		fields?: { external_links?: ExternalLink[]; links_off?: ExternalLink[] };
+	}
+
 	// "Add link" in the page header's Links row: a popover with the manual links (each removable) and a short form to add one; links a rule added are managed by the rule.
 	let { links = $bindable(), assetId }: { links?: ExternalLink[]; assetId: string } = $props();
 
@@ -14,6 +19,39 @@
 	let urlError = $state('');
 	let saving = $state(false);
 	let saveError = $state('');
+	let contributions = $state<Contribution[]>([]);
+
+	// What the asset's sources send and somebody took off here, which can be put back in the same place
+	let removed = $derived.by(() => {
+		const byUrl = contributions
+			.filter((c) => c.role !== 'manual')
+			.flatMap((c) => c.fields?.links_off ?? [])
+			.filter((l) => !(links ?? []).some((shown) => shown.url === l.url))
+			.map((l) => [l.url, l] as const);
+		return [...new Map(byUrl).values()];
+	});
+
+	async function readContributions() {
+		try {
+			const response = await fetchApi(`/assets/identity/${encodeURIComponent(assetId)}`);
+			if (response.ok) contributions = (await response.json()).contributions ?? [];
+		} catch {
+			// The links can still be edited without the ones to put back
+		}
+	}
+
+	// What keeps the list from being empty: a link on the page that a person saved and no source sends
+	function whatStays(): string {
+		const by = (manual: boolean) =>
+			contributions
+				.filter((c) => (c.role === 'manual') === manual)
+				.flatMap((c) => c.fields?.external_links ?? []);
+		const has = (list: ExternalLink[], link: ExternalLink) =>
+			list.some((l) => l.url === link.url && l.name === link.name);
+		const [saved, sent] = [by(true), by(false)];
+		const link = links?.find((l) => has(saved, l) && !has(sent, l));
+		return link ? m.asset_page_links_held({ link: link.name }) : '';
+	}
 
 	async function save(updated: ExternalLink[]): Promise<boolean> {
 		saving = true;
@@ -24,9 +62,15 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ external_links: updated })
 			});
-			if (!response.ok) throw new Error();
-			links = updated;
-			return true;
+			if (!response.ok && response.status !== 409) throw new Error();
+			// The page may have been opened before somebody else added a link
+			const now = response.ok ? response : await fetchApi(`/assets/${assetId}`);
+			if (!now.ok) throw new Error();
+			links = (await now.json()).external_links ?? [];
+			await readContributions();
+			// Links other people saved stay when somebody empties the list
+			if (updated.length === 0) saveError = whatStays();
+			return response.ok;
 		} catch {
 			saveError = m.asset_page_links_save_error();
 			return false;
@@ -60,7 +104,10 @@
 <mm-popover
 	label={m.asset_page_links_heading()}
 	{open}
-	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (open = e.detail.open)}
+	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => {
+		open = e.detail.open;
+		if (open) readContributions();
+	}}
 	style="--mm-popover-max-width: 26rem"
 >
 	<mm-button slot="trigger" variant="ghost" size="sm" icon="add">
@@ -85,6 +132,20 @@
 					</mm-list-item>
 				{/each}
 			</mm-list>
+		{/if}
+		{#if removed.length > 0}
+			<div class="mm-cluster">
+				{#each removed as link (link.url)}
+					<mm-button
+						variant="ghost"
+						size="sm"
+						disabled={saving}
+						onclick={() => save([...(links ?? []), link])}
+					>
+						{m.asset_page_links_put_back({ name: link.name })}
+					</mm-button>
+				{/each}
+			</div>
 		{/if}
 		<form class="mm-stack" style="--mm-gap: var(--space-3)" onsubmit={add} novalidate>
 			<mm-text-field

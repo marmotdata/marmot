@@ -62,6 +62,17 @@ var eventTimeLayouts = []string{
 	"2006-01-02 15:04:05.999999999",
 }
 
+// clockSkew is how far a producer's clock may run ahead of the server's.
+const clockSkew = 5 * time.Minute
+
+// receivedTime is the time an event counts from: its own, or when it was received if it is dated further ahead than clocks differ, as every later event of the job would otherwise look older.
+func receivedTime(event, received time.Time) time.Time {
+	if event.After(received.Add(clockSkew)) {
+		return received
+	}
+	return event
+}
+
 func parseEventTime(s string) (time.Time, error) {
 	for _, layout := range eventTimeLayouts {
 		if t, err := time.Parse(layout, s); err == nil {

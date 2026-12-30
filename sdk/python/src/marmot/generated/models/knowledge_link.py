@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,9 +28,14 @@ class KnowledgeLink(BaseModel):
     KnowledgeLink
     """
 
+    var_field: StrictStr | None = Field(
+        default=None,
+        description="Field is the one column of the target the entry is about, empty when it is about all of it.",
+        alias="field",
+    )
     relation: StrictStr | None = None
     target: KnowledgeAssetRef | None = None
-    __properties: ClassVar[list[str]] = ["relation", "target"]
+    __properties: ClassVar[list[str]] = ["field", "relation", "target"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -85,6 +90,7 @@ class KnowledgeLink(BaseModel):
 
         return cls.model_validate(
             {
+                "field": obj.get("field"),
                 "relation": obj.get("relation"),
                 "target": KnowledgeAssetRef.from_dict(obj["target"])
                 if obj.get("target") is not None

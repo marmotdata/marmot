@@ -39,7 +39,9 @@ type fake struct {
 	fail map[string]int
 	// limited answers this many requests with a 429 before serving them.
 	limited int
-	resetAt string
+	// limitedACLs does so for the requests that ask who may see something.
+	limitedACLs int
+	resetAt     string
 
 	teams          []map[string]any
 	spaces         map[string][]map[string]any
@@ -54,6 +56,8 @@ type fake struct {
 	clockMillis    int64
 	comments       []map[string]any
 	archivedSpaces map[string][]map[string]any
+	// private holds the folders and lists that are private, by ID, and untold those whose access ClickUp does not tell this token.
+	private, untold map[string]bool
 }
 
 func st(name, typ string, i int) map[string]any {
@@ -65,7 +69,7 @@ func user(id int, name, email string) map[string]any {
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, fail: map[string]int{}, nextTask: 1, clockMillis: 1767225600000}
+	f := &fake{t: t, fail: map[string]int{}, private: map[string]bool{}, untold: map[string]bool{}, nextTask: 1, clockMillis: 1767225600000}
 	f.teams = []map[string]any{{
 		"id": "9001", "name": "Acme Analytics", "color": "#000000", "avatar": nil,
 		"members": []any{user(1, "Ada Lovelace", "ada@private.example"), user(2, "Grace Hopper", "grace@private.example")},
@@ -77,7 +81,7 @@ func newFake(t *testing.T) *fake {
 			"features": map[string]any{"due_dates": map[string]any{"enabled": true}, "time_tracking": map[string]any{"enabled": false}, "custom_fields": map[string]any{"enabled": true}},
 			"members":  []any{user(1, "Ada Lovelace", "ada@private.example")},
 		},
-		{"id": "90011", "name": "Finance", "private": true, "archived": false, "statuses": []any{st("open", "open", 0), st("closed", "closed", 1)}, "multiple_assignees": false},
+		{"id": "90011", "name": "Finance", "private": false, "archived": false, "statuses": []any{st("open", "open", 0), st("closed", "closed", 1)}, "multiple_assignees": false},
 	}}
 	f.archivedSpaces = map[string][]map[string]any{"9001": {
 		{"id": "90019", "name": "Old space", "private": false, "archived": true, "statuses": []any{st("open", "open", 0)}},
@@ -165,6 +169,41 @@ func (f *fake) addTask(listID, id, name, statusName string, created, updated int
 	f.taskOrder[listID] = append(f.taskOrder[listID], id)
 }
 
+// spaceOf names the space and folder of a folder or list.
+func (f *fake) spaceOf(kind, id string) (space, folder string) {
+	for sp, fs := range f.folders {
+		for _, fo := range fs {
+			if kind == "folder" && fo["id"] == id {
+				parent, _ := fo["parent_folder"].(string)
+				return sp, parent
+			}
+			for _, l := range f.folderLists[fo["id"].(string)] {
+				if kind == "list" && l["id"] == id {
+					return sp, fo["id"].(string)
+				}
+			}
+		}
+	}
+	for sp, ls := range f.folderless {
+		for _, l := range ls {
+			if kind == "list" && l["id"] == id {
+				return sp, ""
+			}
+		}
+	}
+	return "", ""
+}
+
+func (f *fake) parentPrivate(kind, id string) bool {
+	sp, folder := f.spaceOf(kind, id)
+	for _, s := range f.spaces["9001"] {
+		if s["id"] == sp && s["private"] == true {
+			return true
+		}
+	}
+	return folder != "" && (f.private[folder] || f.parentPrivate("folder", folder))
+}
+
 func (f *fake) source() *Source {
 	return &Source{baseURL: f.srv.URL + "/api/v2", sleep: func(context.Context, time.Duration) error { return nil }}
 }
@@ -213,8 +252,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"err": "Token invalid", "ECODE": "OAUTH_025"})
 		return
 	}
-	if f.limited > 0 {
-		f.limited--
+	acl := strings.HasSuffix(path, "/acls") && f.limitedACLs > 0
+	if acl {
+		f.limitedACLs--
+	}
+	if f.limited > 0 || acl {
+		if !acl {
+			f.limited--
+		}
 		w.Header().Set("X-RateLimit-Limit", "100")
 		w.Header().Set("X-RateLimit-Remaining", "0")
 		w.Header().Set("X-RateLimit-Reset", f.resetAt)
@@ -228,6 +273,13 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	archived := r.URL.Query().Get("archived") == "true"
 	switch {
+	case r.Method == http.MethodGet && len(parts) == 7 && parts[1] == "v3" && parts[2] == "workspaces" && parts[6] == "acls":
+		id := parts[5]
+		if f.untold[id] {
+			writeJSON(w, 404, map[string]any{"status": 404, "message": "Not found"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"data": map[string]any{"id": id, "object_type": parts[4], "workspace_id": parts[3], "creator": "1", "private": f.private[id], "parent_private": f.parentPrivate(parts[4], id), "links": map[string]any{"entries": "https://api.clickup.com/entries"}}})
 	case r.Method == http.MethodGet && path == "/team":
 		writeJSON(w, 200, map[string]any{"teams": f.teams})
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[0] == "team" && parts[2] == "space":

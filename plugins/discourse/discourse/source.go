@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +37,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "discourse",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each catalogued topic is read on its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -63,7 +64,7 @@ type Config struct {
 	TopicTags        []string `json:"topic_tags,omitempty" group:"Discovery" label:"Topic tags" description:"Catalogue a topic from the topic categories only when it has one of these tags. Leave empty for every topic."`
 	WikiTopics       bool     `json:"wiki_topics" group:"Discovery" label:"Wiki topics" description:"Catalogue every topic whose first post is a wiki post." default:"true"`
 	PinnedTopics     bool     `json:"pinned_topics" group:"Discovery" label:"Pinned and banner topics" description:"Catalogue topics pinned in a category or site-wide, and the site's banner topic." default:"true"`
-	RestrictedTopics bool     `json:"restricted_topics" group:"Discovery" label:"Topics in restricted categories" description:"Also catalogue topics in categories only some groups may read. The categories themselves are always catalogued." default:"false"`
+	RestrictedTopics bool     `json:"restricted_topics" group:"Discovery" label:"Restricted categories" description:"Also catalogue the categories only some groups may read, with their topics." default:"false"`
 	IncludeContent   bool     `json:"include_content" group:"Discovery" label:"First post as documentation" description:"Attach each topic's first post, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks     bool     `json:"include_links" group:"Discovery" label:"Links between topics" description:"Draw a REFERENCES edge from a topic to each catalogued topic its first post links to." default:"true"`
 	IncludeTags      bool     `json:"include_tags" group:"Discovery" label:"Tags and tag groups" description:"Catalogue the forum's tags and tag groups. Reading tag groups needs a staff account's key." default:"true"`
@@ -73,8 +74,8 @@ type Config struct {
 	MaxGroupMembers int `json:"max_group_members,omitempty" group:"Advanced" label:"Most members per group" description:"List at most this many members of each group." default:"50" validate:"omitempty,min=1,max=1000"`
 	MaxTopics       int `json:"max_topics,omitempty" group:"Advanced" label:"Most topics" description:"Stop after this many topics in one run." default:"5000" validate:"omitempty,min=1,max=100000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the categories tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the categories tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds the topics the plugin's tools may read and change, on top of what the API key may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
@@ -209,6 +210,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := f.build()
+	// A tag holds topics too, so those are named beside their categories.
+	left := f.left
+	for i := range f.categories {
+		if !f.catalogued(&f.categories[i]) {
+			left = append(left, leftOut{f.mrn(categoryType, strconv.FormatInt(f.categories[i].ID, 10)), categoryType})
+		}
+	}
+	letGo(ctx, result, left)
+	if f.leftOut > 0 {
+		log.Info().Int("items", f.leftOut).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
+	}
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Discourse discovery completed")
 	return result, nil
 }

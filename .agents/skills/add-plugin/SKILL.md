@@ -26,6 +26,9 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 - Never write the scan time as a creation time, and keep values that drift between identical runs (sizes,
   timestamps) out of metadata, or the second run is not idempotent.
 - Read only what the config points at (R-PLUGIN-7).
+- A setting listed in `internal/plugin/toollists.go` keeps its meaning in every later version: it never says where a
+  secret is sent, since it can be changed without the secret (D-14). It is in `ReadsOnly` there only while none of the
+  plugin's writes goes by it.
 - When reading one object's details fails (no permission on a schema, a timeout), fail the run, never send the object
   with those fields empty: an empty field wipes what the catalog already holds (R-PLUGIN-8).
 

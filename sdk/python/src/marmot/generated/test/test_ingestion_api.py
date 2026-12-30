@@ -95,6 +95,30 @@ class TestIngestionApi(unittest.IsolatedAsyncioTestCase):
         Get an ingestion schedule by ID
         """
 
+    async def test_ignore_source_suggestion(self) -> None:
+        """Test case for ignore_source_suggestion
+
+        Ignore a suggested source
+        """
+
+    def test_ignore_source_suggestion_sync(self) -> None:
+        """Test case for ignore_source_suggestion (synchronous)
+
+        Ignore a suggested source
+        """
+
+    async def test_list_source_suggestions(self) -> None:
+        """Test case for list_source_suggestions
+
+        List suggested sources
+        """
+
+    def test_list_source_suggestions_sync(self) -> None:
+        """Test case for list_source_suggestions (synchronous)
+
+        List suggested sources
+        """
+
     async def test_post_ingestion_identity(self) -> None:
         """Test case for post_ingestion_identity
 
@@ -177,6 +201,18 @@ class TestIngestionApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_ingestion_schedules_id (synchronous)
 
         Update an ingestion schedule
+        """
+
+    async def test_restore_source_suggestion(self) -> None:
+        """Test case for restore_source_suggestion
+
+        Suggest an ignored source again
+        """
+
+    def test_restore_source_suggestion_sync(self) -> None:
+        """Test case for restore_source_suggestion (synchronous)
+
+        Suggest an ignored source again
         """
 
 

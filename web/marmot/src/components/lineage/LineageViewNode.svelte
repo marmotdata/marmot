@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import MetadataView from '#components/shared/MetadataView.svelte';
 	import { assetHref } from './graph';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface LineageNode {
 		id: string;
@@ -84,7 +85,7 @@
 					<div>
 						<div class="label">{m.common_tags()}</div>
 						<div class="mm-cluster" style="--mm-gap: var(--space-2)">
-							{#each node.asset.tags as tag (tag)}
+							{#each shownTags(node.asset.tags) as tag (tag)}
 								<mm-tag>{tag}</mm-tag>
 							{/each}
 						</div>

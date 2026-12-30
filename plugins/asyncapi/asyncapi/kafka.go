@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createKafkaTopic(doc *asyncapi3.Document, channelName string, c
 	name := channelName
 	if binding.Topic != "" {
 		name = binding.Topic
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Kafka topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "Kafka", name)
@@ -73,7 +67,7 @@ func (s *Source) createKafkaTopic(doc *asyncapi3.Document, channelName string, c
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"Kafka"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

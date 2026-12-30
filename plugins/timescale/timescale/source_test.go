@@ -170,11 +170,6 @@ func TestMeta_ExposesTheTimescaleConfigFields(t *testing.T) {
 	assert.True(t, names["include_chunks"])
 }
 
-// Source has to satisfy DataFetcher for the host to offer a data preview.
-func TestSource_ImplementsDataFetcher(t *testing.T) {
-	var _ pluginsdk.DataFetcher = (*Source)(nil)
-}
-
 func TestBuildAssets_TableBecomesATableAsset(t *testing.T) {
 	s := &Source{config: &Config{}}
 
@@ -255,6 +250,8 @@ func TestBuildAssets_CommentBecomesTheMetadataComment(t *testing.T) {
 
 	require.Len(t, assets, 1)
 	assert.Equal(t, "Shop customers", assets[0].Metadata["comment"])
+	require.NotNil(t, assets[0].Description)
+	assert.Equal(t, "Shop customers", *assets[0].Description)
 }
 
 func TestBuildAssets_NoCommentLeavesTheKeyOut(t *testing.T) {
@@ -267,26 +264,7 @@ func TestBuildAssets_NoCommentLeavesTheKeyOut(t *testing.T) {
 	require.Len(t, assets, 1)
 	_, present := assets[0].Metadata["comment"]
 	assert.False(t, present)
-}
-
-func TestDescribeKind_NamesAHypertable(t *testing.T) {
-	assert.Equal(t, "TimescaleDB hypertable", describeKind(map[string]interface{}{
-		"hypertable": true, "object_type": "table",
-	}))
-}
-
-func TestDescribeKind_NamesAContinuousAggregate(t *testing.T) {
-	assert.Equal(t, "TimescaleDB continuous aggregate", describeKind(map[string]interface{}{
-		"continuous_aggregate": true, "object_type": "view",
-	}))
-}
-
-func TestDescribeKind_NamesAPlainTable(t *testing.T) {
-	assert.Equal(t, "PostgreSQL table", describeKind(map[string]interface{}{"object_type": "table"}))
-}
-
-func TestDescribeKind_NamesAPlainView(t *testing.T) {
-	assert.Equal(t, "PostgreSQL view", describeKind(map[string]interface{}{"object_type": "view"}))
+	assert.Nil(t, assets[0].Description)
 }
 
 func TestConvertValue_RendersTimestampsAsRFC3339(t *testing.T) {

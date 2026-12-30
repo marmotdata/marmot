@@ -17,6 +17,24 @@
 	--font-sans: var(--font-text);
 }
 
+/* The library keeps 12rem for metadata keys down to a narrow window, which leaves the values a letter a line beside the open Ask Marmot panel. */
+@container page (max-width: 640px) {
+	mm-metadata-viewer {
+		--mm-metadata-key-width: clamp(7.75rem, 40%, 12rem);
+	}
+}
+
+/* Beside the open Ask Marmot panel the library stacks every split under 880px, which a narrow sidebar does not need until 640px. */
+@layer mm-layouts {
+	@media (min-width: 960.02px) {
+		@container page (min-width: 640.02px) {
+			.mm-split--sidebar {
+				grid-template-columns: 15rem minmax(0, 1fr);
+			}
+		}
+	}
+}
+
 @layer tw-preflight {
 	/* Tailwind 3's preflight defaults that Tailwind 4 changed: the hairline colour of a border with no colour class, the placeholder colour and the pointer on buttons */
 	*,
@@ -87,6 +105,11 @@ html[data-theme='dark'] {
 	html:not([data-theme='light']) {
 		color-scheme: dark;
 	}
+}
+
+/* Only the page inside the shell scrolls. Hidden overflow can still be moved by scrollIntoView or by focus, which takes the top bar off the screen */
+mm-app-shell {
+	overflow: clip;
 }
 
 body {
@@ -170,4 +193,24 @@ html.dark input[type='checkbox']:checked {
 }
 html.dark input[type='checkbox']:indeterminate {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 8h8' stroke='%23151210' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* A button that waits says what is going on, so its words stay as readable as before it was pressed. */
+mm-button[loading]::part(button) {
+	opacity: 1;
+	cursor: progress;
+}
+
+/* Under the pointer the element's own rule gives a button that can't be pressed the browser's grey, so each kind keeps its colour here. */
+mm-button:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-surface);
+}
+mm-button[variant='primary']:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-primary-fill);
+}
+mm-button[variant='danger']:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-danger-fill);
+}
+mm-button:is([variant='ghost'], [variant='text']):is([loading], [disabled]):hover::part(button) {
+	background: transparent;
 }

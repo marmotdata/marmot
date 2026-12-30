@@ -1,0 +1,96 @@
+{
+  "/cluster/resources": [
+    {
+      "type": "node",
+      "node": "pve1",
+      "status": "online"
+    },
+    {
+      "type": "node",
+      "node": "pve2",
+      "status": "online"
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve1/nas",
+      "node": "pve1",
+      "storage": "nas",
+      "plugintype": "nfs",
+      "content": "iso,backup",
+      "shared": 1,
+      "status": "available",
+      "disk": 900,
+      "maxdisk": 1000
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve2/nas",
+      "node": "pve2",
+      "storage": "nas",
+      "plugintype": "nfs",
+      "content": "iso,backup",
+      "shared": 1,
+      "status": "available",
+      "disk": 900,
+      "maxdisk": 1000
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve1/local-zfs",
+      "node": "pve1",
+      "storage": "local-zfs",
+      "plugintype": "zfspool",
+      "content": "images,rootdir",
+      "shared": 0,
+      "status": "available",
+      "disk": 10,
+      "maxdisk": 100
+    },
+    {
+      "type": "storage",
+      "id": "storage/pve2/local-zfs",
+      "node": "pve2",
+      "storage": "local-zfs",
+      "plugintype": "zfspool",
+      "content": "images,rootdir",
+      "shared": 0,
+      "status": "available",
+      "disk": 20,
+      "maxdisk": 100
+    },
+    {
+      "type": "qemu",
+      "id": "qemu/101",
+      "vmid": 101,
+      "node": "pve1",
+      "name": "docker",
+      "status": "running",
+      "template": 0,
+      "maxmem": 2147483648,
+      "tags": "media;docker",
+      "cpu": 0.25,
+      "mem": 1073741824,
+      "uptime": 3600
+    },
+    {
+      "type": "lxc",
+      "id": "lxc/102",
+      "vmid": 102,
+      "node": "pve1",
+      "name": "dns",
+      "status": "running",
+      "template": 0,
+      "maxmem": 2147483648
+    },
+    {
+      "type": "qemu",
+      "id": "qemu/9000",
+      "vmid": 9000,
+      "node": "pve2",
+      "name": "debian",
+      "status": "stopped",
+      "template": 1,
+      "maxmem": 2147483648
+    }
+  ]
+}

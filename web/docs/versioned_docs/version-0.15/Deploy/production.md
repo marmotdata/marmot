@@ -168,7 +168,7 @@ Marmot runs its database migrations when it starts, so to upgrade, replace the b
 
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
-3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica before a new one starts, because the two reject each other's sessions. With Helm, set `strategy.type: Recreate` for that upgrade; see [Helm](Helm.md#upgrades).
+3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica at once, because the two reject each other's sessions. With Helm, set the update strategy for that upgrade; see [Helm](Helm.md#upgrades).
 
 Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 

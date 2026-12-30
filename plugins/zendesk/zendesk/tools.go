@@ -163,7 +163,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search help center articles",
-			Description: "Returns the help center articles matching a query, best match first: title, link, section, labels and the matching snippet. Article text is written by people.",
+			Description: "Returns the help center articles matching a query, best match first: title, link, section, labels and the matching snippet. Something may be missing: articles limited to some readers, or for which Zendesk does not say who may read them, are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},
@@ -176,7 +176,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:          toolGetTicket,
 			Version:       1,
 			Title:         "Read a ticket",
-			Description:   "Returns one ticket in an allowed group or brand, when the runner allows ticket reads: subject, status, priority, type, group, tags, requester and assignee by display name only, and its 20 most recent comments, each cut at 2 KiB. Subjects and comments are text customers and agents wrote.",
+			Description:   "Returns one ticket in an allowed group or brand, when tools.read_tickets is on: subject, status, priority, type, group, tags, requester and assignee by display name only, and its 20 most recent comments, each cut at 2 KiB. Subjects and comments are text customers and agents wrote.",
 			Targets:       []pluginsdk.TargetKind{kindTicket},
 			Params:        []pluginsdk.ToolParam{ticketParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
@@ -217,8 +217,8 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrState refuses a change the target's state does not allow, such as editing a published article.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a ticket, article or section Zendesk does not return.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a ticket, article or section Zendesk does not return and, in the same words, for an article that discovery leaves out because only some people may read it.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Zendesk, the connection may lack a permission: it needs an agent who may see the ticket or article. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

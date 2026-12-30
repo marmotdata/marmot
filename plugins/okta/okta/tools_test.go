@@ -49,7 +49,7 @@ func TestListMembers(t *testing.T) {
 		{ID: uAda, Email: "ada@acme.com", DisplayName: "Ada Lovelace", Status: "ACTIVE"},
 		{ID: uGrace, Email: "grace@acme.com", DisplayName: "Rear Admiral Hopper", Status: "ACTIVE"},
 	}, out.Members)
-	assert.NotContains(t, string(res.Output), "7700")
+	assert.NotContains(t, string(res.Output), "770000770077")
 
 	// A write group can be read; any other cannot.
 	_, err = s.ExecuteTool(context.Background(), toolsConfig(), req(toolListMembers, map[string]any{"group_id": gPlat}))

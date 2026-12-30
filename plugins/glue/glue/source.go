@@ -62,7 +62,7 @@ type Config struct {
 	DiscoverTables    bool `json:"discover_tables" group:"Discovery" description:"Whether to discover Glue tables" default:"true"`
 	DiscoverCrawlers  bool `json:"discover_crawlers" group:"Discovery" description:"Whether to discover Glue crawlers" default:"true"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs and crawlers tools may start and stop. Tools run only in a runner that allows them, and discovery never uses these settings." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs and crawlers tools may start and stop. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner. Discovery never uses these settings."`
 }
 
 // Example configuration for the plugin
@@ -245,7 +245,7 @@ func (s *Source) createJobAsset(job types.Job) pluginsdk.Asset {
 		metadata["max_retries"] = job.MaxRetries
 	}
 	if job.Command != nil && job.Command.ScriptLocation != nil {
-		metadata["script_location"] = *job.Command.ScriptLocation
+		metadata["script_location"] = addressName(*job.Command.ScriptLocation)
 	}
 	if job.Connections != nil && len(job.Connections.Connections) > 0 {
 		metadata["connections"] = strings.Join(job.Connections.Connections, ", ")
@@ -325,7 +325,7 @@ func (s *Source) createDatabaseAsset(db types.Database) pluginsdk.Asset {
 		metadata["catalog_id"] = *db.CatalogId
 	}
 	if db.LocationUri != nil && *db.LocationUri != "" {
-		metadata["location_uri"] = *db.LocationUri
+		metadata["location_uri"] = addressName(*db.LocationUri)
 	}
 	if db.Description != nil && *db.Description != "" {
 		metadata["description"] = *db.Description
@@ -426,7 +426,7 @@ func (s *Source) createTableAsset(dbName string, table types.Table) pluginsdk.As
 	}
 	if table.StorageDescriptor != nil {
 		if table.StorageDescriptor.Location != nil && *table.StorageDescriptor.Location != "" {
-			metadata["location"] = *table.StorageDescriptor.Location
+			metadata["location"] = addressName(*table.StorageDescriptor.Location)
 		}
 		if table.StorageDescriptor.InputFormat != nil && *table.StorageDescriptor.InputFormat != "" {
 			metadata["input_format"] = *table.StorageDescriptor.InputFormat
@@ -673,7 +673,9 @@ func formatParameters(params map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s=%s", k, params[k]))
+		if value := cleanAddressesIn(params[k]); value != "" || params[k] == "" {
+			parts = append(parts, fmt.Sprintf("%s=%s", k, value))
+		}
 	}
 	return strings.Join(parts, ", ")
 }

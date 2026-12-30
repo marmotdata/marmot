@@ -713,6 +713,110 @@
     "form": null
   },
   {
+    "name": "run 5002",
+    "method": "GET",
+    "path": "/api/2.2/jobs/runs/get",
+    "query": {
+      "run_id": "5002"
+    },
+    "body": null,
+    "absent": null,
+    "status": 200,
+    "response": {
+      "job_id": 1001,
+      "run_id": 5002,
+      "number_in_job": 5002,
+      "creator_user_name": "ada@example.com",
+      "run_name": "load_orders",
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "FAILED",
+        "state_message": "Task load failed with message: workload failed.",
+        "user_cancelled_or_timedout": false
+      },
+      "status": {
+        "state": "TERMINATED",
+        "termination_details": {
+          "code": "RUN_EXECUTION_ERROR",
+          "type": "CLIENT_ERROR",
+          "message": "Task load failed with message: workload failed."
+        }
+      },
+      "start_time": 1766196000000,
+      "setup_duration": 0,
+      "execution_duration": 300000,
+      "cleanup_duration": 0,
+      "end_time": 1766196300000,
+      "run_duration": 300000,
+      "trigger": "PERIODIC",
+      "run_type": "JOB_RUN",
+      "run_page_url": "https://e2e-test.cloud.databricks.com/?o=1234567890123456#job/1001/run/5002",
+      "attempt_number": 0,
+      "format": "MULTI_TASK",
+      "tasks": [
+        {
+          "run_id": 50021,
+          "task_key": "load",
+          "description": "",
+          "state": {
+            "life_cycle_state": "TERMINATED",
+            "result_state": "FAILED",
+            "state_message": "Workload failed, see run output for details",
+            "user_cancelled_or_timedout": false
+          },
+          "start_time": 1766196000000,
+          "end_time": 1766196100000,
+          "attempt_number": 0
+        },
+        {
+          "run_id": 50022,
+          "task_key": "load",
+          "description": "",
+          "state": {
+            "life_cycle_state": "TERMINATED",
+            "result_state": "FAILED",
+            "state_message": "Workload failed, see run output for details",
+            "user_cancelled_or_timedout": false
+          },
+          "start_time": 1766196160000,
+          "end_time": 1766196300000,
+          "attempt_number": 1
+        }
+      ]
+    },
+    "form": null
+  },
+  {
+    "name": "output of 50022",
+    "method": "GET",
+    "path": "/api/2.2/jobs/runs/get-output",
+    "query": {
+      "run_id": "50022"
+    },
+    "body": null,
+    "absent": null,
+    "status": 200,
+    "response": {
+      "metadata": {
+        "job_id": 1001,
+        "run_id": 50022,
+        "number_in_job": 50022,
+        "state": {
+          "life_cycle_state": "TERMINATED",
+          "result_state": "FAILED",
+          "state_message": "Workload failed, see run output for details",
+          "user_cancelled_or_timedout": false
+        },
+        "task_key": "load",
+        "start_time": 1766196160000,
+        "end_time": 1766196300000
+      },
+      "error": "AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `shop`.`raw`.`orders` cannot be found.\nVerify the spelling. SQLSTATE: 42P01",
+      "error_trace": "---------------------------------------------------------------------------\nAnalysisException                         Traceback (most recent call last)"
+    },
+    "form": null
+  },
+  {
     "name": "runs of 1002",
     "method": "GET",
     "path": "/api/2.2/jobs/runs/list",

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -142,171 +144,114 @@ func configHash(c *Config) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readKeywords are the statements that only read. Anything else is refused before a statement reaches ClickHouse, because PlanQuery must have no side effects and EXPLAIN itself only accepts SELECT.
+// readKeywords are the statements that only read. Anything else is refused before a statement reaches ClickHouse, because PlanQuery must have no side effects.
 var readKeywords = map[string]bool{"select": true, "with": true}
 
-// sqlCode returns statement with every comment and string literal blanked out, so pattern matching never mistakes commented-out or quoted SQL for the real thing. The second return value is false when a comment or literal is never closed, which callers treat as a statement they cannot vouch for.
-func sqlCode(statement string) (string, bool) {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"), statement[i] == '#':
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				return code.String(), false
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return code.String(), false
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case statement[i] == '\'':
-			closed := false
-			for i++; i < len(statement); i++ {
-				if statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return code.String(), false
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	return code.String(), true
-}
+// syntax is ClickHouse's. Two minus signs of which one is typographic are refused, because whether they begin a comment depends on the server's version.
+var syntax = sqlSyntax{lineComments: []string{"--", "//", "#"}, nests: true, names: "\"`", texts: `'`, escapes: "'\"`", tags: true, curly: true, refused: []string{"−−", "-−", "−-"}}
 
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	code, ok := sqlCode(statement)
-	if !ok {
+	words, err := syntax.read(statement)
+	return err == nil && !words.taggedAnyhow(statement) && words.first().kind == kindWord && readKeywords[words.first().text]
+}
+
+// maxDollars is how many dollar signs outside quotes are looked at, each of which takes a search through the statement.
+const maxDollars = 1000
+
+// taggedAnyhow reports whether a dollar sign outside quotes can begin a string. Up to version 25.3 whatever stands between it and the next one is a tag, when the same comes again. Where that ends at a dollar sign outside quotes too, both ways go on with the same words and hide none.
+func (words sqlWords) taggedAnyhow(statement string) bool {
+	seen := 0
+	for _, w := range words {
+		if !w.sign("$") {
+			continue
+		}
+		if seen++; seen > maxDollars {
+			return true
+		}
+		length := strings.IndexByte(statement[w.to:], '$')
+		if length < 0 {
+			return false
+		}
+		end := w.to + length + 1
+		if again := strings.Index(statement[end:], statement[w.from:end]); again >= 0 {
+			again = end + again + end - w.from
+			if !slices.ContainsFunc(words, func(w sqlWord) bool { return w.sign("$") && w.to == again }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// externalFunctions are those that are no table function alone, so that ClickHouse also takes them by name in APPLY and arrayMap.
+const externalFunctions = `file|ai(?:Classify|Embed|Extract|Filter|Generate|Redact|Similarity|Translate)`
+
+var externalFunction = regexp.MustCompile(`(?i)^(?:` + externalFunctions + `)$`)
+
+// externalTableFunction matches the names of ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely, and of the functions that send data to a language model's provider. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
+var externalTableFunction = regexp.MustCompile(`(?i)^(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input|` + externalFunctions + `)$`)
+
+// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands one of externalFunctions to APPLY or a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
+func callsExternalTableFunction(statement string) bool {
+	words, err := syntax.read(statement)
+	if err != nil {
+		// What cannot be read might be hiding a call
+		return true
+	}
+	if words.called(externalTableFunction.MatchString) {
+		return true
+	}
+	for i := range words {
+		if words[i].is("apply") && words.appliesExternal(i) {
+			return true
+		}
+		if words[i].sign("(") && words.at(i-1).can(func(name string) bool {
+			return len(name) > 5 && (strings.HasPrefix(name, "array") || strings.HasPrefix(name, "map"))
+		}) && words.takesExternal(i) {
+			return true
+		}
+	}
+	return false
+}
+
+// appliesExternal reports whether the APPLY at i is given the name of one of externalFunctions, in brackets or without.
+func (words sqlWords) appliesExternal(i int) bool {
+	for i++; words.at(i).sign("("); i++ {
+	}
+	return externalFunction.MatchString(words.at(i).text)
+}
+
+// takesExternal reports whether the first argument in the brackets that open at i is the name of one of externalFunctions. It may have brackets of its own or be given another name. With neither it is a function only when another argument follows.
+func (words sqlWords) takesExternal(i int) bool {
+	inner := 0
+	for i++; words.at(i).sign("("); i++ {
+		inner++
+	}
+	if !externalFunction.MatchString(words.at(i).text) {
 		return false
 	}
-	rest := strings.TrimLeft(code, " \t\r\n(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
+	i++
+	if words.at(i).is("as") {
+		i += 2
 	}
-	return readKeywords[strings.ToLower(rest[:end])]
+	return words.at(i).sign(",") || inner > 0 && words.at(i).sign(")")
 }
 
-// externalTableFunctionCall matches ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
-var externalTableFunctionCall = regexp.MustCompile(`(?i)\b(url|s3|file|remote|remoteSecure|cluster|mysql|postgresql|odbc|jdbc|hdfs|azureBlobStorage|input)\s*\(`)
-
-// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse. These are refused outright rather than merely marked incomplete, because planning must never risk a side effect such as dialling a URL.
-func callsExternalTableFunction(statement string) bool {
-	code, ok := sqlCode(statement)
-	if !ok {
-		// An unresolved comment or literal might be hiding a call, so the check fails closed.
-		return true
-	}
-	return externalTableFunctionCall.MatchString(code)
-}
-
-// dictionaryFunctionCall matches ClickHouse's dictGet family, which reads a dictionary by name rather than a table the plan can resolve.
-var dictionaryFunctionCall = regexp.MustCompile(`(?i)\bdict[A-Za-z]*\s*\(`)
-
-// callsDictionaryFunction reports whether a statement reads a dictionary, which PlanQuery cannot name as a table and so marks the plan incomplete instead of refusing it outright.
-func callsDictionaryFunction(statement string) bool {
-	code, ok := sqlCode(statement)
-	if !ok {
-		return true
-	}
-	return dictionaryFunctionCall.MatchString(code)
-}
-
-// relation is a database and table name as ClickHouse's query plan names it.
-type relation struct {
-	database string
-	table    string
-}
-
-// planSummary is what a statement's plan says it reads.
-type planSummary struct {
-	relations []relation
-	// unresolvedNodeTypes are plan node types that read storage the plan cannot name as a specific table, such as a non-MergeTree engine or a table function. The host then needs a grant on the whole source, because grants on the listed tables cannot cover what the statement really reads.
-	unresolvedNodeTypes []string
-}
-
-// parsePlan walks ClickHouse's EXPLAIN PLAN (FORMAT JSON) output and
-// collects every MergeTree-family table it scans. Views, normal and
-// materialised, are expanded by the planner into the tables behind them, so
-// a statement over a view names those tables rather than the view itself.
-// Any other storage read, such as a non-MergeTree engine or a table
-// function the planner did not already refuse, cannot be named as a table
-// from this plan alone and is recorded as unresolved.
-func parsePlan(planJSON []byte) (*planSummary, error) {
-	var explained []struct {
-		Plan map[string]any `json:"Plan"`
-	}
-	if err := json.Unmarshal(planJSON, &explained); err != nil {
-		return nil, fmt.Errorf("parsing plan: %w", err)
-	}
-
-	summary := &planSummary{}
-	seenRelation := map[relation]bool{}
-	seenNodeType := map[string]bool{}
-	var walk func(node map[string]any)
-	walk = func(node map[string]any) {
-		nodeType, _ := node["Node Type"].(string)
-		switch {
-		case nodeType == "ReadFromMergeTree":
-			if desc, _ := node["Description"].(string); desc != "" {
-				if db, table, ok := strings.Cut(desc, "."); ok {
-					r := relation{database: db, table: table}
-					if !seenRelation[r] {
-						seenRelation[r] = true
-						summary.relations = append(summary.relations, r)
-					}
-				}
-			}
-		case strings.HasPrefix(nodeType, "ReadFrom"):
-			if !seenNodeType[nodeType] {
-				seenNodeType[nodeType] = true
-				summary.unresolvedNodeTypes = append(summary.unresolvedNodeTypes, nodeType)
-			}
-		}
-		if children, ok := node["Plans"].([]any); ok {
-			for _, child := range children {
-				if childMap, ok := child.(map[string]any); ok {
-					walk(childMap)
-				}
-			}
-		}
-	}
-	for _, e := range explained {
-		walk(e.Plan)
-	}
-	return summary, nil
-}
-
-// relationMRN reproduces the MRN discovery gives a table, so grants written against catalog assets bind on the query path too. ReadFromMergeTree only ever backs a Table asset; a view never reaches this node because the planner expands it into its underlying tables first.
+// relationMRN reproduces the MRN discovery gives a table, so grants written against catalog assets bind on the query path too.
 func relationMRN(cfg *Config, r relation) string {
+	if r.view {
+		return assetMRN(cfg, "View", r.database, r.table)
+	}
 	return assetMRN(cfg, "Table", r.database, r.table)
 }
 
-// PlanQuery asks ClickHouse what a statement would read via EXPLAIN PLAN,
-// so the server does the SQL parsing, and maps each table to the MRN
-// discovery gives it so grants written against catalog assets bind here
-// too. A statement is refused outright, before ClickHouse ever sees it, if
-// its first keyword is not a read or it calls a table function that reads
-// outside ClickHouse.
+// PlanQuery says which tables a statement reads, by the MRNs discovery gives
+// them, so grants written against catalog assets bind here too. ClickHouse
+// parses the statement and runs no part of it, because this comes before
+// anyone has decided whether it may run; see tableReader. A statement is
+// refused outright, before ClickHouse ever sees it, if its first keyword is
+// not a read or it calls a table function that reads outside ClickHouse.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
 	if !isReadStatement(req.Statement) {
 		return nil, errReadOnly
@@ -324,22 +269,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
-	var planJSON string
-	if err := conn.conn.QueryRow(conn.allow.apply(ctx, true, req.MaxRows), "EXPLAIN PLAN json=1 "+req.Statement).Scan(&planJSON); err != nil {
-		return nil, fmt.Errorf("planning statement: %w", err)
-	}
-
-	summary, err := parsePlan([]byte(planJSON))
+	plan, err := (&tableReader{conn: conn}).plan(ctx, config, req.Statement)
 	if err != nil {
-		return nil, err
-	}
-
-	plan := &pluginsdk.QueryPlan{Incomplete: len(summary.unresolvedNodeTypes) > 0 || callsDictionaryFunction(req.Statement)}
-	if len(summary.unresolvedNodeTypes) > 0 {
-		log.Info().Strs("node_types", summary.unresolvedNodeTypes).Msg("Statement reads storage the plan cannot name as a table; it needs access to the whole source")
-	}
-	for _, r := range summary.relations {
-		plan.ReferencedMRNs = append(plan.ReferencedMRNs, relationMRN(config, r))
+		return nil, fmt.Errorf("planning statement: %w", err)
 	}
 	return plan, nil
 }
@@ -372,6 +304,21 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return streamRows(rows, req.MaxRows, emit)
 }
 
+// scanRow reads a row. The driver panics for some types, such as Map(UInt8, Int256), which would end the process and every query in it.
+func scanRow(rows driver.Rows, dests []any) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			var types []string
+			for _, ct := range rows.ColumnTypes() {
+				types = append(types, ct.DatabaseTypeName())
+			}
+			log.Error().Interface("panic", r).Strs("types", types).Bytes("stack", debug.Stack()).Msg("ClickHouse driver panicked on a row")
+			err = fmt.Errorf("the ClickHouse driver cannot read a row of %s, wrap the maps in it in toString()", strings.Join(types, ", "))
+		}
+	}()
+	return rows.Scan(dests...)
+}
+
 // streamRows sends rows to emit in chunks of executeChunkRows, stopping at maxRows when it is set.
 func streamRows(rows driver.Rows, maxRows int64, emit func(pluginsdk.QueryResultChunk) error) error {
 	colTypes := rows.ColumnTypes()
@@ -387,7 +334,7 @@ func streamRows(rows driver.Rows, maxRows int64, emit func(pluginsdk.QueryResult
 		for i, ct := range colTypes {
 			scanDests[i] = reflect.New(ct.ScanType()).Interface()
 		}
-		if err := rows.Scan(scanDests...); err != nil {
+		if err := scanRow(rows, scanDests); err != nil {
 			return fmt.Errorf("scanning row: %w", err)
 		}
 

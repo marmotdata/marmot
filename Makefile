@@ -1,4 +1,4 @@
-.PHONY: swagger build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-part test-sandbox-container clean dev release docker-build quickstart-file openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -27,7 +27,12 @@ $(GO_SWAGGER):
 
 swagger: $(SWAG)
 	$(SWAG) init -d internal/api --generalInfo v1/server.go --parseDependency --output docs
+	go run ./internal/core/assistant/gen
 	rm -f $(SDK_OPENAPI3)
+
+# The docs bundled into the server for the assistant, rebuilt from web/docs. Run it after committing a docs change; it needs pnpm and the network, so make verify does not check it.
+docs-llms:
+	internal/core/marmotdocs/refresh.sh
 
 build:
 	go build -ldflags '-s -w' -o bin/$(BINARY_NAME) cmd/main.go
@@ -49,6 +54,11 @@ release: clean swagger frontend-build
 test:
 	go test -v ./...
 
+# One of PARTS even parts of the Go tests, for machines that run them side by side.
+test-part:
+	@test -n "$(PART)" && test -n "$(PARTS)" || { echo "Set PART and PARTS, such as PART=1 PARTS=4"; exit 1; }
+	go test -p 2 -timeout 30m $$(go list ./... | awk 'NR % $(PARTS) == $(PART) % $(PARTS)')
+
 # The plugin sandbox's adversarial tests at the level a container gives: no capabilities, an unprivileged user and
 # Docker's default seccomp profile, where user namespaces are not available. On the host, go test runs the same
 # tests at every level the machine has; MARMOT_SANDBOX_REQUIRE makes a missing level a failure, not a skip.
@@ -64,6 +74,47 @@ test-sandbox-container:
 		-e MARMOT_SANDBOX_FIXTURES=/work -e MARMOT_SANDBOX_REQUIRE=restricted \
 		$(SANDBOX_TEST_IMAGE) /work/sandbox.test -test.v -test.count=1
 
+# assistant-eval asks a real model the assistant's eval questions about a running, seeded Marmot, which answers its tools as the product does only when built with -tags evalstack, as the stack of make evals is. See internal/core/assistant/evals/eval_test.go for the settings.
+assistant-eval:
+	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make assistant-eval MODEL=gpt-oss-32k:latest"; exit 1; fi
+	MARMOT_EVAL_MODEL=$(MODEL) GOWORK=off go test -tags eval -run TestAssistantEval -count=1 -timeout 4h -v ./internal/core/assistant/evals/
+
+# evals asks one model the chat and agent cases on a stack of its own, and prints a table. It needs Docker. A model that may cost money needs its prices in dollars for a million tokens and a limit for the whole run, such as
+#   make evals MODEL=claude-haiku-5-5 PRICE_INPUT=0.10 PRICE_OUTPUT=0.50 MAX_USD=1.50
+# with its key in MARMOT_EVAL_API_KEY. SET is tuning, holdout or all. The rest is optional: SUITE=chat or agents, GROUP, CASES (ids, or @internal/evals/core.txt), RUNS, STYLES=1 for the cases that are also asked in messy writing, OUT, STACK for one that is up and KEEP=1 to leave its own up. See internal/evals/cmd/evalrun.
+SET ?= tuning
+OUT ?= evals-out/$(subst :,-,$(subst /,-,$(MODEL)))-$(shell date -u +%Y%m%d-%H%M%S)
+evals: export GOWORK = off
+evals:
+	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make evals MODEL=gpt-oss-32k:latest"; exit 1; fi
+	@MARMOT_EVAL_MODEL="$(MODEL)" MARMOT_EVAL_SET="$(SET)" \
+	$(if $(GROUP),MARMOT_EVAL_GROUPS="$(GROUP)") $(if $(CASES),MARMOT_EVAL_CASES="$(CASES)") $(if $(RUNS),MARMOT_EVAL_RUNS="$(RUNS)") $(if $(STYLES),MARMOT_EVAL_STYLES="$(STYLES)") \
+	$(if $(PRICE_INPUT),MARMOT_EVAL_PRICE_INPUT="$(PRICE_INPUT)") $(if $(PRICE_OUTPUT),MARMOT_EVAL_PRICE_OUTPUT="$(PRICE_OUTPUT)") $(if $(MAX_USD),MARMOT_EVAL_MAX_USD="$(MAX_USD)") \
+	go run ./internal/evals/cmd/evalrun -out "$(OUT)" $(if $(STACK),-stack "$(STACK)") $(if $(SUITE),-suites "$(SUITE)") $(if $(KEEP),-keep)
+
+# evals-final asks every model of a file everything, clean and in messy writing, ROUNDS times over, for at most MAX_USD dollars in all, and prints one table:
+#   make evals-final MODELS=models.txt MAX_USD=20
+# A line of the file is a model, its prices for a million tokens and the variable its key is in, such as
+#   claude-haiku-5-5 input=0.10 output=0.50 cache_read=0.01 cache_write=0.125 key=ANTHROPIC_API_KEY
+# url, protocol and context are optional. A model with a url and no key is sent none. After a stop, the same command carries on in OUT and counts what was spent there.
+evals-final: OUT = evals-out/final
+evals-final: SET = all
+evals-final:
+	@if [ -z "$(MODELS)" ] || [ -z "$(MAX_USD)" ]; then echo "Set MODELS, a file of models, and MAX_USD, the most that all of it may cost"; exit 1; fi
+	@MARMOT_EVAL_SET="$(SET)" MARMOT_EVAL_MAX_USD="$(MAX_USD)" GOWORK=off go run ./internal/evals/cmd/evalrun -final "$(MODELS)" -out "$(OUT)" -rounds "$(or $(ROUNDS),3)" $(if $(SUITE),-suites "$(SUITE)")
+
+# evals-summary prints one table over any number of directories of results, and evals-compare what a change did to each model, from A before it to B after it.
+evals-summary:
+	@GOWORK=off go run ./internal/evals/cmd/evalreport summary $(DIR)
+
+evals-compare:
+	@GOWORK=off go run ./internal/evals/cmd/evalreport compare $(if $(AIM),-aim "$(AIM)") -a "$(A)" -b "$(B)"
+
+# evals-dry answers every case right and wrong by script, to check the cases and their checks. It asks no model.
+evals-dry:
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ]; then echo "MARMOT_TEST_POSTGRES_DSN is not set. See AGENTS.md."; exit 1; fi
+	GOWORK=off go test ./internal/core/assistant/evals -run 'TestEveryAgentCase|TestARightAnswer' -count=1
+
 # Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
 # Use make -k verify to see every failing check rather than only the first.
 verify: verify-go verify-web verify-swagger verify-agent-files verify-rule-ids verify-prose
@@ -76,8 +127,10 @@ verify-go:
 	fi
 	GOWORK=off go build ./...
 	GOWORK=off go vet ./...
+	GOWORK=off go vet -tags eval ./internal/core/assistant/evals ./internal/core/tasks
 	GOWORK=off $(MAKE) server-lint
-	GOWORK=off go test ./...
+	GOWORK=off go test -timeout 20m ./...
+	GOWORK=off go test -tags evalstack ./internal/api/v1/mcp
 
 verify-web: frontend-typecheck frontend-lint frontend-i18n-check
 
@@ -128,6 +181,10 @@ agent-setup:
 verify-plugin:
 	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
 	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
+	GOWORK=off go test ./internal/plugin/install -run TestDeclarations
+	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/plugin/install -run TestToolsAnswerEveryOrigin
+	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/core/runs -run TestWhatIsRestrictedLater
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ] && [ -f plugins/$(P)/$(P)/restricted_later_test.go ]; then echo "SKIPPED: that what is restricted later leaves the catalog. The check needs MARMOT_TEST_POSTGRES_DSN; see AGENTS.md"; fi
 
 # End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
 E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
@@ -151,6 +208,13 @@ load: ## Load smoke: fresh stack, seed scale S, k6 smoke profile with an error-r
 
 profile: ## Profiling run: fresh stack, seed scale M, an A/A pair, then every scenario with pprof and Postgres statistics per phase into test/load/.results/<time>/
 	test/load/run.sh profile
+
+# The quick-start Compose file as a release carries it, in bin/compose.yaml: every Marmot image in it is that release's, so the file a person fetched keeps running the version it came with.
+quickstart-file:
+	@mkdir -p bin
+	sed 's|\(ghcr.io/marmotdata/marmot\):latest$$|\1:$(VERSION:v%=%)|' deploy/quickstart/compose.yaml > bin/compose.yaml
+	@! grep -nE 'marmotdata/marmot:(latest)?$$' bin/compose.yaml
+	sed -e '/^@compose.yaml@$$/{' -e 'r bin/compose.yaml' -e 'd' -e '}' deploy/quickstart/up.sh > bin/up.sh
 
 clean:
 	rm -rf bin/ internal/static/build/
@@ -304,6 +368,14 @@ sdk-ts-clean:
 
 chart-test:
 	docker run ${DOCKER_ARGS} --user root --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e /charts/.github/test.sh
+
+# Upgrades from an earlier chart with Helm 3 and Helm 4 on a kind cluster it makes and removes. Needs kind, kubectl and Docker.
+chart-upgrade-test:
+	./.github/chart-upgrade.sh
+
+# What the admission policy of charts/marmot-kubernetes-tools admits, on a kind cluster it makes and removes. Needs kind, kubectl, helm, jq, Go and Docker. IMAGE names another Kubernetes version, such as kindest/node:v1.30.13.
+chart-tools-policy-test:
+	./.github/chart-tools-policy.sh $(IMAGE)
 
 chart-lint:
 	docker run ${DOCKER_ARGS} --env GIT_SAFE_DIR="true" --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts quay.io/helmpack/chart-testing:v3.15.0@sha256:54317f2d93730ea9ca1236e3d79cd95d74110b8d733b6ab124e5829209b5f4e4 /charts/.github/lint.sh

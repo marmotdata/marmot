@@ -1,6 +1,7 @@
 {
   "plugin": "redshift",
   "trace": [
+    "foreignkeys.go: the foreign_keys statement runs in each local database, so analytics only; its one row gives public.orders the key orders_customer_id_fkey on customer_id to public.customers.customer_id, and no lineage edge follows",
     "plugins/redshift/redshift/source.go loadConfig: cluster_identifier e2e-analytics, database dev, databases [analytics, sales_share], table_lineage true (days default 7), include_columns/include_external_tables/discover_view_lineage absent so true, glue_zone and s3_zone empty; credentials id/secret with region us-east-1 and no endpoint, so the SDK calls redshift.us-east-1.amazonaws.com and redshift-data.us-east-1.amazonaws.com, reached through the stack's HTTPS proxy",
     "dataapi.go runner: every statement is ExecuteStatement (ClusterIdentifier, Database, Sql starting /* marmot:<name> */, StatementName marmot), then DescribeStatement until FINISHED, then GetStatementResult following NextToken (the columns result comes in two pages); row.str trims trailing blanks (stv_mv_info pads schema and name)",
     "discover.go discoverCluster: DescribeClusters(e2e-analytics) -> Cluster asset named by identifier, MRN AssetMRN(Cluster, Redshift, id); metadata cluster_identifier, node_type, cluster_version, db_name, vpc_id, availability_zone, namespace_arn, number_of_nodes, encrypted, publicly_accessible, enhanced_vpc_routing, created_at = ClusterCreateTime as RFC3339 UTC, endpoint, port, tag_<key> per tag because tags_to_metadata is true; status, availability and maintenance fields are left out; zone binding host:5439",
@@ -89,6 +90,18 @@
         "e2e"
       ],
       "metadata": {
+        "foreign_keys": [
+          {
+            "name": "orders_customer_id_fkey",
+            "columns": [
+              "customer_id"
+            ],
+            "referenced_table": "public.customers",
+            "referenced_columns": [
+              "customer_id"
+            ]
+          }
+        ],
         "database": "analytics",
         "schema": "public",
         "table_name": "orders",

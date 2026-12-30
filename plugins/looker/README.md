@@ -16,6 +16,8 @@ Each view's `sql_table_name` is read through the Looker connection its explore u
 
 Connections are catalogued without their credentials. Owners are the email addresses of the users who own each Look and dashboard and created each folder; a user Looker no longer has leaves the content without an owner. View counts, favourites and the last time content was viewed are left out because they change all day. A plan to send a schedule lists its email recipients; other destinations, such as webhooks, show only their type, because their addresses may hold secrets.
 
+Personal folders are left out with their Looks and dashboards unless you turn them on. If everything a pipeline cataloged becomes personal at once, the tiles of a dashboard the API key can't read any more, or past the first 200 dashboards, stay with their titles until a run finds something to catalog.
+
 ## Limits
 
 Any read that fails fails the whole run, so a denied read never wipes metadata or reads as a removal. Reads are retried on rate limits and server errors, up to a minute per wait.

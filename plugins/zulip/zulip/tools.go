@@ -71,7 +71,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message as the bot to an unarchived channel the runner allows, never a direct message, with a footer naming the task run. A title adds a heading and url a link under it, and @-mentions in the text, @**all** and the other wildcards included, never notify anyone. " +
+			Description: "Posts a message as the bot to an unarchived channel listed in tools.channels, never a direct message, with a footer naming the task run. A title adds a heading and url a link under it, and @-mentions in the text, @**all** and the other wildcards included, never notify anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -89,7 +89,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report to an unarchived channel the runner allows, never a direct message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. @-mentions never notify anyone. " +
+			Description: "Posts a report to an unarchived channel listed in tools.channels, never a direct message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. @-mentions never notify anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -303,7 +303,7 @@ func (e *engine) resolve(ctx context.Context, ref string, forPost bool) (*subscr
 	case !e.config.keep(ch):
 		return nil, fmt.Errorf("%w: %s is left out by the pipeline's channel settings", ErrOutOfScope, label)
 	case forPost && !e.config.allowed(ch.Name):
-		return nil, fmt.Errorf("%w: %s is not in the runner's tools.channels", ErrOutOfScope, label)
+		return nil, fmt.Errorf("%w: %s is not in the pipeline's tools.channels setting", ErrOutOfScope, label)
 	}
 	return ch, nil
 }
@@ -329,8 +329,14 @@ func noCommand(s string) string {
 	return s
 }
 
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
+
 func (e *engine) footer() string {
-	return "*Sent by a Marmot task (run " + noMentions(markdownEscape(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin)))) + ")*"
+	return "*Sent by " + noMentions(markdownEscape(oneLine(e.askedBy()))) + "*"
 }
 
 // markdownEscape escapes the characters that would end or restyle a span of Zulip markdown.
@@ -519,9 +525,18 @@ func (e *engine) lookDelete(ctx context.Context, req pluginsdk.ToolRequest) (*st
 	return st, nil
 }
 
+// footerStart returns where the footer that follows before starts in content, whichever kind of caller it names, or -1.
+func footerStart(content, before string) int {
+	start := -1
+	for _, caller := range []string{"a Marmot task (run ", "Ask Marmot (turn ", "a Marmot MCP client (call "} {
+		start = max(start, strings.LastIndex(content, before+"Sent by "+caller))
+	}
+	return start
+}
+
 // plainText recovers the text send_message was given from a plain message's raw content: the content without its footer, with the mentions it broke restored.
 func (e *engine) plainText(content string) (string, bool) {
-	i := strings.LastIndex(content, "\n\n*Sent by a Marmot task (run ")
+	i := footerStart(content, "\n\n*")
 	if i < 0 || !strings.HasSuffix(content, ")*") {
 		return "", false
 	}

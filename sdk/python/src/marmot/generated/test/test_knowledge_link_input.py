@@ -33,6 +33,7 @@ class TestKnowledgeLinkInput(unittest.TestCase):
         model = KnowledgeLinkInput()
         if include_optional:
             return KnowledgeLinkInput(
+                var_field = '',
                 relation = '',
                 target_id = ''
             )

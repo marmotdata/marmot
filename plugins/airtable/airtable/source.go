@@ -38,13 +38,15 @@ type Config struct {
 	// Connection is what "Connect to Airtable" stores, through Airtable's OAuth authorization with PKCE at https://airtable.com/oauth2/v1/authorize, asking for schema.bases:read, schema.bases:write when tools are allowed and data.records:read only when the preview is on. It is not a credential: Marmot trades it for an OAuth access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Airtable connection" description:"Set by Marmot when the pipeline is connected to Airtable." hidden:"true" sensitive:"true"`
 
-	Bases []string `json:"bases,omitempty" label:"Bases" description:"Only catalog these bases, by ID, the part of a base's URL that starts with app. Leave empty for every base the token can see."`
+	Bases []string `json:"bases,omitempty" label:"Bases" description:"Only catalog these bases, by ID, the part of a base's URL that starts with app. Leave empty for every base the token can see. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 
 	IncludeViews bool `json:"include_views" group:"What to include" label:"Views" description:"Catalog each table's views, such as grids, forms and kanbans." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Texts of unknown access" description:"Open the texts to search and assistants although Airtable does not say who may see them. Turn it on when the account sees only what everyone may." default:"false"`
+
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Record preview" description:"Let people preview ten records of a table. Needs the data.records:read scope; discovery never reads records either way." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

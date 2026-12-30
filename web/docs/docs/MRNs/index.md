@@ -159,9 +159,11 @@ A PostgreSQL pipeline, a Trino pipeline, a dbt project and an OpenLineage produc
 
 The asset's fields come from the contributions like this:
 
-- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them.
-- **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins.
-- **Tags** are every tag any writer set.
+- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them. Of two sources with the same rank, such as two dbt projects, the one whose fields changed last is shown, so an unchanged run takes nothing over. Once that source hasn't seen the asset for 30 days, the other takes over at its next run. A renamed pipeline stays the same writer, and so does one you delete and create again under its old name. When you delete any other pipeline and keep its assets, it comes after every other source with the same rank, from the next time another pipeline finds the asset. Of two people, the latest edit is shown.
+- **A description a plugin made up**, such as "PostgreSQL table marts.orders in database shop", is only shown when nobody wrote one, and only older plugin versions still send one. dbt's description or a comment in the database is shown instead.
+- **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins. Foreign keys are the exception: `foreign_keys` holds those of every source, each once. Where two sources point the same columns at different tables, both stay with the source that says so. A list that a person sends replaces those of the sources.
+- **Tags** are every tag any writer set. A tag or glossary term that somebody takes off stays off while the same pipelines keep sending it or a rule keeps matching, until somebody adds it again. After a pipeline you deleted, its tags only count where no source with the same or a better rank sets any.
+- **Links** come from the best-ranked writer that set any. One that a pipeline sends stays off once you remove it, while the pipeline keeps sending it. **Add link** on the asset lists the pipeline's links that were removed and puts them back.
 
 The **Identity** section on the asset's **Metadata** tab lists each writer with its role and when it last saw the asset:
 
@@ -225,7 +227,7 @@ Two assets in one pipeline run with the same MRN are never merged. The run fails
 
 ## Assets that disappear from a source
 
-A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it.
+A pipeline that stops seeing an asset withdraws its own contribution. Marmot deletes the asset only when no other pipeline, person or integration still describes it, so a table that Trino stops listing stays in the catalog while the PostgreSQL pipeline still finds it. An asset also stays when people added a description, an owner, a glossary term, a tag, notes on its columns, pages or knowledge to it in Marmot, and the run warns you once so you can [merge](#merge-two-assets) it into the asset that took its place or delete it.
 
 Some plugins, such as the Data contract plugin, send their assets attach-only: they add to an asset another source already holds and never create one. A run skips an attach-only asset that Marmot doesn't hold, and withdraws from one that only its own pipeline still describes, so such a plugin never leaves a stand-in for a table its own plugin hasn't cataloged or has stopped finding.
 
@@ -269,7 +271,7 @@ curl -X POST https://marmot.example.com/api/v1/assets/merge/<old-asset-id> \
   </TabItem>
 </Tabs>
 
-Owners, glossary terms, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
+The description people wrote, owners, glossary terms, tags, notes on columns, data products, subscriptions, lineage and documentation move to the asset you keep, and the merged asset's MRN becomes its alias, so links to it still work.
 
 ## Limitations
 

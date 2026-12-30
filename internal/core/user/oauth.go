@@ -41,7 +41,7 @@ func (s *service) AuthenticateOAuth(ctx context.Context, provider string, provid
 		RoleNames:         []string{"user"}, // Default role
 	}
 
-	return s.Create(ctx, input)
+	return s.createFromSSO(ctx, input)
 }
 
 func (s *service) LinkOAuthAccount(ctx context.Context, userID string, provider string, providerUserID string, userInfo map[string]interface{}) error {

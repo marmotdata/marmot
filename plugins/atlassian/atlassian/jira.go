@@ -7,7 +7,9 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -69,26 +71,70 @@ type jiraIssue struct {
 		Parent   *struct {
 			Key string `json:"key"`
 		} `json:"parent"`
+		issueLimits
 	} `json:"fields"`
+}
+
+// issueLimitFields are the fields that tell whether only some people may view an issue, for discovery, the tools and the triggers alike.
+const issueLimitFields = "security,issuerestriction"
+
+type issueLimits struct {
+	// Security is the issue's security level, in a company-managed project.
+	Security json.RawMessage `json:"security"`
+	// Restriction holds the roles an issue is restricted to, in a team-managed project.
+	Restriction json.RawMessage `json:"issuerestriction"`
+}
+
+// limited reports whether only some of the people in the project may view the issue. Jira leaves both fields out, or empty, on an issue without a limit.
+func (l *issueLimits) limited() bool {
+	if s := string(l.Security); s != "" && s != "null" {
+		return true
+	}
+	if r := string(l.Restriction); r == "" || r == "null" {
+		return false
+	}
+	var restriction struct {
+		Roles *map[string]json.RawMessage `json:"issuerestrictions"`
+	}
+	return json.Unmarshal(l.Restriction, &restriction) != nil || restriction.Roles == nil || len(*restriction.Roles) > 0
 }
 
 // issueFields are the fields asked of each issue: enough for the asset,
 // and nothing more, which keeps pages large.
-const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent," + issueLimitFields
 
 func (b *builder) jira(ctx context.Context) error {
 	projects, err := b.listProjects(ctx)
 	if err != nil {
 		return fmt.Errorf("listing Jira projects: %w", err)
 	}
+	b.noProjects = len(projects) == 0 && len(b.config.Projects) == 0
 	for _, k := range b.config.Projects {
 		if !slices.ContainsFunc(projects, func(p jiraProject) bool { return p.Key == k }) {
 			log.Warn().Str("project", k).Msg("Configured Jira project is not on the site, or the credential cannot browse it")
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(projectType, jiraProvider, b.host, k), Type: projectType, Reason: "Some Jira projects the pipeline names are not on the site, or the login may not browse them. Take those that are gone out of the pipeline."})
 		}
 	}
+	// Issues are added once all are read, as an issue's parent may be in another project.
+	type readProject struct {
+		project *jiraProject
+		mrn     string
+		issues  []jiraIssue
+		open    bool
+	}
+	var read []readProject
+	private, limitedIssues := map[string]bool{}, map[string]bool{}
+	limited := 0
 	for i := range projects {
 		p := &projects[i]
 		if len(b.config.Projects) > 0 && !slices.Contains(b.config.Projects, p.Key) {
+			private[p.Key] = p.IsPrivate
+			continue
+		}
+		if p.IsPrivate && !slices.Contains(b.config.Projects, p.Key) {
+			limited++
+			private[p.Key] = true
+			b.left = append(b.left, leftOut{b.config.AssetMRN(projectType, jiraProvider, b.host, p.Key), projectType, jiraProvider})
 			continue
 		}
 		mrn := b.addProject(p)
@@ -98,12 +144,44 @@ func (b *builder) jira(ctx context.Context) error {
 		issues, err := b.listIssues(ctx, p.Key)
 		if err != nil {
 			log.Warn().Err(err).Str("project", p.Key).Msg("Failed to list Jira issues")
+			b.result.NotRead = append(b.result.NotRead, notListed(mrn, issueType, "issues of some Jira projects"))
 		}
 		for j := range issues {
-			b.addIssue(p, mrn, &issues[j])
+			if issues[j].Fields.limited() {
+				limited++
+				limitedIssues[issues[j].Key] = true
+				b.left = append(b.left, leftOut{b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key), issueType, jiraProvider})
+			}
+		}
+		open := false
+		if b.config.IncludeContent && len(issues) > 0 {
+			if open, err = b.projectOpen(ctx, p); err != nil {
+				return fmt.Errorf("reading who can browse Jira project %s: %w", p.Key, err)
+			}
+		}
+		read = append(read, readProject{p, mrn, issues, open})
+	}
+	for _, r := range read {
+		for i := range r.issues {
+			is := &r.issues[i]
+			if limitedIssues[is.Key] {
+				continue
+			}
+			if parent := is.Fields.Parent; parent != nil && (limitedIssues[parent.Key] || private[projectOf(parent.Key)]) {
+				is.Fields.Parent = nil
+			}
+			b.addIssue(r.project, r.mrn, is, r.open)
 		}
 	}
+	if limited > 0 {
+		log.Info().Int("items", limited).Msg("Left out Jira projects and issues that only some people may see")
+	}
 	return nil
+}
+
+// projectOf is the key of the project an issue key names.
+func projectOf(issueKey string) string {
+	return issueKey[:max(strings.LastIndex(issueKey, "-"), 0)]
 }
 
 // listProjects pages through every project the credential can browse.
@@ -141,7 +219,7 @@ func (b *builder) listIssues(ctx context.Context, key string) ([]jiraIssue, erro
 	var out []jiraIssue
 	token := ""
 	seen := map[string]bool{}
-	for len(out) < b.config.MaxIssues {
+	for calls := 0; len(out) < b.config.MaxIssues; calls++ {
 		q := url.Values{
 			"jql":        {jql},
 			"maxResults": {strconv.Itoa(min(jiraPageSize, b.config.MaxIssues-len(out)))},
@@ -159,9 +237,12 @@ func (b *builder) listIssues(ctx context.Context, key string) ([]jiraIssue, erro
 			return out, err
 		}
 		out = append(out, page.Issues...)
-		// A token seen before would read the same pages again.
-		if page.IsLast || page.NextPageToken == "" || len(page.Issues) == 0 || seen[page.NextPageToken] {
+		// An empty page can have more after it.
+		if page.IsLast || page.NextPageToken == "" {
 			break
+		}
+		if seen[page.NextPageToken] || calls == maxCursorPages {
+			return out, fmt.Errorf("searching issues: Jira's pages never end")
 		}
 		seen[page.NextPageToken] = true
 		token = page.NextPageToken
@@ -197,7 +278,7 @@ func (b *builder) addProject(p *jiraProject) string {
 	return mrn
 }
 
-func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue) {
+func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue, open bool) {
 	f := &is.Fields
 	mrn := b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, is.Key)
 	link := b.client.site + "/browse/" + url.PathEscape(is.Key)
@@ -241,6 +322,6 @@ func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue) {
 	}
 	if b.add(jiraProvider, issueType, is.Key, mrn, oneLine(f.Summary), link, metadata, labels) {
 		b.contains(projectMRN, mrn)
-		b.document(jiraProvider, mrn, adfToMarkdown(f.Description))
+		b.document(jiraProvider, mrn, adfToMarkdown(f.Description), metadata, open)
 	}
 }

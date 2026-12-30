@@ -1,0 +1,214 @@
+{
+  "plugin": "unraid",
+  "trace": [
+    "Written from fixture/server.json, the README and the plugin source before the first run. MRNs: assets.go names the server by its host name and everything else by the server and its own name, and containers with the Docker plugin's provider",
+    "disk1 is also listed as a share, which is the disk itself, so it is catalogued once as a disk",
+    "Sizes: Unraid gives a disk's size in blocks of 1,024 bytes",
+    "Both containers have a folder of the share media, so media leads to both. The server's link to the Docker host is sent too, and waits until something describes that host",
+    "backup's update is null in the fixture, which means unknown, so the field is absent",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/server/unraid@${ZONE}/tower",
+      "type": "Server",
+      "name": "Tower",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "hostname": "Tower",
+        "unraid_version": "7.2.9",
+        "api_version": "4.37.7",
+        "array_state": "started"
+      }
+    },
+    {
+      "mrn": "mrn://asset/disk/unraid@${ZONE}/tower.parity",
+      "type": "Disk",
+      "name": "parity",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "parity",
+        "status": "in use",
+        "disk_type": "hard disk",
+        "size_bytes": 4000786976768
+      }
+    },
+    {
+      "mrn": "mrn://asset/disk/unraid@${ZONE}/tower.disk1",
+      "type": "Disk",
+      "name": "disk1",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "data",
+        "status": "in use",
+        "disk_type": "hard disk",
+        "file_system": "xfs",
+        "size_bytes": 4000786976768
+      }
+    },
+    {
+      "mrn": "mrn://asset/disk/unraid@${ZONE}/tower.cache",
+      "type": "Disk",
+      "name": "cache",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "pool",
+        "pool": "cache",
+        "status": "in use",
+        "disk_type": "SSD",
+        "file_system": "btrfs",
+        "size_bytes": 1000204886016
+      }
+    },
+    {
+      "mrn": "mrn://asset/share/unraid@${ZONE}/tower.media",
+      "type": "Share",
+      "name": "media",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/mnt/user/media"
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-machine/unraid@${ZONE}/tower.windows-11",
+      "type": "Virtual Machine",
+      "name": "Windows 11",
+      "providers": [
+        "Unraid"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "state": "shut off"
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/tower.plex",
+      "type": "Container",
+      "name": "plex",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "Tower",
+        "image": "example/plex:latest",
+        "state": "running",
+        "health": "healthy",
+        "unraid_autostart": true,
+        "unraid_update_available": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/container/docker@${ZONE}/tower.backup",
+      "type": "Container",
+      "name": "backup",
+      "providers": [
+        "Docker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "Tower",
+        "image": "example/backup:latest",
+        "state": "exited",
+        "unraid_autostart": true
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/disk/unraid@${ZONE}/tower.parity",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/disk/unraid@${ZONE}/tower.disk1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/disk/unraid@${ZONE}/tower.cache",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/share/unraid@${ZONE}/tower.media",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/virtual-machine/unraid@${ZONE}/tower.windows-11",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/container/docker@${ZONE}/tower.plex",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/container/docker@${ZONE}/tower.backup",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/share/unraid@${ZONE}/tower.media",
+      "target": "mrn://asset/container/docker@${ZONE}/tower.plex",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/share/unraid@${ZONE}/tower.media",
+      "target": "mrn://asset/container/docker@${ZONE}/tower.backup",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/server/unraid@${ZONE}/tower",
+      "target": "mrn://asset/host/docker@${ZONE}/tower",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 9
+  }
+}

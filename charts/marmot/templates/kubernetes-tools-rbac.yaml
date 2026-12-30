@@ -1,0 +1,48 @@
+{{- with (.Values.localRunner | default dict).kubernetesTools }}
+{{- $rules := include "marmot.kubernetesToolRules" $ | fromYaml }}
+{{- if not (include "marmot.localRunnerEnabled" $) }}
+{{- fail "localRunner.kubernetesTools grants access to the local runner, which config.plugins.local_runner.enabled turns off; empty the list or turn the local runner on" }}
+{{- end }}
+{{- if not (or $.Values.serviceAccount.create $.Values.serviceAccount.name) }}
+{{- fail "localRunner.kubernetesTools would grant access to the namespace's default ServiceAccount, which other pods use too; set serviceAccount.create to true or serviceAccount.name" }}
+{{- end }}
+{{- range . }}
+{{- if has . (list "cordon" "uncordon") }}
+{{- fail (printf "localRunner.kubernetesTools: %s changes nodes, which needs write access to the whole cluster, and this chart never grants that to Marmot; run a separate runner with the marmot-kubernetes-tools chart instead" .) }}
+{{- end }}
+{{- if not (hasKey $rules .) }}
+{{- fail (printf "localRunner.kubernetesTools: unknown tool %q; the known tools are %s" . (keys $rules | sortAlpha | join ", ")) }}
+{{- end }}
+{{- end }}
+# What the Kubernetes plugin's tools may do in this namespace, for the pods that run the local runner
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "marmot.fullname" $ }}-kubernetes-tools
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "marmot.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubernetes-tools
+rules:
+{{- range uniq . }}
+# {{ . }}
+{{- get $rules . | toYaml | nindent 0 }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "marmot.fullname" $ }}-kubernetes-tools
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "marmot.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubernetes-tools
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "marmot.fullname" $ }}-kubernetes-tools
+subjects:
+- kind: ServiceAccount
+  name: {{ include "marmot.serviceAccountName" $ | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+{{- end }}

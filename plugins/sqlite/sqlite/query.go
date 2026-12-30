@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -18,6 +17,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Marmot keeps this plugin's process long-running and may call it concurrently, once for each source that uses the plugin, so the query path never reads the Source's config (which the SDK rewrites on every call) and instead keeps one read-only connection per config, keyed by a hash of it.
@@ -34,6 +35,9 @@ var (
 // connIdleTTL is how long a connection can go unused before it is closed.
 const connIdleTTL = 10 * time.Minute
 
+// marmotIdentity is who runs the statements Marmot starts by itself.
+const marmotIdentity = "marmot"
+
 // queryConns holds one connection per source config. Several sources served by the same plugin process are queried at once, so each keeps its own connection rather than closing another source's.
 type queryConns struct {
 	mu    sync.Mutex
@@ -44,6 +48,9 @@ type cachedConn struct {
 	db       *sql.DB
 	cleanup  func() // removes the local copy filesource may have downloaded
 	lastUsed time.Time
+	// users counts the calls that use it now. local says that it reads the configured file itself, which others may want to write, and letGo that Marmot read it by itself meanwhile, so that whoever uses it last closes it.
+	users        int
+	local, letGo bool
 }
 
 func (c *cachedConn) close() {
@@ -51,11 +58,11 @@ func (c *cachedConn) close() {
 	c.cleanup()
 }
 
-// connect returns a live read-only connection for the config, reusing the cached one when it still answers a ping.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, error) {
+// connect returns a live read-only connection for the config, reusing the cached one when it still answers a ping, and what ends its use.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig, identity string) (*sql.DB, func(), error) {
 	config, err := parseConfig(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hash := configHash(config)
 
@@ -64,7 +71,7 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 		err := c.db.PingContext(pingCtx)
 		cancel()
 		if err == nil {
-			return c.db, nil
+			return c.db, func() { s.query.release(hash, c, identity) }, nil
 		}
 		log.Warn().Err(err).Msg("Cached SQLite query connection failed ping, reconnecting")
 		s.query.drop(hash, c)
@@ -73,27 +80,28 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 	// Resolving an S3 or git path can take seconds, so it happens outside the lock and never holds up queries to other sources. The local copy is kept, not cleaned up here, because the connection reads from it for as long as it stays cached.
 	localPath, cleanup, err := filesource.ResolveFilePath(ctx, config.FileSourceConfig, config.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolving file path: %w", err)
+		return nil, nil, fmt.Errorf("resolving file path: %w", err)
 	}
 
 	db, err := sql.Open("sqlite", queryDSN(localPath))
 	if err != nil {
 		cleanup()
-		return nil, fmt.Errorf("opening database: %w", err)
+		return nil, nil, fmt.Errorf("opening database: %w", err)
 	}
 	db.SetMaxOpenConns(5)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// Longer than the busy_timeout, so that a file somebody writes to is said to be locked
+	pingCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
 		db.Close()
 		cleanup()
-		return nil, fmt.Errorf("connecting to SQLite: %w", err)
+		return nil, nil, fmt.Errorf("connecting to SQLite: %w", err)
 	}
 
-	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup})
-	return c.db, nil
+	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup, local: localPath == config.Path})
+	return c.db, func() { s.query.release(hash, c, identity) }, nil
 }
 
 // queryDSN builds a read-only connection string for the data query path. mode=ro is SQLite's own URI option and is validated by SQLite itself against the open flags, not by modernc.org/sqlite's DSN parsing; _query_only is that driver's shorthand for PRAGMA query_only, applied to every connection this DSN opens, including ones the pool opens later to replace one that failed its ping.
@@ -110,6 +118,7 @@ func (q *queryConns) get(hash string) *cachedConn {
 	q.closeIdle(now)
 	if c, ok := q.conns[hash]; ok {
 		c.lastUsed = now
+		c.users++
 		return c
 	}
 	return nil
@@ -122,14 +131,31 @@ func (q *queryConns) put(hash string, fresh *cachedConn) *cachedConn {
 	if c, ok := q.conns[hash]; ok {
 		go fresh.close()
 		c.lastUsed = time.Now()
+		c.users++
 		return c
 	}
 	if q.conns == nil {
 		q.conns = make(map[string]*cachedConn)
 	}
 	fresh.lastUsed = time.Now()
+	fresh.users = 1
 	q.conns[hash] = fresh
 	return fresh
+}
+
+// release ends a call's use of a connection. One that Marmot used by itself closes as soon as nobody uses it, so that counting never keeps a file from whoever writes it.
+func (q *queryConns) release(hash string, c *cachedConn, identity string) {
+	q.mu.Lock()
+	c.users--
+	c.letGo = c.letGo || c.local && identity == marmotIdentity
+	last := c.letGo && c.users == 0 && q.conns[hash] == c
+	if last {
+		delete(q.conns, hash)
+	}
+	q.mu.Unlock()
+	if last {
+		c.close()
+	}
 }
 
 // drop removes a connection that failed its ping, unless it has already been replaced.
@@ -152,6 +178,14 @@ func (q *queryConns) closeIdle(now time.Time) {
 	}
 }
 
+// sayBusy marks the error of a file that another program holds, which Marmot tries again after the next run.
+func sayBusy(err error) error {
+	if err != nil && strings.Contains(err.Error(), "(SQLITE_BUSY") {
+		return status.Error(codes.Aborted, err.Error())
+	}
+	return err
+}
+
 func configHash(c *Config) string {
 	data, err := json.Marshal(c) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
 	if err != nil {
@@ -164,110 +198,23 @@ func configHash(c *Config) string {
 // readKeywords are the leading keywords of a statement that can only read. SQLite also allows a bare compound-select element of the form TABLE t, equivalent to SELECT * FROM t, so it is accepted alongside the usual three. Anything else, including PRAGMA, is refused before SQLite ever sees it: a PRAGMA's effect can take hold the moment the statement is prepared, which happens during planning too, well before Marmot has decided whether the caller may run it.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
-// loadExtensionCall matches a call to load_extension, the one SQL function that can pull in arbitrary native code. modernc.org/sqlite refuses it at the engine level already (extension loading is off unless a caller enables it through an API this driver does not expose), but a statement that calls it is refused here too rather than relying on that.
-var loadExtensionCall = regexp.MustCompile(`(?i)\bload_extension\s*\(`)
-
-// maskStatement blanks out every comment and quoted literal in statement with spaces, leaving code elsewhere untouched and the string the same length, so a semicolon or keyword found in what is left is never one that only appears inside a string or a comment. ok is false when a string, a quoted identifier or a comment is left unterminated, which callers treat as a statement they cannot read safely.
-func maskStatement(statement string) (masked string, ok bool) {
-	var b strings.Builder
-	b.Grow(len(statement))
-
-	fail := func(from int) (string, bool) {
-		b.WriteString(strings.Repeat(" ", len(statement)-from))
-		return b.String(), false
-	}
-
-	i := 0
-	for i < len(statement) {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				// A line comment with no newline after it runs to the end of the statement, which is ordinary at the end of a query and not a sign of anything unterminated.
-				b.WriteString(strings.Repeat(" ", len(statement)-i))
-				i = len(statement)
-				continue
-			}
-			b.WriteString(strings.Repeat(" ", end))
-			b.WriteByte('\n')
-			i += end + 1
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", end+4))
-			i += end + 4
-		case statement[i] == '\'' || statement[i] == '"' || statement[i] == '`':
-			quote := statement[i]
-			j := i + 1
-			closed := false
-			for j < len(statement) {
-				if statement[j] == quote {
-					if j+1 < len(statement) && statement[j+1] == quote {
-						j += 2
-						continue
-					}
-					closed = true
-					j++
-					break
-				}
-				j++
-			}
-			if !closed {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", j-i))
-			i = j
-		case statement[i] == '[':
-			end := strings.IndexByte(statement[i:], ']')
-			if end < 0 {
-				return fail(i)
-			}
-			b.WriteString(strings.Repeat(" ", end+1))
-			i += end + 1
-		default:
-			b.WriteByte(statement[i])
-			i++
-		}
-	}
-	return b.String(), true
-}
-
-// leadingKeyword returns the lowercased first word of masked, after any leading whitespace and opening parentheses, such as the "(" in a parenthesised SELECT that starts a compound query.
-func leadingKeyword(masked string) string {
-	rest := strings.TrimLeft(masked, " \t\r\n(")
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	})
-	if end < 0 {
-		end = len(rest)
-	}
-	return strings.ToLower(rest[:end])
-}
-
-// hasTrailingStatement reports whether masked holds a second statement after its first top-level semicolon. Marmot validates and runs one statement per call, and some modernc.org/sqlite code paths step straight through every statement in a script once the first one is read, so a hidden second statement is refused here rather than ever reaching the driver.
-func hasTrailingStatement(masked string) bool {
-	semi := strings.IndexByte(masked, ';')
-	if semi < 0 {
-		return false
-	}
-	return strings.TrimSpace(masked[semi+1:]) != ""
-}
+// syntax is SQLite's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, flat: true, names: "\"`[", texts: `'`}
 
 // checkStatement refuses anything that is not a single read statement, before the statement is prepared for real: a second statement hidden after a semicolon, a write, ATTACH or DETACH (ATTACH can bring in another file under a connection that was opened read-only, widening what the caller can read), PRAGMA, VACUUM and a call to load_extension anywhere in the text.
 func checkStatement(statement string) error {
-	masked, ok := maskStatement(statement)
-	if !ok {
-		return errReadOnly
+	words, err := syntax.read(statement)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	if hasTrailingStatement(masked) {
+	if _, single := words.single(); !single {
 		return errMultipleStatements
 	}
-	if !readKeywords[leadingKeyword(masked)] {
+	if words.first().kind != kindWord || !readKeywords[words.first().text] {
 		return errReadOnly
 	}
-	if loadExtensionCall.MatchString(masked) {
+	// load_extension is the one SQL function that can pull in native code. The engine refuses it already, as this driver has no way to allow it
+	if words.called(func(name string) bool { return name == "load_extension" }) {
 		return errReadOnly
 	}
 	return nil
@@ -371,14 +318,16 @@ func schemaObjectAt(ctx context.Context, db *sql.DB, rootPage int64) (table stri
 }
 
 // PlanQuery asks SQLite what a statement's compiled bytecode would touch, via EXPLAIN, which returns that bytecode as rows rather than running it, so planning stays free of side effects as long as the statement reached EXPLAIN in the first place: checkStatement refuses anything that could still act on preparation alone before that happens. Each table the bytecode opens for reading is mapped to the MRN discovery would give it, so grants written against catalogued assets bind on the query path too. Because SQLite always reads a view by reading its base tables, a statement over a view is reported against those tables rather than the view, which matches how the PostgreSQL and Trino plugins report a view's query-time reads too.
-func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (_ *pluginsdk.QueryPlan, err error) {
+	defer func() { err = sayBusy(err) }()
 	if err := checkStatement(req.Statement); err != nil {
 		return nil, err
 	}
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	config, err := parseConfig(raw)
 	if err != nil {
 		return nil, err
@@ -399,9 +348,13 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			// A table-valued function such as pragma_table_info or json_each can be pointed at any table through an argument the bytecode never names, so the plan cannot promise it lists everything the statement reads.
 			incomplete = true
 		}
-		// p3 is the database the cursor opens in; 0 is main. ATTACH is refused by checkStatement, so no OpenRead ever names anything else, but ignoring iDb 1 keeps a temp b-tree the engine builds for sorting or grouping from ever being looked up as if it were a catalogued table.
-		if instr.Opcode == "OpenRead" && instr.P3 == 0 {
+		if callOpcodes[instr.Opcode] && !harmlessCall(instr.P4.String) {
+			incomplete = true
+		}
+		// p3 is the database the cursor opens in; 0 is main. ATTACH is refused by checkStatement, so anything else is sqlite_temp_master
+		if instr.Opcode == "OpenRead" || instr.Opcode == "ReopenIdx" {
 			rootPages[instr.P2] = true
+			incomplete = incomplete || instr.P3 != 0
 		}
 	}
 
@@ -409,7 +362,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	seen := map[string]bool{}
 	for page := range rootPages {
 		table, ok := schemaObjectAt(ctx, db, page)
-		if !ok {
+		// Not in the list of objects is sqlite_master itself, which shows how every table is defined. The engine's own tables, such as sqlite_stat4, hold values out of others
+		if !ok || strings.HasPrefix(strings.ToLower(table), "sqlite_") {
+			plan.Incomplete = true
 			continue
 		}
 		tableMRN := assetMRN(config, "Table", table)
@@ -423,14 +378,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 }
 
 // ExecuteQuery runs the statement against the same read-only connection PlanQuery would use and streams rows back in chunks, the first carrying the column schema. Marmot always plans a statement before executing it, so a write or a hidden second statement has already been refused by PlanQuery; checkStatement still runs again here rather than trusting that call order, because the connection's mode=ro and query_only, not Marmot's sequencing, are what actually keep a statement from changing the database.
-func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
+func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) (err error) {
+	defer func() { err = sayBusy(err) }()
 	if err := checkStatement(req.Statement); err != nil {
 		return err
 	}
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	rows, err := db.QueryContext(ctx, req.Statement)
 	if err != nil {

@@ -64,7 +64,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message as the account to an unarchived channel the runner allows, never a direct or group message, with a footer naming the task run. A title adds a heading and url a link under it, and @-mentions in the text never notify anyone. " +
+			Description: "Posts a message as the account to an unarchived channel listed in tools.channels, never a direct or group message, with a footer naming the task run. A title adds a heading and url a link under it, and @-mentions in the text never notify anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -81,7 +81,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report to an unarchived channel the runner allows, never a direct or group message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. @-mentions never notify anyone. " +
+			Description: "Posts a report to an unarchived channel listed in tools.channels, never a direct or group message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. @-mentions never notify anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -314,7 +314,7 @@ func (e *engine) resolve(ctx context.Context, ref string, forPost bool) (*team, 
 	case !e.config.keep(ch):
 		return nil, nil, fmt.Errorf("%w: %s is left out by the pipeline's channel settings", ErrOutOfScope, label)
 	case forPost && !e.config.allowed(t.Name, ch.Name):
-		return nil, nil, fmt.Errorf("%w: %s is not in the runner's tools.channels", ErrOutOfScope, label)
+		return nil, nil, fmt.Errorf("%w: %s is not in the pipeline's tools.channels setting", ErrOutOfScope, label)
 	}
 	return t, ch, nil
 }
@@ -324,8 +324,14 @@ func noMentions(s string) string {
 	return strings.ReplaceAll(s, "@", "@\u2060")
 }
 
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
+
 func (e *engine) footer() string {
-	return "Sent by a Marmot task (run " + noMentions(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))) + ")"
+	return "Sent by " + noMentions(oneLine(e.askedBy()))
 }
 
 // render builds the POST /posts body a post sends and a plain preview of it. The run is stamped in the post's props as well as its footer, so a post can be traced to the run that made it.

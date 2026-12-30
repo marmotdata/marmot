@@ -5,15 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/pkg/config"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -24,14 +28,19 @@ var updateSnapshot = flag.Bool("update", false, "rewrite testdata/tools.json fro
 
 // TestToolListSnapshot pins every tool's name, title, description, annotations and input schema, for a reader and for a writer, so a change to what agents see shows up as a reviewed diff.
 func TestToolListSnapshot(t *testing.T) {
-	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).
+	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{}).
 		WithSignals(stubStale{}).
-		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}})
+		WithAnswers(failing{}).
+		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
+		WithActions(NewActionTools(&stubBroker{}, &stubSources{}, &ownedAssets{})).
+		WithTasks(&stubTasks{}, &stubChanges{})
 	got := map[string]any{}
 	for name, p := range map[string]stubPrincipal{
 		"reader":   {permissions: map[string]bool{"assets:view": true}},
 		"writer":   {permissions: map[string]bool{"assets:manage": true}},
 		"operator": {permissions: map[string]bool{"assets:view": true, "ingestion:view": true, "metrics:view": true}},
+		"actor":    {permissions: map[string]bool{"assets:view": true, "tool:use": true}},
+		"agents":   {permissions: map[string]bool{"assets:view": true, "tasks:view": true}},
 	} {
 		session := connect(t, s, p)
 		res, err := session.ListTools(context.Background(), nil)
@@ -51,7 +60,7 @@ func TestToolListSnapshot(t *testing.T) {
 }
 
 func TestReadersAreNotOfferedWriteTools(t *testing.T) {
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{})
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{})
 	reader, readerInstructions := listTools(t, s, stubPrincipal{permissions: map[string]bool{"assets:view": true}})
 	for _, w := range []string{"update_documentation", "manage_tags", "manage_owners", "create_knowledge"} {
 		assert.NotContains(t, reader, w)
@@ -60,7 +69,7 @@ func TestReadersAreNotOfferedWriteTools(t *testing.T) {
 	assert.Less(t, len(readerInstructions), 2000, "instructions stay short")
 }
 
-func connect(t *testing.T, s *Server, p stubPrincipal) *mcpsdk.ClientSession {
+func connect(t *testing.T, s *Server, p auth.Principal) *mcpsdk.ClientSession {
 	t.Helper()
 	server := s.CreateMCPServer(context.Background(), p, "")
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, nil)
@@ -133,6 +142,19 @@ func (f *readAssets) Search(_ context.Context, filter asset.SearchFilter, _ bool
 
 func (f *readAssets) Summary(context.Context) (*asset.AssetSummary, error) {
 	return &asset.AssetSummary{Types: map[string]asset.AssetTypeSummary{"Table": {}, "Topic": {}}, Providers: map[string]int{"PostgreSQL": 1, "Kafka": 1}, Tags: map[string]int{"pii": 3}}, nil
+}
+
+func (f *readAssets) GetByIDs(_ context.Context, ids []string) (out []*asset.Asset, err error) {
+	for _, a := range f.assets {
+		if slices.Contains(ids, a.ID) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (f *readAssets) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTerm, error) {
+	return nil, nil
 }
 
 func (f *readAssets) GetTerms(context.Context, string) ([]asset.AssetTerm, error) {
@@ -216,6 +238,19 @@ func TestAssetCardLeadsWithIdentityOwnersAndFreshness(t *testing.T) {
 	assert.Equal(t, out, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "the same asset reads the same every time")
 }
 
+func TestAssetCardNamesAForeignKeyOnItsColumn(t *testing.T) {
+	staff := tableAsset(a1, "staff", "Table", "PostgreSQL")
+	staff.Metadata = map[string]any{"rows": 3, "foreign_keys": []any{map[string]any{"name": "staff_manager", "columns": []any{"manager_id"}, "referenced_table": "hr.staff", "referenced_columns": []any{"id"}}}}
+	card := func() string {
+		return must(t)(readContext(&readAssets{assets: []*asset.Asset{staff}}).discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
+	}
+	assert.Contains(t, card(), "foreign_keys", "without columns the metadata is the only place that says it")
+
+	staff.Schema = map[string]string{"id": "integer", "manager_id": "integer"}
+	assert.Contains(t, card(), "- manager_id: integer -> hr.staff.id\n")
+	assert.NotContains(t, card(), "foreign_keys", "said once")
+}
+
 func TestAssetCardFlagsUnownedAndDeprecated(t *testing.T) {
 	legacy := tableAsset("0b6f3c1e-8d0a-4c55-9a59-2b7c0c7a0009", "analytics.legacy.customers_legacy", "Table", "BigQuery", "deprecated")
 	tc := readContext(&readAssets{assets: []*asset.Asset{legacy}})
@@ -261,6 +296,54 @@ func TestFilteredListIsAListNotCounts(t *testing.T) {
 	counts := must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{Limit: &zero}))
 	assert.Contains(t, counts, "The catalog holds 25 assets.")
 	assert.Contains(t, counts, "By type: Table 25")
+}
+
+func TestCountsOfASearchAreNotTheCatalogs(t *testing.T) {
+	orders := tableAsset(a1, "orders", "Table", "PostgreSQL", "pii")
+	orders.Metadata = map[string]interface{}{"partitions": 3}
+	tc := readContext(&readAssets{assets: []*asset.Asset{orders}})
+	zero := 0
+	for want, args := range map[string]DiscoverDataInput{
+		`1 assets match "orders".`:                      {Query: "orders"},
+		`1 assets match tags pii.`:                      {Tags: []string{"pii"}},
+		`1 assets match "orders", provider PostgreSQL.`: {Query: "orders", Providers: []string{"PostgreSQL"}},
+		`1 assets match 1 metadata filters.`:            {MetadataFilters: []MetadataFilterInput{{Key: "partitions", Operator: "=", Value: 3}}},
+	} {
+		args.Limit = &zero
+		out := must(t)(tc.discoverData(context.Background(), nil, args))
+		assert.Contains(t, out, want)
+		assert.NotContains(t, out, "The catalog holds")
+		if len(args.MetadataFilters) > 0 {
+			assert.NotContains(t, out, "By type", "the types are counted without the metadata filters")
+		} else if args.Query != "" {
+			assert.Contains(t, out, `"query":"orders"`, "the next step lists what was counted")
+		}
+	}
+}
+
+func TestAValueWithoutACountIsNotCounted(t *testing.T) {
+	facets := assetFacets(&search.Facets{Providers: []search.FacetValue{{Value: "Kafka", Count: 3, AtLeast: true}, {Value: "Looker", AtLeast: true}}})
+	assert.Equal(t, map[string]int{"Kafka": 3}, facets.Providers)
+}
+
+func TestCountsSayWhatTheyLeaveOut(t *testing.T) {
+	as := make([]*asset.Asset, metadataScanCap+1)
+	for i := range as {
+		as[i] = tableAsset(fmt.Sprint(i), fmt.Sprintf("t%d", i), "Table", "PostgreSQL")
+		as[i].Metadata = map[string]interface{}{"partitions": 3}
+	}
+	tc := readContext(&readAssets{assets: as})
+	zero := 0
+	filter := func(n int) DiscoverDataInput {
+		return DiscoverDataInput{Limit: &zero, MetadataFilters: []MetadataFilterInput{{Key: "partitions", Operator: "=", Value: n}}}
+	}
+	assert.Contains(t, must(t)(tc.discoverData(context.Background(), nil, filter(3))), "to the first 1000 assets only")
+	none := must(t)(tc.discoverData(context.Background(), nil, filter(4)))
+	assert.Contains(t, none, "0 assets match")
+	assert.NotContains(t, none, "list these assets")
+	listed := filter(4)
+	listed.Limit = nil
+	assert.Regexp(t, "No assets match .*to the first 1000 assets only", must(t)(tc.discoverData(context.Background(), nil, listed)))
 }
 
 func TestMetadataFiltersCountAcrossPages(t *testing.T) {

@@ -1,0 +1,8 @@
+{
+  "plugin": "superset",
+  "images": ["superset"],
+  "environment": ["SUPERSET_HOME"],
+  "port": 8088,
+  "charts": ["superset"],
+  "settings": { "url": "host" }
+}

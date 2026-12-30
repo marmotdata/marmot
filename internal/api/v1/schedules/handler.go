@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -20,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/updates"
 	"github.com/marmotdata/marmot/pkg/config"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -43,6 +45,8 @@ type Handler struct {
 	identity             identityIssuer
 	connections          connectionInjector
 	plugins              pluginInstaller
+	queries              func() (dataquery.QueryRunner, func())
+	toolsOn              func(ctx context.Context, scheduleID string) ([]string, error)
 	// teardownWait bounds how long a delete with teardown waits for a cancelled run that is already writing to finish.
 	teardownWait time.Duration
 }
@@ -63,6 +67,24 @@ type pluginInstaller interface {
 // SetPluginInstaller lets saving, validating and testing a pipeline install its core plugin. Without it only plugins already loaded can be used.
 func (h *Handler) SetPluginInstaller(p pluginInstaller) {
 	h.plugins = p
+}
+
+// SetTools lets someone who may manage tools change what they may see or change without entering a pipeline's secret again, as far as what is switched on allows. on is what is switched on for a pipeline. Without it the secret is always asked for.
+func (h *Handler) SetTools(on func(ctx context.Context, scheduleID string) ([]string, error)) {
+	h.toolsOn = on
+}
+
+// toolSwitches is what the caller may do with a pipeline's tools and what is switched on. When that cannot be read the secret is asked for.
+func (h *Handler) toolSwitches(r *http.Request, scheduleID string) runs.ToolSwitches {
+	if h.toolsOn == nil || !common.HasPermission(r.Context(), "tool", "manage") {
+		return runs.ToolSwitches{}
+	}
+	on, err := h.toolsOn(r.Context(), scheduleID)
+	if err != nil {
+		log.Warn().Err(err).Str("schedule_id", scheduleID).Msg("Could not read which tools of a pipeline are switched on")
+		return runs.ToolSwitches{}
+	}
+	return runs.ToolSwitches{Managed: true, On: on}
 }
 
 // ensurePlugin installs the core plugin a request names, when the caller may manage pipelines, so its settings can be checked against the installed binary. It answers the request itself and returns false when the plugin cannot be installed. Community plugins are installed by their approval instead, so they pass through.
@@ -98,6 +120,11 @@ func canManageIngestion(r *http.Request) bool {
 // SetConnections lets connection tests exchange a pipeline's connection for a credential, the way runs do. Without it a connection reaches the plugin as it is, and the plugin refuses it.
 func (h *Handler) SetConnections(c connectionInjector) {
 	h.connections = c
+}
+
+// SetQueryRunner lets a connection test also ask the source one thing, the way its queries are asked. start gives a runner for one test and what ends it, so that no connection to the source outlives the test.
+func (h *Handler) SetQueryRunner(start func() (dataquery.QueryRunner, func())) {
+	h.queries = start
 }
 
 func NewHandler(service *runs.ScheduleService, runService runs.Service, userSvc user.Service, authSvc auth.Service, encryptor *crypto.Encryptor, config *config.Config, encryptionConfigured bool) *Handler {
@@ -298,7 +325,7 @@ func (h *Handler) validateConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values. Name is the name a new pipeline will have, which a config signing in with Marmot's identity is tested as.
+// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values. Name is the name the pipeline will have, which a config signing in with Marmot's identity is tested as; without it a saved pipeline is tested as the name it has.
 type TestConnectionRequest struct {
 	PluginID   string                 `json:"plugin_id"`
 	Config     map[string]interface{} `json:"config"`
@@ -317,7 +344,7 @@ type TestConnectionResponse struct {
 var connectionTests = make(chan struct{}, 4)
 
 // @Summary Test a plugin connection
-// @Description Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
+// @Description Validates the settings, then starts the plugin and runs a discovery that is thrown away, stopping after 30 seconds. A source that answers queries is also asked one that reads no table, and a warning says when that fails. Nothing is written to the catalog. Plugins have no separate connect step, so this is the closest check that the settings work.
 // @Tags ingestion
 // @Accept json
 // @Produce json
@@ -361,6 +388,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 
 	// The pipeline a test signs in as, when its config federates.
 	testedAs := &runs.Schedule{Name: strings.TrimSpace(req.Name), PluginID: req.PluginID}
+	var stored *runs.Schedule
 	if req.ScheduleID != "" {
 		existing, err := h.service.GetSchedule(r.Context(), req.ScheduleID)
 		if err != nil {
@@ -372,24 +400,26 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusInternalServerError, "Failed to get schedule")
 			return
 		}
-		testedAs.ID, testedAs.Name = existing.ID, existing.Name
+		stored = existing
+		testedAs.ID = existing.ID
+		if testedAs.Name == "" {
+			testedAs.Name = existing.Name
+		}
 		var previous map[string]interface{}
 		if existing.PluginID == req.PluginID {
-			if err := runs.DecryptScheduleConfig(existing, h.encryptor); err != nil {
-				log.Error().Err(err).Msg("Failed to decrypt config")
-				common.RespondError(w, http.StatusInternalServerError, "Failed to decrypt config")
+			var ok bool
+			if previous, ok = h.storedConfig(w, existing, req.Config); !ok {
 				return
 			}
-			previous = existing.Config
 		}
-		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
+		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, h.toolSwitches(r, existing.ID)); err != nil {
 			respondRestoreError(w, req.PluginID, err)
 			return
 		}
 	}
 
-	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential.
-	var secrets []string
+	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential and for the config's secrets, which may be stored ones the caller only has masked.
+	secrets := plugin.SecretValues(req.Config, entry.Meta.ConfigSpec)
 	if h.connections != nil {
 		injected, err := h.connections.Inject(plugin.WithScheduleID(r.Context(), testedAs.ID), req.PluginID, req.Config, false)
 		if err != nil {
@@ -404,16 +434,16 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	redact := func(msg string) string {
-		for _, v := range secrets {
-			msg = strings.ReplaceAll(msg, v, "[redacted]")
-		}
-		return msg
-	}
+	redact := plugin.SecretRedactor(secrets)
 
 	validated, err := entry.Source.Validate(req.Config)
 	if err != nil {
 		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: pluginFieldErrors(err, entry.Meta.ConfigSpec, redact)})
+		return
+	}
+	// After the plugin, which says at the setting itself what is wrong with it.
+	if err := runs.CheckCertificateField(req.Config); err != nil {
+		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -433,9 +463,39 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := runs.TestConnection(testCtx, entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
+	started, allowed := time.Now(), runs.ConnectionTestTimeout(entry.Meta)
+	result := runs.TestConnection(testCtx, entry.Meta, entry.Source, validated, allowed)
 	if result != nil {
-		result.Error = redact(result.Error)
+		// A pipeline that exists worked with these settings or was saved with them, and a server that now offers less may be another one, so there it stays with the form.
+		if stored == nil && result.Certificate == nil {
+			result.LessSafe = runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, req.Config)
+		}
+		result.IdentityRefused = pluginsdk.Federated(pluginsdk.RawConfig(validated)) && runs.IdentityRefused(result.Error)
+		result.Error = runs.ShortError(redact(result.Error))
+		for i, warning := range result.Warnings {
+			result.Warnings[i] = redact(warning)
+		}
+		if c := result.Certificate; c != nil {
+			c.Product, c.Where = redact(c.Product), redact(c.Where)
+			if err := h.service.CompareCertificate(r.Context(), c, req.Config, stored); err != nil {
+				log.Error().Err(err).Msg("Failed to compare a certificate with what the pipeline met before")
+				common.RespondError(w, http.StatusInternalServerError, "Failed to check the certificate")
+				return
+			}
+		}
+		if warning := dataquery.QueryDatabaseWarning(req.PluginID, req.Config, result.Databases); entry.Meta.SupportsQuery && warning != "" {
+			result.Warnings = append(result.Warnings, warning)
+		}
+		// A pipeline that exists says whether it answers queries, and a new one does unless its owner switches that off.
+		if h.queries != nil && entry.Meta.SupportsQuery && result.Succeeded && (stored == nil || stored.Queryable) {
+			queryCtx, cancel := context.WithDeadline(testCtx, started.Add(allowed))
+			defer cancel()
+			runner, stop := h.queries()
+			defer stop()
+			if warning := dataquery.QueryWarning(queryCtx, runner, req.PluginID, req.Config, entry.Meta.ConfigSpec, redact); warning != "" {
+				result.Warnings = append(result.Warnings, warning)
+			}
+		}
 	}
 	common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Valid: true, Result: result})
 }
@@ -452,6 +512,8 @@ type CreateScheduleRequest struct {
 	// IngestOnQuery refreshes the source's catalog in the background after
 	// data queries, rate-limited per source.
 	IngestOnQuery bool `json:"ingest_on_query"`
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check.
+	CheckTables *bool `json:"check_tables,omitempty" extensions:"x-isnullable"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -465,12 +527,12 @@ type UpdateScheduleRequest struct {
 	Config         map[string]interface{} `json:"config"`
 	CronExpression string                 `json:"cron_expression"`
 	Enabled        bool                   `json:"enabled"`
-	// Queryable lets agents and users query this source through Marmot; the
-	// plugin must support queries.
-	Queryable bool `json:"queryable"`
-	// IngestOnQuery refreshes the source's catalog in the background after
-	// data queries, rate-limited per source.
-	IngestOnQuery bool `json:"ingest_on_query"`
+	// Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.
+	Queryable *bool `json:"queryable,omitempty"`
+	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
+	IngestOnQuery *bool `json:"ingest_on_query,omitempty"`
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; switching it on again needs the access:manage permission.
+	CheckTables *bool `json:"check_tables,omitempty" extensions:"x-isnullable"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -535,6 +597,14 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !mayCheckTables(w, r, req.PluginID, &req.CheckTables, nil) {
+		return
+	}
+
+	if !h.mayTrust(w, r, req.Config, nil) {
+		return
+	}
+
 	user, _ := common.GetAuthenticatedUser(r.Context())
 	var createdBy *string
 	if user != nil {
@@ -567,7 +637,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Queryable,
 		req.IngestOnQuery,
 		createdBy,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID},
+		runs.ScheduleDetails{CheckTables: req.CheckTables, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r)},
 	)
 
 	if err != nil {
@@ -600,6 +670,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 // @Param enabled query boolean false "Filter by enabled status"
 // @Param search query string false "Match pipeline name or plugin, case-insensitively"
 // @Param status query string false "Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
+// @Param mine query boolean false "Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
 // @Param limit query int false "Limit"
 // @Param offset query int false "Offset"
 // @Security ApiKeyAuth
@@ -634,7 +705,16 @@ func (h *Handler) listSchedules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var mine *runs.LooksAfter
+	if r.URL.Query().Get("mine") == "true" {
+		mine = &runs.LooksAfter{Unowned: common.CanManageIngestion(r)}
+		if by, ok := common.PrincipalFromContext(r.Context()); ok {
+			mine.UserID = by.ID()
+		}
+	}
+
 	schedules, total, err := h.service.SearchSchedules(r.Context(), runs.ScheduleFilter{
+		LooksAfter: mine,
 		Enabled: enabled,
 		Search:  r.URL.Query().Get("search"),
 		Status:  status,
@@ -729,6 +809,7 @@ func (h *Handler) getSchedule(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID putIngestionSchedulesID
 // @Router /api/v1/ingestion/schedules/{id} [put]
@@ -757,7 +838,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	if !h.ensurePlugin(w, r, req.PluginID) {
 		return
 	}
-	if req.Queryable && !pluginSupportsQuery(req.PluginID) {
+	if req.Queryable != nil && *req.Queryable && !pluginSupportsQuery(req.PluginID) {
 		common.RespondError(w, http.StatusBadRequest, "This plugin does not support queries")
 		return
 	}
@@ -778,27 +859,50 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if (req.Queryable != existing.Queryable || req.IngestOnQuery != existing.IngestOnQuery) && !canManageQueries(r) {
+	// What a source answers belongs to the plugin it reads with, so neither setting is kept when the new plugin answers no queries.
+	if req.PluginID != existing.PluginID && !pluginSupportsQuery(req.PluginID) {
+		if req.Queryable == nil {
+			req.Queryable = new(false)
+		}
+		if req.IngestOnQuery == nil {
+			req.IngestOnQuery = new(false)
+		}
+	}
+	queryable, ingestOnQuery := existing.Queryable, existing.IngestOnQuery
+	if req.Queryable != nil {
+		queryable = *req.Queryable
+	}
+	if req.IngestOnQuery != nil {
+		ingestOnQuery = *req.IngestOnQuery
+	}
+	if (queryable != existing.Queryable || ingestOnQuery != existing.IngestOnQuery) && !canManageQueries(r) {
 		common.RespondError(w, http.StatusForbidden, "Changing whether a source answers queries requires the access:manage permission")
+		return
+	}
+
+	if !mayCheckTables(w, r, req.PluginID, &req.CheckTables, existing.CheckTables) {
+		return
+	}
+
+	checked := runs.CertificateSetting(existing.Config)
+	if !h.mayTrust(w, r, req.Config, existing.Config) {
 		return
 	}
 
 	// Secrets are only ever returned masked, so an unchanged secret comes back as the mask and has to be restored from what is stored; switching plugin carries nothing over
 	var previous map[string]interface{}
 	if existing.PluginID == req.PluginID {
-		if err := runs.DecryptScheduleConfig(existing, h.encryptor); err != nil {
-			log.Error().Err(err).Msg("Failed to decrypt config")
-			common.RespondError(w, http.StatusInternalServerError, "Failed to decrypt config")
+		var ok bool
+		if previous, ok = h.storedConfig(w, existing, req.Config); !ok {
 			return
 		}
-		previous = existing.Config
 	}
 	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
 		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
+	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, h.toolSwitches(r, existing.ID)); err != nil {
 		respondRestoreError(w, req.PluginID, err)
 		return
 	}
@@ -822,9 +926,9 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		req.Config,
 		req.CronExpression,
 		req.Enabled,
-		req.Queryable,
-		req.IngestOnQuery,
-		runs.ScheduleDetails{Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID},
+		queryable,
+		ingestOnQuery,
+		runs.ScheduleDetails{KeepQueryable: req.Queryable == nil, KeepIngestOnQuery: req.IngestOnQuery == nil, CheckTables: req.CheckTables, Description: req.Description, OwnerType: req.OwnerType, OwnerID: req.OwnerID, ChangedBy: h.actor(r), CheckedCertificate: &checked},
 	)
 
 	if err != nil {
@@ -834,6 +938,10 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == runs.ErrScheduleNotFound {
 			common.RespondError(w, http.StatusNotFound, "Schedule not found")
+			return
+		}
+		if errors.Is(err, runs.ErrCertificateChanged) {
+			common.RespondError(w, http.StatusConflict, "Someone else changed the certificate this pipeline trusts while it was being saved. Reload the page, then make your changes again")
 			return
 		}
 		if err == runs.ErrScheduleNameExists {
@@ -853,6 +961,26 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 
 	h.attachIdentity(schedule)
 	common.RespondJSON(w, http.StatusOK, schedule)
+}
+
+// mayCheckTables reports whether the caller may set the switch that lets Marmot check a source's tables as asked, and answers the request when not. Anyone who may edit the pipeline may switch it off. Asking for what holds already, as a pipeline that is read and sent back does, is no change and empties asked.
+func mayCheckTables(w http.ResponseWriter, r *http.Request, pluginID string, asked **bool, stored *bool) bool {
+	holds := runs.CheckTablesByDefault && dataquery.ChecksTables(pluginID)
+	if stored != nil {
+		holds = *stored
+	}
+	switch {
+	case *asked == nil, !**asked && holds:
+	case **asked == holds:
+		*asked = nil
+	case !canManageQueries(r):
+		common.RespondError(w, http.StatusForbidden, "Letting Marmot check a source's tables requires the access:manage permission")
+		return false
+	case !dataquery.ChecksTables(pluginID):
+		common.RespondError(w, http.StatusBadRequest, "Marmot cannot check the tables of this plugin's sources")
+		return false
+	}
+	return true
 }
 
 // deleteSchedule cancels the pipeline's pending and running job runs, then tears down its assets when asked and deletes it. A cancelled run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write, because stopping it part way would leave half its entities behind. Without teardown the delete does not wait for that write. With teardown it waits up to teardownWait for the write to finish before deleting the assets, so none are written back behind the teardown, and answers 409 if the write is still going, leaving the pipeline in place with its runs cancelled so the delete can be retried; 409 rather than deferring the teardown because nothing here could run it later once the request returns.
@@ -952,6 +1080,7 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 // @Success 201 {object} runs.JobRun
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postIngestionSchedulesIDTrigger
 // @Router /api/v1/ingestion/schedules/{id}/trigger [post]
@@ -1005,6 +1134,10 @@ func (h *Handler) triggerSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	run, err := h.service.CreateJobRun(r.Context(), &id, usr.Username)
+	if errors.Is(err, runs.ErrJobRunGoing) {
+		common.RespondError(w, http.StatusConflict, "This pipeline is already running. Wait for that run to end, then run it again")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create job run")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create job run")
@@ -1117,14 +1250,16 @@ func (h *Handler) getJobRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Cancel a running job
-// @Description Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
+// @Description Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it.
 // @Tags ingestion
 // @Param id path string true "Job run ID"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 204
 // @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse "The run has ended and what it did not find is being removed"
 // @Failure 500 {object} common.ErrorResponse
 // @ID postIngestionRunsIDCancel
 // @Router /api/v1/ingestion/runs/{id}/cancel [post]
@@ -1135,9 +1270,33 @@ func (h *Handler) cancelJobRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.service.CancelJobRun(r.Context(), id)
+	// Only half of the end would leave the run going.
+	ctx := context.WithoutCancel(r.Context())
+	job, err := h.service.GetJobRun(ctx, id)
+	if err == nil && job.ScheduleID == nil && job.PluginRunID != nil {
+		principal, ok := common.PrincipalFromContext(ctx)
+		if !ok {
+			common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+			return
+		}
+		run, runErr := h.runService.GetRun(ctx, *job.PluginRunID)
+		if runErr == nil && !runs.MayCancel(principal, run) {
+			common.RespondError(w, http.StatusForbidden, runs.CancelRefusal(principal, run))
+			return
+		}
+		if runErr != nil && !errors.Is(runErr, runs.ErrNotFound) {
+			err = runErr
+		}
+	}
+	if err == nil {
+		err = runs.CancelJobRun(ctx, h.runService, h.service, job)
+	}
 	if err != nil {
-		if err == runs.ErrJobRunNotFound {
+		if errors.Is(err, runs.ErrJobRunNotFound) && job != nil && job.Missing != nil && job.Missing.Removing {
+			common.RespondError(w, http.StatusConflict, runs.AlreadyEnded(job.Missing))
+			return
+		}
+		if errors.Is(err, runs.ErrJobRunNotFound) {
 			common.RespondError(w, http.StatusNotFound, "Job run not found")
 			return
 		}
@@ -1212,6 +1371,13 @@ func (h *Handler) getJobRunEntities(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "Failed to list run entities")
 		return
 	}
+	if !common.HasPermission(r.Context(), "ingestion", "manage") {
+		if err := h.runService.HideRemoved(r.Context(), entities); err != nil {
+			log.Error().Err(err).Msg("Failed to look for what a run changed")
+			common.RespondError(w, http.StatusInternalServerError, "Failed to list run entities")
+			return
+		}
+	}
 
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"entities": entities,
@@ -1236,6 +1402,20 @@ func pluginSupportsQuery(pluginID string) bool {
 func canManageQueries(r *http.Request) bool {
 	p, ok := common.PrincipalFromContext(r.Context())
 	return ok && (p.IsAdmin() || p.HasPermission("access", "manage"))
+}
+
+// storedConfig returns a pipeline's stored config decrypted, for the masked secrets of an incoming one. A stored config that cannot be decrypted, as after the encryption key was lost, is nil when the incoming one brings every secret itself; otherwise it answers the request and returns false.
+func (h *Handler) storedConfig(w http.ResponseWriter, existing *runs.Schedule, incoming map[string]interface{}) (map[string]interface{}, bool) {
+	err := runs.DecryptScheduleConfig(existing, h.encryptor)
+	if err == nil {
+		return existing.Config, true
+	}
+	log.Warn().Err(err).Str("schedule_id", existing.ID).Msg("The stored secrets of a pipeline cannot be decrypted")
+	if plugin.HasMaskedValue(incoming) {
+		common.RespondError(w, http.StatusBadRequest, "The pipeline's stored secrets cannot be read with this server's encryption key. Enter each of them again")
+		return nil, false
+	}
+	return nil, true
 }
 
 // respondRestoreError answers a config whose masked secrets could not be restored, telling the caller which secrets to enter again when the connection settings changed

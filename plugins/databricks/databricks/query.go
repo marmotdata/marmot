@@ -149,6 +149,25 @@ func (r *statementRunner) run(ctx context.Context, statement string, maxRows int
 	return nil
 }
 
+// describe has Databricks itself say that a statement is a single query, and gives the text that it said so of. DESCRIBE QUERY takes nothing else and does not run it.
+func (r *statementRunner) describe(ctx context.Context, statement string) (string, error) {
+	words, err := syntax.read(statement)
+	if err != nil {
+		return "", errReadOnly
+	}
+	end, _ := words.single()
+	statement = statement[:end]
+	err = r.run(ctx, "DESCRIBE QUERY "+statement, 0, func([]pluginsdk.QueryColumn) error { return nil }, func([][]any) error { return nil })
+	switch {
+	case err == nil:
+		return statement, nil
+	case strings.Contains(err.Error(), "[PARSE_"):
+		return "", fmt.Errorf("Databricks does not take this for a single query: %w", err) //nolint:staticcheck // a name begins it
+	default:
+		return "", fmt.Errorf("the statement was not run, because checking it with DESCRIBE QUERY failed: %w", err)
+	}
+}
+
 // all runs a statement and returns every row as strings, nulls as "". It is for the plugin's own fixed queries, such as the lineage system tables.
 func (r *statementRunner) all(ctx context.Context, statement string) ([][]string, error) {
 	var out [][]string
@@ -215,9 +234,13 @@ func (s *Source) ExecuteQuery(ctx context.Context, rawConfig pluginsdk.RawConfig
 	if err != nil {
 		return err
 	}
+	statement, err := runner.describe(ctx, req.Statement)
+	if err != nil {
+		return err
+	}
 	first := true
 	var columns []pluginsdk.QueryColumn
-	err = runner.run(ctx, req.Statement, req.MaxRows,
+	err = runner.run(ctx, statement, req.MaxRows,
 		func(cols []pluginsdk.QueryColumn) error { columns = cols; return nil },
 		func(rows [][]any) error {
 			chunk := pluginsdk.QueryResultChunk{Rows: rows}
@@ -289,65 +312,15 @@ var writeKeywords = map[string]bool{
 	"call": true, "restore": true, "repair": true,
 }
 
+// syntax is that of Databricks SQL. A backslash that a raw string ends with is read in more than one way, and so is a comment inside a comment.
+var syntax = sqlSyntax{lineComments: []string{"--"}, lineGoesOn: true, names: "`", texts: `'"`, escapes: `'"`, rawAfter: []string{"r"}}
+
 // isReadStatement reports whether a statement is a single read: its first word, after comments and opening parentheses, is a read keyword, and no word outside literals, quoted identifiers and comments is a write keyword. A second statement after a semicolon is refused, so a read cannot carry a write with it.
 func isReadStatement(statement string) bool {
-	words, ok := scanStatement(statement)
-	if !ok || len(words) == 0 || !readKeywords[words[0]] {
+	words, err := syntax.read(statement)
+	if err != nil || !readKeywords[words.first().text] || words.first().kind != kindWord {
 		return false
 	}
-	for _, w := range words {
-		if writeKeywords[w] {
-			return false
-		}
-	}
-	return true
-}
-
-// scanStatement returns the lower-cased words of a statement outside string literals, quoted identifiers and comments, and false when it holds a semicolon other than trailing ones or cannot be read, such as one with an unterminated literal.
-func scanStatement(statement string) ([]string, bool) {
-	s := strings.TrimRight(statement, " \t\r\n;")
-	var words []string
-	isLetter := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' }
-	for i := 0; i < len(s); i++ {
-		switch {
-		case strings.HasPrefix(s[i:], "--"):
-			end := strings.IndexByte(s[i:], '\n')
-			if end < 0 {
-				return words, true
-			}
-			i += end
-		case strings.HasPrefix(s[i:], "/*"):
-			end := strings.Index(s[i+2:], "*/")
-			if end < 0 {
-				return nil, false
-			}
-			i += end + 3
-		case s[i] == '\'' || s[i] == '"' || s[i] == '`':
-			quote := s[i]
-			closed := false
-			for i++; i < len(s); i++ {
-				if s[i] == '\\' && quote != '`' {
-					i++
-					continue
-				}
-				if s[i] == quote {
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return nil, false
-			}
-		case s[i] == ';':
-			return nil, false
-		case isLetter(s[i]):
-			j := i
-			for j < len(s) && (isLetter(s[j]) || s[j] >= '0' && s[j] <= '9') {
-				j++
-			}
-			words = append(words, strings.ToLower(s[i:j]))
-			i = j - 1
-		}
-	}
-	return words, true
+	_, single := words.single()
+	return single && words.uses(writeKeywords) == ""
 }

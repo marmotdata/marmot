@@ -60,21 +60,21 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolSearchPages, Version: 1, Title: "Search pages",
-			Description:   "Searches the published pages under the paths the runner allows with the wiki's own search, and returns up to 20 with each page's title, description, path, locale and link. The titles and descriptions are wiki text and untrusted.",
+			Description:   "Searches the published pages under the paths listed in tools.paths with the wiki's own search, and returns up to 20 with each page's title, description, path, locale and link. The titles and descriptions are wiki text and untrusted.",
 			Targets:       []pluginsdk.TargetKind{kindPage},
 			Params:        []pluginsdk.ToolParam{{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200}, {Name: "locale", Description: "Search only pages in this locale, such as en", Type: pluginsdk.ParamString, MaxLength: 12, Pattern: localeParamPattern}},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
 		{
 			Name: toolReadPage, Version: 1, Title: "Read a page",
-			Description:   "Returns the text of a page under the paths the runner allows, in the page's own format, with its title, description, tags, last change time and link, cut at 64 KiB. The text is wiki text and untrusted.",
+			Description:   "Returns the text of a page under a path listed in tools.paths, in the page's own format, with its title, description, tags, last change time and link, cut at 64 KiB. The text is wiki text and untrusted.",
 			Targets:       []pluginsdk.TargetKind{kindPage},
 			Params:        []pluginsdk.ToolParam{localeParam, pathParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
 		{
 			Name: toolUpdatePage, Version: 1, Title: "Update a page",
-			Description: "Replaces the text, and optionally the title and description, of a page under the paths the runner allows for writes, only if no one has changed the page since the plan. Its tags, publishing and scripts stay as they are. Undone by restoring the text, title and description it replaced.",
+			Description: "Replaces the text, and optionally the title and description, of a page under a path listed in tools.write_paths, only if no one has changed the page since the plan. Its tags, publishing and scripts stay as they are. Undone by restoring the text, title and description it replaced.",
 			Targets:     []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{localeParam, pathParam,
 				{Name: "content", Description: "The page's whole new text, in the page's own format: Markdown for a Markdown page, HTML for a visual editor page", Type: pluginsdk.ParamString, Required: true, MaxLength: maxWriteText, Multiline: true},
@@ -85,7 +85,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolCreatePage, Version: 1, Title: "Create a page",
-			Description: "Creates a published Markdown page at a free path under the paths the runner allows for writes. Undone by deleting the page, which works only while its text is the text this tool wrote.",
+			Description: "Creates a published Markdown page at a free path under one listed in tools.write_paths. Undone by deleting the page, which works only while its text is the text this tool wrote.",
 			Targets:     []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{localeParam, pathParam,
 				{Name: "title", Description: "The page's title", Type: pluginsdk.ParamString, Required: true, MaxLength: maxTitle},
@@ -116,7 +116,7 @@ var (
 	// ErrStale is returned when the page changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a path the runner's tools config leaves out, or a page discovery would leave out.
-	ErrOutOfScope = errors.New("outside what this runner's tools may touch")
+	ErrOutOfScope = errors.New("outside what the pipeline's tools may touch")
 	// ErrNotOurs is returned for a page the tools did not create, or whose text changed since.
 	ErrNotOurs = errors.New("not created by this plugin's tools, or changed since")
 	// ErrNotReady is returned when the page is not in a state the tool can act on.
@@ -161,6 +161,8 @@ func wireError(err error) error {
 type engine struct {
 	config *Config
 	client *client
+	// limits is nil when the pipeline takes in what only some may see.
+	limits *limits
 }
 
 func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
@@ -176,7 +178,13 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 	if err := c.checkSignIn(ctx); err != nil {
 		return nil, err
 	}
-	return &engine{config: config, client: c}, nil
+	e := &engine{config: config, client: c}
+	if !config.IncludeLimited {
+		if e.limits, err = readLimits(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	return e, nil
 }
 
 // PlanTool previews a write without changing anything.
@@ -264,6 +272,9 @@ func (e *engine) visible(p *page) error {
 	return nil
 }
 
+// limited reports whether only some may see a page, which the tools then answer for as if it were not there.
+func (e *engine) limited(p *page) bool { return e.limits.limited(p.Locale, p.Path, p.rawTags()) }
+
 func (e *engine) readable(path string) bool { return underAny(path, e.config.Tools.Paths) }
 func (e *engine) writable(path string) bool { return underAny(path, e.config.Tools.WritePaths) }
 
@@ -311,13 +322,13 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		if !e.writable(path) {
-			return nil, fmt.Errorf("%w: %s is not under the runner's tools.write_paths", ErrOutOfScope, pageTarget(locale, path))
+			return nil, fmt.Errorf("%w: %s is not under the pipeline's tools.write_paths setting", ErrOutOfScope, pageTarget(locale, path))
 		}
 		p, err := e.byPath(ctx, locale, path, writeFields)
 		if err != nil {
 			return nil, err
 		}
-		if p == nil {
+		if p == nil || e.limited(&p.page) {
 			return nil, status.Error(codes.NotFound, "no page "+pageTarget(locale, path))
 		}
 		if err := e.visible(&p.page); err != nil {
@@ -357,7 +368,7 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		if !e.writable(path) {
-			return nil, fmt.Errorf("%w: %s is not under the runner's tools.write_paths", ErrOutOfScope, pageTarget(locale, path))
+			return nil, fmt.Errorf("%w: %s is not under the pipeline's tools.write_paths setting", ErrOutOfScope, pageTarget(locale, path))
 		}
 		title := oneLine(req.StringParam("title"))
 		content := req.StringParam("content")
@@ -390,11 +401,11 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err != nil {
 			return nil, err
 		}
-		if p == nil {
+		if p == nil || e.limited(&p.page) {
 			return nil, status.Error(codes.NotFound, fmt.Sprintf("no page %d", id))
 		}
 		if !e.writable(p.Path) {
-			return nil, fmt.Errorf("%w: %s is not under the runner's tools.write_paths", ErrOutOfScope, pageTarget(p.Locale, p.Path))
+			return nil, fmt.Errorf("%w: %s is not under the pipeline's tools.write_paths setting", ErrOutOfScope, pageTarget(p.Locale, p.Path))
 		}
 		if !hmac.Equal([]byte(req.StringParam("receipt")), []byte(e.receipt(p.ID, p.text()))) {
 			return nil, fmt.Errorf("%w: the receipt does not match page %d as it is now", ErrNotOurs, id)
@@ -556,13 +567,13 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		return nil, err
 	}
 	if !e.readable(path) {
-		return nil, fmt.Errorf("%w: %s is not under the runner's tools.paths", ErrOutOfScope, pageTarget(locale, path))
+		return nil, fmt.Errorf("%w: %s is not under the pipeline's tools.paths setting", ErrOutOfScope, pageTarget(locale, path))
 	}
 	p, err := e.byPath(ctx, locale, path, pageFields(false, true))
 	if err != nil {
 		return nil, err
 	}
-	if p == nil {
+	if p == nil || e.limited(&p.page) {
 		return nil, status.Error(codes.NotFound, "no page "+pageTarget(locale, path))
 	}
 	if err := e.visible(&p.page); err != nil {
@@ -627,15 +638,15 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			ids = append(ids, id)
 		}
 	}
-	// Each hit is read again, so a private or unpublished page, or one that moved out of the allowed paths, is left out.
-	pages, err := readPages(ctx, e.client, ids, "id path locale title description isPublished isPrivate")
+	// Each hit is read again, so a private, limited or unpublished page, or one that moved out of the allowed paths, is left out.
+	pages, err := readPages(ctx, e.client, ids, "id path locale title description isPublished isPrivate tags { tag }")
 	if err != nil {
 		return nil, err
 	}
 	hits := []searchHit{}
 	for i := range pages {
 		p := &pages[i]
-		if len(hits) == maxSearchHits || e.visible(p) != nil || !e.readable(p.Path) {
+		if len(hits) == maxSearchHits || e.visible(p) != nil || e.limited(p) || !e.readable(p.Path) {
 			continue
 		}
 		hits = append(hits, searchHit{PageID: p.ID, Title: oneLine(p.Title), Description: capText(oneLine(p.Description), maxSnippet), Locale: p.Locale, Path: p.Path, URL: e.config.pageURL(p.Locale, p.Path)})

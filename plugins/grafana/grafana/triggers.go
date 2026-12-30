@@ -207,6 +207,9 @@ func (w *alertWatch) pollOnce(ctx context.Context) error {
 	if _, err := w.client.getLimited(ctx, "/api/alertmanager/grafana/api/v2/alerts", query, maxQueryBytes, &alerts); err != nil {
 		return err
 	}
+	if alerts == nil {
+		return errNoList
+	}
 	sort.SliceStable(alerts, func(i, j int) bool { return alerts[i].StartsAt < alerts[j].StartsAt })
 	now := w.now()
 	for _, a := range alerts {

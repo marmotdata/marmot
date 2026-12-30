@@ -1,0 +1,16 @@
+# The PostgreSQL server the agents query, seeded from seed.sql by the test. Pinned by digest; the tag is a note.
+services:
+  warehouse:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: agentshop
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d agentshop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

@@ -7,6 +7,7 @@
     "discover.go listSpaces: GET /team/9001/space?archived=false only (archivedValues) -> 90010, 90011",
     "discover.go listFolders: GET /space/{90010,90011}/folder?archived=false -> 300, 301, 302 (parent_folder 300); none for 90011",
     "discover.go listLists: folderless GET /space/{90010,90011}/list?archived=false -> 4003, 4005 (their placeholder 'hidden' folder object is ignored), then GET /folder/{300,301,302}/list?archived=false -> 4001, 4002, 4004",
+    "limited.go: no space is private; GET /api/v3/workspaces/9001/folder/{300,301,302}/acls and list/{4001,4002,4003,4004,4005}/acls say private and parent_private false, so nothing is left out, 4001's text is marked with marmot.text.open and no asset has text_closed_reason",
     "discover.go listFields: GET /list/{4003,4005,4001,4002,4004}/field; no call reads /task, /comment or attachments, and the fixture maps none, so any such read hits the proxy's catch-all and fails RequireAllMatched",
     "discover.go build order: workspace, spaces, folders, lists (folderless lists first, then by folder), so assets_created 11",
     "discover.go workspace: AssetMRN(Workspace, ClickUp, 9001); metadata workspace_id, url https://app.clickup.com/9001; no description",
@@ -79,7 +80,7 @@
         "space_id": "90011",
         "workspace": "Acme Analytics",
         "workspace_id": "9001",
-        "private": true,
+        "private": false,
         "archived": false,
         "multiple_assignees": false,
         "statuses": [

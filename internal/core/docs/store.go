@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var (
 	ErrPageNotFound         = errors.New("page not found")
+	ErrEntityNotFound       = errors.New("there is no such asset or data product")
 	ErrImageNotFound        = errors.New("image not found")
 	ErrInvalidInput         = errors.New("invalid input")
 	ErrStorageLimitExceeded = errors.New("storage limit exceeded")
@@ -122,6 +124,8 @@ type UploadImageInput struct {
 }
 
 type Repository interface {
+	// ResolveEntity returns the one form pages are kept under for the asset or data product id names, or ErrEntityNotFound.
+	ResolveEntity(ctx context.Context, entityType EntityType, id string) (string, error)
 	CreatePage(ctx context.Context, entityType EntityType, entityID string, input CreatePageInput, createdBy *string) (*Page, error)
 	GetPage(ctx context.Context, pageID string) (*Page, error)
 	UpdatePage(ctx context.Context, pageID string, input UpdatePageInput) (*Page, error)
@@ -148,12 +152,32 @@ type Repository interface {
 	GetImagePageID(ctx context.Context, imageID string) (string, error)
 }
 
+// errParent refuses a place where a page would not be seen.
+var errParent = fmt.Errorf("%w: parent_id must be another page of the same asset or data product, and not one under this page", ErrInvalidInput)
+
 type PostgresRepository struct {
 	db *pgxpool.Pool
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{db: db}
+}
+
+// ResolveEntity takes an asset by its id or by an MRN in any form it answers to, and gives its MRN, which is what the asset's own page looks its documentation up by.
+func (r *PostgresRepository) ResolveEntity(ctx context.Context, entityType EntityType, id string) (string, error) {
+	query := `SELECT mrn FROM assets WHERE mrn IS NOT NULL AND (id = $1 OR mrn IN ($1, marmot_resolve_asset_mrn($1))) ORDER BY id = $1 DESC LIMIT 1`
+	if entityType == EntityTypeDataProduct {
+		query = `SELECT id::text FROM data_products WHERE id::text = LOWER($1)`
+	}
+	var out string
+	err := r.db.QueryRow(ctx, query, id).Scan(&out)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrEntityNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("finding what a page is about: %w", err)
+	}
+	return out, nil
 }
 
 func (r *PostgresRepository) CreatePage(ctx context.Context, entityType EntityType, entityID string, input CreatePageInput, createdBy *string) (*Page, error) {
@@ -174,18 +198,34 @@ func (r *PostgresRepository) CreatePage(ctx context.Context, entityType EntityTy
 		RETURNING id, entity_type, entity_id, parent_id, position, title, emoji, content, created_by, created_at, updated_at`
 
 	var page Page
-	err = r.db.QueryRow(ctx, query,
-		entityType, entityID, input.ParentID, position, input.Title, input.Emoji, input.Content, createdBy,
-	).Scan(
-		&page.ID, &page.EntityType, &page.EntityID, &page.ParentID,
-		&page.Position, &page.Title, &page.Emoji, &page.Content, &page.CreatedBy,
-		&page.CreatedAt, &page.UpdatedAt,
-	)
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if entityType == EntityTypeAsset {
+			if err := holdAsset(ctx, tx, entityID); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(ctx, query,
+			entityType, entityID, input.ParentID, position, input.Title, input.Emoji, input.Content, createdBy,
+		).Scan(
+			&page.ID, &page.EntityType, &page.EntityID, &page.ParentID,
+			&page.Position, &page.Title, &page.Emoji, &page.Content, &page.CreatedBy,
+			&page.CreatedAt, &page.UpdatedAt,
+		)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("creating page: %w", err)
 	}
 
 	return &page, nil
+}
+
+// holdAsset keeps an asset from being deleted while a page about it is saved, as nothing else ties the two, and fails for one that is gone or was merged into another, where nobody would see the page. It waits for whoever updates the asset: Postgres can lose a mere FOR KEY SHARE that is taken during an update, and a deletion then doesn't wait for the page.
+func holdAsset(ctx context.Context, tx pgx.Tx, mrn string) error {
+	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE mrn = $1 FOR NO KEY UPDATE`, mrn)
+	if err == nil && held.RowsAffected() == 0 {
+		return ErrEntityNotFound
+	}
+	return err
 }
 
 func (r *PostgresRepository) GetPage(ctx context.Context, pageID string) (*Page, error) {
@@ -254,6 +294,9 @@ func (r *PostgresRepository) DeletePage(ctx context.Context, pageID string) erro
 	return nil
 }
 
+// isPageID reports whether the database reads s as an id. The uuid package also takes a URN, which Postgres does not.
+func isPageID(s string) bool { return len(s) < 45 && uuid.Validate(s) == nil }
+
 func (r *PostgresRepository) MovePage(ctx context.Context, pageID string, input MovePageInput) (*Page, error) {
 	page, err := r.GetPage(ctx, pageID)
 	if err != nil {
@@ -265,6 +308,24 @@ func (r *PostgresRepository) MovePage(ctx context.Context, pageID string, input 
 		return nil, fmt.Errorf("starting transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	if input.ParentID != nil {
+		if !isPageID(*input.ParentID) {
+			return nil, errParent
+		}
+		// A page under itself, under one of its own or under another entity's is on no page at all
+		var fits bool
+		if err := tx.QueryRow(ctx, `
+			WITH RECURSIVE up AS (
+				SELECT id, parent_id FROM doc_pages WHERE id = $1 AND entity_type = $2 AND entity_id = $3
+				UNION SELECT p.id, p.parent_id FROM doc_pages p JOIN up ON p.id = up.parent_id)
+			SELECT EXISTS (SELECT 1 FROM up) AND NOT EXISTS (SELECT 1 FROM up WHERE id = $4)`, *input.ParentID, page.EntityType, page.EntityID, pageID).Scan(&fits); err != nil {
+			return nil, fmt.Errorf("checking where a page goes: %w", err)
+		}
+		if !fits {
+			return nil, errParent
+		}
+	}
 
 	if input.ParentID != page.ParentID || input.Position != page.Position {
 		shiftQuery := `

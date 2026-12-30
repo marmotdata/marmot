@@ -2,6 +2,8 @@ package auth
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	coreauth "github.com/marmotdata/marmot/internal/core/auth"
@@ -11,6 +13,8 @@ type AuthConfig struct {
 	TOTPEnabled      bool     `json:"totp_enabled,omitempty"`
 	TOTPRequired     bool     `json:"totp_required,omitempty"`
 	EnabledProviders []string `json:"enabled_providers"`
+	// ProviderNames has what to call an enabled provider, by its type, where the configuration names it.
+	ProviderNames map[string]string `json:"provider_names,omitempty"`
 } // @name AuthConfig
 
 // @Summary Get auth configuration
@@ -25,6 +29,11 @@ func (h *Handler) getAuthConfig(w http.ResponseWriter, r *http.Request) {
 		EnabledProviders: h.oauthManager.GetProviderNames(),
 		TOTPEnabled:      h.config.Auth.TOTP.Enabled,
 		TOTPRequired:     h.config.Auth.TOTP.Required,
+	}
+
+	// The other types are brands, whose own names people know them by
+	if oidc := h.config.Auth.GenericOIDC; oidc != nil && strings.TrimSpace(oidc.Name) != "" && slices.Contains(config.EnabledProviders, "generic_oidc") {
+		config.ProviderNames = map[string]string{"generic_oidc": strings.TrimSpace(oidc.Name)}
 	}
 
 	common.RespondJSON(w, http.StatusOK, config)

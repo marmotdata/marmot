@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,12 +31,17 @@ class DestroyRunResponse(BaseModel):
     documentation_deleted: StrictInt | None = None
     glossary_terms_deleted: StrictInt | None = None
     lineage_deleted: StrictInt | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None,
+        description="Warnings are what a person should know of it, such as assets kept because people wrote on them.",
+    )
     __properties: ClassVar[list[str]] = [
         "assets_deleted",
         "deleted_entity_mrns",
         "documentation_deleted",
         "glossary_terms_deleted",
         "lineage_deleted",
+        "warnings",
     ]
 
     model_config = ConfigDict(
@@ -93,5 +98,6 @@ class DestroyRunResponse(BaseModel):
                 "documentation_deleted": obj.get("documentation_deleted"),
                 "glossary_terms_deleted": obj.get("glossary_terms_deleted"),
                 "lineage_deleted": obj.get("lineage_deleted"),
+                "warnings": obj.get("warnings"),
             }
         )

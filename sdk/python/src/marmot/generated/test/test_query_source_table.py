@@ -33,11 +33,25 @@ class TestQuerySourceTable(unittest.TestCase):
         model = QuerySourceTable()
         if include_optional:
             return QuerySourceTable(
+                alike = True,
                 asset_id = '',
+                bare = True,
                 description = '',
+                var_in = '',
                 mrn = '',
                 name = '',
                 queries = 56,
+                replaced = marmot.generated.models.asset_replaced.AssetReplaced(
+                    can_confirm = True,
+                    confirmed = True,
+                    confirmed_by = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    owned = True,
+                    said_at = '',
+                    said_by = '',
+                    then = null, ),
                 row_count = 56,
                 sample_statement = '',
                 var_schema = '',

@@ -108,6 +108,7 @@ type consent struct {
 	State         string                `json:"st"`
 	Session       string                `json:"s"`
 	Installations []consentInstallation `json:"i"`
+	Person        account               `json:"p"`
 }
 
 type consentInstallation struct {
@@ -157,12 +158,19 @@ func (s *Service) HandleOAuth(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusBadGateway, "GitHub sign-in failed", "Go back to Marmot and click Connect to GitHub again.")
 		return
 	}
-	// The user's token is used for these lists only and then dropped; it is never stored or logged.
+	// The user's token is used for these questions only and then dropped; it is never stored or logged.
 	installs, err := gh.userInstallations(r.Context(), userToken)
 	if err != nil {
 		log.Warn().Err(err).Msg("Listing GitHub App installations failed")
 		clearCookie(w, base, flowCookieName)
 		s.page(w, http.StatusBadGateway, "Could not read your GitHub installations", "Try again in a moment.")
+		return
+	}
+	person, err := gh.user(r.Context(), userToken)
+	if err != nil {
+		log.Warn().Err(err).Msg("Reading who connects GitHub failed")
+		clearCookie(w, base, flowCookieName)
+		s.page(w, http.StatusBadGateway, "Could not read your GitHub account", "Try again in a moment.")
 		return
 	}
 	ci := make([]consentInstallation, 0, len(installs))
@@ -190,11 +198,11 @@ func (s *Service) HandleOAuth(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(usable) == 1 && len(ci) == 1 && !sess.Write {
-		s.finish(w, r, base, sess, rec.AppID, usable[0], false)
+		s.finish(w, r, base, sess, rec.AppID, usable[0], *person, false)
 		return
 	}
 
-	token, err := s.keys.sealValue(purposeConsent, consent{State: fc.State, Session: fc.Session, Installations: ci}, flowTTL, s.now())
+	token, err := s.keys.sealValue(purposeConsent, consent{State: fc.State, Session: fc.Session, Installations: ci, Person: *person}, flowTTL, s.now())
 	if err != nil {
 		s.page(w, http.StatusInternalServerError, "Something went wrong", "Try again in a moment.")
 		return
@@ -270,12 +278,12 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.finish(w, r, base, sess, sess.AppID, in, write)
+	s.finish(w, r, base, sess, sess.AppID, in, c.Person, write)
 }
 
 // finish seals the chosen installation and sends the browser to the connect callback, which hands it to the form that opened the window.
-func (s *Service) finish(w http.ResponseWriter, r *http.Request, base string, sess *session, appID int64, in *consentInstallation, write bool) {
-	res := result{AppID: appID, ID: in.ID, Account: in.Account, AccountType: in.AccountType, Read: in.Read}
+func (s *Service) finish(w http.ResponseWriter, r *http.Request, base string, sess *session, appID int64, in *consentInstallation, person account, write bool) {
+	res := result{AppID: appID, ID: in.ID, Account: in.Account, AccountType: in.AccountType, Read: in.Read, PersonID: person.ID, Person: person.Login}
 	if write && in.WriteCount > 0 {
 		res.Write = in.Write
 	}

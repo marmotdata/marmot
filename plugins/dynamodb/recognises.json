@@ -1,0 +1,4 @@
+{
+  "plugin": "dynamodb",
+  "terraform_resources": ["aws_dynamodb_table"]
+}

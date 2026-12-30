@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package wikijs tests the wikijs plugin against a real Wiki.js 2 on PostgreSQL. The test finishes Wiki.js's setup by posting the administrator to /finalize, signs in with the GraphQL authentication.login mutation, turns API access on and creates two API keys: a full-access one for the tools and one for a group holding only read:pages, read:source, write:pages and manage:pages, which the pipeline uses. It then seeds through the GraphQL API a visual-editor home page, a Markdown runbooks page written by a second user, a deploy page under it, and privacy traps: an unpublished salary draft, a comment, and the email addresses of both people. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json and the home page's stored text, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting the deploy page withdraws it and its now empty folder, and the tools and the trigger run over the plugin protocol with fixture/toolcall.
+// Package wikijs tests the wikijs plugin against a real Wiki.js 2 on PostgreSQL. The test finishes Wiki.js's setup by posting the administrator to /finalize, signs in with the GraphQL authentication.login mutation, turns API access on and creates two API keys: a full-access one for the tools and one for a group holding only read:pages, read:source, write:pages, manage:pages and write:groups, which the pipeline uses. It then seeds through the GraphQL API a visual-editor home page, a Markdown runbooks page written by a second user, a deploy page under it, and privacy traps: a page the staff group may not read, an unpublished salary draft, a comment, and the email addresses of both people. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json and the home page's stored text, then a second run changes nothing, the wiki going down fails a run without withdrawing anything, deleting the deploy page withdraws it and its now empty folder, denying staff the home page withdraws that, and the tools and the trigger run over the plugin protocol with fixture/toolcall.
 package wikijs
 
 import (
@@ -28,6 +28,7 @@ const (
 	adaPassword   = "e2e-ada-password-1"
 	// Privacy traps: none may reach the catalog.
 	trapDraft   = "salary bands for next year"
+	trapPay     = "what everyone earns"
 	trapComment = "a comment that is never catalogued"
 )
 
@@ -195,11 +196,38 @@ func (w wiki) page(t *testing.T, token, path, title, description, editor, conten
 	return strconv.FormatInt(int64(id), 10)
 }
 
+func (w wiki) group(t *testing.T, admin, name string) int {
+	t.Helper()
+	var out struct {
+		Groups struct {
+			Create struct {
+				Group struct {
+					ID int `json:"id"`
+				} `json:"group"`
+			} `json:"create"`
+		} `json:"groups"`
+	}
+	w.gql(t, admin, `mutation($name: String!) { groups { create(name: $name) { responseResult { succeeded message } group { id } } } }`, map[string]any{"name": name}, &out)
+	return out.Groups.Create.Group.ID
+}
+
+// grant gives a group permissions and a page rule for each path, which denies them where the path is true.
+func (w wiki) grant(t *testing.T, admin string, id int, name string, perms []string, paths map[string]bool) {
+	t.Helper()
+	rules := []any{}
+	for path, deny := range paths {
+		rules = append(rules, map[string]any{"id": "rule-" + path, "deny": deny, "match": "START", "roles": perms, "path": path, "locales": []any{}})
+	}
+	w.mutate(t, admin, "granting "+name, `mutation($id: Int!, $name: String!, $perms: [String]!, $rules: [PageRuleInput]!) { groups { update(id: $id, name: $name, redirectOnLogin: "/", permissions: $perms, pageRules: $rules) { responseResult { succeeded message } } } }`,
+		map[string]any{"id": id, "name": name, "perms": perms, "rules": rules})
+}
+
 type seeded struct {
 	ids     map[string]string
 	readKey string
 	fullKey string
 	admin   string
+	staff   int
 }
 
 // homeHTML is the home page as a visual-editor page stores it.
@@ -211,22 +239,15 @@ func seed(t *testing.T, w wiki) seeded {
 	admin := w.login(t, adminEmail, adminPassword)
 	w.mutate(t, admin, "turning API access on", `mutation { authentication { setApiState(enabled: true) { responseResult { succeeded message } } } }`, nil)
 
-	// The pipeline's key belongs to a group with only the permissions the plugin's README names, on every path.
-	var grp struct {
-		Groups struct {
-			Create struct {
-				Group struct {
-					ID int `json:"id"`
-				} `json:"group"`
-			} `json:"create"`
-		} `json:"groups"`
-	}
-	w.gql(t, admin, `mutation { groups { create(name: "Marmot") { responseResult { succeeded message } group { id } } } }`, nil, &grp)
-	gid := grp.Groups.Create.Group.ID
-	perms := []string{"read:pages", "read:source", "write:pages", "manage:pages"}
-	w.mutate(t, admin, "granting the Marmot group", `mutation($id: Int!, $perms: [String]!, $rules: [PageRuleInput]!) { groups { update(id: $id, name: "Marmot", redirectOnLogin: "/", permissions: $perms, pageRules: $rules) { responseResult { succeeded message } } } }`,
-		map[string]any{"id": gid, "perms": perms, "rules": []any{map[string]any{"id": "marmot", "deny": false, "match": "START", "roles": perms, "path": "", "locales": []any{}}}})
-	s := seeded{ids: map[string]string{}, admin: admin, readKey: w.apiKey(t, admin, "marmot-pipeline", gid), fullKey: w.apiKey(t, admin, "marmot-tools", 0)}
+	// The pipeline's key belongs to a group with only the permissions the plugin's README names, on every path. Guests may read nothing, and staff everything but what is under people.
+	gid := w.group(t, admin, "Marmot")
+	w.grant(t, admin, gid, "Marmot", []string{"read:pages", "read:source", "write:pages", "manage:pages", "write:groups"}, map[string]bool{"": false})
+	w.grant(t, admin, 2, "Guests", []string{}, nil)
+	staff := w.group(t, admin, "Staff")
+	w.grant(t, admin, staff, "Staff", []string{"read:pages"}, map[string]bool{"": false, "people": true})
+	w.mutate(t, admin, "creating Bob", `mutation($groups: [Int]!, $pw: String!) { users { create(email: "bob@private.e2e.test", name: "Bob Staff", passwordRaw: $pw, providerKey: "local", groups: $groups, mustChangePassword: false, sendWelcomeEmail: false) { responseResult { succeeded message } } } }`,
+		map[string]any{"groups": []int{staff}, "pw": adaPassword})
+	s := seeded{ids: map[string]string{}, admin: admin, staff: staff, readKey: w.apiKey(t, admin, "marmot-pipeline", gid), fullKey: w.apiKey(t, admin, "marmot-tools", 0)}
 
 	// Ada is a second editor, in the Administrators group, whose email address is a privacy trap.
 	w.mutate(t, admin, "creating Ada", `mutation($email: String!, $pw: String!) { users { create(email: $email, name: "Ada Lovelace", passwordRaw: $pw, providerKey: "local", groups: [1], mustChangePassword: false, sendWelcomeEmail: false) { responseResult { succeeded message } } } }`,
@@ -236,6 +257,7 @@ func seed(t *testing.T, w wiki) seeded {
 	// Pages are created leaves first, so no page's last change time moves when a page it links to appears later.
 	s.ids["DEPLOY"] = w.page(t, admin, "engineering/runbooks/deploy", "Deploy", "How to ship", "markdown", "Run `make deploy` from a clean checkout.", true)
 	s.ids["DRAFT"] = w.page(t, admin, "drafts/salary-review", "Salary review", "Unpublished draft", "markdown", "The "+trapDraft+" live here.", false)
+	s.ids["PAY"] = w.page(t, admin, "people/pay-bands", "Pay bands", "For administrators", "markdown", "This says "+trapPay+".", true)
 	s.ids["RUNBOOKS"] = w.page(t, ada, "engineering/runbooks", "Runbooks", "Every runbook we keep", "markdown",
 		"# Runbooks\n\nShip with the [deploy runbook](/en/engineering/runbooks/deploy). Pay is in the [draft](/en/drafts/salary-review).", true, "Runbook", "ops")
 	s.ids["HOME"] = w.page(t, admin, "home", "Home", "Start here", "ckeditor", homeHTML, true)
@@ -307,7 +329,7 @@ func TestWikiJS(t *testing.T) {
 	for _, as := range want.Assets {
 		raw := string(c.Do(t, http.MethodGet, "/api/v1/assets/"+c.Resolve(t, as.MRN), nil).Body)
 		raw += string(c.Do(t, http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(as.MRN), nil).Body)
-		for _, trap := range []string{adminEmail, adaEmail, trapDraft, trapComment, "Salary review"} {
+		for _, trap := range []string{adminEmail, adaEmail, trapDraft, trapPay, trapComment, "Salary review", "Pay bands"} {
 			if strings.Contains(raw, trap) {
 				t.Errorf("%s holds %q, which the plugin must never catalogue", as.MRN, trap)
 			}
@@ -332,6 +354,16 @@ func TestWikiJS(t *testing.T) {
 	harness.RequireSucceeded(t, third)
 	if third.AssetsDeleted != len(gone) {
 		t.Errorf("run after deleting a page deleted %d assets, want %d", third.AssetsDeleted, len(gone))
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+
+	// Limiting: staff may no longer read the home page, so the run withdraws it.
+	w.grant(t, s.admin, s.staff, "Staff", []string{"read:pages"}, map[string]bool{"": false, "people": true, "home": true})
+	gone = append(gone, page(s.ids["HOME"]))
+	fourth := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 1 {
+		t.Errorf("run after limiting a page deleted %d assets, want 1", fourth.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
 

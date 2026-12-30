@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "marmot.fullname" . }}
+  name: {{ include "marmot.fullname" . | quote }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
 spec:

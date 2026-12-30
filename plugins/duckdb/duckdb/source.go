@@ -6,12 +6,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
-	_ "github.com/duckdb/duckdb-go/v2"
+	duckdb "github.com/duckdb/duckdb-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/marmotdata/plugin-sdk/mrn"
@@ -129,6 +132,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	log.Debug().Str("path", s.config.Path).Msg("Starting DuckDB discovery")
 
+	var notRead []pluginsdk.NotRead
 	tableAssets, err := s.discoverTablesAndViews(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables and views: %w", err)
@@ -143,10 +147,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
+			notRead = linksNotRead(tableAssets, "Table", "foreign keys")
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -162,6 +168,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 	}, nil
 }
 
@@ -175,10 +182,52 @@ func readOnlyDSN(path string) string {
 		"&lock_configuration=true"
 }
 
+// openReadOnly opens a file with readOnlyDSN. The driver takes what follows a ? for settings, so a path with one is refused. It loses the settings after a #, so a file with that in its path is opened through a link with a plain name.
+func openReadOnly(path string) (*sql.DB, error) {
+	if strings.Contains(path, "?") {
+		return nil, errors.New("DuckDB cannot open a file with a ? in its path: rename it, or leave out the settings after the path")
+	}
+	if !strings.Contains(path, "#") {
+		return sql.Open("duckdb", readOnlyDSN(path))
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "marmot-duckdb-")
+	if err != nil {
+		return nil, err
+	}
+	link := filepath.Join(dir, strings.ReplaceAll(filepath.Base(path), "#", "_"))
+	// Changes not yet in the file stand beside it, and DuckDB looks for them beside the link
+	for _, suffix := range []string{"", ".wal"} {
+		if err := os.Symlink(path+suffix, link+suffix); err != nil {
+			os.RemoveAll(dir)
+			return nil, err
+		}
+	}
+	connector, err := duckdb.NewConnector(readOnlyDSN(link), nil)
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return sql.OpenDB(&linked{Connector: connector, dir: dir}), nil
+}
+
+// linked is an open database with the directory of its link, where DuckDB also puts what does not fit in memory. Both go when it is closed.
+type linked struct {
+	*duckdb.Connector
+	dir string
+}
+
+func (l *linked) Close() error {
+	return errors.Join(l.Connector.Close(), os.RemoveAll(l.dir))
+}
+
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
-	db, err := sql.Open("duckdb", readOnlyDSN(s.config.Path))
+	db, err := openReadOnly(s.config.Path)
 	if err != nil {
 		return fmt.Errorf("opening database: %w", err)
 	}
@@ -418,79 +467,56 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 	return result, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// DuckDB's constraint_column_usage lists a foreign key's own referencing columns, so the referenced table comes from the unique key named in referential_constraints.
+	// DuckDB makes a key's name from its table's and columns' names, so two keys can share one, and information_schema tells them apart by nothing else. A key never leaves its schema.
 	query := `
-		SELECT
-			kcu.table_schema AS source_schema,
-			kcu.table_name AS source_table,
-			kcu.column_name AS source_column,
-			ukcu.table_schema AS target_schema,
-			ukcu.table_name AS target_table,
-			ukcu.column_name AS target_column,
-			tc.constraint_name
-		FROM
-			information_schema.table_constraints AS tc
-			JOIN information_schema.key_column_usage AS kcu
-				ON tc.constraint_name = kcu.constraint_name
-				AND tc.table_schema = kcu.table_schema
-			JOIN information_schema.referential_constraints AS rc
-				ON rc.constraint_name = tc.constraint_name
-				AND rc.constraint_schema = tc.table_schema
-			JOIN information_schema.key_column_usage AS ukcu
-				ON ukcu.constraint_name = rc.unique_constraint_name
-				AND ukcu.table_schema = rc.unique_constraint_schema
-				AND ukcu.ordinal_position = kcu.position_in_unique_constraint
-		WHERE
-			tc.constraint_type = 'FOREIGN KEY'
+		SELECT schema_name, table_name, constraint_name, constraint_column_names, referenced_table, referenced_column_names
+		FROM duckdb_constraints()
+		WHERE constraint_type = 'FOREIGN KEY'
 	`
 
 	if s.config.ExcludeSystemSchemas {
-		query += ` AND kcu.table_schema NOT IN ('information_schema', 'pg_catalog')`
+		query += ` AND schema_name NOT IN ('information_schema', 'pg_catalog')`
 	}
 
-	query += ` LIMIT 1000`
+	query += ` ORDER BY schema_name, table_name, constraint_name, constraint_index`
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
 		var (
-			sourceSchema   string
-			sourceTable    string
-			sourceColumn   string
-			targetSchema   string
-			targetTable    string
-			targetColumn   string
-			constraintName string
+			schema, sourceTable, targetTable string
+			key                              tableKey
+			columns, targetColumns           duckdb.Composite[[]string]
 		)
 
-		if err := rows.Scan(
-			&sourceSchema, &sourceTable, &sourceColumn,
-			&targetSchema, &targetTable, &targetColumn,
-			&constraintName,
-		); err != nil {
+		if err := rows.Scan(&schema, &sourceTable, &key.Name, &columns, &targetTable, &targetColumns); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
+		key.Columns, key.ReferencedColumns = columns.Get(), targetColumns.Get()
+		key.ReferencedTable = schema + "." + targetTable
 
 		log.Debug().
-			Str("source", fmt.Sprintf("%s.%s.%s", sourceSchema, sourceTable, sourceColumn)).
-			Str("target", fmt.Sprintf("%s.%s.%s", targetSchema, targetTable, targetColumn)).
-			Str("constraint", constraintName).
+			Str("source", schema+"."+sourceTable).
+			Str("target", key.ReferencedTable).
+			Str("constraint", key.Name).
 			Msg("Found foreign key relationship")
 
-		sourceMRN := s.tableMRN("Table", sourceSchema, sourceTable)
-		targetMRN := s.tableMRN("Table", targetSchema, targetTable)
+		sourceMRN := s.tableMRN("Table", schema, sourceTable)
+		targetMRN := s.tableMRN("Table", schema, targetTable)
+		keys[sourceMRN] = append(keys[sourceMRN], key)
 
 		if sourceMRN == targetMRN {
 			continue
@@ -510,10 +536,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 func (s *Source) collectTableStatistics(ctx context.Context, assets []pluginsdk.Asset) []pluginsdk.Statistic {

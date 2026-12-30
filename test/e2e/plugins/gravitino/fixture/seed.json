@@ -12,6 +12,7 @@
     {"method": "POST", "path": "/metalakes/${RUN}/catalogs", "body": {"name": "ml", "type": "model", "provider": "model", "comment": "Models", "properties": {}}},
     {"method": "POST", "path": "/metalakes/${RUN}/catalogs/ml/schemas", "body": {"name": "churn", "comment": "Churn models", "properties": {}}},
     {"method": "POST", "path": "/metalakes/${RUN}/catalogs/ml/schemas/churn/models", "body": {"name": "churn_clf", "comment": "Predicts which customers will churn", "properties": {"framework": "sklearn", "registry-token": "not-for-marmot"}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs/ml/schemas/churn/models", "body": {"name": "old_clf", "comment": "The model before churn_clf", "properties": {}}},
     {"method": "POST", "path": "/metalakes/${RUN}/tags", "body": {"name": "pii", "comment": "Personal data", "properties": {}}},
     {"method": "POST", "path": "/metalakes/${RUN}/tags", "body": {"name": "tier", "comment": "Service tier", "allowedValues": ["gold", "silver"]}},
     {"method": "POST", "path": "/metalakes/${RUN}/policies", "body": {"name": "retain_7y", "comment": "Keep for seven years", "policyType": "custom", "enabled": true,

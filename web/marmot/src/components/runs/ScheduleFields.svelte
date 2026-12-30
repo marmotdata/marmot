@@ -21,6 +21,8 @@
 		disableSchedule?: boolean;
 		showPause?: boolean;
 		cronError?: string;
+		// While the pipeline is saved, as a change made then would be lost
+		locked?: boolean;
 	}
 
 	let {
@@ -29,7 +31,8 @@
 		config = $bindable(),
 		disableSchedule = $bindable(false),
 		showPause = false,
-		cronError
+		cronError,
+		locked = false
 	}: Props = $props();
 
 	// A schedule adds work, so it starts off and its fields appear only once it is switched on
@@ -39,17 +42,26 @@
 	const includeExample = '^public_.*';
 	const excludeExample = '^_tmp_.*';
 
-	let links = $derived<KeyValuePair[]>(
-		(config.external_links ?? []).map((l) => ({ key: l.name, value: l.url }))
-	);
+	// The editor draws its rows anew for a list it did not give itself, which takes the cursor out of the field someone types in
+	let typedLinks: KeyValuePair[] = [];
+	let links = $derived.by<KeyValuePair[]>(() => {
+		const given = (config.external_links ?? []).map((l) => ({ key: l.name, value: l.url }));
+		return JSON.stringify(given) === JSON.stringify(typedLinks) ? typedLinks : given;
+	});
+
+	function setLinks(typed: KeyValuePair[]) {
+		typedLinks = typed;
+		config.external_links = typed.map((p) => ({ name: p.key, url: p.value }));
+	}
 
 	function setFilter(key: 'include' | 'exclude', values: string[]) {
 		config.filter = { ...config.filter, [key]: values };
 	}
 </script>
 
-<div class="mm-stack" style="--mm-gap: var(--space-6)">
-	<mm-fieldset>
+<!-- A fieldset greys its fields out. The links have no such state, so they take the same colours here, and inert reaches them and the tags -->
+<div class="mm-stack" style="--mm-gap: var(--space-6)" inert={locked}>
+	<mm-fieldset disabled={locked}>
 		<mm-heading slot="label" level={3} variant="heading-sm">
 			{m.pipelines_schedule_label()}
 		</mm-heading>
@@ -85,7 +97,7 @@
 		</div>
 	</mm-fieldset>
 
-	<mm-fieldset>
+	<mm-fieldset disabled={locked}>
 		<mm-heading slot="label" level={3} variant="heading-sm">
 			{m.pipelines_filters_label()}
 		</mm-heading>
@@ -117,6 +129,7 @@
 				<mm-text variant="label" tone="secondary">{m.pipelines_external_links_label()}</mm-text>
 				<mm-text variant="caption" tone="secondary">{m.pipelines_external_links_hint()}</mm-text>
 				<mm-key-value-editor
+					class:locked
 					label={m.pipelines_external_links_label()}
 					key-label={m.common_name()}
 					value-label={m.pipelines_url_label()}
@@ -124,10 +137,16 @@
 					value-placeholder="https://"
 					add-label={m.pipelines_add_external_link()}
 					value={links}
-					onmm-change={(e: CustomEvent<{ value: { key: string; value: string }[] }>) =>
-						(config.external_links = e.detail.value.map((p) => ({ name: p.key, url: p.value })))}
+					onmm-change={(e: CustomEvent<{ value: KeyValuePair[] }>) => setLinks(e.detail.value)}
 				></mm-key-value-editor>
 			</div>
 		</div>
 	</mm-fieldset>
 </div>
+
+<style>
+	.locked {
+		--mm-surface: var(--mm-sunken);
+		--mm-text: var(--mm-text-3);
+	}
+</style>

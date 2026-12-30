@@ -20,6 +20,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"oras.land/oras-go/v2/registry"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/community"
 	"github.com/marmotdata/marmot/internal/plugin/index"
@@ -47,8 +48,10 @@ var (
 
 // Config configures a Manager.
 type Config struct {
-	DB       *pgxpool.Pool
-	Settings config.CommunityPluginsConfig
+	DB *pgxpool.Pool
+	// ListenDSN reaches the database itself, since a pooler never passes notifications on; the address of DB by default.
+	ListenDSN string
+	Settings  config.CommunityPluginsConfig
 	// CacheDir overrides where plugin binaries are kept.
 	CacheDir string
 	// PlainHTTP talks to registries without TLS, for tests.
@@ -607,8 +610,14 @@ func (m *Manager) EnsureCurrent(ctx context.Context, id string) error {
 	return nil
 }
 
+// follow is EnsureCurrent for one plugin among others, which its panic does not stop.
+func (m *Manager) follow(ctx context.Context, id string) error {
+	return fault.Try(fault.About{"plugin": id}, "Following a community plugin's approval failed", func() error { return m.EnsureCurrent(ctx, id) })
+}
+
 // Reconcile brings every community plugin on this replica in line with the approvals: approved ones installed at their version, removed and disabled ones taken out.
 func (m *Manager) Reconcile(ctx context.Context) {
+	defer fault.Caught(nil, "Keeping community plugins in line with their approvals failed")
 	if m.usable() != nil {
 		return
 	}
@@ -620,7 +629,7 @@ func (m *Manager) Reconcile(ctx context.Context) {
 	approved := map[string]bool{}
 	for _, r := range records {
 		approved[r.ID] = true
-		if err := m.EnsureCurrent(ctx, r.ID); err != nil && r.Enabled {
+		if err := m.follow(ctx, r.ID); err != nil && r.Enabled {
 			log.Error().Err(err).Str("plugin", r.ID).Msg("Failed to load community plugin")
 		}
 	}
@@ -660,7 +669,7 @@ func (m *Manager) Start(ctx context.Context) {
 
 func (m *Manager) listen(ctx context.Context) {
 	for ctx.Err() == nil {
-		err := m.listenOnce(ctx)
+		err := fault.Try(nil, "Hearing of changed plugins failed", func() error { return m.listenOnce(ctx) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -676,7 +685,14 @@ func (m *Manager) listen(ctx context.Context) {
 
 // listenOnce listens on its own connection rather than one taken from the pool.
 func (m *Manager) listenOnce(ctx context.Context) error {
-	c, err := pgx.ConnectConfig(ctx, m.cfg.DB.Config().ConnConfig.Copy())
+	cfg := m.cfg.DB.Config().ConnConfig.Copy()
+	if m.cfg.ListenDSN != "" {
+		var err error
+		if cfg, err = pgx.ParseConfig(m.cfg.ListenDSN); err != nil {
+			return err
+		}
+	}
+	c, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -689,7 +705,7 @@ func (m *Manager) listenOnce(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := m.EnsureCurrent(ctx, n.Payload); err != nil && !errors.Is(err, ErrNotApproved) {
+		if err := m.follow(ctx, n.Payload); err != nil && !errors.Is(err, ErrNotApproved) {
 			log.Error().Err(err).Str("plugin", n.Payload).Msg("Failed to follow a community plugin change")
 		}
 	}

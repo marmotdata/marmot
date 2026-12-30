@@ -3,7 +3,6 @@ package duckdb
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -13,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestIsReadStatement(t *testing.T) {
+func TestOnlyReadsAreAllowed(t *testing.T) {
 	reads := []string{
 		"SELECT 1",
 		"  select * from orders",
@@ -26,7 +25,7 @@ func TestIsReadStatement(t *testing.T) {
 		"FROM orders SELECT id",
 	}
 	for _, s := range reads {
-		assert.True(t, isReadStatement(s), s)
+		assert.NoError(t, allowed(s), s)
 	}
 
 	writes := []string{
@@ -48,11 +47,11 @@ func TestIsReadStatement(t *testing.T) {
 		"SELECTED",
 	}
 	for _, s := range writes {
-		assert.False(t, isReadStatement(s), s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, s)
 	}
 }
 
-func TestSingleStatement(t *testing.T) {
+func TestOnlyOneStatementIsAllowed(t *testing.T) {
 	single := []string{
 		"SELECT 1",
 		"SELECT 1;",
@@ -63,9 +62,14 @@ func TestSingleStatement(t *testing.T) {
 		"/* a comment; with a semicolon */ SELECT 1",
 		"SELECT 'it''s fine; really' FROM orders",
 		"SELECT 1 -- trailing comment with no newline",
+		`SELECT E'it\'s; fine'`,
+		`SELECT 'a\'; `,
+		"SELECT $$ a; ' $$, $1",
+		"SELECT 1 /* a /* nested; */ comment */;",
+		`SELECT note FROM orders WHERE name LIKE 'a\'`,
 	}
 	for _, s := range single {
-		assert.True(t, singleStatement(s), s)
+		assert.NoError(t, allowed(s), s)
 	}
 
 	multiple := []string{
@@ -74,113 +78,16 @@ func TestSingleStatement(t *testing.T) {
 		"DROP TABLE orders; SELECT * FROM orders",
 		"SELECT 'unterminated",
 		`SELECT "unterminated`,
+		`SELECT E'\''; SELECT 2 --'`,
+		"SELECT $$'$$; SELECT 2 --'",
+		"SELECT $a$'$a$; SELECT 2 --'",
+		"SELECT 1 /* /* */ ' */; SELECT 2 --'",
+		"SELECT $$ unterminated",
+		"SELECT 1 /* /* */ ;",
 	}
 	for _, s := range multiple {
-		assert.False(t, singleStatement(s), s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, s)
 	}
-}
-
-func TestParseTableRef(t *testing.T) {
-	ref, ok := parseTableRef("mydb.main.orders")
-	require.True(t, ok)
-	assert.Equal(t, tableRef{schema: "main", table: "orders"}, ref)
-
-	_, ok = parseTableRef("orders")
-	assert.False(t, ok, "a bare name has no schema to split off")
-}
-
-func TestWalkPlanCollectsTablesFromJoin(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "HASH_JOIN",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.customers"}}
-		],
-		"extra_info": {}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.ElementsMatch(t, []string{
-		assetMRN(&Config{}, "db", "Table", "main", "orders"),
-		assetMRN(&Config{}, "db", "Table", "main", "customers"),
-	}, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanDeduplicatesRepeatedTables(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "UNION",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}}
-		],
-		"extra_info": {}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Equal(t, []string{assetMRN(&Config{}, "db", "Table", "main", "orders")}, plan.ReferencedMRNs)
-}
-
-func TestWalkPlanIgnoresCTEScan(t *testing.T) {
-	// A materialised CTE's second reference plans as a CTE_SCAN with no Table field; only the CTE node's own definition names a real table.
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{
-		"name": "CTE",
-		"children": [
-			{"name": "SEQ_SCAN", "children": [], "extra_info": {"Table": "db.main.orders"}},
-			{"name": "CTE_SCAN", "children": [], "extra_info": {"CTE Index": "0"}}
-		],
-		"extra_info": {"CTE Name": "cte"}
-	}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Equal(t, []string{assetMRN(&Config{}, "db", "Table", "main", "orders")}, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanKnownGeneratorIsNotIncomplete(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{"name": "RANGE", "children": [], "extra_info": {"Function": "RANGE"}}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Empty(t, plan.ReferencedMRNs)
-	assert.False(t, plan.Incomplete)
-}
-
-func TestWalkPlanUnknownTableFunctionIsIncomplete(t *testing.T) {
-	var nodes []explainNode
-	require.NoError(t, json.Unmarshal([]byte(`[{"name": "DUCKDB_TABLES", "children": [], "extra_info": {"Function": "DUCKDB_TABLES"}}]`), &nodes))
-
-	plan := &pluginsdk.QueryPlan{}
-	seen := map[tableRef]bool{}
-	for _, n := range nodes {
-		walkPlan(&Config{}, "db", n, plan, seen)
-	}
-
-	assert.Empty(t, plan.ReferencedMRNs)
-	assert.True(t, plan.Incomplete, "the host then requires a grant on the whole source")
 }
 
 // Two sources served by one process must each keep their own connection; asking for one never closes the other.
@@ -355,4 +262,109 @@ func TestIntegration_ExecuteQueryEmitsSchemaForZeroRows(t *testing.T) {
 	require.Len(t, chunks, 1)
 	require.Len(t, chunks[0].Columns, 1)
 	assert.Empty(t, chunks[0].Rows)
+}
+
+// Text that DuckDB runs must not pass for part of a comment, a string or a name.
+func TestWhereCommentsAndStringsEnd(t *testing.T) {
+	for _, s := range []string{
+		"SELECT 1 -- a\r; SELECT 2",
+		"SELECT 1 /* /* */ ' */; SELECT 2 --'",
+		"SELECT $$'$$; SELECT 2 --'",
+		"SELECT $a$'$a$; SELECT 2 --'",
+		`SELECT E'\''; SELECT 2 --'`,
+		"SELECT 1 AS `'`; SELECT 2 --'",
+		"-- a\rDELETE FROM t\nSELECT 1",
+		"SELECT 1,\u00a0$$'$$; SELECT 2 --'",
+		"SELECT 1,\u200bE'\\''; SELECT 2 --'",
+		"SELECT $\u20ac$'$\u20ac$; SELECT 2 --'",
+		"SELECT $a\u20ac$'$a\u20ac$; SELECT 2 --'",
+	} {
+		assert.ErrorIs(t, allowed(s), errReadOnly, "%q", s)
+	}
+	for _, s := range []string{
+		"SELECT total // 2, 'it''s' FROM orders",
+		"SELECT `a;b`, \"c;d\", $$e;f$$ FROM orders;",
+		"SELECT 1 -- a;b\r\nFROM orders",
+		"SELECT /* a /* b; */ c */ 1",
+		"SELECT 'http://example.com', 'C:\\' FROM orders",
+		"SELECT '10 \u20ac', gr\u00f6\u00dfe,\u00a01, 'a\u00a0b' FROM orders",
+	} {
+		assert.NoError(t, allowed(s), "%q", s)
+	}
+}
+
+// Statements as people write them, with signs of other scripts and currencies, that DuckDB runs as one.
+func TestOrdinaryStatementsAreOneStatement(t *testing.T) {
+	for _, s := range []string{
+		"SELECT * FROM orders WHERE status = 'paid' -- only paid\r\nORDER BY id\r\n",
+		"-- report\r\nSELECT count(*) FROM orders",
+		"SELECT '\u20ac' || amount FROM orders",
+		"SELECT 'US$' || amount FROM orders",
+		"SELECT '\u20ac$' AS both FROM orders",
+		"SELECT * FROM orders WHERE note LIKE '%5\u20ac%'",
+		"SELECT * FROM customers WHERE city = 'Z\u00fcrich'",
+		"SELECT * FROM customers WHERE name = 'Ren\u00e9e'",
+		"SELECT * FROM customers WHERE name LIKE '\u00e9%'",
+		"SELECT * FROM t WHERE note = 'price \u2013 $5'",
+		"SELECT * FROM t WHERE note = 'price \u2013$5'",
+		"SELECT * FROM t WHERE note = '$5\u2013$10'",
+		"SELECT * FROM t WHERE note = '$USD\u2014rate'",
+		"SELECT * FROM t WHERE emoji = '\U0001f4b0$'",
+		"SELECT * FROM t WHERE q = '\u201cdone\u201d'",
+		"SELECT * FROM t WHERE q = '\u2026e'",
+		"SELECT * FROM t WHERE q = 'the \u201ceuro\u201de'",
+		"SELECT regexp_matches(note, '^\\$[0-9]+') FROM t",
+		"SELECT regexp_extract(note, '(\\d+)\u20ac$', 1) FROM t",
+		"SELECT regexp_matches(note, '\u20ac$') FROM t",
+		"SELECT regexp_matches(note, '\u2026$') FROM t",
+		"SELECT E'a\\tb' FROM t",
+		"SELECT E'it\\'s' FROM t",
+		"SELECT e'x\\n' || note FROM t",
+		"SELECT $$it's$$ FROM t",
+		"SELECT $1 FROM t",
+		"SELECT $name FROM t",
+		"SELECT /* \u00fcber */ id FROM t",
+		"SELECT id FROM t /* \u20ac$ */",
+		"SELECT id FROM t -- costs \u20ac$5",
+		"SELECT id FROM t -- \u201ce'",
+		"SELECT `my col` FROM t",
+		"SELECT \"gr\u00f6\u00dfe\" FROM t",
+		"SELECT gr\u00f6\u00dfe FROM t",
+		"SELECT \u540d\u524d FROM \u9867\u5ba2 WHERE \u90fd\u5e02 = '\u6771\u4eac'",
+		"SELECT * FROM t WHERE \u90fd\u5e02 = '\u6771\u4eac\u3001$'",
+		"SELECT 'a;b' FROM t;",
+		"SELECT 1; ",
+		"SELECT 'C:\\temp\\' FROM t",
+		"SELECT x -> 'a' FROM t",
+		"SELECT t.a//2 FROM t",
+		"SELECT * FROM t WHERE a = 'x' --\n",
+		"SELECT id,\u00a0name FROM t",
+		"SELECT id FROM t WHERE x = 'a'\u00a0",
+		"SELECT 1e5, .5, 1.e3 FROM t",
+		"SELECT INTERVAL '1' DAY",
+		"SELECT DATE '2026-01-01'",
+		"SELECT 'a' 'b'",
+		"WITH a AS (SELECT 1) SELECT * FROM a -- end",
+	} {
+		assert.NoError(t, allowed(s), "%q", s)
+	}
+	for _, s := range []string{
+		"SELECT '\u20ac$',\u00a0$$'$$; SELECT 2 --'",
+		"SELECT 1 -- \u20ac$\n,\u00a0$a$'$a$; SELECT 2 --'",
+		"SELECT '\u2026e',\u00a0e'\\''; SELECT 2 --'",
+		"SELECT $\u20ac5$'$\u20ac5$; SELECT 2 --'",
+	} {
+		assert.ErrorIs(t, allowed(s), errReadOnly, "%q", s)
+	}
+}
+
+func TestEveryVariationIsRefused(t *testing.T) {
+	refused := func(s string) bool { return allowed(s) != nil }
+	refusesEveryVariation(t, syntax, refused, "select # ; select #", "select 'it''s' ; drop table t", "insert into t values ( # )", "update t set a = #", "delete from t", "attach 'a' as b", "( select # ) ; pragma version", "set a = #", "copy t to 'a'")
+	refusesNothingEveryday(t, refused, "FROM orders SELECT id", "SELECT total // 2 FROM orders", "SELECT [1, 2][1], {'a': 1}, x -> x + 1 FROM t", "SELECT * EXCLUDE (id) FROM 'orders.csv'", "SELECT $$it's$$, E'it\\'s', $1")
+}
+
+// The reason says what to write instead.
+func TestAStringAfterOneWithEscapesSaysWhatToDo(t *testing.T) {
+	assert.ErrorContains(t, allowed("SELECT E'a\\n'\n'b'"), "join them with ||")
 }

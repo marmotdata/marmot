@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -69,23 +70,73 @@ func MaskScheduleConfig(schedule *Schedule) {
 // RedactScheduleConfig keeps only the settings every plugin shares, for callers who may view ingestion but not manage it
 func RedactScheduleConfig(schedule *Schedule) {
 	schedule.Config = plugin.SharedConfigFields(schedule.Config)
+	if schedule.Certificate != nil {
+		certificate := *schedule.Certificate
+		certificate.Fingerprint = ""
+		schedule.Certificate = &certificate
+	}
 }
 
-// RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error and log, for callers who may view ingestion but not manage it
+// RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error, warnings and log, for callers who may view ingestion but not manage it
 func RedactJobRunConfig(run *JobRun) {
 	run.ErrorMessage = redactConnectionDetailPtr(run.ErrorMessage, run.Config)
 	run.Log = redactConnectionDetailPtr(run.Log, run.Config)
+	run.Warnings = redactWarnings(run.Warnings, run.Config)
+	run.Missing = redactMissing(run.Missing, run.Config)
 	run.Config = plugin.SharedConfigFields(run.Config)
 }
 
-// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached
-func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}) error {
+// redactWarnings returns a copy, since a run being broadcast shares its warnings with the callers who may see everything.
+func redactWarnings(warnings []string, config map[string]interface{}) []string {
+	if len(warnings) == 0 {
+		return nil
+	}
+	redacted := make([]string, len(warnings))
+	for i, warning := range warnings {
+		redacted[i] = redactConnectionDetail(warning, config)
+	}
+	return redacted
+}
+
+// redactMissing takes the same out of what a plugin said of the parts it found nothing of, in a copy as well.
+func redactMissing(missing *plugin.MissingAssets, config map[string]interface{}) *plugin.MissingAssets {
+	if missing == nil {
+		return nil
+	}
+	redacted := *missing
+	redacted.Reasons, redacted.Warnings = redactWarnings(missing.Reasons, config), redactWarnings(missing.Warnings, config)
+	return &redacted
+}
+
+// namesOnly are the settings of Marmot's own plugins that only name what they find, so that a stored secret goes nowhere else when one changes. EKS and GKE have others for the cluster they reach.
+var namesOnly = map[string]string{"kubernetes": "cluster_name", "eks": "cluster_name", "gke": "cluster_name"}
+
+// ToolSwitches is what whoever saves a pipeline may do with its tools, and what is switched on.
+type ToolSwitches struct {
+	// Managed is set for someone who may manage tools and only when what is switched on was read.
+	Managed bool
+	On      []string
+}
+
+// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached. Whoever may manage tools may change what a core plugin's reads may see beside it, and what its writes may change only while none is switched on
+func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}, tools ToolSwitches) error {
 	entry, err := plugin.GetRegistry().Get(pluginID)
 	if err != nil {
 		return fmt.Errorf("getting plugin: %w", err)
 	}
 
-	return plugin.RestoreMaskedFieldsFromSpec(config, previous, entry.Meta.ConfigSpec)
+	if name := namesOnly[pluginID]; name != "" && previous != nil {
+		previous = maps.Clone(previous)
+		delete(previous, name)
+		if v, ok := config[name]; ok {
+			previous[name] = v
+		}
+	}
+	var free []string
+	if tools.Managed {
+		free = plugin.ToolListSettings(pluginID, tools.On, entry.Meta.Tools)
+	}
+	return plugin.RestoreMaskedFieldsBeside(config, previous, entry.Meta.ConfigSpec, free)
 }
 
 // replacedPluginTimeout bounds each pass over one plugin's pipelines after the plugin moves to another version; the first pass holds up the version switch while it runs.
@@ -115,7 +166,9 @@ func (s *ScheduleService) WatchPluginVersions(encryptor *crypto.Encryptor) func(
 		pass := func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), replacedPluginTimeout)
 			defer cancel()
-			return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(schedule *Schedule) bool { return schedule.PluginID == entry.Meta.ID })
+			return fault.Try(fault.About{"plugin": entry.Meta.ID}, "Encrypting plaintext pipeline secrets failed", func() error {
+				return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(schedule *Schedule) bool { return schedule.PluginID == entry.Meta.ID })
+			})
 		}
 		err := pass()
 		if err == nil {
@@ -124,6 +177,7 @@ func (s *ScheduleService) WatchPluginVersions(encryptor *crypto.Encryptor) func(
 		}
 		log.Warn().Err(err).Str("plugin", entry.Meta.ID).Msg("Failed to encrypt plaintext pipeline secrets after a plugin version change, trying again")
 		go func() {
+			defer fault.Caught(fault.About{"plugin": entry.Meta.ID}, "Gave up encrypting plaintext pipeline secrets after a plugin version change; they are encrypted on the next restart")
 			for attempt := 0; attempt < replacedPluginAttempts-1; attempt++ {
 				select {
 				case <-stopped:

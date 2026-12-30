@@ -49,7 +49,12 @@
             "boards": [
               {
                 "id": "2001",
+                "board_kind": "public",
                 "workspace_id": "1001",
+                "workspace": {
+                  "id": "1001",
+                  "kind": "open"
+                },
                 "type": "board",
                 "columns": [
                   {
@@ -86,13 +91,32 @@
                     "id": "connect_boards",
                     "title": "Datasets",
                     "type": "board_relation",
-                    "archived": false
+                    "archived": false,
+                    "settings": {
+                      "boardIds": [
+                        2002
+                      ],
+                      "allowMultipleItems": true
+                    }
                   },
                   {
                     "id": "mirror",
                     "title": "Dataset tier",
                     "type": "mirror",
-                    "archived": false
+                    "archived": false,
+                    "settings": {
+                      "relation_column": {
+                        "connect_boards": true
+                      },
+                      "displayed_linked_columns": [
+                        {
+                          "board_id": "2002",
+                          "column_ids": [
+                            "dropdown"
+                          ]
+                        }
+                      ]
+                    }
                   },
                   {
                     "id": "long_text",
@@ -101,6 +125,68 @@
                     "archived": true
                   }
                 ]
+              }
+            ]
+          },
+          "account_id": 9001
+        }
+      }
+    },
+    {
+      "name": "who may see the boards the columns show",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.monday.com"
+        },
+        "urlPath": "/v2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "e2e-monday-token"
+          },
+          "API-Version": {
+            "equalTo": "2026-10"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query MarmotLinkedBoards("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "ids": [
+                  "2002"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "boards": [
+              {
+                "id": "2002",
+                "board_kind": "public",
+                "workspace_id": "1001",
+                "workspace": {
+                  "id": "1001",
+                  "kind": "open"
+                }
               }
             ]
           },

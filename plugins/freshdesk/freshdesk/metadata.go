@@ -14,7 +14,7 @@ type FolderFields struct {
 	CategoryID     string `json:"category_id" metadata:"category_id" description:"ID of the category the folder is in"`
 	Category       string `json:"category" metadata:"category" description:"Name of the category the folder is in"`
 	ParentFolderID string `json:"parent_folder_id" metadata:"parent_folder_id" description:"ID of the folder this one is nested in"`
-	Visibility     string `json:"visibility" metadata:"visibility" description:"Who can read the folder's articles: all_users, logged_in_users, agents, selected_companies, bots, selected_contact_segments or selected_company_segments"`
+	Visibility     string `json:"visibility" metadata:"visibility" description:"Who can read the folder's articles: all_users, logged_in_users or agents. Folders for only some are left out"`
 	URL            string `json:"url" metadata:"url" description:"The folder in the support portal"`
 }
 
@@ -28,7 +28,7 @@ type ArticleFields struct {
 	Category    string   `json:"category" metadata:"category" description:"Name of the category the article is in"`
 	Status      string   `json:"status" metadata:"status" description:"Whether the article is published or a draft"`
 	ArticleKind string   `json:"article_type" metadata:"article_type" description:"Freshdesk's article type: permanent, or a workaround"`
-	Visibility  string   `json:"visibility" metadata:"visibility" description:"Who can read the article, from its folder: all_users, logged_in_users, agents and so on"`
+	Visibility  string   `json:"visibility" metadata:"visibility" description:"Who can read the article, from its folder: all_users, logged_in_users or agents"`
 	Tags        []string `json:"tags" metadata:"tags" description:"The article's tags, also sent as asset tags"`
 	CreatedAt   string   `json:"created_at" metadata:"created_at" description:"When the article was created"`
 	UpdatedAt   string   `json:"updated_at" metadata:"updated_at" description:"When the article was last changed"`

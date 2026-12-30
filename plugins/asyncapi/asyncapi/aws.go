@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -15,11 +14,6 @@ func (s *Source) createSNSTopic(doc *asyncapi3.Document, channelName string, cha
 	name := channelName
 	if binding.Name != "" {
 		name = binding.Name
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("SNS topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "SNS", name)
@@ -67,7 +61,7 @@ func (s *Source) createSNSTopic(doc *asyncapi3.Document, channelName string, cha
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"SNS"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -87,11 +81,6 @@ func (s *Source) createSQSQueue(doc *asyncapi3.Document, channelName string, cha
 	name := channelName
 	if binding.Queue != nil && binding.Queue.Name != "" {
 		name = binding.Queue.Name
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("SQS queue for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Queue", "SQS", name)
@@ -164,7 +153,7 @@ func (s *Source) createSQSQueue(doc *asyncapi3.Document, channelName string, cha
 		MRN:         &mrnValue,
 		Type:        "Queue",
 		Providers:   []string{"SQS"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

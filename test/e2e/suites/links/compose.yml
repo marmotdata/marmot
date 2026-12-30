@@ -1,0 +1,65 @@
+# The two clusters and the Grafana that the links suite fills: the control planes of plugins/kubernetes, one for each cluster, and the Grafana of plugins/grafana. Pinned by digest; the tags are notes. No pod ever runs, so nothing but these is pulled.
+x-k3s: &k3s
+  image: rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1
+  command:
+    - server
+    - --disable=traefik,servicelb,metrics-server,local-storage,coredns
+    - --disable-network-policy
+    # Its cloud controller would take back the address that the suite gives a load balancer
+    - --disable-cloud-controller
+    - --tls-san=127.0.0.1
+    # What the Marmot of placed_test.go calls them
+    - --tls-san=home
+    - --tls-san=lab
+    - --disable-agent
+  privileged: true
+  tmpfs:
+    - /run
+    - /var/run
+  ports:
+    - "127.0.0.1::6443"
+  mem_limit: 1g
+  healthcheck:
+    test: ["CMD", "kubectl", "get", "--raw", "/readyz"]
+    interval: 2s
+    timeout: 5s
+    retries: 90
+services:
+  home: *k3s
+  lab: *k3s
+  grafana:
+    image: grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2 # grafana/grafana:13.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    ports:
+      # Fixed, since Marmot is started with this port as its proxy (stack.env)
+      - "127.0.0.1:19146:3000"
+    networks:
+      default:
+      inside:
+        ipv4_address: 10.43.10.30
+      site:
+        ipv4_address: 192.168.10.53
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+networks:
+  # Where Grafana has the address of its Service, so that a Marmot on it reaches Grafana as one inside the cluster would
+  inside:
+    ipam:
+      config:
+        - subnet: 10.43.10.0/27
+  # Where it has the address of its load balancer, which is a private one that another site has too
+  site:
+    ipam:
+      config:
+        - subnet: 192.168.10.48/28

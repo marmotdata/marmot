@@ -53,7 +53,7 @@ type Config struct {
 	// connected, Marmot sets both from the GitLab connection before every
 	// run.
 	InstanceURL string `json:"instance_url,omitempty" label:"GitLab URL" description:"Your GitLab instance, such as https://gitlab.example.com. Leave it empty for GitLab.com." show_when:"connection:unset"`
-	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope, or the api scope for tools that make changes." sensitive:"true" show_when:"connection:unset"`
+	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope, or the api scope for tools that make changes. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to GitLab" stores, through GitLab's OAuth
 	// authorization at <instance>/oauth/authorize on GitLab.com or a
 	// self-managed instance, asking for read_api. It is not a credential:
@@ -79,9 +79,11 @@ type Config struct {
 	IncludeMergeRequests bool   `json:"include_merge_requests" group:"What to include" label:"Merge requests" description:"Discover open merge requests." default:"true"`
 	IncludeIssues        bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog private groups and projects in a group that is open to others, and the issues, merge requests and code that an open project keeps to its members. Everyone who can view assets in Marmot then sees them, and the tools read them." default:"false"`
+
 	MaxProjects int `json:"max_projects,omitempty" group:"Advanced" label:"Most projects" description:"Stop after this many projects in one run." default:"2000" validate:"omitempty,min=1,max=50000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin
@@ -98,13 +100,13 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:                           "gitlab",
-		MarmotVersion:                ">=0.13.0",
+		MarmotVersion:                ">=0.17.0",
 		Name:                         "GitLab",
 		Description:                  "Discover groups, projects, branches, merge requests and issues from GitLab.com or a self-managed GitLab",
 		Icon:                         "gitlab",
 		Category:                     "source-control",
 		Status:                       "experimental",
-		Features:                     []string{"Assets", "Lineage", "Documentation"},
+		Features:                     []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -200,12 +202,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		result:   &pluginsdk.DiscoveryResult{},
 		seen:     map[string]bool{},
 		groupMRN: map[int]string{},
+		asked:    map[string]int{}, forbidden: map[string]int{},
 	}
 
 	groups, projects, err := b.list(ctx)
 	if err != nil {
 		return nil, err
 	}
+	groups, projects = b.leaveOut(groups, projects)
 	for i := range groups {
 		b.addGroup(&groups[i])
 	}
@@ -225,7 +229,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		b.children(ctx, p, mrn)
 	}
+	if err := b.lostRight(); err != nil {
+		return nil, err
+	}
+	if b.cut {
+		nameCutShort(ctx, b.result, "Not every project of some groups was read. Raise the pipeline's max_projects to read the rest, and set instance_url to GitLab's external URL.", []string{groupType}, projectType)
+	}
 
+	b.letGo(ctx)
+	if b.leftOut > 0 {
+		log.Info().Int("items", b.leftOut).Msg("Left out groups, projects and parts of projects that only some people may see")
+	}
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -248,6 +262,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			var p project
 			if err := b.client.get(ctx, "/projects/"+escapeID(path), nil, &p); err != nil {
 				log.Warn().Err(err).Str("project", path).Msg("Cannot read the configured GitLab project")
+				b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(projectType, path), Type: projectType, Reason: "Some projects the pipeline names could not be read. If one is gone, take it out of the pipeline."})
 				continue
 			}
 			if p.Archived && !cfg.IncludeArchived {
@@ -256,7 +271,12 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			projects = append(projects, p)
 			if p.Namespace.Kind == "group" && !seenGroups[p.Namespace.ID] {
 				var g group
-				if err := b.client.get(ctx, "/groups/"+escapeID(p.Namespace.FullPath), url.Values{"with_projects": {"false"}}, &g); err == nil {
+				if err := b.client.get(ctx, "/groups/"+escapeID(p.Namespace.FullPath), url.Values{"with_projects": {"false"}}, &g); err != nil {
+					log.Warn().Err(err).Str("group", p.Namespace.FullPath).Msg("Cannot read the group of a configured GitLab project")
+					if !refused(err) {
+						b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, p.Namespace.FullPath), groupType, "groups of some projects"))
+					}
+				} else {
 					seenGroups[g.ID] = true
 					groups = append(groups, g)
 				}
@@ -278,6 +298,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			if err := b.client.get(ctx, "/groups/"+escapeID(path), url.Values{"with_projects": {"false"}}, &g); err != nil {
 				if isNotFound(err) {
 					log.Warn().Str("group", path).Msg("Configured GitLab group does not exist, or the token cannot see it")
+					b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(groupType, path), Type: groupType, Reason: "Some groups the pipeline names do not exist, or the token cannot see them. If one is gone, take it out of the pipeline."})
 					continue
 				}
 				return nil, nil, fmt.Errorf("reading GitLab group %s: %w", path, err)
@@ -290,7 +311,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 	var projects []project
 	seenGroups := map[int]bool{}
 	seenProjects := map[int]bool{}
-	for _, root := range roots {
+	for i, root := range roots {
 		if seenGroups[root.ID] {
 			continue
 		}
@@ -300,6 +321,9 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			subs, err := getPaged[group](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/descendant_groups", nil, maxGroups)
 			if err != nil {
 				log.Warn().Err(err).Str("group", root.FullPath).Msg("Failed to list GitLab subgroups")
+				if !refused(err) {
+					b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, root.FullPath), groupType, "subgroups of some groups"))
+				}
 			}
 			for _, g := range subs {
 				if !seenGroups[g.ID] {
@@ -320,12 +344,16 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 		remaining := cfg.MaxProjects - len(projects)
 		if remaining <= 0 {
 			log.Warn().Int("limit", cfg.MaxProjects).Msg("Stopped listing GitLab projects at the configured limit")
+			for _, r := range roots[i:] {
+				b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(groupType, r.FullPath), Type: projectType, Reason: "The pipeline's max_projects was reached before every group was read. Raise it to read the rest."})
+			}
 			break
 		}
-		list, err := getPaged[project](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/projects", q, remaining)
+		list, foreign, err := getPages[project](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/projects", q, remaining)
 		if err != nil {
 			return nil, nil, fmt.Errorf("listing the projects of GitLab group %s: %w", root.FullPath, err)
 		}
+		b.cut = b.cut || foreign || len(list) >= remaining
 		for _, p := range list {
 			if seenProjects[p.ID] {
 				continue
@@ -342,6 +370,14 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 
 // builder turns what was read into assets, edges and documentation.
 type builder struct {
+	// asked and forbidden count the projects asked for their issues, branches or merge requests, and those that answered 403.
+	asked, forbidden map[string]int
+	// cut says that a listing of projects ended before its last page.
+	cut bool
+	// leftOut counts the groups, projects and parts of projects left out because only some people may see them.
+	leftOut int
+	// left names them, for when Marmot would keep them.
+	left   []leftOut
 	config *Config
 	client *client
 	// host is the instance's host, the first level of every MRN, so two
@@ -400,13 +436,19 @@ func (b *builder) contains(parent, child string) {
 	}
 }
 
-func (b *builder) document(mrn, text string, limit int) {
+// document adds a text of the asset added last.
+func (b *builder) document(mrn, text string, limit int, everybody bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, limit), Source: provider,
 	})
+	if !everybody {
+		b.result.Assets[len(b.result.Assets)-1].Metadata["text_closed_reason"] = closedReason
+		return
+	}
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 }
 
 // oneLine keeps a title on one line, without control characters.

@@ -317,15 +317,15 @@ func TestMarkingReviewedRecordsWhoAndMovesTheNextReview(t *testing.T) {
 	svc, ctx, _ := seed(t)
 	past, next := "2000-01-01", "2999-06-01"
 
-	_, err := svc.MarkReviewed(ctx, "p1", nil, "Alice")
+	_, err := svc.MarkReviewed(ctx, "p1", nil, Actor{Name: "Alice"})
 	assert.ErrorIs(t, err, ErrInvalid, "an entry never saved has nothing to vouch for")
 
 	_, err = svc.Save(ctx, "p1", SaveInput{Status: "active", ReviewBy: &past}, "Alice")
 	require.NoError(t, err)
-	_, err = svc.MarkReviewed(ctx, "p1", &past, "Bob")
+	_, err = svc.MarkReviewed(ctx, "p1", &past, Actor{Name: "Bob"})
 	assert.ErrorIs(t, err, ErrInvalid, "the next review is in the future")
 
-	e, err := svc.MarkReviewed(ctx, "p1", &next, "Bob")
+	e, err := svc.MarkReviewed(ctx, "p1", &next, Actor{Name: "Bob"})
 	require.NoError(t, err)
 	assert.Equal(t, "Bob", e.LastReviewedBy)
 	assert.NotNil(t, e.LastReviewedAt)
@@ -404,6 +404,9 @@ func TestEveryKindIsWellFormed(t *testing.T) {
 			states[s.State] = true
 		}
 		assert.True(t, states[StatePending] && states[StateCurrent] && states[StateHistorical], "%s has a pending, a current and a historical status", k.ID)
+		for line := range strings.Lines(k.Template) {
+			assert.True(t, line == "\n" || strings.HasPrefix(line, "## "), "%s opens a write-up with headings alone, as %q would be published as what somebody wrote", k.ID, line)
+		}
 		for _, f := range k.Fields {
 			if f.Type == FieldTable {
 				assert.NotEmpty(t, f.Columns, "%s.%s has columns", k.ID, f.Key)
@@ -536,4 +539,21 @@ func TestApprovingAReplacementRetiresTheOldEntry(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, e.Supersedes)
 	assert.Equal(t, "superseded", e.Supersedes.Status)
+}
+
+func TestAnEntryIsFoundByWhatItsSourceHolds(t *testing.T) {
+	svc, ctx, db := seed(t)
+	_, err := db.Exec(ctx, `INSERT INTO documentation (updated_at, open_as_of, mrn, source, content) VALUES
+		(now(), now(), 'mrn://asset/policy/marmot/retention-policy', 'run:docs/markdown|markdown', 'Invoices are shredded by the archive team'),
+		(now(), NULL, 'mrn://asset/policy/marmot/pii-handling', 'run:docs/notion|notion', 'Invoices are shredded by nobody'),
+		(now(), now() - interval '1 day', 'mrn://asset/policy/marmot/pii-handling', 'run:docs/atlassian|confluence', 'Invoices are shredded in secret')`)
+	require.NoError(t, err)
+	for query, want := range map[string]int{"invoices": 1, "shredded invoice": 1, "retention invoices": 1, "invoices nowhere": 0, "the": 0} {
+		found, total, err := svc.List(ctx, ListFilter{Query: query, Limit: 10})
+		require.NoError(t, err, query)
+		assert.Equal(t, want, total, query)
+		for _, s := range found {
+			assert.Equal(t, "Retention policy", s.Name, query)
+		}
+	}
 }

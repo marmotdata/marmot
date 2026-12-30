@@ -52,7 +52,7 @@
             "equalTo": "true"
           },
           "fields": {
-            "equalTo": "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, webViewLink, modifiedTime, owners(displayName, emailAddress))"
+            "equalTo": "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, inheritedPermissionsDisabled, webViewLink, modifiedTime, owners(displayName, emailAddress))"
           },
           "pageToken": {
             "absent": true
@@ -169,7 +169,7 @@
             "equalTo": "true"
           },
           "fields": {
-            "equalTo": "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, webViewLink, modifiedTime, owners(displayName, emailAddress))"
+            "equalTo": "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, inheritedPermissionsDisabled, webViewLink, modifiedTime, owners(displayName, emailAddress))"
           },
           "pageToken": {
             "equalTo": "page-2-token"

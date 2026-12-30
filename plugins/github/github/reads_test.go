@@ -98,6 +98,28 @@ func TestReadFile(t *testing.T) {
 	require.ErrorContains(t, err, "not a valid")
 }
 
+func TestFilesThatHoldSecretsAreNotRead(t *testing.T) {
+	f := newFake(t)
+	files := map[string]string{}
+	secret := []string{".env", "app/.env", ".ENV", ".env.local", ".env.production", ".envrc", "certs/server.key", "server.PEM", "id_rsa", ".ssh/id_ed25519", ".netrc", ".git-credentials", "store.p12", "a.jks"}
+	plain := []string{".env.example", "app/.env.production.sample", "env.py", "environment.yml", ".envoy.yaml", "id_rsa.pub", "keys.go", "credentials.go", "monkey", "pem.md"}
+	for _, path := range append(append([]string{}, secret...), plain...) {
+		files[path] = "TOKEN=hunter2\n"
+	}
+	f.addRepo("pipelines", nil, files)
+	e := testEngine(t, f, nil)
+	for _, path := range secret {
+		_, err := e.Execute(context.Background(), request(toolReadFile, map[string]any{"repo": "pipelines", "path": path}))
+		require.ErrorContains(t, err, "usually hold passwords or keys", path)
+		assert.NotContains(t, err.Error(), "hunter2", path)
+	}
+	assert.False(t, f.requested("GET /repos/acme/pipelines/git/trees"), "none is looked up")
+	for _, path := range plain {
+		_, out := runRead[fileRead](t, e, request(toolReadFile, map[string]any{"repo": "pipelines", "path": path}))
+		assert.Equal(t, "TOKEN=hunter2\n", out.Content, path)
+	}
+}
+
 func TestReadsStayInScope(t *testing.T) {
 	f := readFixture(t)
 	read := request(toolReadFile, map[string]any{"repo": "secret", "path": "x"})

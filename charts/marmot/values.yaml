@@ -30,6 +30,11 @@ podSecurityContext:
   # only fix ownership when the volume root is wrong, not on every start
   fsGroupChangePolicy: OnRootMismatch
 
+# Community plugins, when turned on, run in Marmot's plugin sandbox at the
+# level called restricted: seccomp and Landlock, without namespaces of their
+# own. Nothing below has to be loosened for it. Marmot's own plugins, whose
+# tools the local runner runs, are not sandboxed: they run as this user, with
+# this pod's volumes and ServiceAccount.
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -72,7 +77,7 @@ resources:
   limits:
     cpu: 2000m
     memory: 2Gi
-    # Plugins install on first use into an emptyDir unless plugins.persistence
+    # Plugins are downloaded into an emptyDir unless plugins.persistence
     # puts them on a volume. Every plugin together is about 5GB, so the limit
     # leaves room for all of them; the request stays low so the pod still
     # schedules on small nodes, as eviction happens only at the limit.
@@ -107,9 +112,13 @@ autoscaling:
 # because each release still runs against the previous release's schema.
 # One upgrade is the exception: the first release that encrypts the session signing key with server.encryption_key.
 # While replicas of the earlier and the new release run together they reject each other's sessions, so for that upgrade
-# set the strategy below to stop every old replica before a new one starts, then remove it again.
+# set the strategy below to stop every old replica at once, then remove it again. Not type: Recreate, which Helm 4 cannot
+# switch an existing install to.
 #   strategy:
-#     type: Recreate
+#     type: RollingUpdate
+#     rollingUpdate:
+#       maxSurge: 0
+#       maxUnavailable: 100%
 strategy: {}
 
 nodeSelector: {}
@@ -144,10 +153,17 @@ config:
 
   # Database configuration
   database:
-    # When postgresql.enabled or cnpg.enabled, host/port/user/name are
-    # automatically overridden by the embedded database values.
+    # When postgresql.enabled or cnpg.enabled, host/port/user/name and
+    # direct_host/direct_port are automatically overridden by the embedded
+    # database values.
     host: "postgresql"
     port: 5432
+    # Set these when host is a connection pooler such as PgBouncer: the local
+    # runner holds a database lock on one connection for as long as it runs,
+    # which a pooler cannot keep, so it does not start without them. They must
+    # reach the same database. Empty and 0 use host and port.
+    direct_host: ""
+    direct_port: 0
     user: "marmot"
     # passwordSecretRef:
     #   name: "marmot-database-secret"
@@ -190,6 +206,16 @@ config:
 
   # Authentication configuration
   auth:
+    # Whoever opens a new Marmot first can choose the password of its user admin, for 30 minutes. After that it takes the link from the command in the notes after an install.
+    # To choose it beforehand, as any Marmot that others can reach should, name a Secret that holds it. A Marmot in use keeps its passwords either way.
+    # adminPasswordSecretRef:
+    #   name: marmot-admin
+    #   key: password
+    # false asks for the link from the start.
+    # first_visitor_setup: false
+    # false gives it the password admin instead, for scripts that sign in with it.
+    # setup_link: false
+
     totp:
       enabled: false
       required: false
@@ -321,6 +347,57 @@ config:
       ca_key_uri: ""
       signing_key_uri: ""
 
+  # Plugin tools read from and act on the systems your pipelines connect to.
+  # Marmot runs them in a child process, the local runner, which starts once a
+  # pipeline has a tool switched on and needs the encryption key. With several
+  # replicas one pod runs it and the others pass calls on to that pod's IP, on
+  # the port of query.serve.listen_address (8443), over mutual TLS, so a
+  # NetworkPolicy must let Marmot's pods reach each other on that port.
+  plugins:
+    local_runner:
+      # false runs tools only on runners of your own, started with
+      # `marmot ingest --serve --allow-tools`
+      enabled: true
+    # Files and directories in the pod that a pipeline's file settings, such as
+    # a token file, may name. Every other path is refused.
+    # allowed_file_paths:
+    #   - /var/run/secrets/my-source
+
+  # Language models for the assistant and agents, read-only in Marmot. Mount
+  # an API key from a Secret with volumes and volumeMounts and point
+  # api_key_path at the file; an api_key here would be stored in a ConfigMap.
+  # models:
+  #   connections:
+  #     - name: Local GPU
+  #       protocol: openai
+  #       base_url: http://ollama:11434/v1
+  #       model: gpt-oss:20b
+  #       context_tokens: 32768
+  #       # local, private (a provider under your own contract) or external.
+  #       # Left out, it counts as external.
+  #       location: local
+  #   defaults:
+  #     chat: Local GPU
+  #   # Where personal and confidential data may go: local, local_private or
+  #   # any. Set, it wins over the choice made in Marmot.
+  #   sensitive_data:
+  #     allowed: local_private
+
+  # Chat: asking Marmot from Slack, Discord and Telegram. Bots set here are
+  # read-only in Marmot. Mount each token from a Secret with volumes and
+  # volumeMounts and point bot_token_path (and, for Slack, app_token_path) at
+  # the file; a bot_token here would be stored in a ConfigMap.
+  chat:
+    enabled: true
+    # Whether people may approve changes from a direct message. Set, it wins
+    # over the choice made in Marmot, where it is on by default.
+    # approve_from_chat: false
+    # connections:
+    #   - provider: slack
+    #     name: Work
+    #     bot_token_path: /etc/marmot-chat/slack-bot
+    #     app_token_path: /etc/marmot-chat/slack-app
+
   # Operator config (for Marmot server-side awareness of operator features)
   operator:
     enabled: false
@@ -386,19 +463,33 @@ monitoring:
     path: /metrics
     annotations: {}
 
-# Plugins install on demand: the first pipeline, run or Install that needs one
-# downloads it, and every pod downloads the installed set again when it starts.
+# Marmot 0.16 and earlier download every core plugin when a pod starts.
+# Later releases install plugins on demand: the first pipeline, run or Install
+# that needs one downloads it, and every pod downloads the installed set again
+# when it starts.
 plugins:
   # Plugins each pod downloads at startup, before it takes traffic, by id
   # (for example [postgresql, kafka]); [all] downloads every plugin this
-  # release pins. Sets MARMOT_PLUGINS_PREINSTALL.
+  # release pins. Sets MARMOT_PLUGINS_PREINSTALL, which Marmot 0.16 and
+  # earlier ignore.
   preinstall: []
-  # A volume for the plugin cache, so a restart does not download it again.
+  # A volume for the plugin cache, so a restart does not download it again. The
+  # local runner keeps its files on it too: its audit log of every tool call,
+  # in plugins/audit, and plugins/local-runner-policy.yaml, which narrows what
+  # tools may do.
+  # Without it both are lost when a pod is replaced. The database keeps only
+  # each audit file's name, last hash and line count, so what the lines said is
+  # gone, approvals not yet used have to be given again, and the policy goes
+  # back to the default, so a tool you denied there is allowed again. Turn this
+  # on before you rely on either.
+  # The files must belong to securityContext.runAsUser or root and be writable
+  # by nobody else but its group, or the local runner refuses them.
   persistence:
     # Off by default, so an upgrade never creates a volume. With a
-    # ReadWriteOnce volume the Deployment uses the Recreate strategy, and the
-    # chart refuses to render one for autoscaling or more than one replica:
-    # every pod mounts the same volume, so accessModes must be [ReadWriteMany].
+    # ReadWriteOnce volume an update stops the old pod before the new one
+    # starts, and the chart refuses to render one for autoscaling or more than
+    # one replica: every pod mounts the same volume, so accessModes must be
+    # [ReadWriteMany].
     enabled: false
     # empty uses the cluster's default class; "-" sets no class
     storageClass: ""
@@ -410,6 +501,29 @@ plugins:
     # set accessModes to match it
     existingClaim: ""
     annotations: {}
+
+# Access for the tools of the Kubernetes plugin, when a pipeline reaches this
+# cluster as Marmot's own ServiceAccount.
+localRunner:
+  # Tools to grant access for, in the release's namespace only; empty grants
+  # nothing. Each adds to one Role only what it needs. This does not switch a
+  # tool on: that is done per pipeline, in Marmot.
+  #   read:    workload_status, pod_logs, recent_events, flux_status, flux_list
+  #   change:  scale, rollout_restart, rollout_undo, suspend_cronjob,
+  #            resume_cronjob, and for Flux reconcile, suspend, resume
+  # cordon and uncordon are refused, because nodes need cluster-wide access.
+  #
+  # Every pod of this release holds the access, so the server and every plugin
+  # it runs have it, not just these tools. Kubernetes cannot limit a change to
+  # one field: whoever may patch a Deployment, StatefulSet, DaemonSet or
+  # CronJob can run any image in this namespace, with any Secret or
+  # ServiceAccount in it, Marmot's encryption key included. The same goes for
+  # Flux objects, as far as Flux's own access reaches. To keep changes apart
+  # from the server, or to act on other namespaces or nodes, leave this empty
+  # and run a separate runner with the marmot-kubernetes-tools chart, whose
+  # admission policy refuses everything but the tools' own changes.
+  # Needs serviceAccount.automount.
+  kubernetesTools: []
 
 # Additional environment variables
 env: {}

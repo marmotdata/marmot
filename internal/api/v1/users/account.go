@@ -7,6 +7,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 )
 
@@ -17,6 +18,19 @@ type CurrentUserResponse struct {
 	Teams       []user.ProfileTeam       `json:"teams"`
 	RoleSources []user.ProfileRoleSource `json:"role_sources"`
 } // @name CurrentUser
+
+// MarshalJSON writes the user's fields and these beside each other. Without it the user's own MarshalJSON stands in for the whole response and leaves these out.
+func (r CurrentUserResponse) MarshalJSON() ([]byte, error) {
+	type plain user.User
+	u := plain(*r.User)
+	u.MRN = mrn.User(r.Username).String()
+	return json.Marshal(struct {
+		plain
+		JobTitle    string                   `json:"job_title"`
+		Teams       []user.ProfileTeam       `json:"teams"`
+		RoleSources []user.ProfileRoleSource `json:"role_sources"`
+	}{u, r.JobTitle, r.Teams, r.RoleSources})
+}
 
 // UpdateProfileRequest carries the profile fields a user may change about themselves.
 type UpdateProfileRequest struct {

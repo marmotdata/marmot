@@ -1,0 +1,99 @@
+{
+  "mappings": [
+    {
+      "name": "Retail access control lists with the wiki's",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "token": {
+            "equalTo": "repoV2/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15"
+          },
+          "recurse": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 4,
+          "value": [
+            {
+              "inheritPermissions": true,
+              "token": "repoV2/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "acesDictionary": {
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-1": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-1",
+                  "allow": 32382,
+                  "deny": 0
+                },
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-2": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-2",
+                  "allow": 16502,
+                  "deny": 0
+                },
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3",
+                  "allow": 2,
+                  "deny": 0
+                }
+              }
+            },
+            {
+              "inheritPermissions": true,
+              "token": "repoV2/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/c4b7a9d1-3e6f-4b28-9a50-7d8e1f2a3b4c",
+              "acesDictionary": {
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3",
+                  "allow": 0,
+                  "deny": 2
+                }
+              }
+            },
+            {
+              "inheritPermissions": true,
+              "token": "repoV2/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/e0d1c2b3-a495-4687-8e7f-6a5b4c3d2e1f",
+              "acesDictionary": {
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-3",
+                  "allow": 0,
+                  "deny": 2
+                }
+              }
+            },
+            {
+              "inheritPermissions": true,
+              "token": "repoV2/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+              "acesDictionary": {
+                "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-2": {
+                  "descriptor": "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1204400969-2402986413-2179408616-0-0-0-0-2",
+                  "allow": 32768,
+                  "deny": 0
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

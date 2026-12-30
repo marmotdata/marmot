@@ -117,6 +117,10 @@ func (storeFailingRuns) StartRunAs(context.Context, string, string, string, stri
 	return nil, errStoreDetail
 }
 
+func (storeFailingRuns) GetByRunID(context.Context, string) (*plugin.Run, error) {
+	return nil, errStoreDetail
+}
+
 func (storeFailingRuns) CompleteRun(context.Context, string, plugin.RunStatus, *plugin.RunSummary, string) error {
 	return errStoreDetail
 }
@@ -125,7 +129,7 @@ func (storeFailingRuns) RecordZoneBindings(context.Context, string, []asset.Zone
 	return nil
 }
 
-func (storeFailingRuns) ProcessEntities(context.Context, string, []runs.CreateAssetInput, []runs.LineageInput, []runs.DocumentationInput, []runs.StatisticInput, []runs.GlossaryTermInput, string, string) (*runs.ProcessAssetsResponse, error) {
+func (storeFailingRuns) ProcessEntities(context.Context, string, []runs.CreateAssetInput, []runs.LineageInput, []runs.DocumentationInput, []runs.StatisticInput, []runs.GlossaryTermInput, string, string, ...runs.NotReadInput) (*runs.ProcessAssetsResponse, error) {
 	return nil, errStoreDetail
 }
 
@@ -133,7 +137,7 @@ func (storeFailingRuns) DestroyPipeline(context.Context, string) (*runs.DestroyR
 	return nil, errStoreDetail
 }
 
-func (storeFailingRuns) CleanupStaleRuns(context.Context, time.Duration) (int, error) {
+func (storeFailingRuns) CleanupStaleRuns(context.Context, string, time.Duration) (int, error) {
 	return 0, errStoreDetail
 }
 

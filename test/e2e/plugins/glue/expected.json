@@ -11,12 +11,12 @@
     "source.go buildColumnSchema: columns then partition keys (is_partition true), comment only when set",
     "source.go createCrawlerAsset: role, database_name, state, schedule, targets summary, schema change and recrawl policies, creation_time and last_updated (volatile); never run, so no last_crawl_*",
     "Moto 5.2.7 implements GetJobs, GetDatabases, GetTables and GetCrawlers",
-    "Removal is documented in web/docs/docs/MRNs/index.md",
+    "What a run removes and what it keeps of an emptied container is documented in web/docs/docs/Populating/runs.md",
     "glue/lineage.go tableLineage: each table gets <zone> Database CONTAINS Table when discover_databases is on (e2e_lake contains orders and returns, e2e_marts contains daily_revenue); a table whose StorageDescriptor.Location is s3:// gets zoneless mrn://asset/bucket/s3/<bucket> FEEDS Table (orders in e2e-lake, returns in ${P}-lake); daily_revenue has no location; the Iceberg table is skipped, so it draws nothing",
     "glue/lineage.go sourceTableMRN: no seeded table has a connectionName parameter, a dynamodb classification or a FederatedTable, so no edge to a native source table; those mappings are unit-tested in lineage_test.go against the native plugins' expected.json MRNs",
     "The test runs a zoneless s3 pipeline first, so bucket ${P}-lake exists and ${P}-lake FEEDS returns is written; no pipeline catalogues e2e-lake, so e2e-lake FEEDS orders fails on every run and is unresolved_lineage. lineage_created 4 = 3 CONTAINS + 1 FEEDS",
     "e2e_lake.returns (seed.py, added for the bucket edge): database_name, table_type EXTERNAL_TABLE, classification csv, location s3://${P}-lake/returns/, create_time (volatile), one column; no owner, formats, serde, partitions or retention were set",
-    "Removal of daily_revenue also removes e2e_marts CONTAINS daily_revenue (Expected.Without)"
+    "Deleting daily_revenue leaves e2e_marts with no table: glue does not say Unread Parts, as AWS Lake Formation leaves tables a login may not see out of GetTables without an error, so the asset and its edge stay and the run warns once"
   ],
   "assets": [
     {

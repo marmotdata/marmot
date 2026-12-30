@@ -4,7 +4,9 @@ package guru
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,17 +75,19 @@ type Config struct {
 	IncludeLinks   bool `json:"include_links" group:"What to include" label:"Links between cards" description:"Draw a REFERENCES edge from a card to each catalogued card it links to." default:"true"`
 	IncludePeople  bool `json:"include_people" group:"What to include" label:"Owner and verifier names" description:"Record the display names of each card's owner, verifiers and last verifier. Email addresses are never read." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Collections only some may see" description:"Also catalog the collections that are open to neither everyone nor a group of more than half of the workspace. Everyone who can view assets in Marmot then sees them, and the tools and the trigger reach them. Private cards stay out." default:"false"`
+
 	MaxCards int `json:"max_cards,omitempty" group:"Advanced" label:"Most cards" description:"Stop after this many cards in one run." default:"20000" validate:"omitempty,min=1,max=500000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the token may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Collections       []string `json:"collections,omitempty" description:"IDs of the collections whose cards tools may search and read. Empty allows none"`
-	VerifyCollections []string `json:"verify_collections,omitempty" description:"IDs of the collections whose cards tools may verify and unverify. Empty allows none"`
-	EditCollections   []string `json:"edit_collections,omitempty" description:"IDs of the collections whose cards' content tools may replace. Empty allows none"`
+	Collections       []string `json:"collections,omitempty" label:"Collections to read" description:"IDs of the collections whose cards tools may search and read. Empty allows none"`
+	VerifyCollections []string `json:"verify_collections,omitempty" label:"Collections to verify" description:"IDs of the collections whose cards tools may verify and unverify. Empty allows none"`
+	EditCollections   []string `json:"edit_collections,omitempty" label:"Collections to edit" description:"IDs of the collections whose cards' content tools may replace. Empty allows none"`
 }
 
 // Example configuration for the plugin
@@ -191,6 +195,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := r.build()
+	var left []leftOut
+	for _, id := range slices.Sorted(maps.Keys(r.private)) {
+		left = append(left, leftOut{config.AssetMRN(cardType, provider, id), cardType})
+	}
+	if len(left) > 0 {
+		log.Info().Int("cards", len(left)).Msg("Left out cards that Guru does not say everyone in their collection may see")
+	}
+	takeBack(ctx, result, left, collectionType, folderType)
+	if len(r.limited) > 0 {
+		log.Info().Int("items", len(r.limited)).Msg("Left out collections that only some people may see, with all that is in them")
+	}
+	letGo(ctx, result, config, r.limited)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Guru discovery completed")
 	return result, nil
 }

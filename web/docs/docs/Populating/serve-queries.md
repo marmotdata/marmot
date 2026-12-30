@@ -87,7 +87,7 @@ marmot plugin -c warehouse.yaml --serve \
   --audit-log /var/log/marmot/serve-audit.jsonl
 ```
 
-Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`.
+Use a systemd unit, a container or a pod to keep it running. Stop it with `SIGTERM`: it takes nothing new and gives what is running 20 seconds to finish. A second `SIGTERM` stops it at once.
 
 </TabPanel>
 <TabPanel>
@@ -217,6 +217,6 @@ AWS KMS, Google Cloud KMS, Azure Key Vault and HashiCorp Vault are supported; th
 
 ## Next steps
 
-- [Let tasks act on a Kubernetes cluster](kubernetes-tools.md): add reads, tools and triggers to a runner.
+- [Act on a Kubernetes cluster](kubernetes-tools.md): add reads, tools and triggers to a runner.
 - [Control who can query data](../Cloud/query-access.md): grant query access on the source.
 - [Runner reference](../Configure/serving-reference.md): every flag and policy key.

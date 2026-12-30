@@ -76,6 +76,8 @@ export type KnowledgeSource = 'direct' | 'rule' | 'inherited';
 export interface KnowledgeAboutItem extends KnowledgeSummary {
 	source: KnowledgeSource;
 	relation: string;
+	/** The one column the entry is about. */
+	field?: string;
 	/** For an inherited entry, the containing asset it is linked to. */
 	via?: KnowledgeAssetRef;
 	/** For a matched entry, the rule that matched. */
@@ -112,6 +114,8 @@ export interface KnowledgeSummary {
 	review_due: boolean;
 	owners: KnowledgeOwner[];
 	updated_at: string;
+	/** The person who last set the entry in force, and when. */
+	confirmed?: { by: string; at: string };
 }
 
 export interface KnowledgeCounts {
@@ -228,6 +232,8 @@ export interface AboutParams {
 	states?: KnowledgeState[];
 	sources?: KnowledgeSource[];
 	relation?: string;
+	/** Only entries in force with nothing against them. */
+	readable?: boolean;
 	cursor?: string;
 	limit?: number;
 }
@@ -243,6 +249,7 @@ export async function knowledgeAbout(
 	if (p.states?.length) q.set('state', p.states.join(','));
 	if (p.sources?.length) q.set('source', p.sources.join(','));
 	if (p.relation) q.set('relation', p.relation);
+	if (p.readable) q.set('readable', 'true');
 	if (p.cursor) q.set('cursor', p.cursor);
 	q.set('limit', String(p.limit ?? 25));
 	return json(await fetchApi(`/knowledge/about/${encodeURIComponent(assetId)}?${q}`, { signal }));

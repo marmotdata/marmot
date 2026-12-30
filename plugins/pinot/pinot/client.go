@@ -240,6 +240,9 @@ func (c *Client) do(ctx context.Context, method, base, path string, query url.Va
 		return fmt.Errorf("reading response body: %w", err)
 	}
 
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%s %s: %w: %s", method, path, errNoTable, truncate(string(data), 300))
+	}
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("%s %s: status %d: %s", method, path, resp.StatusCode, truncate(string(data), 300))
 	}

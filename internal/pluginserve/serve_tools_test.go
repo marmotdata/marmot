@@ -2,6 +2,7 @@ package pluginserve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,6 +71,10 @@ type fakePluginTools struct {
 	executes []pluginsdk.ToolRequest
 	// fail makes ExecuteTool fail after the gate, as a plugin whose target moved on would.
 	fail error
+	// during, when set, runs in the middle of every plan and execute, as slow work of the plugin's would.
+	during func(ctx context.Context, tool string)
+	// starting, when set, runs before the gate of an execute, as a plugin that is slow to start would.
+	starting func(ctx context.Context)
 }
 
 func newFakePluginTools() *fakePluginTools {
@@ -80,12 +85,15 @@ func (f *fakePluginTools) ToolManifest(context.Context, string) ([]pluginsdk.Too
 	return f.specs, nil
 }
 
-func (f *fakePluginTools) PlanTool(_ context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
+func (f *fakePluginTools) PlanTool(ctx context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
 	if err := gate(f.specs); err != nil {
 		return nil, err
 	}
 	if _, err := pluginsdk.CheckToolRequest(f.specs, req, false); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if f.during != nil {
+		f.during(ctx, req.Tool)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -97,12 +105,18 @@ func (f *fakePluginTools) PlanTool(_ context.Context, _ string, _ map[string]any
 	}, nil
 }
 
-func (f *fakePluginTools) ExecuteTool(_ context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
+func (f *fakePluginTools) ExecuteTool(ctx context.Context, _ string, _ map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
+	if f.starting != nil {
+		f.starting(ctx)
+	}
 	if err := gate(f.specs); err != nil {
 		return nil, err
 	}
 	if _, err := pluginsdk.CheckToolRequest(f.specs, req, true); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if f.during != nil {
+		f.during(ctx, req.Tool)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -139,6 +153,10 @@ func (f *fakePluginTools) calls() (plans, executes int) {
 
 // toolServer is one serving process with tools configured, and what a test needs to drive it.
 type toolServer struct {
+	// stop asks the process to stop, and stopped is closed once it has.
+	stop    func()
+	stopped <-chan struct{}
+
 	source    string
 	principal auth.Principal
 	runner    *fakePluginTools
@@ -153,7 +171,13 @@ func (h *harness) serveTools(hub *Hub, allow bool, policy string) *toolServer {
 }
 
 // serveToolsWith is serveTools for a plugin whose manifest is specs.
-func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec) *toolServer {
+func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec, more ...func(*ServeOptions)) *toolServer {
+	h.t.Helper()
+	return h.serveToolsFrom(h.enroller(hub), hub, policy, specs, append([]func(*ServeOptions){func(o *ServeOptions) { o.AllowTools = allow }}, more...)...)
+}
+
+// serveToolsFrom is serveToolsWith on enrolments from enroller, with tools allowed.
+func (h *harness) serveToolsFrom(enroller *Enroller, hub *Hub, policy string, specs []pluginsdk.ToolSpec, more ...func(*ServeOptions)) *toolServer {
 	h.t.Helper()
 	a := &toolServer{source: newSourceName(), principal: servePrincipal(), runner: newFakePluginTools()}
 	a.runner.specs = specs
@@ -167,8 +191,11 @@ func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pl
 		p, err = LoadPolicy(writePolicy(h.t, strings.ReplaceAll(policy, "SOURCE", a.source)))
 		require.NoError(h.t, err)
 	}
-	h.serveWith(h.enroller(hub), hub, a.principal, sessionCredential, a.source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
-		o.AllowTools, o.PluginTools, o.Policy, o.AuditLog = allow, a.runner, p, a.audit
+	a.stop, a.stopped = h.serveWith(enroller, hub, a.principal, sessionCredential, a.source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
+		o.AllowTools, o.PluginTools, o.Policy, o.AuditLog = true, a.runner, p, a.audit
+		for _, f := range more {
+			f(o)
+		}
 	})
 	return a
 }
@@ -198,6 +225,7 @@ sources:
 `
 
 func TestServeToolsPlanAndExecuteEndToEnd(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	a := h.serveTools(connected, true, scalePolicy)
@@ -268,6 +296,7 @@ func TestServeToolsPlanAndExecuteEndToEnd(t *testing.T) {
 
 // TestServeToolsCarryALongParameter sends a parameter as long as a tool may declare, such as a page a tool writes, through a replica holding the session and a forwarding one, then approves and executes it: the whole value reaches the plugin, the approval covers it, and the audit log records its hash alone. One byte over the declared bound is refused before the plugin.
 func TestServeToolsCarryALongParameter(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	writePage := pluginsdk.ToolSpec{
@@ -341,7 +370,29 @@ func TestServeToolsCarryALongParameter(t *testing.T) {
 	assert.Equal(t, executes, gotExecutes, "a value over the declared bound never reaches the plugin")
 }
 
+func TestARunnerThatAllowsNoToolsIsToldFromOneThatIsNotThere(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	for name, a := range map[string]*toolServer{
+		"without --allow-tools":  h.serveToolsWith(hub, false, scalePolicy, testToolManifest()),
+		"with a policy for none": h.serveToolsWith(hub, true, "", testToolManifest()),
+		"with no queries either": h.serveToolsWith(hub, true, "", testToolManifest(), func(o *ServeOptions) { o.Sources[0].Queries = new(bool) }),
+	} {
+		_, connected, err := hub.ServedTools(h.ctx, a.source)
+		require.ErrorIs(t, err, ErrNoToolsAllowed, name)
+		require.NotErrorIs(t, err, ErrNotConnected, name)
+		assert.False(t, connected, name)
+		a.stop()
+		<-a.stopped
+		require.Eventually(t, func() bool {
+			_, _, err := hub.ServedTools(h.ctx, a.source)
+			return errors.Is(err, ErrNotConnected)
+		}, 5*time.Second, 20*time.Millisecond, name)
+	}
+}
+
 func TestServeToolsRefusals(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 
@@ -475,6 +526,7 @@ func TestServeToolsRefusals(t *testing.T) {
 
 // An execute whose intent cannot be written is never run: no audit, no tool.
 func TestServeToolsFailClosedWhenTheAuditLogFails(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)
@@ -496,6 +548,7 @@ func TestServeToolsFailClosedWhenTheAuditLogFails(t *testing.T) {
 }
 
 func TestServeToolsRefusesToStartMisconfigured(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	start := func(t *testing.T, policy string, withAudit bool) error {
@@ -526,6 +579,7 @@ func TestServeToolsRefusesToStartMisconfigured(t *testing.T) {
 
 // Forwarded tools take the same signed forwards as queries: a replica certificate alone cannot have a replica act.
 func TestReplicaRefusesToolForwardsThatAreUnsignedOrReplayed(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	connected, other := h.startHub(), h.startHub()
 	a := h.serveTools(connected, true, scalePolicy)
@@ -577,6 +631,7 @@ func TestReplicaRefusesToolForwardsThatAreUnsignedOrReplayed(t *testing.T) {
 
 // A receipt that does not cover the output that arrived is reported, and the output is not passed off as verified.
 func TestServeToolReceiptMustCoverTheOutput(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t)
 	hub := h.startHub()
 	a := h.serveTools(hub, true, scalePolicy)
@@ -596,4 +651,26 @@ func TestServeToolReceiptMustCoverTheOutput(t *testing.T) {
 
 	resp.Receipt = nil
 	assert.Equal(t, dataquery.ReceiptMissing, hub.verifyToolReceipt(h.ctx, resp, exp).Status)
+}
+
+func TestAToolSwitchedOffIsNotSent(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	hub := h.startHub()
+	a := h.serveTools(hub, true, scalePolicy)
+	var asked []string
+	hub.cfg.MayRunTool = func(_ context.Context, source, tool string) error {
+		asked = append(asked, source+"/"+tool)
+		return errors.New("switched off")
+	}
+	call := a.call("scale", map[string]any{"namespace": "payments", "replicas": 5})
+	_, _, err := hub.PlanTool(h.ctx, call)
+	require.ErrorContains(t, err, "switched off")
+	call.Request.Precondition = "generation 1"
+	call.Approval = approve(t, hub, call, 5*time.Minute, alice)
+	_, _, err = hub.ExecuteTool(h.ctx, call)
+	require.ErrorContains(t, err, "switched off")
+	assert.Equal(t, []string{a.source + "/scale", a.source + "/scale"}, asked)
+	plans, executes := a.runner.calls()
+	assert.Zero(t, plans+executes)
 }

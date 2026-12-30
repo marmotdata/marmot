@@ -174,6 +174,9 @@ func (e *engine) scopedTable(ctx context.Context, docID, tableID string) (*toolT
 	if !e.config.Tools.writable(docID) {
 		return nil, fmt.Errorf("doc %s is %w: allow it in tools.docs", docID, ErrOutOfScope)
 	}
+	if err := visible(ctx, e.c, e.config, docID, fmt.Errorf("table %s of doc %s is %w for this token", tableID, docID, ErrNotFound)); err != nil {
+		return nil, err
+	}
 	t, err := readTable(ctx, e.c, docID, tableID)
 	if err != nil {
 		if statusOf(err) == http.StatusNotFound {

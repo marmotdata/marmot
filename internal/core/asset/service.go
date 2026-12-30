@@ -2,6 +2,7 @@ package asset
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,6 +15,9 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/marmotdata/marmot/internal/taglist"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -57,12 +61,15 @@ type Asset struct {
 	// PreviousMRNs carries the MRNs a plugin gave this asset before; input only, like Terms.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.
-	AttachOnly    bool      `json:"attach_only,omitempty"`
-	HasRunHistory bool      `json:"has_run_history"`
-	CreatedAt     time.Time `json:"created_at,omitempty"`
-	UpdatedAt     time.Time `json:"updated_at,omitempty"`
-	LastSyncAt    time.Time `json:"last_sync_at,omitempty"`
-	CreatedBy     string    `json:"created_by,omitempty"`
+	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt carry what a discovered asset is reached by and what it names. They are read only on what a pipeline's run found.
+	AnswersTo     []pluginsdk.Identifier `json:"answers_to,omitempty" swaggerignore:"true"`
+	PointsAt      []pluginsdk.Pointer    `json:"points_at,omitempty" swaggerignore:"true"`
+	HasRunHistory bool                   `json:"has_run_history"`
+	CreatedAt     time.Time              `json:"created_at,omitempty"`
+	UpdatedAt     time.Time              `json:"updated_at,omitempty"`
+	LastSyncAt    time.Time              `json:"last_sync_at,omitempty"`
+	CreatedBy     string                 `json:"created_by,omitempty"`
 } // @name Asset
 
 type Environment struct {
@@ -90,6 +97,10 @@ type CreateInput struct {
 	// Writer and Role record who is creating the asset as its first contribution; empty means a person through Marmot.
 	Writer string `json:"-"`
 	Role   string `json:"-"`
+	// Was is the asset a run removed that this one is, which comes back with its id. GiveBack then gives it what people had added.
+	Was *Removed `json:"-"`
+	// PreviousMRNs are those the source says the asset had before, whose protection it gets too.
+	PreviousMRNs []string `json:"-"`
 }
 
 type UpdateInput struct {
@@ -109,6 +120,10 @@ type UpdateInput struct {
 	Query            *string                `json:"query,omitempty"`
 	QueryLanguage    *string                `json:"query_language,omitempty"`
 	SkipNotification bool                   `json:"-"`
+	// contributed marks an update worked out from the asset's contributions, which ChangeObserver hears of even when nobody is notified.
+	contributed bool
+	// described is the description the asset's writers gave before the change this update comes from.
+	described *string
 }
 
 type Filter struct {
@@ -134,8 +149,15 @@ type SearchFilter struct {
 	Limit        int      `json:"limit" validate:"omitempty,gte=0"`
 	Offset       int      `json:"offset" validate:"omitempty,gte=0"`
 	IncludeStubs bool     `json:"include_stubs,omitempty"`
-	OwnerType    *string  `json:"owner_type,omitempty"`
-	OwnerID      *string  `json:"owner_id,omitempty"`
+	// NotHeld leaves out the knowledge entries held back from models.
+	NotHeld bool `json:"-"`
+	// FoldPartitions leaves out the partitions of the tables found, see Fold. AskedName is the name that the query asks for.
+	FoldPartitions bool    `json:"-"`
+	AskedName      string  `json:"-"`
+	// SkipTagCounts leaves the tags out of the counts, which take a reading of their own.
+	SkipTagCounts bool `json:"-"`
+	OwnerType      *string `json:"owner_type,omitempty"`
+	OwnerID        *string `json:"owner_id,omitempty"`
 }
 
 type MetadataContext struct {
@@ -195,6 +217,7 @@ type AssetTerm struct {
 
 var (
 	ErrInvalidInput  = errors.New("invalid input")
+	ErrTermNotFound  = errors.New("glossary term not found")
 	ErrAssetNotFound = errors.New("asset not found")
 	ErrAlreadyExists = errors.New("asset already exists")
 )
@@ -211,6 +234,10 @@ type Service interface {
 	DeleteByMRN(ctx context.Context, mrn string) error
 	AddTag(ctx context.Context, id string, tag string) (*Asset, error)
 	RemoveTag(ctx context.Context, id string, tag string) (*Asset, error)
+	// TakeTagOff is RemoveTag for a person who may edit the asset. A tag Marmot put on for what somebody wrote on an earlier item then doesn't come back for that.
+	TakeTagOff(ctx context.Context, id string, tag string) (*Asset, error)
+	// ProtectedByEarlier lists those of the assets that Marmot tagged as sensitive for what people wrote on an earlier one.
+	ProtectedByEarlier(ctx context.Context, ids ...string) ([]string, error)
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
 	GetByMRNs(ctx context.Context, mrns []string) (map[string]*Asset, error)
 	GetByTypeAndName(ctx context.Context, assetType, name string) (*Asset, error)
@@ -225,6 +252,8 @@ type Service interface {
 	AddTerms(ctx context.Context, assetID string, termIDs []string, source string, createdBy string) error
 	RemoveTerm(ctx context.Context, assetID string, termID string) error
 	GetTerms(ctx context.Context, assetID string) ([]AssetTerm, error)
+	// GetTermsOf reads the terms of several assets at once, by asset.
+	GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error)
 	GetAssetsByTerm(ctx context.Context, termID string, limit, offset int) ([]*Asset, int, error)
 	// GetAssetsByTermLink pages through a term's assets linked one way: "" for all, "manual" or "rule:<id>".
 	GetAssetsByTermLink(ctx context.Context, termID, link string, limit, offset int) ([]*Asset, int, error)
@@ -242,9 +271,23 @@ type Service interface {
 	Merge(ctx context.Context, loserID, winnerID string) (*Asset, error)
 	Aliases(ctx context.Context, assetID string) ([]string, error)
 	Contributions(ctx context.Context, assetID string) ([]Contribution, error)
+	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
+	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
+	TakeLinksOff(ctx context.Context, assetID string, urls ...string) error
+	PutLinksBack(ctx context.Context, assetID string, urls []string) error
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
-	Withdraw(ctx context.Context, assetID, writer string) (bool, error)
+	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
+	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
+	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WithdrawPipeline(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WithdrawByRun(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	Removed(ctx context.Context, mrns []string) ([]Removed, error)
+	PutAway(ctx context.Context, mrns []string, writers ...string) ([]Removed, error)
+	GiveBack(ctx context.Context, ids []string, writers ...string)
+	GiveTo(ctx context.Context, from, to string) error
+	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
+	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
 	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)
@@ -257,6 +300,16 @@ type Service interface {
 	AddMembershipObserver(observer MembershipObserver)
 	// SetNotificationObserver registers an observer for asset update notifications.
 	SetNotificationObserver(observer NotificationObserver)
+	// AddChangeObserver registers one more that hears of every change once it is saved. Call it before anything can change an asset.
+	AddChangeObserver(observer ChangeObserver)
+	// SetSearchObserver registers what keeps an external search index in step with the assets.
+	SetSearchObserver(observer SearchObserver)
+}
+
+// SearchObserver hears of every saved change that a search could find, also of the quiet ones that ChangeObserver leaves out, such as a pipeline's new metadata.
+type SearchObserver interface {
+	OnEntityChanged(ctx context.Context, entityType, entityID string)
+	OnEntityDeleted(ctx context.Context, entityType, entityID string)
 }
 
 // MembershipObserver is notified when assets are created or deleted.
@@ -270,6 +323,40 @@ type MembershipObserver interface {
 type NotificationObserver interface {
 	OnAssetUpdated(ctx context.Context, asset *Asset, changeType string, changedFields []string)
 	OnAssetDeleted(ctx context.Context, asset *Asset)
+}
+
+// ChangeObserver hears of every change to the catalog's assets once it is saved, also of those nobody is notified of, such as what a pipeline or OpenLineage finds. It is called from inside the write, so it must return at once. An asset counts as created when it stops being a stub and as deleted when it becomes one, since a stub is only a mention of an asset that search does not show.
+type ChangeObserver interface {
+	AssetCreated(ctx context.Context, asset *Asset)
+	AssetUpdated(ctx context.Context, asset *Asset, changedFields []string)
+	AssetDeleted(ctx context.Context, asset *Asset)
+}
+
+// telling runs what an observer does on a change to an asset. The change is saved by then, so nothing that goes wrong there may undo or stop what made it.
+func telling(assetID string, tell func()) {
+	defer fault.Caught(fault.About{"asset_id": assetID}, "Telling of a changed asset failed")
+	tell()
+}
+
+// changeObservers tells each of its observers in turn.
+type changeObservers []ChangeObserver
+
+func (o changeObservers) AssetCreated(ctx context.Context, asset *Asset) {
+	for _, observer := range o {
+		telling(asset.ID, func() { observer.AssetCreated(ctx, asset) })
+	}
+}
+
+func (o changeObservers) AssetUpdated(ctx context.Context, asset *Asset, changedFields []string) {
+	for _, observer := range o {
+		telling(asset.ID, func() { observer.AssetUpdated(ctx, asset, changedFields) })
+	}
+}
+
+func (o changeObservers) AssetDeleted(ctx context.Context, asset *Asset) {
+	for _, observer := range o {
+		telling(asset.ID, func() { observer.AssetDeleted(ctx, asset) })
+	}
 }
 
 // summaryCache holds cached summary data with TTL
@@ -297,6 +384,8 @@ type service struct {
 	membershipObserver   MembershipObserver
 	membershipObservers  []MembershipObserver
 	notificationObserver NotificationObserver
+	changeObservers      changeObservers
+	searchObserver       SearchObserver
 	summaryCache         summaryCache
 	metadataFieldsCache  metadataFieldsCache
 }
@@ -353,6 +442,34 @@ func (s *service) AddMembershipObserver(observer MembershipObserver) {
 
 func (s *service) SetNotificationObserver(observer NotificationObserver) {
 	s.notificationObserver = observer
+}
+
+func (s *service) AddChangeObserver(observer ChangeObserver) {
+	s.changeObservers = append(s.changeObservers, observer)
+}
+
+func (s *service) SetSearchObserver(observer SearchObserver) {
+	s.searchObserver = observer
+}
+
+// searchedEntity is the kind an asset has in the search index.
+const searchedEntity = "asset"
+
+func (s *service) searchChanged(ctx context.Context, assetID string) {
+	if s.searchObserver != nil {
+		telling(assetID, func() { s.searchObserver.OnEntityChanged(ctx, searchedEntity, assetID) })
+	}
+}
+
+func (s *service) searchDeleted(ctx context.Context, assetID string) {
+	if s.searchObserver != nil {
+		telling(assetID, func() { s.searchObserver.OnEntityDeleted(ctx, searchedEntity, assetID) })
+	}
+}
+
+// isSearched reports whether a search looks at a field. Sources say when a pipeline last looked, which changes on every run.
+func isSearched(field string) bool {
+	return slices.Contains([]string{FieldName, FieldType, FieldDescription, FieldUserDescription, FieldTags, FieldSchema, FieldMetadata}, field)
 }
 
 func (s *service) GetRunHistoryHistogram(ctx context.Context, assetID string, days int) ([]HistogramBucket, error) {
@@ -502,6 +619,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		return nil, &ExistsError{Asset: existing[0]}
 	}
 	input.MRN = &canonical
+	input.Tags = taglist.Clean(input.Tags)
 	writer, role := input.Writer, input.Role
 	if writer == "" {
 		writer, role = "marmot", RoleManual
@@ -517,6 +635,14 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		input.Schema = make(map[string]string)
 	}
 
+	fields := ContributionFields{
+		Name: input.Name, Type: input.Type, Providers: input.Providers, Description: input.Description, Metadata: input.Metadata,
+		Schema: input.Schema, Tags: input.Tags, ExternalLinks: input.ExternalLinks, Query: input.Query, QueryLanguage: input.QueryLanguage,
+	}
+	description := input.Description
+	if said, _ := describes(role, fields); said != nil {
+		description = said
+	}
 	now := time.Now()
 	asset := &Asset{
 		ID:            uuid.New().String(),
@@ -524,7 +650,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		MRN:           input.MRN,
 		Type:          input.Type,
 		Providers:     input.Providers,
-		Description:   input.Description,
+		Description:   description,
 		Metadata:      input.Metadata,
 		Schema:        input.Schema,
 		Sources:       input.Sources,
@@ -538,12 +664,21 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		Query:         input.Query,
 		QueryLanguage: input.QueryLanguage,
 		IsStub:        input.IsStub,
+		PreviousMRNs:  input.PreviousMRNs,
 	}
 	if asset.Tags == nil {
 		asset.Tags = []string{}
 	}
 
-	if err := s.repo.Create(ctx, asset); err != nil {
+	if input.Was != nil {
+		var again *Asset
+		if again, err = s.createAgain(ctx, asset, *input.Was, writer, role, fields); again != nil {
+			asset = again
+		}
+	} else {
+		err = s.repo.Create(ctx, asset)
+	}
+	if err != nil {
 		if errors.Is(err, ErrConflict) {
 			if existing, getErr := s.repo.GetByMRNs(ctx, []string{canonical}); getErr == nil && len(existing) > 0 {
 				return nil, &ExistsError{Asset: existing[0]}
@@ -558,19 +693,20 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	}
 	asset.MRNParts = PartsOf(canonical)
 
-	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: asset.ID, Writer: writer, Role: role, Fields: ContributionFields{
-		Name: input.Name, Type: input.Type, Providers: input.Providers, Description: input.Description, Metadata: input.Metadata,
-		Schema: input.Schema, Tags: input.Tags, ExternalLinks: input.ExternalLinks, Query: input.Query, QueryLanguage: input.QueryLanguage,
-	}}); err != nil {
+	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: asset.ID, Writer: writer, Role: role, Fields: fields}); err != nil {
 		log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to record the creating writer's contribution")
 	}
 
 	// Notify membership observers asynchronously
 	if s.membershipObserver != nil {
-		s.membershipObserver.OnAssetCreated(ctx, asset)
+		telling(asset.ID, func() { s.membershipObserver.OnAssetCreated(ctx, asset) })
 	}
 	for _, observer := range s.membershipObservers {
-		observer.OnAssetCreated(ctx, asset)
+		telling(asset.ID, func() { observer.OnAssetCreated(ctx, asset) })
+	}
+	if !asset.IsStub {
+		s.changeObservers.AssetCreated(ctx, asset)
+		s.searchChanged(ctx, asset.ID)
 	}
 
 	return asset, nil
@@ -646,31 +782,63 @@ func (s *service) Summary(ctx context.Context) (*AssetSummary, error) {
 }
 
 func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*Asset, error) {
-	if err := s.validator.Struct(input); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
-	}
+	return s.updateHeld(ctx, id, func(Repository, *Asset) (UpdateInput, error) { return input, nil })
+}
 
-	asset, err := s.repo.Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, ErrAssetNotFound
+// updateHeld updates an asset with what input makes of it, while nobody else can change it, and tells who listens once it is stored.
+func (s *service) updateHeld(ctx context.Context, id string, input func(Repository, *Asset) (UpdateInput, error)) (*Asset, error) {
+	var updated *Asset
+	tell := func() {}
+	err := s.repo.Hold(ctx, id, func(repo Repository) error {
+		asset, err := repo.Get(ctx, id)
+		if err != nil {
+			return fmt.Errorf("getting asset: %w", err)
 		}
-		return nil, fmt.Errorf("getting asset: %w", err)
+		in, err := input(repo, asset)
+		if err != nil {
+			return err
+		}
+		updated, tell, err = s.update(ctx, repo, asset, in)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrAssetNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	tell()
+	return updated, nil
+}
 
-	// Detect which fields are being changed before updating
+// update stores an update of an asset that is held, and returns what tells who listens about it.
+func (s *service) update(ctx context.Context, repo Repository, asset *Asset, input UpdateInput) (*Asset, func(), error) {
+	if err := s.validator.Struct(input); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	input.Tags = taglist.Clean(input.Tags)
+
 	oldAsset := *asset
+	fillerGone, copyGone := droppedDescription(asset, &input)
+	// Detect which fields are being changed before updating
 	changedFields := detectChangedFields(&oldAsset, &input)
 
-	updated := false
+	updated := fillerGone || copyGone
 	schemaUpdated := false
 
 	if input.Name != nil {
 		asset.Name = input.Name
 		updated = true
 	}
+	if input.contributed && isNowOfType(asset, input.Type) {
+		asset.Type = input.Type
+		updated = true
+	}
 	if input.Description != nil {
 		asset.Description = input.Description
+		if *input.Description == "" {
+			asset.Description = nil
+		}
 		updated = true
 	}
 	if input.UserDescription != nil {
@@ -726,24 +894,93 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	}
 
 	if !updated {
-		return asset, nil
+		return asset, func() {}, nil
 	}
 
-	asset.UpdatedAt = time.Now()
-
-	if err := s.repo.Update(ctx, asset); err != nil {
-		return nil, fmt.Errorf("failed to update asset: %w", err)
+	// The day a test last passed is stored, but an asset that only gets a new one hasn't changed.
+	if !input.contributed || len(changedFields) > 0 || oldAsset.IsStub != asset.IsStub || !onlyNewDays(oldAsset.Metadata, input.Metadata) {
+		asset.UpdatedAt = time.Now()
 	}
 
-	if s.notificationObserver != nil && !input.SkipNotification && len(changedFields) > 0 {
-		changeType := "asset_change"
-		if schemaUpdated {
-			changeType = "schema_change"
+	write := repo.Update
+	switch {
+	case input.UserDescription == nil && !copyGone:
+		write = func(ctx context.Context, asset *Asset) error {
+			return repo.UpdateKeepingWords(ctx, asset, input.Query != nil || input.QueryLanguage != nil)
 		}
-		s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields)
+	case input.onlyWords():
+		write = repo.UpdateWords
+	}
+	if err := write(ctx, asset); err != nil {
+		return nil, nil, fmt.Errorf("failed to update asset: %w", err)
 	}
 
-	return asset, nil
+	return asset, func() {
+		if s.notificationObserver != nil && !input.SkipNotification && len(changedFields) > 0 {
+			changeType := "asset_change"
+			if schemaUpdated {
+				changeType = "schema_change"
+			}
+			telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
+		}
+		s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
+		if fillerGone || copyGone || oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
+			s.searchChanged(ctx, asset.ID)
+		}
+	}, nil
+}
+
+// droppedDescription takes the description off an asset when none of its writers gives one any more: the one they gave until now, or a sentence a plugin made up. Of such a sentence nobody is told, as nothing about the asset changed, which fillerGone says. copyGone says that a copy of one that an old release put in the place of people's words goes. Other words there stay also when they are the same as the source's, as a person may have typed them.
+func droppedDescription(a *Asset, input *UpdateInput) (fillerGone, copyGone bool) {
+	if !input.contributed {
+		return false, false
+	}
+	if copyGone = HoldsCopy(a); copyGone {
+		a.UserDescription = nil
+	}
+	switch shown := a.Description; {
+	case input.Description != nil || shown == nil || *shown == "":
+	case ShowsMadeUp(a):
+		a.Description, fillerGone = nil, true
+	case input.described != nil && *input.described == *shown:
+		input.Description = new("")
+	}
+	return fillerGone, copyGone
+}
+
+// onlyWords reports whether an update sets the description people wrote and nothing else.
+func (in UpdateInput) onlyWords() bool {
+	words := in.UserDescription != nil
+	in.UserDescription, in.SkipNotification, in.contributed = nil, false, false
+	return words && reflect.ValueOf(in).IsZero()
+}
+
+// observeUpdate tells the change observer what an update came to.
+func (s *service) observeUpdate(ctx context.Context, was, now *Asset, input *UpdateInput, changedFields []string) {
+	switch {
+	case was.IsStub && !now.IsStub:
+		s.changeObservers.AssetCreated(ctx, now)
+	case !was.IsStub && now.IsStub:
+		s.changeObservers.AssetDeleted(ctx, was)
+	case now.IsStub:
+	case !input.SkipNotification:
+		if len(changedFields) > 0 {
+			s.changeObservers.AssetUpdated(ctx, now, changedFields)
+		}
+	case input.contributed:
+		// A source reports new values, such as a row count, each time it looks, so metadata alone is no edit. Any other quiet update is part of a write that is observed already.
+		if fields := slices.DeleteFunc(slices.Clone(changedFields), func(f string) bool { return f == FieldMetadata }); len(fields) > 0 {
+			s.changeObservers.AssetUpdated(ctx, now, fields)
+		}
+	}
+}
+
+// sameTags reports whether two lists hold the same tags. Their order says nothing: merging contributions puts the latest writer's first.
+func sameTags(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 func UpdateSources(existing, new []AssetSource) []AssetSource {
@@ -784,6 +1021,24 @@ func UpdateSources(existing, new []AssetSource) []AssetSource {
 	return result
 }
 
+// sameSchema reports whether two schemas are the same to those told of a change. A plugin that lists allowed values for the first time changed the table no more than an update of Marmot did, or every table would be told of at once.
+func sameSchema(old, now map[string]string) bool {
+	const allowed = "allowed_values"
+	return maps.EqualFunc(old, now, func(a, b string) bool {
+		if a == b || strings.Contains(a, allowed) || !strings.Contains(b, allowed) {
+			return a == b
+		}
+		var was, is []map[string]any
+		if json.Unmarshal([]byte(a), &was) != nil || json.Unmarshal([]byte(b), &is) != nil {
+			return false
+		}
+		for _, column := range is {
+			delete(column, allowed)
+		}
+		return reflect.DeepEqual(was, is)
+	})
+}
+
 // detectChangedFields compares old and new asset states to determine which fields changed.
 func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	var changedFields []string
@@ -791,6 +1046,9 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	// Simple pointer string fields
 	if input.Name != nil && (old.Name == nil || *old.Name != *input.Name) {
 		changedFields = append(changedFields, FieldName)
+	}
+	if input.contributed && isNowOfType(old, input.Type) {
+		changedFields = append(changedFields, FieldType)
 	}
 	if input.Description != nil && (old.Description == nil || *old.Description != *input.Description) {
 		changedFields = append(changedFields, FieldDescription)
@@ -806,17 +1064,17 @@ func detectChangedFields(old *Asset, input *UpdateInput) []string {
 	}
 
 	// Complex fields using standard library comparisons
-	if input.Tags != nil && !slices.Equal(old.Tags, input.Tags) {
+	if input.Tags != nil && !sameTags(old.Tags, input.Tags) {
 		changedFields = append(changedFields, FieldTags)
 	}
-	if input.Schema != nil && !maps.Equal(old.Schema, input.Schema) {
+	if input.Schema != nil && !sameSchema(old.Schema, input.Schema) {
 		changedFields = append(changedFields, FieldSchema)
 	}
 	if input.ExternalLinks != nil && !slices.Equal(old.ExternalLinks, input.ExternalLinks) {
 		changedFields = append(changedFields, FieldExternalLinks)
 	}
 	// Fields with non-comparable types (contain maps/interfaces) require reflect.DeepEqual
-	if input.Metadata != nil && !reflect.DeepEqual(old.Metadata, input.Metadata) {
+	if input.Metadata != nil && !reflect.DeepEqual(old.Metadata, input.Metadata) && !(input.contributed && onlyNewDays(old.Metadata, input.Metadata)) {
 		changedFields = append(changedFields, FieldMetadata)
 	}
 	if input.Sources != nil && !reflect.DeepEqual(old.Sources, UpdateSources(old.Sources, input.Sources)) {
@@ -848,20 +1106,10 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	}
 
 	if s.notificationObserver != nil {
-		s.notificationObserver.OnAssetDeleted(ctx, asset)
+		telling(asset.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, asset) })
 	}
 
-	// Notify membership observers before deletion
-	if s.membershipObserver != nil {
-		if err := s.membershipObserver.OnAssetDeleted(ctx, id); err != nil {
-			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
-		}
-	}
-	for _, observer := range s.membershipObservers {
-		if err := observer.OnAssetDeleted(ctx, id); err != nil {
-			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
-		}
-	}
+	s.dropMemberships(ctx, id)
 
 	if err := s.repo.Delete(ctx, id); err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -869,16 +1117,35 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
 	}
+	s.deleted(ctx, asset, false)
 
-	log.Info().
-		Str("asset_id", id).
-		Msg("Asset deleted")
+	return nil
+}
 
+// dropMemberships tells who keeps what an asset belongs to, such as data products, that it goes.
+func (s *service) dropMemberships(ctx context.Context, id string) {
+	if s.membershipObserver != nil {
+		if err := fault.Try(fault.About{"asset_id": id}, "Telling of a deleted asset failed", func() error { return s.membershipObserver.OnAssetDeleted(ctx, id) }); err != nil {
+			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
+		}
+	}
+	for _, observer := range s.membershipObservers {
+		if err := fault.Try(fault.About{"asset_id": id}, "Telling of a deleted asset failed", func() error { return observer.OnAssetDeleted(ctx, id) }); err != nil {
+			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
+		}
+	}
+}
+
+// deleted tells the change observers, unless it went quietly, and the search index of an asset that is gone.
+func (s *service) deleted(ctx context.Context, a *Asset, quietly bool) {
+	if !a.IsStub && !quietly {
+		s.changeObservers.AssetDeleted(ctx, a)
+	}
+	s.searchDeleted(ctx, a.ID)
+	log.Info().Str("asset_id", a.ID).Msg("Asset deleted")
 	if s.metrics != nil {
 		s.metrics.Count("asset.deleted", 1)
 	}
-
-	return nil
 }
 
 func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
@@ -894,19 +1161,10 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 	}
 
 	if s.notificationObserver != nil {
-		s.notificationObserver.OnAssetDeleted(ctx, asset)
+		telling(asset.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, asset) })
 	}
 
-	if s.membershipObserver != nil {
-		if err := s.membershipObserver.OnAssetDeleted(ctx, asset.ID); err != nil {
-			log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to notify membership observer of deletion")
-		}
-	}
-	for _, observer := range s.membershipObservers {
-		if err := observer.OnAssetDeleted(ctx, asset.ID); err != nil {
-			log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to notify membership observer of deletion")
-		}
-	}
+	s.dropMemberships(ctx, asset.ID)
 
 	if err := s.repo.DeleteByMRN(ctx, mrn); err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -914,6 +1172,10 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 		}
 		return fmt.Errorf("failed to delete asset by MRN: %w", err)
 	}
+	if !asset.IsStub {
+		s.changeObservers.AssetDeleted(ctx, asset)
+	}
+	s.searchDeleted(ctx, asset.ID)
 
 	log.Info().
 		Str("asset_mrn", mrn).
@@ -926,9 +1188,6 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 	return nil
 }
 
-// uiWriter is the contribution people make through Marmot itself, such as tags added on the asset page.
-const uiWriter = "ui"
-
 func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, id)
 	if err != nil {
@@ -937,22 +1196,14 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		}
 		return nil, fmt.Errorf("getting asset: %w", err)
 	}
-	if slices.Contains(asset.Tags, tag) {
+	if tag == "" || slices.Contains(asset.Tags, tag) {
 		return asset, nil
 	}
 
-	contribs, err := s.repo.ListContributions(ctx, id)
-	if err != nil {
+	updated, err := s.recomputeAfter(ctx, id, true, func(repo Repository) (*string, error) { return nil, repo.ContributeTag(ctx, id, tag) })
+	if errors.Is(err, ErrAssetNotFound) {
 		return nil, err
 	}
-	var fields ContributionFields
-	for _, c := range contribs {
-		if c.Writer == uiWriter {
-			fields = c.Fields
-		}
-	}
-	fields.Tags = append(fields.Tags, tag)
-	updated, err := s.Contribute(ctx, id, uiWriter, RoleManual, fields, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
 	}
@@ -964,8 +1215,16 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 	return updated, nil
 }
 
-// RemoveTag takes a tag off an asset by withdrawing it from every writer's contribution. A source that keeps sending the tag puts it back on its next run, as it always has.
+// RemoveTag takes a tag off an asset by withdrawing it from every writer's contribution. It stays off for as long as the same sources keep sending it, unless a person adds it again.
 func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*Asset, error) {
+	return s.removeTag(ctx, assetId, tag, false)
+}
+
+func (s *service) TakeTagOff(ctx context.Context, assetID string, tag string) (*Asset, error) {
+	return s.removeTag(ctx, assetID, tag, true)
+}
+
+func (s *service) removeTag(ctx context.Context, assetId, tag string, meant bool) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, assetId)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -977,20 +1236,14 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 		return asset, nil
 	}
 
-	contribs, err := s.repo.ListContributions(ctx, assetId)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range contribs {
-		if !slices.Contains(c.Fields.Tags, tag) {
-			continue
+	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) (*string, error) {
+		if tag == protectedTag && meant {
+			if err := repo.Unprotect(ctx, assetId); err != nil {
+				return nil, err
+			}
 		}
-		c.Fields.Tags = slices.DeleteFunc(slices.Clone(c.Fields.Tags), func(t string) bool { return t == tag })
-		if err := s.repo.UpsertContribution(ctx, c); err != nil {
-			return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
-		}
-	}
-	updated, err := s.recompute(ctx, assetId, true)
+		return nil, repo.WithdrawTag(ctx, assetId, tag)
+	}, tag)
 	if err != nil {
 		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}
@@ -1011,7 +1264,9 @@ func (s *service) AddTerms(ctx context.Context, assetID string, termIDs []string
 		return fmt.Errorf("verifying asset exists: %w", err)
 	}
 
-	if err := s.repo.AddTerms(ctx, assetID, termIDs, source, createdBy); err != nil {
+	if err := s.repo.AddTerms(ctx, assetID, termIDs, source, createdBy); errors.Is(err, ErrNotFound) {
+		return ErrAssetNotFound
+	} else if err != nil {
 		return fmt.Errorf("adding terms to asset: %w", err)
 	}
 
@@ -1053,6 +1308,14 @@ func (s *service) GetTerms(ctx context.Context, assetID string) ([]AssetTerm, er
 		return nil, fmt.Errorf("getting asset terms: %w", err)
 	}
 
+	return terms, nil
+}
+
+func (s *service) GetTermsOf(ctx context.Context, assetIDs []string) (map[string][]AssetTerm, error) {
+	terms, err := s.repo.GetTermsOf(ctx, assetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("getting the terms of assets: %w", err)
+	}
 	return terms, nil
 }
 

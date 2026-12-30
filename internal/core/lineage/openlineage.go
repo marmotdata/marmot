@@ -124,6 +124,8 @@ type RunHistoryEntry struct {
 	Inputs       []Dataset              `json:"inputs,omitempty"`
 	Outputs      []Dataset              `json:"outputs,omitempty"`
 	CreatedAt    time.Time              `json:"created_at"`
+	// SentBy is the writer of assets that sent it, by the key its contributions have.
+	SentBy string `json:"-"`
 }
 
 // ProcessOpenLineageEvent files one OpenLineage event: the job and the datasets it read and wrote become assets, linked by lineage, and a run event is recorded in the job's run history. A JobEvent files the job and its lineage with no run, and a DatasetEvent files only the dataset.
@@ -260,12 +262,16 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 	s.adoptLegacy(ctx, id.Legacy, target)
 
 	fields := jobFields(event, id)
-	source := asset.AssetSource{Name: "OpenLineage", LastSyncAt: event.EventTime, Properties: runSourceProperties(event), Priority: 1}
+	source := asset.AssetSource{Name: "OpenLineage", LastSyncAt: receivedTime(event.EventTime, time.Now().UTC()), Properties: runSourceProperties(event), Priority: 1}
 	existing, err := s.findAsset(ctx, target)
 	if err != nil {
 		return filedJob{}, err
 	}
 	if existing == nil {
+		was, err := s.removed(ctx, target)
+		if err != nil {
+			return filedJob{}, err
+		}
 		created, err := s.assetSvc.Create(ctx, asset.CreateInput{
 			Name:          fields.Name,
 			MRN:           &target,
@@ -278,12 +284,14 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 			QueryLanguage: fields.QueryLanguage,
 			CreatedBy:     createdBy,
 			Writer:        openLineageWriter,
+			Was:           was,
 			Role:          asset.RoleNative,
 			Sources:       []asset.AssetSource{source},
 		})
 		var exists *asset.ExistsError
 		switch {
 		case err == nil:
+			s.assetSvc.GiveBack(ctx, []string{created.ID}, openLineageWriter)
 			return filedJob{jobIdentity: id, assetID: created.ID, mrn: *created.MRN}, nil
 		case errors.As(err, &exists) && exists.Asset != nil:
 			existing = exists.Asset
@@ -293,6 +301,29 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 	}
 	s.contribute(ctx, existing, asset.RoleNative, fields, source)
 	return filedJob{jobIdentity: id, assetID: existing.ID, mrn: *existing.MRN}, nil
+}
+
+// removed is the asset a run removed that had this MRN, which an event that mentions it brings back. One that people had written on comes back only with the marks they made, unless events had described it before.
+func (s *service) removed(ctx context.Context, mrn string) (*asset.Removed, error) {
+	away, err := s.assetSvc.PutAway(ctx, []string{mrn}, openLineageWriter)
+	if err != nil {
+		return nil, fmt.Errorf("looking for what people wrote on a removed asset: %w", err)
+	}
+	for _, r := range away {
+		if r.MRN == mrn {
+			return &r, nil
+		}
+	}
+	found, err := s.assetSvc.Removed(ctx, []string{mrn})
+	if err != nil {
+		log.Warn().Err(err).Str("asset_mrn", mrn).Msg("Could not look for an asset that was removed lately, so it is created anew")
+	}
+	for _, r := range found {
+		if r.MRN == mrn {
+			return &r, nil
+		}
+	}
+	return nil, nil
 }
 
 // upsertDataset files a dataset an event mentions as a stub the first time, so lineage is complete without filling the catalog with undocumented assets, and adds what the event says to it after that. A dataset the system's own plugin already catalogued is that asset, and what OpenLineage says ranks below what the plugin says.
@@ -312,6 +343,10 @@ func (s *service) upsertDataset(ctx context.Context, ds *Dataset, producer, crea
 		return "", err
 	}
 	if existing == nil {
+		was, err := s.removed(ctx, target)
+		if err != nil {
+			return "", err
+		}
 		created, err := s.assetSvc.Create(ctx, asset.CreateInput{
 			Name:          fields.Name,
 			MRN:           &target,
@@ -326,12 +361,14 @@ func (s *service) upsertDataset(ctx context.Context, ds *Dataset, producer, crea
 			CreatedBy:     createdBy,
 			IsStub:        true,
 			Writer:        openLineageWriter,
+			Was:           was,
 			Role:          asset.RoleReference,
 			Sources:       []asset.AssetSource{source},
 		})
 		var exists *asset.ExistsError
 		switch {
 		case err == nil:
+			s.assetSvc.GiveBack(ctx, []string{created.ID}, openLineageWriter)
 			s.addAliases(ctx, created.ID, aliases)
 			return *created.MRN, nil
 		case errors.As(err, &exists) && exists.Asset != nil:
@@ -587,6 +624,7 @@ func (s *service) storeRunHistory(ctx context.Context, event *RunEvent, jobAsset
 		Inputs:       event.Inputs,
 		Outputs:      event.Outputs,
 		CreatedAt:    time.Now(),
+		SentBy:       openLineageWriter,
 	}
 	if entry.Inputs == nil {
 		entry.Inputs = []Dataset{}
@@ -600,7 +638,7 @@ func (s *service) storeRunHistory(ctx context.Context, event *RunEvent, jobAsset
 // runSourceProperties is what the job's OpenLineage source records about the latest run.
 func runSourceProperties(event *RunEvent) map[string]interface{} {
 	return map[string]interface{}{
-		"event_time": event.EventTime.Format(time.RFC3339),
+		"event_time": receivedTime(event.EventTime, time.Now().UTC()).Format(time.RFC3339),
 		"run_id":     event.Run.RunID,
 		"job_name":   event.Job.Name,
 		"namespace":  event.Job.Namespace,

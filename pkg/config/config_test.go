@@ -2,6 +2,9 @@ package config
 
 import (
 	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -379,5 +382,142 @@ func TestLoad_PluginsPreinstallFromEnv(t *testing.T) {
 	got := config.Plugins.Preinstall
 	if len(got) != 2 || got[0] != "postgresql" || got[1] != "kafka" {
 		t.Fatalf("unexpected preinstall from env: %v", got)
+	}
+}
+
+func TestBuildDirectDSN(t *testing.T) {
+	cfg := &Config{}
+	cfg.Database.Host = "pooler"
+	cfg.Database.Port = 6432
+	cfg.Database.Name = "marmot"
+	if got, want := cfg.BuildDirectDSN(), cfg.BuildDSN(); got != want {
+		t.Fatalf("without a direct host BuildDirectDSN() = %q, want %q", got, want)
+	}
+	cfg.Database.DirectHost = "db"
+	cfg.Database.DirectPort = 5432
+	parsed, err := pgx.ParseConfig(cfg.BuildDirectDSN())
+	if err != nil {
+		t.Fatalf("parse dsn: %v", err)
+	}
+	if parsed.Host != "db" || parsed.Port != 5432 {
+		t.Fatalf("direct dsn reaches %s:%d", parsed.Host, parsed.Port)
+	}
+	if parsed, err = pgx.ParseConfig(cfg.BuildDSN()); err != nil || parsed.Host != "pooler" {
+		t.Fatalf("the ordinary dsn reaches %q (%v)", parsed.Host, err)
+	}
+}
+
+func TestLoadConfig_EncryptionKeyFile(t *testing.T) {
+	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY_FILE", "/var/lib/marmot/encryption.key")
+	t.Setenv("MARMOT_AUTH_TOTP_ENABLED", "true")
+	t.Setenv("MARMOT_AUTH_TOTP_REQUIRED", "true")
+	if err := loadConfig(""); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.EncryptionKeyFile != "/var/lib/marmot/encryption.key" {
+		t.Fatalf("got %q", config.Server.EncryptionKeyFile)
+	}
+
+	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY", "hunter2")
+	err := loadConfig("")
+	if err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("both settings: got %v", err)
+	}
+}
+
+func TestLoadConfig_DatabasePasswordFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "database-password")
+	t.Setenv("MARMOT_DATABASE_PASSWORD_FILE", path)
+	if err := loadConfig(""); err == nil || !strings.Contains(err.Error(), "database.password_file") {
+		t.Fatalf("a missing file: got %v", err)
+	}
+	for content, want := range map[string]string{"": "", "\n": "", "p@ss word\n": "p@ss word"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := loadConfig("")
+		if want == "" {
+			if err == nil || !strings.Contains(err.Error(), "is empty") {
+				t.Fatalf("%q: got %v", content, err)
+			}
+			continue
+		}
+		if err != nil || config.Database.Password != want {
+			t.Fatalf("%q: got %v and the wrong password", content, err)
+		}
+	}
+
+	t.Setenv("MARMOT_DATABASE_PASSWORD", "hunter2")
+	if err := loadConfig(""); err == nil || !strings.Contains(err.Error(), "both set") || strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("both settings: got %v", err)
+	}
+}
+
+func TestLoadConfig_DatabasePasswordWithoutAFile(t *testing.T) {
+	if err := loadConfig(""); err != nil || config.Database.Password != "postgres" {
+		t.Fatalf("the default: got %v and %q", err, config.Database.Password)
+	}
+	t.Setenv("MARMOT_DATABASE_PASSWORD", "from-env")
+	if err := loadConfig(""); err != nil || config.Database.Password != "from-env" {
+		t.Fatalf("the environment: got %v and %q", err, config.Database.Password)
+	}
+}
+
+func TestTheFilesOfModelsAndChatBotsAreSecret(t *testing.T) {
+	c := &Config{}
+	c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile = "/key", "/password", "/admin"
+	c.Models.APIKeyPath = "/model"
+	c.Models.Connections = []ModelConfig{{IdentityTokenPath: " /identity\n"}, {APIKeyPath: "/listed"}, {}}
+	c.Chat.BotTokenPath, c.Chat.AppTokenPath = "/bot", "/app"
+	c.Chat.Connections = []ChatBotConfig{{BotTokenPath: "/listed-bot", AppTokenPath: "/listed-app"}, {BotTokenPath: " "}}
+	want := []string{"/key", "/password", "/admin", "/model", "/identity", "/listed", "/bot", "/app", "/listed-bot", "/listed-app"}
+	got := c.SecretFiles()
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("SecretFiles() = %v, want %v", got, want)
+	}
+}
+
+// publicFiles are the settings that name a file without a secret. Every other setting that names a file has to be in SecretFiles.
+var publicFiles = []string{"ca_cert_path", "cert_path"}
+
+func TestEverySettingThatNamesASecretFileIsInSecretFiles(t *testing.T) {
+	c := &Config{}
+	var want []string
+	var fill func(v reflect.Value, at string)
+	fill = func(v reflect.Value, at string) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			v.Set(reflect.New(v.Type().Elem()))
+			fill(v.Elem(), at)
+		case reflect.Slice:
+			if v.Type().Elem().Kind() == reflect.Struct {
+				v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+				fill(v.Index(0), at+"[0]")
+			}
+		case reflect.Struct:
+			for i := range v.NumField() {
+				name, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("mapstructure"), ",")
+				field := v.Field(i)
+				if field.Kind() == reflect.String && (strings.HasSuffix(name, "_file") || strings.HasSuffix(name, "_path")) && !slices.Contains(publicFiles, name) {
+					field.SetString(at + "/" + name)
+					want = append(want, at+"/"+name)
+				} else if v.Type().Field(i).IsExported() {
+					fill(field, at+"/"+name)
+				}
+			}
+		}
+	}
+	fill(reflect.ValueOf(c).Elem(), "")
+
+	got := c.SecretFiles()
+	for _, name := range want {
+		if !slices.Contains(got, name) {
+			t.Errorf("SecretFiles leaves out %s: add it, or list it in publicFiles if it holds no secret", name)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("SecretFiles() = %v, want %v", got, want)
 	}
 }

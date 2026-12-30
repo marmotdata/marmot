@@ -99,7 +99,7 @@ var (
 func faketoolsBinary(t *testing.T) Binary {
 	t.Helper()
 	confinedToolsOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "marmot-faketools-confined")
+		dir, err := fixtureDir("marmot-faketools-confined")
 		if err != nil {
 			confinedToolsErr = err
 			return
@@ -152,7 +152,7 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	// The digest the plugin's manifest really has, read once without a pin, is accepted.
 	var digest string
 	{
-		process, err := binary.open()
+		process, err := binary.open(t.Context(), "")
 		if err == nil {
 			meta, merr := process.Source.GetMeta(context.Background())
 			process.Kill()
@@ -164,7 +164,7 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	host := register(digest)
 	specs, err := host.ToolManifest(context.Background(), meta.ID)
 	require.NoError(t, err)
-	require.Len(t, specs, 1)
+	require.Len(t, specs, 3)
 	assert.Equal(t, "Sets the counter", specs[0].Description, "the text a model reads is cleaned once the digest of what the plugin sent is checked")
 
 	allow := func([]pluginsdk.ToolSpec) error { return nil }

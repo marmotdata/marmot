@@ -1,4 +1,4 @@
-import type { Field } from './types';
+import type { Field } from './types.ts';
 import protobufjs from 'protobufjs';
 
 /**
@@ -166,7 +166,7 @@ export function processProtobufSchema(schema: unknown): Field[] {
 						if (parts) {
 							const [_, fieldType, fieldName] = parts;
 							fields.push({
-								name: fieldName,
+								name: `${messageName}.${fieldName}`,
 								type: fieldType,
 								indentLevel: 1
 							});
@@ -180,6 +180,7 @@ export function processProtobufSchema(schema: unknown): Field[] {
 			return [
 				{
 					name: 'root',
+					path: '$',
 					type: 'message'
 				}
 			];
@@ -188,6 +189,7 @@ export function processProtobufSchema(schema: unknown): Field[] {
 		return [
 			{
 				name: 'root',
+				path: '$',
 				type: 'message'
 			}
 		];

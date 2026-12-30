@@ -49,6 +49,17 @@
             }
           },
           {
+            "id": "6e2e00000000000000000009",
+            "name": "Reorganisation",
+            "desc": "Only its members see this board",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000001",
+            "url": "https://trello.com/b/E2ePri09/reorganisation",
+            "prefs": {
+              "permissionLevel": "private"
+            }
+          },
+          {
             "id": "6e2e00000000000000000002",
             "name": "Datasets",
             "desc": "",
@@ -56,7 +67,7 @@
             "idOrganization": "5e2e00000000000000000001",
             "url": "https://trello.com/b/E2eDat02/datasets",
             "prefs": {
-              "permissionLevel": "private",
+              "permissionLevel": "org",
               "hideVotes": false,
               "voting": "disabled",
               "comments": "members",

@@ -48,12 +48,19 @@ class TestLineageResponse(unittest.TestCase):
                         id = '',
                         job_mrn = '',
                         last_seen_at = '',
+                        linked_partition_mrns = [
+                            ''
+                            ],
+                        linked_partitions = 56,
                         observation_count = 56,
                         origin = '',
+                        partition = '',
+                        partition_links = 56,
                         source = '',
                         target = '',
                         type = '', )
                     ],
+                more_links = 56,
                 nodes = [
                     marmot.generated.models.lineage_node.LineageNode(
                         asset = marmot.generated.models.asset.Asset(
@@ -112,6 +119,8 @@ class TestLineageResponse(unittest.TestCase):
                         depth = 56,
                         id = '',
                         last_run_status = '',
+                        lowest_partitions = 56,
+                        partitions = 56,
                         type = '', )
                     ]
             )

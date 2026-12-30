@@ -4,7 +4,9 @@ package redis
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -108,7 +110,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	defer client.Close()
 
 	// Ping to verify connection
-	if err := client.Ping(ctx).Err(); err != nil {
+	if err := s.ping(ctx, client); err != nil {
 		return nil, fmt.Errorf("connecting to Redis: %w", err)
 	}
 
@@ -161,6 +163,49 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			Zone:     s.config.Zone,
 		}},
 	}, nil
+}
+
+// firstWait is how long a server that is sent TLS may stay silent before it is asked whether it speaks plain text.
+const firstWait = 6 * time.Second
+
+// ping waits for the server to answer. One without TLS keeps silent when it is sent a handshake, which looks the same as a slow one until it is asked in plain text.
+func (s *Source) ping(ctx context.Context, client *redis.Client) error {
+	if !s.config.TLS {
+		return client.Ping(ctx).Err()
+	}
+	first, cancel := context.WithTimeout(ctx, firstWait)
+	err := client.Ping(first).Err()
+	cancel()
+	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		return err
+	}
+	if s.speaksPlainText(ctx) {
+		return tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}
+	}
+	return client.Ping(ctx).Err()
+}
+
+// speaksPlainText reports whether the server answers a Redis command sent without TLS. The command holds nothing secret.
+func (s *Source) speaksPlainText(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port)))
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		return false
+	}
+	if _, err := conn.Write([]byte("PING\r\n")); err != nil {
+		return false
+	}
+	answer := make([]byte, 5)
+	if _, err := io.ReadFull(conn, answer); err != nil {
+		return false
+	}
+	return string(answer) == "+PONG" || string(answer) == "-NOAU" || string(answer) == "-DENI"
 }
 
 func (s *Source) createClient() (*redis.Client, error) {

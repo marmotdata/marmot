@@ -54,7 +54,7 @@ func NewGetAssetsIDOK() *GetAssetsIDOK {
 //
 // OK
 type GetAssetsIDOK struct {
-	Payload *models.Asset
+	Payload *models.AssetResponse
 }
 
 // IsSuccess returns true when this get assets ID OK response has a 2xx status code
@@ -97,13 +97,13 @@ func (o *GetAssetsIDOK) String() string {
 	return fmt.Sprintf("[GET /api/v1/assets/{id}][%d] getAssetsIDOK %s", 200, payload)
 }
 
-func (o *GetAssetsIDOK) GetPayload() *models.Asset {
+func (o *GetAssetsIDOK) GetPayload() *models.AssetResponse {
 	return o.Payload
 }
 
 func (o *GetAssetsIDOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.Asset)
+	o.Payload = new(models.AssetResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

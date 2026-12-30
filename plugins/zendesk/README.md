@@ -2,9 +2,9 @@ The Zendesk plugin catalogues a Zendesk account: each brand's help center with i
 
 ## Customer and people data
 
-Tickets are never catalogued. Of people, the plugin keeps only the display name of each article's author; it never reads email addresses, phone numbers or other user details. Macros, triggers, automations and views are catalogued by name and description, without their conditions or actions, since a macro's actions can hold the text of a reply to a customer. Macros and views an agent keeps for themselves are left out. Draft articles are left out until they are published.
+Tickets are never catalogued. Of people, the plugin keeps only the display name of each article's author; it never reads email addresses, phone numbers or other user details. Macros, triggers, automations and views are catalogued by name and description, without their conditions or actions, since a macro's actions can hold the text of a reply to a customer. Macros and views limited to one agent or some groups are left out, and so are articles limited to a user segment. Something limited later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. Draft articles are left out until they are published.
 
-Ticket content is read only by the ticket tool, and only when a runner turns on `tools.read_tickets` for tickets in the groups or brands it allows. That tool returns people by display name only and leaves out attachments and the address and location Zendesk records with each comment.
+Ticket content is read only by the ticket tool, and only when `tools.read_tickets` is on, for tickets in the groups or brands listed in `tools.groups` and `tools.brands`. That tool returns people by display name only and leaves out attachments and the address and location Zendesk records with each comment.
 
 ## Before you start
 
@@ -16,4 +16,6 @@ Help centers of brands other than the account's own are read from each brand's s
 
 ## What the tools may change
 
-Ticket tools act only on tickets whose group or brand the runner allows, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections the runner allows, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.
+Ticket tools act only on tickets whose group or brand is listed in `tools.groups` or `tools.brands`, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections listed in `tools.sections`, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.
+
+The article tools leave out what the catalog leaves out: an article limited to a user segment, in a listed section too, and a draft outside the listed sections are answered for as if they weren't there. A help center that only agents can open stays closed to the article tools.

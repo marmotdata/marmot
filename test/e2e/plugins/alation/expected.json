@@ -9,7 +9,8 @@
     "discover.go buildRelational: database asset named ANALYTICS with datasource_id, datasource and technology only (the data source has no dbname, so no description); schema named RAW, description from description stripped of HTML, title Raw zone, owners [Data Platform]; tables named by name, description from description stripped of HTML, title only when it differs from the name (DAILY_REVENUE has none), table_type, trust_flags and tags (ENDORSEMENT -> endorsed, DEPRECATION -> deprecated); curate: Notes kept as plain text, Domain kept as a list, API Token dropped by its name, Load settings dropped because its value holds a URL password, INDUSTRY not applied, Glossary terms is an object set (a term link, not metadata); owners [Dana Steward]",
     "discover.go columns: ordered by position: ID (nullable false, primary key), CUSTOMER_ID (nullable false, foreign key, description from column_comment), AMOUNT (nullable true, description stripped of HTML); TOTAL on DAILY_REVENUE",
     "discover.go buildRelational CONTAINS: database -> schema, schema -> each table, all sent in the same run",
-    "discover.go buildDocuments: document 900 as Document [900] under Alation in the pipeline zone, name its title, description its first paragraph, metadata id, otype, document_hub_id, folder (Finance from folder 80), owners [Dana Steward]; its body becomes documentation (DocumentationAdded 1)",
+    "discover.go buildDocuments: document 900 as Document [900] under Alation in the pipeline zone, name its title, description null, as its text is closed, metadata id, otype, document_hub_id, folder (Finance from folder 80), owners [Dana Steward]; its body becomes documentation (DocumentationAdded 1)",
+    "texts.go sayWhoMaySee: include_limited is off and Alation does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: document 900",
     "lineage.go buildLineage: path ORDERS -> api/df101 -> DAILY_REVENUE gives FEEDS ORDERS -> Process [api/df101] (the slash becomes a dash in the MRN) and PRODUCES process -> DAILY_REVENUE; the column path gives DEPENDS_ON ORDERS -> DAILY_REVENUE with AMOUNT -> TOTAL (its job, the process, is not in the expectation format); the path from the external object resolves no source, so it draws nothing; process metadata id 1, otype, external_id api/df101, group_name, description from description",
     "Glossary (asserted in the test, not here): Sales, Sales.Order under Sales related to Sales.Revenue and linked to ORDERS (the table's object set field) and DAILY_REVENUE (the term's own field), Sales.Revenue under Sales linked to the document",
     "Privacy (asserted in the test): no asset holds an email address, user ID, the flag reason, the data source password or either trap credential",
@@ -158,9 +159,10 @@
       "providers": [
         "Alation"
       ],
-      "description": "How we count revenue.",
+      "description": null,
       "tags": [],
       "metadata": {
+        "text_closed_reason": "Alation does not say who may see it. Use an account that sees only what everyone may and turn on include_limited.",
         "alation": {
           "id": 900,
           "otype": "document",

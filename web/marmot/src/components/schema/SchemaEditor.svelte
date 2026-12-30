@@ -1,26 +1,54 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { formatDate, formatNumber } from '#lib/utils/format.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import type { Asset, FieldAnnotation } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyAnnotations, parseSchema } from './schemaColumns';
+	import {
+		applyAnnotations,
+		fieldPath,
+		parseSchema,
+		pathOfRow,
+		WHOLE_SCHEMA
+	} from './schemaColumns';
 	import FieldTermsDrawer from './FieldTermsDrawer.svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@marmotdata/elements/toast.js';
-	import '@marmotdata/elements/schema-table.js';
+	import { knowledgeAbout, type KnowledgeAboutItem } from '#lib/knowledge/api.ts';
+	import {
+		inRow,
+		isPlaced,
+		isShown,
+		knownColumns,
+		NOTHING,
+		withKey,
+		withPersonal,
+		plainPath
+	} from './columnFacts.ts';
+	import ColumnFactsPanel from './ColumnFactsPanel.svelte';
+	import ColumnRowFacts from './ColumnRowFacts.svelte';
+	import './schemaOutline.ts';
 	import '@marmotdata/elements/code-sample.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import type { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import type {
 		MmFieldChangeDetail,
+		MmSelectFieldDetail,
 		MmTermDetail,
 		MmUnlinkTermDetail
 	} from '@marmotdata/elements/classes/schema-table.js';
 
 	// The Schema tab: the outline (with its own JSON and YAML views) for the selected schema, and adding, editing or removing a schema in place.
-	let { asset }: { asset: Asset } = $props();
+	let {
+		asset,
+		pointsTo = []
+	}: {
+		asset: Asset;
+		/** The tables that this one's keys lead to, and those whose keys lead to it. */
+		pointsTo?: Asset[];
+	} = $props();
 
 	let canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
 
@@ -35,7 +63,7 @@
 	let deleteDialog = $state<MmConfirmDialog>();
 
 	// The field whose glossary terms are open in the picker. The outline's field panel is where everything else about a field is changed.
-	let termsField = $state<{ schema: string; path: string } | null>(null);
+	let termsField = $state<TermsField | null>(null);
 	let termBusy = $state<string | null>(null);
 
 	let keys = $derived(Object.keys(schemas));
@@ -47,16 +75,185 @@
 	);
 
 	let annotations = $derived((asset.field_annotations ?? []).filter((a) => a.schema === activeKey));
+	let keyColumns = $derived(asset.table_facts?.key ?? []);
+	const HELD_BY = {
+		tag: { column: m.schema_personal_by_table_tag, table: m.schema_uncounted_sensitive_tag },
+		term: { column: m.schema_personal_by_table_term, table: m.schema_uncounted_sensitive_term },
+		description: {
+			column: m.schema_personal_by_table_description,
+			table: m.schema_uncounted_sensitive_description
+		},
+		name: { column: m.schema_personal_by_table_name, table: m.schema_uncounted_sensitive_name }
+	};
+	const PERSONAL_BY = {
+		name: m.schema_personal_by_name,
+		label: m.schema_personal_by_label,
+		description: m.schema_personal_by_description,
+		field: m.schema_personal_by_field,
+		schema: m.schema_personal_by_schema
+	};
+	let personal = $derived(
+		new Map<string, keyof typeof PERSONAL_BY>([
+			// Marmot goes by the path alone, so a mark in one schema holds in the others. One that is here as well can be taken back here.
+			...(asset.field_annotations ?? [])
+				.filter(
+					(a) =>
+						a.pii &&
+						a.schema !== activeKey &&
+						a.path !== WHOLE_SCHEMA &&
+						!annotations.some((own) => own.pii && plainPath(own.path) === plainPath(a.path))
+				)
+				.map((a) => [plainPath(a.path), 'schema'] as const),
+			...(asset.personal_columns ?? []).map((c) => [plainPath(c.path), c.by] as const)
+		])
+	);
 	let columns = $derived(
 		parsed
-			? applyAnnotations(parsed.columns, annotations, (id) => resolve('/glossary/[[id]]', { id }))
+			? withKey(
+					withPersonal(
+						applyAnnotations(parsed.columns, annotations, (id) =>
+							resolve('/glossary/[[id]]', { id })
+						),
+						personal,
+						!!asset.held_by
+					),
+					keyColumns
+				)
 			: []
 	);
+
+	// What is known of the columns: what the source declares, what Marmot counted and what people kept
+	let words = $state<KnowledgeAboutItem[]>([]);
+	let openField = $state('');
+	let changingFact = $state(false);
+	let savingMarks = $state(0);
+	let factsPanel = $state<HTMLElement>();
+	// Columns by their path, as the facts name them, with what the outline calls their rows
+	let rows = $derived(new Map((parsed?.columns ?? []).map((c) => [fieldPath(c, c.name), c.name])));
+	let known = $derived(
+		new Map(
+			[...knownColumns(asset, words, [...rows.keys()])].map(([path, k]) => [
+				rows.get(path) ?? path,
+				k
+			])
+		)
+	);
+	let knownRows = $derived([...known].filter(([, k]) => inRow(k)));
+	let knownPaths = $derived(new Set(knownRows.map(([path]) => path)));
+	let keptPaths = $derived(new Set(knownRows.filter(([, k]) => k.words.length).map(([p]) => p)));
+	// In a long table the few columns that something is known of are many screens apart
+	let fewKnown = $derived(
+		columns.length > 30 && knownRows.length > 0 && knownRows.length * 2 <= columns.length
+	);
+	let onlyKnown = $state(false);
+	let shownColumns = $derived(
+		fewKnown && onlyKnown
+			? // A line turned off just now can still be undone where it stood
+				columns.filter((c) => knownPaths.has(c.name) || known.get(c.name)?.turnedOff.length)
+			: columns
+	);
+	let openKnown = $derived(known.get(openField));
+	let openPath = $derived(pathOfRow(parsed?.columns ?? [], openField));
+	let personalBy = $derived(personal.get(plainPath(openPath)));
+	let unplaced = $derived(!!openPath && !!parsed && !isPlaced(parsed.source, openPath));
+	let fixed = $derived(
+		personalBy
+			? PERSONAL_BY[personalBy]()
+			: asset.held_by
+				? HELD_BY[asset.held_by.by].column({ what: asset.held_by.what ?? '' })
+				: ''
+	);
+	// Whoever decides which models may get personal data also says which table has none: a press on the page, by an administrator
+	const canSayNotPeople = $derived(auth.hasPermission('models', 'manage'));
+	let uncounted = $derived(asset.table_facts?.uncounted);
+	let people = $derived(asset.table_facts?.people);
+	// Where nothing is counted the page says so once, above the columns
+	let leftOut = $derived(
+		!uncounted && !!openPath && !!people?.columns?.some((c) => plainPath(c) === plainPath(openPath))
+	);
+	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
+	const canViewPipelines = $derived(
+		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage')
+	);
+	const UNCOUNTED = {
+		off: m.schema_uncounted_off,
+		too_large: m.schema_uncounted_too_large,
+		too_slow: m.schema_uncounted_too_slow,
+		sensitive: m.schema_uncounted_sensitive,
+		failed: m.schema_uncounted_failed,
+		waiting: m.schema_uncounted_waiting
+	};
+
+	$effect(() => {
+		const id = asset.id;
+		const stop = new AbortController();
+		words = [];
+		knowledgeAbout(id, { sources: ['direct'], readable: true, limit: 100 }, stop.signal)
+			.then((page) => (words = page.entries.filter((e) => e.field)))
+			// The rows then say less, which is no reason for an error
+			.catch(() => {});
+		return () => stop.abort();
+	});
+
+	// Turns off a line that Marmot counted or a test showed, or takes that back, and shows what is told since
+	const changeFact = (method: 'DELETE' | 'PUT', line: string) =>
+		changeFacts(method, 'table-facts', line);
+
+	// Says that a guess is right
+	const confirmFact = (line: string) =>
+		changeFacts('PUT', 'table-facts', line, undefined, '/right');
+
+	// Lifts what Marmot thinks of the table by its name and columns, or takes that back
+	const setNotPeople = (is: boolean) =>
+		changeFacts(
+			is ? 'PUT' : 'DELETE',
+			'not-about-people',
+			'',
+			is ? { name: asset.name, signs: shownSigns() } : undefined
+		);
+
+	// Only what this page showed is accepted: a column that came since has the server refuse
+	const shownSigns = () => (people?.signs ?? []).filter((c) => isShown(asset.schema, c));
+
+	async function changeFacts(
+		method: 'DELETE' | 'PUT',
+		what: string,
+		line = '',
+		body?: object,
+		then = ''
+	) {
+		// The page may be on another table by the time of the answer
+		const of = asset;
+		const turn = ++asked;
+		changingFact = true;
+		try {
+			const response = await fetchApi(
+				`/assets/${what}/${encodeURIComponent(of.id)}${line && `/${encodeURIComponent(line)}`}${then}`,
+				{ method, body: body && JSON.stringify(body) }
+			);
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
+			if (isNewest(of, turn)) takeFacts(of, data);
+		} catch (err) {
+			const error = err instanceof Error ? err.message : m.schema_error_unknown();
+			toasts.error(
+				line ? m.schema_field_saved_error({ error }) : m.schema_not_people_error({ error })
+			);
+		}
+		changingFact = false;
+		// The button that was pressed was off meanwhile or is gone, so it or the one that takes it back has the focus
+		await tick();
+		if (asset !== of) return;
+		if (line) factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+		else document.querySelector<HTMLElement>('[data-not-people]')?.focus();
+	}
 	let termsFieldTerms = $derived(
 		termsField ? fieldTerms(termsField.schema, termsField.path) : ([] as FieldTerm[])
 	);
 
 	type FieldTerm = FieldAnnotation['glossary_terms'][number];
+	// shown is the field as the outline names it, which is not always what its markers are kept under
+	type TermsField = { schema: string; path: string; shown: string };
 
 	function fieldTerms(schema: string, path: string): FieldTerm[] {
 		return (
@@ -88,6 +285,7 @@
 			}
 			schemas = updated;
 			asset.schema = updated;
+			void readMarks();
 			return true;
 		} catch (err) {
 			toasts.error(
@@ -139,6 +337,50 @@
 		if (e.detail.value === 'delete') deleteDialog?.show();
 	}
 
+	// Answers can come in another order than they were asked for. One that comes after a later one's may know less or more, so both are left for a new look.
+	let asked = 0;
+	let answered = 0;
+	function isNewest(of: Asset, turn: number): boolean {
+		if (of !== asset) return true;
+		if (turn < answered) {
+			void readMarks();
+			return false;
+		}
+		answered = turn;
+		return true;
+	}
+
+	function takeFacts(of: Asset, data: Partial<Asset>) {
+		of.column_facts = data.column_facts ?? [];
+		of.joins = data.joins ?? [];
+		of.tested_keys = data.tested_keys ?? [];
+		of.table_facts = data.table_facts;
+		of.pointed_from = data.pointed_from;
+		of.held_by = data.held_by;
+	}
+
+	function takeMarks(
+		of: Asset,
+		turn: number,
+		data: Partial<Asset> & { annotations?: FieldAnnotation[] }
+	) {
+		if (!isNewest(of, turn)) return;
+		of.field_annotations = data.annotations ?? [];
+		of.personal_columns = data.personal_columns;
+		takeFacts(of, data);
+	}
+
+	// What is told of the columns goes by the schema as well
+	async function readMarks() {
+		const of = asset;
+		const turn = ++asked;
+		const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(of.id)}`).catch(
+			() => undefined
+		);
+		const data = response?.ok ? await response.json().catch(() => undefined) : undefined;
+		if (data) takeMarks(of, turn, data);
+	}
+
 	async function setField(
 		path: string,
 		change: Partial<Record<'pii' | 'certified', boolean>> & {
@@ -147,16 +389,20 @@
 		},
 		schema = activeKey
 	) {
-		if (!asset?.id || !path) return false;
+		// The page may be on another table by the time of the answer
+		const of = asset;
+		if (!of?.id || !path) return false;
+		const turn = ++asked;
+		if (change.pii !== undefined) savingMarks++;
 		try {
-			const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(asset.id)}`, {
+			const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(of.id)}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ schema, path, ...change })
 			});
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
-			asset.field_annotations = (data.annotations ?? []) as FieldAnnotation[];
+			takeMarks(of, turn, data);
 			return true;
 		} catch (err) {
 			toasts.error(
@@ -165,21 +411,25 @@
 				})
 			);
 			return false;
+		} finally {
+			if (change.pii !== undefined) savingMarks--;
 		}
 	}
 
 	// The panel waits for the save, so a switch that could not be saved goes back
 	function onFieldChange(e: CustomEvent<MmFieldChangeDetail>) {
-		e.detail.waitUntil(setField(e.detail.path, e.detail.change));
+		e.detail.waitUntil(setField(fieldPath(e.detail.column, e.detail.path), e.detail.change));
 	}
 
 	function onUnlinkTerm(e: CustomEvent<MmUnlinkTermDetail>) {
-		const term = fieldTerms(activeKey, e.detail.path).find((t) => t.id === e.detail.term.id);
-		if (term) unlinkTerm(activeKey, e.detail.path, term);
+		const path = fieldPath(e.detail.column, e.detail.path);
+		const term = fieldTerms(activeKey, path).find((t) => t.id === e.detail.term.id);
+		if (term) unlinkTerm({ schema: activeKey, path, shown: e.detail.path }, term);
 	}
 
 	// Each link and unlink saves the field's whole term list at once and offers Undo, which reads the list as it is then so other changes in between survive
-	async function linkTerm(schema: string, path: string, term: FieldTerm, announce = true) {
+	async function linkTerm(field: TermsField, term: FieldTerm, announce = true) {
+		const { schema, path, shown } = field;
 		const ids = fieldTerms(schema, path).map((t) => t.id);
 		if (ids.includes(term.id)) return true;
 		termBusy = term.id;
@@ -188,16 +438,17 @@
 		if (ok && announce) {
 			toast({
 				tone: 'success',
-				message: m.schema_field_term_linked_toast({ term: term.name, path }),
+				message: m.schema_field_term_linked_toast({ term: term.name, path: shown }),
 				action: m.glossary_undo(),
 				duration: 8000,
-				onAction: () => unlinkTerm(schema, path, term, false)
+				onAction: () => unlinkTerm(field, term, false)
 			});
 		}
 		return ok;
 	}
 
-	async function unlinkTerm(schema: string, path: string, term: FieldTerm, announce = true) {
+	async function unlinkTerm(field: TermsField, term: FieldTerm, announce = true) {
+		const { schema, path, shown } = field;
 		const ids = fieldTerms(schema, path).map((t) => t.id);
 		if (!ids.includes(term.id)) return true;
 		termBusy = term.id;
@@ -210,10 +461,10 @@
 		if (ok && announce) {
 			toast({
 				tone: 'success',
-				message: m.schema_field_term_unlinked_toast({ term: term.name, path }),
+				message: m.schema_field_term_unlinked_toast({ term: term.name, path: shown }),
 				action: m.glossary_undo(),
 				duration: 8000,
-				onAction: () => linkTerm(schema, path, term, false)
+				onAction: () => linkTerm(field, term, false)
 			});
 		}
 		return ok;
@@ -227,6 +478,23 @@
 		}
 	}
 </script>
+
+{#snippet notPeople()}
+	{#if canSayNotPeople}
+		{people?.rows_held ? m.schema_not_people_means() : ''}
+		<mm-button
+			size="sm"
+			variant="secondary"
+			data-not-people
+			disabled={changingFact}
+			onclick={() => setNotPeople(true)}
+		>
+			{m.schema_not_people()}
+		</mm-button>
+	{:else if canManageAssets}
+		{m.schema_not_people_admin()}
+	{/if}
+{/snippet}
 
 {#if mode !== 'view'}
 	<form class="mm-stack mm-measure" style="--mm-gap: var(--space-4)" onsubmit={submit} novalidate>
@@ -324,18 +592,114 @@
 				</mm-callout>
 			{/if}
 
+			{#if people?.not_at}
+				<p class="note">
+					{people.table
+						? m.schema_not_people_partition({
+								table: people.table,
+								name: people.not_by ?? '',
+								day: formatDate(people.not_at)
+							})
+						: people.not_by
+							? m.schema_not_people_said_by({
+									name: people.not_by,
+									day: formatDate(people.not_at)
+								})
+							: m.schema_not_people_said({ day: formatDate(people.not_at) })}
+					{#if canSayNotPeople && !people.table}
+						<mm-button
+							size="sm"
+							variant="ghost"
+							data-not-people
+							disabled={changingFact}
+							onclick={() => setNotPeople(false)}
+						>
+							{m.glossary_undo()}
+						</mm-button>
+					{/if}
+				</p>
+			{/if}
+
+			{#if uncounted}
+				<p class="note">
+					{people?.columns
+						? asset.held_by?.by === 'name'
+							? m.schema_not_people_table_name()
+							: m.schema_not_people_table()
+						: uncounted.why === 'sensitive' && asset.held_by
+							? HELD_BY[asset.held_by.by].table({ what: asset.held_by.what ?? '' })
+							: UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
+					{#if people?.columns}
+						{@render notPeople()}
+					{/if}
+					{#if canViewPipelines && uncounted.why !== 'sensitive'}
+						<a class="mm-link" href={resolve('/runs/[id]', { id: uncounted.pipeline_id })}>
+							{m.schema_uncounted_pipeline()}
+						</a>
+					{/if}
+				</p>
+			{/if}
+
+			{#if fewKnown}
+				<p class="note">
+					{m.schema_known_only({
+						count: formatNumber(knownRows.length),
+						total: formatNumber(columns.length)
+					})}
+					<mm-button size="sm" variant="ghost" onclick={() => (onlyKnown = !onlyKnown)}>
+						{onlyKnown ? m.schema_known_only_all() : m.schema_known_only_these()}
+					</mm-button>
+				</p>
+			{/if}
+
 			{#key activeKey}
-				<mm-schema-table
+				<marmot-schema-outline
 					label={m.asset_page_schema_label({ name: asset.name })}
-					{columns}
+					columns={shownColumns}
 					source={parsed.source}
 					editable={canManageAssets}
 					empty-text={m.schema_no_fields_for({ name: activeKey })}
 					onmm-field-change={onFieldChange}
 					onmm-link-term={(e: CustomEvent<MmTermDetail>) =>
-						(termsField = { schema: activeKey, path: e.detail.path })}
+						(termsField = {
+							schema: activeKey,
+							path: fieldPath(e.detail.column, e.detail.path),
+							shown: e.detail.path
+						})}
 					onmm-unlink-term={onUnlinkTerm}
-				></mm-schema-table>
+					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
+					known={knownPaths}
+					kept={keptPaths}
+					{fixed}
+					unsure={unplaced ? m.schema_personal_unsure() : ''}
+					saving={savingMarks > 0}
+				>
+					{#each knownRows as [path, k] (path)}
+						<span {...{ slot: `row:${path}` }}>
+							<ColumnRowFacts column={path} known={k} {provider} />
+						</span>
+					{/each}
+					{#if openKnown || leftOut}
+						<div slot="field" bind:this={factsPanel}>
+							{#if leftOut}
+								<p class="note">{m.schema_not_people_column()} {@render notPeople()}</p>
+							{/if}
+							{#key openField}
+								<ColumnFactsPanel
+									known={openKnown ?? NOTHING}
+									{provider}
+									{pointsTo}
+									keyEnforced={!!asset.table_facts?.key_enforced}
+									canEdit={canManageAssets}
+									busy={changingFact}
+									onturnoff={(id) => changeFact('DELETE', id)}
+									onundo={(id) => changeFact('PUT', id)}
+									onright={confirmFact}
+								/>
+							{/key}
+						</div>
+					{/if}
+				</marmot-schema-outline>
 			{/key}
 
 			{#if parsed.rawText}
@@ -363,13 +727,11 @@
 
 {#if termsField}
 	<FieldTermsDrawer
-		path={termsField.path}
+		path={termsField.shown}
 		terms={termsFieldTerms}
 		busy={termBusy}
-		onLink={(t) =>
-			termsField ? linkTerm(termsField.schema, termsField.path, t) : Promise.resolve(false)}
-		onUnlink={(t) =>
-			termsField ? unlinkTerm(termsField.schema, termsField.path, t) : Promise.resolve(false)}
+		onLink={(t) => (termsField ? linkTerm(termsField, t) : Promise.resolve(false))}
+		onUnlink={(t) => (termsField ? unlinkTerm(termsField, t) : Promise.resolve(false))}
 		onClose={() => (termsField = null)}
 	/>
 {/if}
@@ -383,6 +745,10 @@
 ></mm-confirm-dialog>
 
 <style>
+	.note {
+		margin: 0;
+		color: var(--mm-text-2);
+	}
 	.warnings {
 		margin: 0;
 		padding-inline-start: var(--space-5);

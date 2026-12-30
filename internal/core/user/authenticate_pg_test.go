@@ -3,11 +3,14 @@ package user
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // A failed sign-in takes about as long whatever the reason, so how quickly the answer comes back does not tell anyone whether the username exists, is deactivated or signs in with single sign-on only.
@@ -31,26 +34,53 @@ func TestAuthenticate_FailedSignInsTakeTheSameTime_Postgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The fastest of several runs, so a slow scheduler tick cannot make a fast path look slow.
-	fastest := func(username string) time.Duration {
-		t.Helper()
-		best := time.Duration(1<<63 - 1)
-		for range 5 {
-			start := time.Now()
-			_, err := svc.Authenticate(ctx, username, "wrong-password")
-			elapsed := time.Since(start)
-			if !errors.Is(err, ErrInvalidPassword) && !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("Authenticate(%s) err = %v, want a refusal", username, err)
-			}
-			best = min(best, elapsed)
+	// Checking the password is nearly all of what a sign-in costs, so each does that work once and at the same cost.
+	type check struct {
+		password string
+		cost     int
+	}
+	var checks []check
+	real := comparePassword
+	t.Cleanup(func() { comparePassword = real })
+	comparePassword = func(hash, password []byte) error {
+		cost, err := bcrypt.Cost(hash)
+		if err != nil {
+			t.Errorf("a hash that ends the comparison at once: %v", err)
 		}
-		return best
+		checks = append(checks, check{string(password), cost})
+		return real(hash, password)
+	}
+	want := []check{{"wrong-password", bcrypt.DefaultCost}}
+	usernames := []string{"known@example.com", "nobody@example.com", "gone@example.com", "sso@example.com"}
+	fastest := map[string]time.Duration{}
+	refuse := func(username string) {
+		t.Helper()
+		checks = nil
+		start := time.Now()
+		_, err := svc.Authenticate(ctx, username, "wrong-password")
+		took := time.Since(start)
+		if !errors.Is(err, ErrInvalidPassword) && !errors.Is(err, ErrUnauthorized) {
+			t.Fatalf("Authenticate(%s) err = %v, want a refusal", username, err)
+		}
+		if !slices.Equal(checks, want) {
+			t.Fatalf("Authenticate(%s) checked %v, want %v as for a wrong password", username, checks, want)
+		}
+		if best, ok := fastest[username]; !ok || took < best {
+			fastest[username] = took
+		}
 	}
 
-	wrongPassword := fastest("known@example.com")
-	for _, username := range []string{"nobody@example.com", "gone@example.com", "sso@example.com"} {
-		if got := fastest(username); got < wrongPassword/2 {
-			t.Errorf("Authenticate(%s) took %v, a wrong password for an existing member took %v", username, got, wrongPassword)
+	// Whatever else a sign-in does shows only in its time. They take turns, and the fastest of each counts, so a busy machine costs more turns while a real difference stays however many there are.
+	for turn := 1; ; turn++ {
+		for _, username := range usernames {
+			refuse(username)
+		}
+		times := slices.Collect(maps.Values(fastest))
+		if turn >= 5 && slices.Max(times) < 2*slices.Min(times) {
+			return
+		}
+		if turn == 60 {
+			t.Fatalf("the fastest of %d refusals each: %v", turn, fastest)
 		}
 	}
 }

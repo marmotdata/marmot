@@ -1,6 +1,6 @@
 {
   "trace": [
-    "source.go generateJSONSchema/convertFieldToProperty/convertBigQueryTypeToJSONType: draft-07 object titled with the table id; INTEGER integer, NUMERIC string with a precision note, TIMESTAMP string date-time, BOOLEAN boolean, STRING string, REPEATED array of the item type, RECORD nested object with its own required list; required lists REQUIRED fields and is null when none; a field's description belongs on its property (convertFieldToProperty sets property['description'] first)"
+    "source.go generateJSONSchema/convertFieldToProperty/convertBigQueryTypeToJSONType: draft-07 object titled with the table id; INTEGER integer, NUMERIC string with a precision note, TIMESTAMP string date-time, BOOLEAN boolean, STRING string, REPEATED array of the item type, RECORD nested object with its own required list; required lists REQUIRED fields and is null when none; a field's description belongs on its property (convertFieldToProperty sets property['description'] first); bigQueryType is the field's own type on the property, or on its items when REPEATED (convertFieldToProperty)"
   ],
   "main": {
     "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders": {
@@ -9,35 +9,42 @@
       "title": "orders",
       "properties": {
         "order_id": {
-          "type": "integer"
+          "type": "integer",
+          "bigQueryType": "INTEGER"
         },
         "amount": {
           "type": "string",
-          "description": "Numeric value as string to preserve precision"
+          "description": "Numeric value as string to preserve precision",
+          "bigQueryType": "NUMERIC"
         },
         "created": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "bigQueryType": "TIMESTAMP"
         },
         "tags": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "bigQueryType": "STRING"
           }
         },
         "customer": {
           "type": "object",
           "properties": {
             "email": {
-              "type": "string"
+              "type": "string",
+              "bigQueryType": "STRING"
             },
             "vip": {
-              "type": "boolean"
+              "type": "boolean",
+              "bigQueryType": "BOOLEAN"
             }
           },
           "required": [
             "email"
-          ]
+          ],
+          "bigQueryType": "RECORD"
         }
       },
       "required": [
@@ -50,11 +57,13 @@
       "title": "big_orders",
       "properties": {
         "order_id": {
-          "type": "integer"
+          "type": "integer",
+          "bigQueryType": "INTEGER"
         },
         "double_amount": {
           "type": "string",
-          "description": "Numeric value as string to preserve precision"
+          "description": "Numeric value as string to preserve precision",
+          "bigQueryType": "NUMERIC"
         }
       },
       "required": null
@@ -68,12 +77,14 @@
       "properties": {
         "email": {
           "type": "string",
-          "description": "Login email"
+          "description": "Login email",
+          "bigQueryType": "STRING"
         },
         "aliases": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "bigQueryType": "STRING"
           },
           "description": "Other emails"
         }

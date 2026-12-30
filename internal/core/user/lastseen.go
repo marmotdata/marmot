@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // LastSeenInterval is how stale a member's last seen time may get. Every authenticated request would otherwise be a write, and the member list only needs to tell minutes from days.
@@ -48,6 +50,7 @@ func (t *LastSeenTracker) Touch(userID string) {
 	t.mu.Unlock()
 
 	go func() {
+		defer fault.Caught(nil, "Failed to record last seen")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := t.repo.TouchLastSeen(ctx, userID, t.interval); err != nil {

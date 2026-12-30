@@ -15,7 +15,7 @@ import (
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the API key itself may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Services  []string `json:"services,omitempty" label:"Services tools may change" description:"IDs of the services whose incidents and maintenance windows tools may change, such as PWIXJZS. Empty allows no changes; reading incidents needs no entry here."`
+	Services  []string `json:"services,omitempty" label:"Services tools may change" description:"IDs of the services whose incidents and maintenance windows tools may change, such as PWIXJZS. Empty allows no changes; reading incidents needs no entry here, except those of a private team's service."`
 	FromEmail string   `json:"from_email,omitempty" label:"Acting user's email" description:"Email address of the PagerDuty user that changes are made as. PagerDuty requires one for every change made with an account API key."`
 }
 
@@ -233,6 +233,8 @@ var (
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a service the runner's config does not let tools change.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotFound is returned for what PagerDuty does not return and, in the same words, for what only a private team may see.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams. Marmot also leaves out what only some people may see")
 	// ErrNotOurs is returned for a note the plugin did not add.
 	ErrNotOurs = errors.New("not added by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as acknowledging a resolved incident.
@@ -254,6 +256,9 @@ func wireError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
 		return status.Error(codes.PermissionDenied, err.Error())
+	}
+	if errors.Is(err, ErrNotFound) {
+		return status.Error(codes.NotFound, err.Error())
 	}
 	switch statusOf(err) {
 	case http.StatusUnauthorized, http.StatusForbidden:

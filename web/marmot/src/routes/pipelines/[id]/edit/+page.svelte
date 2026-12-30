@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,6 +11,8 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getPipelineTools } from '#lib/changes/api.ts';
+	import { formatList } from '#lib/utils/format.ts';
 	import QueryAccessSection from '#components/dataquery/QueryAccessSection.svelte';
 	import ConfigFields from '#components/runs/ConfigFields.svelte';
 	import ConnectionTestCallout from '#components/runs/ConnectionTestCallout.svelte';
@@ -20,20 +22,31 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { bringIntoView } from '#components/runs/bringIntoView.ts';
+	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import { installPlugin } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
-		cleanConfigForSubmit,
+		CERTIFICATE_FIELD,
+		certificateField,
+		TrustedHere,
+		changedSwitch,
+		findsJoins,
+		askedAgain,
+		configToSave,
 		unshownErrors,
 		detectSourceType,
+		fieldLabel,
 		fillMissingDefaults,
 		isInstalled,
+		openConfig,
 		testConnection,
 		type ConfigObject,
-		type ConnectionTestResult,
+		type EditedConfig,
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
+	import { serverIdentities, type PipelineIdentity } from '#lib/integrations/signIn.ts';
 
 	interface EditConfig extends ConfigObject {
 		tags?: string[];
@@ -55,23 +68,54 @@
 	let nameError = $state('');
 	let description = $state('');
 	let owner = $state<Owner | null>(null);
-	let connectionTest = $state<ConnectionTestResult | null>(null);
-	let testError = $state('');
-	let testing = $state(false);
 	let config = $state<EditConfig>({});
+	const answer = new ConnectionAnswer(
+		// A source that trusts Marmot knows the pipeline by its name
+		() => (config.audience ? `${pluginId} ${name.trim()}` : pluginId),
+		() => config
+	);
+	let testing = $derived(answer.running);
+	let found = $state<HTMLElement>();
+	// The settings as they were saved and first shown, and the fields edited since: what nobody touched is not sent as a choice
+	let opened = $state.raw<EditedConfig>({ saved: {}, shown: {} });
+	let touched = $state<string[]>([]);
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
+	let checkTables = $state<boolean>();
+	let loadedCheckTables = $state<boolean>();
+	let served = $state(false);
 	let scheduled = $state(false);
 	let cronExpression = $state('');
 	let cronError = $state('');
 	let disableSchedule = $state(false);
 	let fieldErrors = $state<Record<string, string>>({});
 	let saving = $state(false);
+	// An asset whose links wait for the name of a cluster links here for it. The field is far from the end of the form, and the name counts only once the pipeline has run
+	const forName = page.url.searchParams.get('name') === '1';
 	let error = $state('');
+	let banner = $state<HTMLElement | null>(null);
+	// How the source signs in, of the ways its plugin offers, and the setting a way chosen anew still needs
+	let signInId = $state('');
+	let signInMissing = $state('');
+	let identities = $state<string[]>([]);
+	// What the source trusts now, and whether the steps to have it trust Marmot are unfolded
+	let trusted = $state.raw<PipelineIdentity>();
+	let stepsOpen = $state(false);
+	// A new name is a new subject, which the source does not trust yet
+	let renamed = $derived(
+		trusted?.audience === undefined ||
+			trusted.subject.startsWith('pipeline-id:') ||
+			['', originalName].includes(name.trim())
+			? ''
+			: name.trim()
+	);
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
 	let queryCapable = $derived(plugin?.supports_query === true);
+	// The lists a tool that is on and changes things goes by, those that may change beside a kept secret, and the secrets saving takes again
+	let toolLists = $state.raw<{ widens: string[]; free: string[] }>({ widens: [], free: [] });
+	let enterAgain = $derived(askedAgain(toSend(), opened, toolLists, plugin?.config_spec ?? []));
 
 	$effect(() => {
 		setCrumbs([
@@ -98,6 +142,7 @@
 
 	// A pipeline's plugin is always installed, but this replica may not have loaded it yet; installing again loads it here, and the settings come with it
 	let loadingPluginHere = false;
+	let askedForPlugin = $state(false);
 	$effect(() => {
 		const entry = plugins.find((p) => p.id === pluginId);
 		if (!entry || loadingPluginHere) return;
@@ -106,7 +151,24 @@
 		loadingPluginHere = true;
 		installPlugin(pluginId)
 			.then((installed) => (plugins = plugins.map((p) => (p.id === installed.id ? installed : p))))
-			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()));
+			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()))
+			.finally(() => (askedForPlugin = true));
+	});
+
+	// The form may open before this replica has loaded the plugin, so without knowing its defaults
+	let knowsDefaults = $state(true);
+	$effect(() => {
+		const spec = plugin?.config_spec;
+		if (knowsDefaults || !spec?.length) return;
+		untrack(() => {
+			const shown = structuredClone(opened.shown);
+			for (const c of [config, shown]) {
+				fillMissingDefaults(spec, c);
+				detectSourceType(spec, c);
+			}
+			opened = { ...opened, shown };
+			knowsDefaults = true;
+		});
 	});
 
 	async function fetchPipeline() {
@@ -115,6 +177,7 @@
 			if (!res.ok) throw new Error(m.pipelines_error_load_pipeline());
 			const pipeline: Pipeline = await res.json();
 			originalName = pipeline.name;
+			trusted = pipeline.identity;
 			name = pipeline.name;
 			description = pipeline.description ?? '';
 			owner =
@@ -127,15 +190,15 @@
 			disableSchedule = !pipeline.enabled && !!pipeline.cron_expression;
 			queryEnabled = pipeline.queryable === true;
 			ingestOnQuery = pipeline.ingest_on_query === true;
+			checkTables = pipeline.check_tables;
+			loadedCheckTables = pipeline.check_tables;
+			served = !!pipeline.served_by_id;
 
-			const next: EditConfig = { ...(pipeline.config ?? {}) };
-			next.tags = next.tags ?? [];
-			next.external_links = next.external_links ?? [];
-			next.filter = { include: next.filter?.include ?? [], exclude: next.filter?.exclude ?? [] };
 			const spec = plugins.find((p) => p.id === pipeline.plugin_id)?.config_spec;
-			if (spec) fillMissingDefaults(spec, next);
-			config = next;
-			detectSourceType(spec, config);
+			const { config: filled, ...before } = openConfig(pipeline.config, spec);
+			opened = before;
+			config = filled;
+			knowsDefaults = !!spec?.length;
 
 			// The Query page's "Turn on" link arrives with ?query=1, so the switch is flipped and shown, ready to save
 			if (page.url.searchParams.get('query') === '1' && auth.hasPermission('access', 'manage')) {
@@ -161,31 +224,45 @@
 	// A community plugin's private endpoints and local paths the settings now name are allowed once, when they are saved
 	const gate = new AllowanceGate();
 
+	function toSend(): ConfigObject {
+		return configToSave($state.snapshot(config), opened, touched, plugin?.config_spec ?? []);
+	}
+
 	function onConfigEdit(path: string) {
+		if (!touched.includes(path)) touched.push(path);
 		gate.reset();
 		if (fieldErrors[path]) {
 			const next = { ...fieldErrors };
 			delete next[path];
 			fieldErrors = next;
 		}
-		connectionTest = null;
-		testError = '';
 		detectSourceType(plugin?.config_spec, config);
 	}
 
+	/** Points at what the way to sign in still needs; false when it has everything. */
+	function stopsAtSignIn(): boolean {
+		if (!signInMissing) return false;
+		const field = fieldLabel(plugin?.config_spec, signInMissing) ?? signInMissing;
+		fieldErrors = { [signInMissing]: m.signin_needed({ field }) };
+		focusField(signInMissing);
+		return true;
+	}
+
 	// The pipeline's id goes with the test so secrets shown masked are tried with their stored values
-	async function runConnectionTest() {
-		if (!plugin) return;
-		testing = true;
-		connectionTest = null;
-		testError = '';
+	async function runConnectionTest(trusting = false) {
+		if (!plugin || stopsAtSignIn()) return;
+		const asked = answer.ask();
+		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
+		if (!trusting) answer.clear();
 		error = '';
 		try {
-			const res = await testConnection(
-				pluginId,
-				cleanConfigForSubmit(config, plugin.config_spec ?? []),
-				pipelineId
-			);
+			const tested = toSend();
+			const res = await testConnection(pluginId, tested, {
+				scheduleId: pipelineId,
+				name: name.trim(),
+				signal: asked.signal
+			});
+			if (!answer.belongs(asked)) return;
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -193,17 +270,42 @@
 				focusField(res.errors[0].field);
 				await tick();
 				const unshown = unshownErrors(res.errors, plugin?.config_spec);
-				testError = unshown.length
-					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
-					: m.pipelines_test_invalid();
+				answer.give(
+					asked,
+					null,
+					unshown.length
+						? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
+						: m.pipelines_test_invalid()
+				);
 				return;
 			}
-			connectionTest = res.result ?? null;
+			answer.give(asked, trustedHere.show(res.result, tested, pluginId));
+			if (res.result?.identity_refused) stepsOpen = true;
 		} catch (e) {
-			testError = e instanceof Error ? e.message : m.pipelines_test_error();
+			if (!answer.belongs(asked)) return;
+			answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
-			testing = false;
+			answer.end(asked);
+			if (answer.belongs(asked)) bringIntoView(() => found);
 		}
+	}
+
+	const trustedHere = new TrustedHere();
+
+	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
+	function trustCertificate(fingerprint: string) {
+		if (testing) return;
+		const { shown } = answer;
+		trustedHere.trust(fingerprint, pluginId);
+		config[CERTIFICATE_FIELD] = fingerprint;
+		onConfigEdit(CERTIFICATE_FIELD);
+		answer.keep(shown);
+		runConnectionTest(true);
+	}
+
+	function showSteps() {
+		stepsOpen = true;
+		focusField('sign_in_steps');
 	}
 
 	async function focusField(path: string) {
@@ -215,12 +317,13 @@
 
 	async function validateConfig(): Promise<boolean> {
 		if (!plugin) return true;
+		if (stopsAtSignIn()) return false;
 		const res = await fetchApi('/ingestion/validate', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
 				plugin_id: pluginId,
-				config: cleanConfigForSubmit(config, plugin.config_spec ?? [])
+				config: toSend()
 			})
 		});
 		if (!res.ok) throw new Error(m.pipelines_error_validate());
@@ -244,7 +347,7 @@
 		return true;
 	}
 
-	async function save() {
+	async function save(run = false) {
 		error = '';
 		fieldErrors = {};
 		if (!name.trim()) {
@@ -264,9 +367,7 @@
 		saving = true;
 		try {
 			if (!(await validateConfig())) return;
-			const cleaned = plugin?.config_spec
-				? cleanConfigForSubmit(config, plugin.config_spec)
-				: config;
+			const cleaned = toSend();
 			if (!(await gate.check(name.trim(), pluginId, cleaned))) return;
 			const res = await fetchApi(`/ingestion/schedules/${encodeURIComponent(pipelineId)}`, {
 				method: 'PUT',
@@ -282,7 +383,8 @@
 					// A pipeline without a schedule only runs when started, so it is always enabled
 					enabled: scheduled ? !disableSchedule : true,
 					queryable: queryCapable && queryEnabled,
-					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery
+					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery,
+					check_tables: changedSwitch(loadedCheckTables, checkTables)
 				})
 			});
 			if (!res.ok) {
@@ -290,9 +392,24 @@
 				throw new Error(data.error || m.pipelines_error_update());
 			}
 			toasts.success(m.pipelines_saved({ name: name.trim() }));
-			goto(resolve('/runs/[id]', { id: pipelineId }));
+			if (run) {
+				const started = await fetchApi(
+					`/ingestion/schedules/${encodeURIComponent(pipelineId)}/trigger`,
+					{ method: 'POST' }
+				).catch(() => null);
+				if (!started?.ok) toasts.error(m.runs_trigger_error());
+			}
+			// Connected again, tools read no private repository until somebody chooses them
+			const reconnected =
+				typeof config.connection === 'string' &&
+				!['', '********'].includes(config.connection) &&
+				auth.hasPermission('tool', 'manage');
+			goto(resolve(reconnected ? '/runs/[id]?tab=tools' : '/runs/[id]', { id: pipelineId }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.pipelines_error_update();
+			// The form is long and the banner is at its top, out of sight of the button that was pressed
+			await tick();
+			banner?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		} finally {
 			saving = false;
 		}
@@ -304,10 +421,32 @@
 			goto(resolve('/runs'));
 			return;
 		}
-		await fetchPlugins();
+		[identities] = await Promise.all([serverIdentities(), fetchPlugins()]);
 		await fetchPipeline();
 		loading = false;
+		if (forName) focusField('cluster_name');
+		// A run that the source turned down links here for the steps
+		if (page.url.searchParams.get('steps') === '1') showSteps();
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
+		// Without them saving still says what to enter again
+		getPipelineTools(pipelineId).then(
+			(tools) => (toolLists = { widens: tools.secret_lists ?? [], free: tools.free_lists ?? [] }),
+			() => {}
+		);
+	});
+
+	// A run that stopped at a certificate links here to have it checked. That waits for the plugin's defaults, as they are settings the answer belongs to
+	let testWanted = page.url.searchParams.get('test') === '1';
+	// A plugin without settings has no defaults to wait for
+	let noDefaultsToCome = $derived(
+		!pluginsStillLoading &&
+			!plugin?.config_spec?.length &&
+			(!plugin || askedForPlugin || plugin.origin === 'community' || plugin.origin === 'local')
+	);
+	$effect(() => {
+		if (loading || !testWanted || !(knowsDefaults || noDefaultsToCome)) return;
+		testWanted = false;
+		untrack(() => runConnectionTest());
 	});
 
 	onDestroy(() => {
@@ -318,6 +457,22 @@
 <svelte:head>
 	<title>{m.pipelines_edit_pipeline()}</title>
 </svelte:head>
+
+{#snippet tested()}
+	<ConnectionTestCallout
+		result={answer.result}
+		error={answer.error}
+		counts={answer.counts}
+		bind:found
+		spec={plugin?.config_spec}
+		ongoto={focusField}
+		certificateField={certificateField(plugin?.config_spec, config)}
+		{testing}
+		ontrust={trustCertificate}
+		provider={plugin?.name}
+		onsteps={showSteps}
+	/>
+{/snippet}
 
 {#if loadError}
 	<mm-callout tone="danger" heading={loadError}>
@@ -339,12 +494,13 @@
 				novalidate
 				onsubmit={(e) => {
 					e.preventDefault();
-					save();
+					save(forName);
 				}}
 			>
 				<div class="mm-stack" style="--mm-gap: var(--space-8)">
 					{#if error}
-						<mm-callout tone="danger" compact heading={error}></mm-callout>
+						<mm-callout bind:this={banner} tone="danger" urgent compact heading={error}
+						></mm-callout>
 					{/if}
 					{#if pluginsStillLoading}
 						<mm-callout tone="info" compact heading={m.pipelines_plugins_still_loading_view()}
@@ -352,7 +508,15 @@
 					{/if}
 
 					{#if queryCapable}
-						<QueryAccessSection bind:queryEnabled bind:ingestOnQuery />
+						<QueryAccessSection
+							bind:queryEnabled
+							bind:ingestOnQuery
+							bind:checkTables
+							checkable={plugin?.checks_tables && !served}
+							counting={loadedCheckTables !== false}
+							bills={pluginId === 'bigquery'}
+							joins={findsJoins(pluginId)}
+						/>
 					{/if}
 
 					<mm-section heading={m.pipelines_step_basic_info()}>
@@ -374,6 +538,13 @@
 									if (nameError && name.trim()) nameError = '';
 								}}
 							></mm-text-field>
+							{#if renamed}
+								<mm-callout
+									tone="warning"
+									compact
+									heading={m.signin_renamed({ provider: plugin?.name ?? pluginId, name: renamed })}
+								></mm-callout>
+							{/if}
 							<PipelineDetailsFields bind:description bind:owner />
 						</div>
 					</mm-section>
@@ -381,7 +552,7 @@
 					{#if plugin?.config_spec && plugin.config_spec.length > 0}
 						<mm-section heading={m.pipelines_step_configure()}>
 							<div class="mm-stack" style="--mm-gap: var(--space-6)">
-								<ConnectionTestCallout result={connectionTest} error={testError} />
+								{@render tested()}
 								<ConfigFields
 									{pluginId}
 									spec={plugin.config_spec}
@@ -389,9 +560,21 @@
 									{fieldErrors}
 									{awsStatus}
 									onedit={onConfigEdit}
+									unchosen={(path) => !(path in opened.saved) && !touched.includes(path)}
+									signIn={plugin.sign_in}
+									{identities}
+									bind:signInId
+									bind:signInMissing
+									bind:stepsOpen
+									pluginName={plugin.name}
+									pipelineName={name}
+									{pipelineId}
+									saved={opened.saved}
 								/>
 							</div>
 						</mm-section>
+					{:else}
+						{@render tested()}
 					{/if}
 
 					<mm-section heading={m.pipelines_step_schedule_filter()}>
@@ -409,14 +592,36 @@
 						<AllowanceConfirm needs={gate.needs} />
 					{/if}
 
+					{#if enterAgain.secrets.length > 0}
+						<mm-callout
+							tone="warning"
+							compact
+							heading={enterAgain.widened
+								? m.pipelines_tools_enter_again({ secret: formatList(enterAgain.secrets) })
+								: m.pipelines_settings_enter_again({ secret: formatList(enterAgain.secrets) })}
+						></mm-callout>
+					{/if}
+
 					<hr class="mm-rule" />
-					<div class="mm-cluster">
+					<div class="mm-cluster" class:within-reach={forName}>
 						<mm-button variant="ghost" href={resolve('/runs/[id]', { id: pipelineId })}>
 							{m.common_cancel()}
 						</mm-button>
 						<span class="mm-push"></span>
+						{#if forName}
+							<mm-text variant="caption" tone="secondary">
+								{m.pipelines_name_counts_after_run()}
+							</mm-text>
+							<mm-button variant="secondary" disabled={saving} onclick={() => save()}>
+								{m.pipelines_save_changes()}
+							</mm-button>
+						{/if}
 						<mm-button variant="primary" type="submit" loading={saving} disabled={saving}>
-							{gate.needs ? m.community_allow_and_save() : m.pipelines_save_changes()}
+							{gate.needs
+								? m.community_allow_and_save()
+								: forName
+									? m.pipelines_save_and_run()
+									: m.pipelines_save_changes()}
 						</mm-button>
 					</div>
 				</div>
@@ -438,7 +643,7 @@
 								icon="cable"
 								loading={testing}
 								disabled={testing || saving}
-								onclick={runConnectionTest}
+								onclick={() => runConnectionTest()}
 							>
 								{m.pipelines_test_connection()}
 							</mm-button>
@@ -449,3 +654,15 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* From an asset's question the field is all there is to change, so saving it stays in reach */
+	.within-reach {
+		position: sticky;
+		/* The app's own padding is under the page, where what scrolls by would show */
+		inset-block-end: calc(var(--under, var(--space-8)) * -1);
+		padding-block: var(--space-3);
+		background: var(--mm-paper);
+		border-block-start: 1px solid var(--mm-rule);
+	}
+</style>

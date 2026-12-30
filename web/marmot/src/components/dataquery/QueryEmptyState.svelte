@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,12 +25,16 @@
 	// The edit page reads ?query=1 to switch querying on, so the link carries it
 
 	// Shown when no source answers queries: it points at the pipelines that could be switched on and otherwise offers to create one, so the next step is always a click away
-	const canManage =
-		auth.hasPermission('ingestion', 'manage') && auth.hasPermission('access', 'manage');
+	const canManage = $derived(
+		auth.hasPermission('ingestion', 'manage') && auth.hasPermission('access', 'manage')
+	);
 
 	let candidates = $state<Pipeline[]>([]);
 
-	onMount(async () => {
+	onMount(loadCandidates);
+	onAccessChange(loadCandidates);
+
+	async function loadCandidates() {
 		if (!canManage) return;
 		try {
 			const [pluginsRes, pipelinesRes] = await Promise.all([
@@ -44,7 +49,7 @@
 		} catch {
 			// The empty state still says what to do without the pipeline list
 		}
-	});
+	}
 </script>
 
 <div class="empty mm-stack">

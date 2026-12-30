@@ -20,7 +20,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mysql",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MySQL",
 		Description:   "Discover databases and tables from MySQL instances",
 		Icon:          "mysql",
@@ -163,6 +163,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var notRead []pluginsdk.NotRead
 
 	// The database is an asset in its own right, the way it is for the
 	// PostgreSQL, ClickHouse and MongoDB plugins. It is also what an
@@ -174,44 +175,50 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	log.Debug().Str("database", s.config.Database).Msg("Starting table and view discovery")
 	objectAssets, err := s.discoverTablesAndViews(ctx, s.config.Database)
 	if err != nil {
-		log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover tables and views")
-	} else {
-		// One read of the columns serves both the asset schemas and the view lineage parser, which needs them to expand SELECT * and to attribute unqualified names in joins.
-		columns, colErr := s.fetchColumns(ctx, s.config.Database)
-		if colErr != nil {
-			log.Warn().Err(colErr).Str("database", s.config.Database).Msg("Failed to read columns")
-		} else if s.config.IncludeColumns {
-			attachColumns(objectAssets, columns)
-		}
+		return nil, fmt.Errorf("discovering tables: %w", err)
+	}
+	// One read of the columns serves both the asset schemas and the view lineage parser, which needs them to expand SELECT * and to attribute unqualified names in joins.
+	columns, colErr := s.fetchColumns(ctx, s.config.Database)
+	if colErr != nil {
+		log.Warn().Err(colErr).Str("database", s.config.Database).Msg("Failed to read columns")
+		notRead = append(notRead, linksNotRead(objectAssets, "View", "columns of the database "+s.config.Database)...)
+	} else if s.config.IncludeColumns {
+		attachColumns(objectAssets, columns)
+	}
 
-		assets = append(assets, objectAssets...)
-		for _, objAsset := range objectAssets {
-			lineages = append(lineages, pluginsdk.LineageEdge{
-				Source: *dbAsset.MRN,
-				Target: *objAsset.MRN,
-				Type:   "CONTAINS",
-			})
-		}
-		log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
+	assets = append(assets, objectAssets...)
+	// What is still added to them is to reach the result
+	objectAssets = assets[len(assets)-len(objectAssets):]
+	for _, objAsset := range objectAssets {
+		lineages = append(lineages, pluginsdk.LineageEdge{
+			Source: *dbAsset.MRN,
+			Target: *objAsset.MRN,
+			Type:   "CONTAINS",
+		})
+	}
+	log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
 
-		if colErr == nil {
-			log.Debug().Str("database", s.config.Database).Msg("Starting view column-lineage discovery")
-			viewLineages, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
-			if err != nil {
-				log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
-			} else {
-				lineages = append(lineages, viewLineages...)
-				log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
-			}
+	if colErr == nil {
+		log.Debug().Str("database", s.config.Database).Msg("Starting view column-lineage discovery")
+		viewLineages, views, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
+		if err != nil {
+			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
+			notRead = append(notRead, linksNotRead(objectAssets, "View", "views of the database "+s.config.Database)...)
+		} else {
+			lineages = append(lineages, viewLineages...)
+			notRead = append(notRead, viewsWithoutSQL(ctx, objectAssets, views)...)
+			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
 		}
 	}
 
 	if s.config.DiscoverForeignKeys {
 		log.Debug().Str("database", s.config.Database).Msg("Starting foreign key discovery")
-		fkLineages, err := s.discoverForeignKeys(ctx, s.config.Database)
+		fkLineages, keys, err := s.discoverForeignKeys(ctx, s.config.Database)
 		if err != nil {
 			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(objectAssets, "Table", "foreign keys of the database "+s.config.Database)...)
 		} else {
+			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
 			log.Debug().Int("count", len(fkLineages)).Msg("Discovered foreign key relationships")
 		}
@@ -220,6 +227,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:  assets,
 		Lineage: lineages,
+		NotRead: notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: "MySQL",
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -234,16 +242,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?tls=%s&parseTime=true&timeout=15s",
-		s.config.User,
-		s.config.Password,
-		s.config.Host,
-		s.config.Port,
-		database,
-		s.config.TLS,
-	)
-
-	db, err := s.config.open(ctx, dsn)
+	db, err := s.config.open(ctx, database)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
@@ -373,19 +372,21 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			metadata["updated"] = updated.Time.Format("2006-01-02 15:04:05")
 		}
 
+		// A view can have no comment. MySQL says "VIEW" there, or what is wrong with one it can't open.
+		if strings.Contains(strings.ToUpper(objectType), "VIEW") {
+			description = sql.NullString{}
+		}
+
 		if description.Valid {
 			metadata["comment"] = description.String
 		}
 
 		var assetType string
-		var assetDesc string
 
 		if strings.Contains(strings.ToUpper(objectType), "VIEW") {
 			assetType = "View"
-			assetDesc = fmt.Sprintf("MySQL view %s.%s in database %s", schemaName, objectName, dbName)
 		} else {
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("MySQL table %s.%s in database %s", schemaName, objectName, dbName)
 		}
 
 		mrnValue := assetMRN(s.config, assetType, dbName, objectName)
@@ -397,7 +398,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"MySQL"},
-			Description: &assetDesc,
+			Description: said(description.String),
 			Metadata:    metadata,
 			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
@@ -416,7 +417,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 	return assets, nil
 }
 
-func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]pluginsdk.LineageEdge, tableKeys, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -435,18 +436,20 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 		JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
 			ON kcu.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
 			AND kcu.TABLE_SCHEMA = rc.CONSTRAINT_SCHEMA
+			AND kcu.TABLE_NAME = rc.TABLE_NAME
 		WHERE kcu.TABLE_SCHEMA = ?
 			AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-		LIMIT 1000
+		ORDER BY kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
 	`
 
 	rows, err := s.db.QueryContext(queryCtx, query, dbName)
 	if err != nil {
-		return nil, fmt.Errorf("querying foreign keys: %w", err)
+		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
+	keys := tableKeys{}
 	uniqueRelations := make(map[string]struct{})
 
 	for rows.Next() {
@@ -481,6 +484,13 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 			Str("constraint", constraintName).
 			Msg("Found foreign key relationship")
 
+		referenced := targetTable.String
+		if targetSchema.String != dbName {
+			referenced = targetSchema.String + "." + referenced
+		}
+		sourceMRN := assetMRN(s.config, "Table", dbName, sourceTable)
+		keys.add(sourceMRN, constraintName, sourceColumn, referenced, targetColumn.String)
+
 		// A foreign key may reference a table in another database. This run
 		// only discovers the configured one, so an edge to it would point at
 		// an asset that is never created.
@@ -494,7 +504,6 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		sourceMRN := assetMRN(s.config, "Table", dbName, sourceTable)
 		targetMRN := assetMRN(s.config, "Table", dbName, targetTable.String)
 
 		if sourceMRN == targetMRN {
@@ -515,10 +524,10 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating foreign key rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating foreign key rows: %w", err)
 	}
 
-	return lineages, nil
+	return lineages, keys, nil
 }
 
 // FetchSampleData implements the DataFetcher interface to retrieve sample data from a MySQL table
@@ -666,4 +675,12 @@ func (s *Source) databaseAsset() pluginsdk.Asset {
 			Priority:   1,
 		}},
 	}
+}
+
+// said returns the description someone wrote in the source, and nil when there is none.
+func said(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

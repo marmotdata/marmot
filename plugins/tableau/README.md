@@ -6,7 +6,7 @@ A data source's columns are its fields, with the role and the formula of a calcu
 
 The user needs to view the content to catalogue, and the Metadata API must be on, which it is on Tableau Cloud. On Tableau Server, an administrator turns it on with `tsm maintenance metadata-services enable`. Reading extract refresh tasks needs a site administrator or the content's owner.
 
-A direct trust connected app's token asks for `tableau:content:read`, `tableau:tasks:read` and `tableau:jobs:read` for discovery. The tools also need `tableau:jobs:update`, `tableau:tasks:run`, `tableau:datasources:refresh`, `tableau:workbooks:refresh` and `tableau:tags:update`. Every tool request carries the task run in its `User-Agent`, which Tableau records in its logs.
+A direct trust connected app's token asks for `tableau:content:read`, `tableau:tasks:read` and `tableau:jobs:read` for discovery. The tools also need `tableau:jobs:update`, `tableau:tasks:run`, `tableau:datasources:refresh`, `tableau:workbooks:refresh` and `tableau:tags:update`. Every tool request carries the task run, chat turn or MCP call in its `User-Agent`, which Tableau records in its logs.
 
 ## Naming
 

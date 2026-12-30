@@ -18,6 +18,7 @@ func stringPtr(s string) *string { return &s }
 
 // A viewer sees only the shared settings of a run's config, so the run's error must not spell out the connection settings that were held back.
 func TestRedactJobRunConfig_TakesConnectionDetailOutOfTheError(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		config  map[string]interface{}
@@ -116,6 +117,7 @@ func TestRedactJobRunConfig_TakesConnectionDetailOutOfTheError(t *testing.T) {
 }
 
 func TestRedactJobRunConfig_LeavesAnErrorWithoutConnectionDetailAlone(t *testing.T) {
+	t.Parallel()
 	const message = "Failed to validate plugin config: database is required"
 	run := &JobRun{Config: map[string]interface{}{"host": "db.internal", "tags": []interface{}{"pg"}}, ErrorMessage: stringPtr(message)}
 
@@ -127,6 +129,7 @@ func TestRedactJobRunConfig_LeavesAnErrorWithoutConnectionDetailAlone(t *testing
 
 // The shared settings are shown to viewers anyway, so a value that is only a tag is not worth hiding.
 func TestRedactJobRunConfig_KeepsSharedSettingValuesInTheError(t *testing.T) {
+	t.Parallel()
 	run := &JobRun{Config: map[string]interface{}{"host": "db.internal", "tags": []interface{}{"warehouse"}}, ErrorMessage: stringPtr("tagging warehouse assets failed")}
 
 	RedactJobRunConfig(run)
@@ -135,6 +138,7 @@ func TestRedactJobRunConfig_KeepsSharedSettingValuesInTheError(t *testing.T) {
 }
 
 func TestRedactRunForViewer_TakesConnectionDetailOutOfTheError(t *testing.T) {
+	t.Parallel()
 	run := &plugin.Run{
 		Config:       plugin.RawPluginConfig{"host": "warehouse.corp.example", "user": "etl_reader", "tags": []interface{}{"pg"}},
 		ErrorMessage: "failed to connect to `user=etl_reader database=analytics`: warehouse.corp.example (10.0.4.2:5432): timeout",
@@ -170,6 +174,7 @@ func TestSecretValues_ListsEverySensitiveValueOfTheConfig(t *testing.T) {
 }
 
 func TestRedactor_ReplacesAValueThatContainsAnotherWhole(t *testing.T) {
+	t.Parallel()
 	redact := redactor([]string{"secret", "user:secret"})
 
 	assert.Equal(t, "auth [redacted] refused", redact("auth user:secret refused"))
@@ -216,6 +221,7 @@ func TestWorker_SweepsAQuotedPasswordOutOfTheStoredError(t *testing.T) {
 
 // A secret a few characters long would turn every message into a puzzle that spells it out if it were replaced wherever it appears, so it is replaced only where it stands as a word of its own.
 func TestRedactor_ReplacesAShortSecretOnlyAsAWholeWord(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "Plugin discovery failed: bad password [redacted]", redactor([]string{"a"})("Plugin discovery failed: bad password a"))
 	assert.Equal(t, "table abandoned, token [redacted]", redactor([]string{"ab"})("table abandoned, token ab"))
 	assert.Equal(t, "value [redacted] refused", redactor([]string{"pw!"})("value pw! refused"))

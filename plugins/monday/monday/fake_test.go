@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -39,15 +40,19 @@ type fake struct {
 	requests []recorded
 	// failOp answers this operation with a GraphQL error.
 	failOp map[string]string
+	// noScope answers this operation as one the token lacks workspaces:read for.
+	noScope map[string]bool
 	// budget answers this many requests with a complexity error before serving them.
 	budget int
 	// legacyBudget sends the complexity error in the older top-level form.
 	legacyBudget bool
 
 	workspaces []map[string]any
-	boards     []map[string]any
-	items      map[string]map[string]any
-	meID       string
+	// unlisted are workspaces that only a board in them tells of.
+	unlisted []map[string]any
+	boards   []map[string]any
+	items    map[string]map[string]any
+	meID     string
 	// activity holds each board's activity log, newest first.
 	activity map[string][]map[string]any
 	nextID   int
@@ -70,7 +75,7 @@ func newFake(t *testing.T) *fake {
 	f := &fake{t: t, failOp: map[string]string{}, meID: "7001", nextID: 9000, activity: map[string][]map[string]any{}}
 	f.workspaces = []map[string]any{
 		{"id": "1001", "name": "Data Platform", "kind": "open", "description": "Pipelines and datasets.", "created_at": "2025-03-01"},
-		{"id": "1002", "name": "Marketing", "kind": "closed", "description": nil, "created_at": "2025-04-01"},
+		{"id": "1002", "name": "Marketing", "kind": "open", "description": nil, "created_at": "2025-04-01"},
 	}
 	statusSettings := labels("Working on it", "Done", "Stuck")
 	statusSettings["labels"] = append(statusSettings["labels"].([]any), map[string]any{"id": 5, "label": "Old", "is_deactivated": true})
@@ -95,7 +100,7 @@ func newFake(t *testing.T) *fake {
 		},
 	}
 	datasets := map[string]any{
-		"id": "2002", "name": "Datasets", "description": "", "board_kind": "private", "state": "active", "type": "board",
+		"id": "2002", "name": "Datasets", "description": "", "board_kind": "public", "state": "active", "type": "board",
 		"workspace_id": "1001", "board_folder_id": nil, "item_terminology": "Item", "url": "https://example.monday.com/boards/2002",
 		"folder": nil, "owners": []any{map[string]any{"name": "Grace Hopper"}},
 		"groups": []any{map[string]any{"id": "topics", "title": "Tables", "position": "1", "archived": false, "deleted": false}},
@@ -110,7 +115,7 @@ func newFake(t *testing.T) *fake {
 		manyLabels = append(manyLabels, "Channel "+strconv.Itoa(i+1))
 	}
 	calendar := map[string]any{
-		"id": "2003", "name": "Campaign calendar", "description": "Launch dates", "board_kind": "share", "state": "active", "type": "board",
+		"id": "2003", "name": "Campaign calendar", "description": "Launch dates", "board_kind": "public", "state": "active", "type": "board",
 		"workspace_id": "1002", "board_folder_id": nil, "item_terminology": nil, "url": "https://example.monday.com/boards/2003",
 		"folder": nil, "owners": []any{},
 		"groups": []any{},
@@ -148,6 +153,18 @@ func (f *fake) board(id string) map[string]any {
 		}
 	}
 	return nil
+}
+
+// withWorkspace returns a board with the workspace it is in, which a query can ask a board for.
+func (f *fake) withWorkspace(b map[string]any) map[string]any {
+	out := maps.Clone(b)
+	out["workspace"] = nil
+	for _, w := range append(slices.Clone(f.workspaces), f.unlisted...) {
+		if w["id"] == b["workspace_id"] {
+			out["workspace"] = w
+		}
+	}
+	return out
 }
 
 func (f *fake) ops() []string {
@@ -208,6 +225,10 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"errors":[{"message":"Complexity budget exhausted","extensions":{"code":"COMPLEXITY_BUDGET_EXHAUSTED","retry_in_seconds":7,"status_code":429}}],"account_id":1}`))
 		return
 	}
+	if f.noScope[op] {
+		_, _ = w.Write([]byte(`{"errors":[{"message":"Unauthorized field or type","path":["boards",0,"workspace"],"extensions":{"code":"missingRequiredPermissions","service":"workspaces","requiredScopes":["workspaces:read"]}}],"data":null}`))
+		return
+	}
 	if msg, ok := f.failOp[op]; ok {
 		_ = json.NewEncoder(w).Encode(map[string]any{"errors": []any{map[string]any{"message": msg, "extensions": map[string]any{"code": "USER_UNAUTHORIZED"}}}, "account_id": 1})
 		return
@@ -265,17 +286,16 @@ func (f *fake) answer(op string, vars map[string]any) (any, error) {
 				}
 			}
 		}
-		return map[string]any{"boards": pageOf(list, page, boardPageSize)}, nil
-	case "MarmotPreviewColumns", "MarmotToolBoard":
-		var out []any
-		for _, id := range strs(vars["board"]) {
-			if b := f.board(id); b != nil {
-				out = append(out, b)
-			}
+		withWorkspaces := make([]map[string]any, len(list))
+		for i, b := range list {
+			withWorkspaces[i] = f.withWorkspace(b)
 		}
-		for _, id := range strs(vars["ids"]) {
+		return map[string]any{"boards": pageOf(withWorkspaces, page, boardPageSize)}, nil
+	case "MarmotPreviewColumns", "MarmotToolBoard", "MarmotLinkedBoards":
+		var out []any
+		for _, id := range append(strs(vars["board"]), strs(vars["ids"])...) {
 			if b := f.board(id); b != nil {
-				out = append(out, b)
+				out = append(out, f.withWorkspace(b))
 			}
 		}
 		return map[string]any{"boards": out}, nil
@@ -306,7 +326,7 @@ func (f *fake) answer(op string, vars map[string]any) (any, error) {
 			b := f.board(it["board"].(string))
 			entry := map[string]any{
 				"id": it["id"], "name": it["name"], "state": it["state"], "creator_id": it["creator_id"], "updated_at": it["updated_at"],
-				"board": map[string]any{"id": b["id"], "name": b["name"], "state": b["state"]},
+				"board": f.withWorkspace(map[string]any{"id": b["id"], "name": b["name"], "state": b["state"], "board_kind": b["board_kind"], "workspace_id": b["workspace_id"]}),
 				"group": map[string]any{"id": it["group"], "title": "Group"},
 			}
 			if op == "MarmotToolStatus" {

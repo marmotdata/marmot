@@ -1,9 +1,11 @@
 package firehose
 
 import (
+	"context"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/firehose"
 	"github.com/aws/aws-sdk-go-v2/service/firehose/types"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -263,9 +265,8 @@ func TestDiscover_KeepsOnlyTheIncludedAWSTags(t *testing.T) {
 	assert.NotContains(t, metadata, "tag_team")
 }
 
-// One stream failing to describe is normal in a large account, for example
-// while it is being deleted, and must not lose the rest of the run.
-func TestDiscover_KeepsGoingWhenOneStreamCannotBeDescribed(t *testing.T) {
+// A stream the login may list but not describe is still there, so it is sent by its name.
+func TestDiscover_SendsTheNameOfAStreamThatCannotBeDescribed(t *testing.T) {
 	api := newFakeFirehose()
 	api.add(ordersToS3())
 	api.add(clicksToRedshift())
@@ -274,8 +275,32 @@ func TestDiscover_KeepsGoingWhenOneStreamCannotBeDescribed(t *testing.T) {
 	result, err := newTestSource(t, api, pluginsdk.RawConfig{}).discover(t.Context())
 
 	require.NoError(t, err)
-	require.Len(t, result.Assets, 1)
-	assert.Equal(t, "orders-to-s3", aws.ToString(result.Assets[0].Name))
+	require.Len(t, result.Assets, 2)
+	assert.NotEmpty(t, assetByName(t, result.Assets, "orders-to-s3").Metadata)
+	unread := assetByName(t, result.Assets, "clicks-to-redshift")
+	assert.Equal(t, "mrn://asset/deliverystream/firehose/clicks-to-redshift", *unread.MRN)
+	assert.Equal(t, "DeliveryStream", unread.Type)
+	assert.Empty(t, unread.Metadata)
+
+	api.describeErrors["orders-to-s3"] = true
+	_, err = newTestSource(t, api, pluginsdk.RawConfig{}).discover(t.Context())
+	require.Error(t, err, "a run that read no stream at all has read nothing")
+}
+
+type vanishing struct{ *fakeFirehose }
+
+func (v vanishing) ListDeliveryStreams(ctx context.Context, in *firehose.ListDeliveryStreamsInput, o ...func(*firehose.Options)) (*firehose.ListDeliveryStreamsOutput, error) {
+	out, err := v.fakeFirehose.ListDeliveryStreams(ctx, in, o...)
+	out.DeliveryStreamNames = append(out.DeliveryStreamNames, "deleted-meanwhile")
+	return out, err
+}
+
+func TestDiscover_LeavesOutAStreamDeletedDuringTheRun(t *testing.T) {
+	api := newFakeFirehose()
+	api.add(ordersToS3())
+	result, err := newTestSource(t, vanishing{api}, pluginsdk.RawConfig{}).discover(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, result.Assets, 1)
 }
 
 func TestDiscover_KinesisSourceFeedsTheStream(t *testing.T) {

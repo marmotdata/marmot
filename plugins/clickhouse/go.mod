@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.53.0
 	github.com/google/uuid v1.6.0
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/shopspring/decimal v1.6.0
 	github.com/stretchr/testify v1.12.1

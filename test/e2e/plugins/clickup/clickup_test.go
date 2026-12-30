@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package clickup runs the clickup plugin through Marmot against a WireMock fake of the ClickUp REST API v2, built from ClickUp's published OpenAPI reference and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, that discovery never reads a task (the fixture maps no task endpoint, so a read would hit the proxy's catch-all) and that no member, email address or task value reaches the catalog, that a second run changes nothing, that the status tool plans and executes and a preview reads tasks only when it is called over the plugin protocol with fixture/toolcall, that a run with ClickUp unreachable withdraws nothing and that a list ClickUp stops listing is removed.
+// Package clickup runs the clickup plugin through Marmot against a WireMock fake of the ClickUp REST API v2, built from ClickUp's published OpenAPI reference and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, that discovery never reads a task (the fixture maps no task endpoint, so a read would hit the proxy's catch-all) and that no member, email address or task value reaches the catalog, that a second run changes nothing, that the status tool plans and executes and a preview reads tasks only when it is called over the plugin protocol with fixture/toolcall, that a run with ClickUp unreachable withdraws nothing and that a list ClickUp stops listing is removed, as are a space and a folder that become private.
 package clickup
 
 import (
@@ -87,6 +87,20 @@ func TestClickUp(t *testing.T) {
 		t.Errorf("run after a list disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(board), board)
+	px.RequireAllMatched(t, host)
+
+	// Limits: the space Finance and the folder Pipelines become private, so they go with all they hold.
+	px.Load(t, fx.Path("fixture/limit"), nil)
+	gone := []string{board}
+	for _, id := range []string{"space/clickup@" + zone + "/90011", "folder/clickup@" + zone + "/300", "folder/clickup@" + zone + "/302", "list/clickup@" + zone + "/4001", "list/clickup@" + zone + "/4004"} {
+		gone = append(gone, "mrn://asset/"+id)
+	}
+	fourth := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 5 {
+		t.Errorf("run after a space and a folder became private deleted %d assets, want 5", fourth.AssetsDeleted)
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
 	px.RequireAllMatched(t, host)
 }
 

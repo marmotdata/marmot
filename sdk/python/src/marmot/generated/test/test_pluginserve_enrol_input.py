@@ -41,6 +41,7 @@ class TestPluginserveEnrolInput(unittest.TestCase):
                             },
                         name = '',
                         plugin_id = '',
+                        queries = True,
                         tools = null, )
                     ]
             )

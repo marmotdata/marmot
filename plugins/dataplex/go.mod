@@ -6,7 +6,7 @@ require (
 	cloud.google.com/go/datacatalog v1.36.0
 	cloud.google.com/go/dataplex v1.40.0
 	github.com/googleapis/gax-go/v2 v2.27.1
-	github.com/marmotdata/plugin-sdk v0.1.4
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/oauth2 v0.38.0

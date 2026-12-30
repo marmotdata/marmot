@@ -64,6 +64,9 @@ func (f *fake) GetQueueAttributes(_ context.Context, in *sqs.GetQueueAttributesI
 	if err := f.failOn["GetQueueAttributes"]; err != nil {
 		return nil, err
 	}
+	if err := f.failOn[f.name(in.QueueUrl)]; err != nil {
+		return nil, err
+	}
 	a, ok := f.queues[f.name(in.QueueUrl)]
 	if !ok {
 		return nil, apiErr("AWS.SimpleQueueService.NonExistentQueue")

@@ -40,7 +40,7 @@
 	// Each section counts the attention rows that point into it, from the same check the gear and the Overview read
 	function attentionFor(item: SettingsItem): number {
 		return $settingsAttentionRows.filter(
-			(row) => row.href === item.href || row.href.startsWith(item.href + '/')
+			({ href }) => href.split('?')[0] === item.href || href.startsWith(item.href + '/')
 		).length;
 	}
 
@@ -48,14 +48,22 @@
 	let query = $state('');
 	let results = $derived(searchSettings(query));
 
+	// Where the menu stands above the page instead of beside it, only its search field and a button show, so the page is what a phone opens on
+	let menuOpen = $state(false);
+
 	function open(href: string) {
 		query = '';
+		menuOpen = false;
 		goto(resolve(href as '/settings'));
 	}
 </script>
 
 {#snippet navItem(id: string, href: string, icon: string, label: string, count: number)}
-	<mm-list-item href={resolve(href as '/settings')} selected={current === id}>
+	<mm-list-item
+		href={resolve(href as '/settings')}
+		selected={current === id}
+		onclick={() => (menuOpen = false)}
+	>
 		<mm-icon slot="start" name={icon}></mm-icon>{label}
 		{#if count > 0}
 			<mm-count slot="end" value={count} label={m.settings_nav_attention_label({ count })}
@@ -66,19 +74,30 @@
 
 <div class="mm-split mm-split--sidebar">
 	<nav aria-label={m.settings_nav_aria()} class="settings-nav mm-stack">
-		<mm-search-field
-			label={m.settings_search_placeholder()}
-			hide-label
-			placeholder={m.settings_search_placeholder()}
-			shortcut="/"
-			global-shortcut
-			value={query}
-			onmm-input={(e: CustomEvent<{ value: string }>) => (query = e.detail.value)}
-			onmm-search={(e: CustomEvent<{ value: string }>) => {
-				e.preventDefault();
-				if (results[0]) open(results[0].href);
-			}}
-		></mm-search-field>
+		<div class="find">
+			<mm-search-field
+				label={m.settings_search_placeholder()}
+				hide-label
+				placeholder={m.settings_search_placeholder()}
+				shortcut="/"
+				global-shortcut
+				value={query}
+				onmm-input={(e: CustomEvent<{ value: string }>) => (query = e.detail.value)}
+				onmm-search={(e: CustomEvent<{ value: string }>) => {
+					e.preventDefault();
+					if (results[0]) open(results[0].href);
+				}}
+			></mm-search-field>
+			<mm-button
+				class="all"
+				variant="secondary"
+				icon={menuOpen ? 'expand-less' : 'expand-more'}
+				expanded={menuOpen ? 'true' : 'false'}
+				onclick={() => (menuOpen = !menuOpen)}
+			>
+				{m.settings_nav_all()}
+			</mm-button>
+		</div>
 
 		{#if query.trim()}
 			{#if results.length > 0}
@@ -93,25 +112,27 @@
 				<p class="mm-caption m-0 px-mm-space-4" role="status">{m.settings_search_empty()}</p>
 			{/if}
 		{:else}
-			<mm-list dense>
-				{@render navItem('overview', '/settings', 'tune', m.settings_overview(), 0)}
-			</mm-list>
-			{#each groups as group (group.id)}
-				<div class="mm-stack" style="--mm-gap: var(--space-1)">
-					<p class="mm-label m-0 px-mm-space-4" id="settings-nav-{group.id}">{group.label()}</p>
-					<mm-list dense aria-labelledby="settings-nav-{group.id}">
-						{#each group.items as item (item.id)}
-							{@render navItem(
-								item.id,
-								item.href,
-								mmIcon(item.icon),
-								item.label(),
-								attentionFor(item)
-							)}
-						{/each}
-					</mm-list>
-				</div>
-			{/each}
+			<div class="menu mm-stack" class:open={menuOpen}>
+				<mm-list dense>
+					{@render navItem('overview', '/settings', 'tune', m.settings_overview(), 0)}
+				</mm-list>
+				{#each groups as group (group.id)}
+					<div class="mm-stack" style="--mm-gap: var(--space-1)">
+						<p class="mm-label m-0 px-mm-space-4" id="settings-nav-{group.id}">{group.label()}</p>
+						<mm-list dense aria-labelledby="settings-nav-{group.id}">
+							{#each group.items as item (item.id)}
+								{@render navItem(
+									item.id,
+									item.href,
+									mmIcon(item.icon),
+									item.label(),
+									attentionFor(item)
+								)}
+							{/each}
+						</mm-list>
+					</div>
+				{/each}
+			</div>
 		{/if}
 	</nav>
 
@@ -126,10 +147,47 @@
 </div>
 
 <style>
-	/* Sticky keeps the sub-navigation beside long tables; once the split stacks, its grid area is only as tall as the nav so it stays put */
-	.settings-nav {
+	.settings-nav,
+	.menu {
 		--mm-gap: var(--space-5);
-		position: sticky;
-		top: 0;
+	}
+	.find {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.find mm-search-field {
+		flex: 1;
+		min-width: 0;
+	}
+	.all {
+		display: none;
+		flex: none;
+	}
+	@media (max-width: 960px) {
+		.all {
+			display: inline-flex;
+		}
+		.menu:not(.open) {
+			display: none;
+		}
+	}
+	/* Sticky keeps the sub-navigation beside long tables. At 960px the split stacks, where a sticky nav would lie over the page as it scrolls */
+	@media (min-width: 961px) {
+		.settings-nav {
+			position: sticky;
+			top: 0;
+		}
+	}
+	/* The room beside the open Ask Marmot panel, where a sidebar stays beside the page for longer */
+	@container page (max-width: 640px) {
+		.settings-nav {
+			position: static;
+		}
+		.all {
+			display: inline-flex;
+		}
+		.menu:not(.open) {
+			display: none;
+		}
 	}
 </style>

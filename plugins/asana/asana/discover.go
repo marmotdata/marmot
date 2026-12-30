@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -12,6 +13,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
+
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
 
 const (
 	// maxDescriptionBytes caps notes kept as an asset's one-line description; the whole text goes to documentation.
@@ -23,16 +27,21 @@ const (
 // Fields asked for on each list. People appear only by display name: user objects are never asked for their email or photo.
 const (
 	workspaceFields   = "name,is_organization"
-	teamFields        = "name,description,permalink_url"
-	projectFields     = "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+	teamFields        = "name,description,visibility,permalink_url"
+	projectFields     = "name,notes,archived,privacy_setting,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
 	sectionFields     = "name,created_at"
-	portfolioFields   = "name,permalink_url,created_at,owner.name,current_status_update.title"
+	portfolioFields   = "name,privacy_setting,permalink_url,created_at,owner.name,current_status_update.title"
 	itemFields        = "name,resource_type"
-	customFieldFields = "name,description,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
-	goalFields        = "name,notes,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
+	customFieldFields = "name,description,privacy_setting,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
+	goalFields        = "name,notes,privacy_setting,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
 	relationFields    = "resource_subtype,supporting_resource.name"
 	taskFields        = "name,notes,completed,resource_subtype,due_on,permalink_url,created_at,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
 )
+
+// public reports whether everyone in the workspace, or in a portfolio's domain, may see a goal, portfolio or custom field with this privacy setting.
+func public(setting string) bool {
+	return slices.Contains([]string{"public", "public_with_guests", "public_to_workspace", "public_to_domain"}, setting)
+}
 
 // named is Asana's compact form of any object.
 type named struct {
@@ -58,6 +67,7 @@ type team struct {
 	GID          string `json:"gid"`
 	Name         string `json:"name"`
 	Description  string `json:"description"`
+	Visibility   string `json:"visibility"`
 	PermalinkURL string `json:"permalink_url"`
 }
 
@@ -67,6 +77,7 @@ type customFieldSetting struct {
 		Name            string `json:"name"`
 		ResourceSubtype string `json:"resource_subtype"`
 		Description     string `json:"description"`
+		PrivacySetting  string `json:"privacy_setting"`
 	} `json:"custom_field"`
 }
 
@@ -75,6 +86,7 @@ type project struct {
 	Name                 string               `json:"name"`
 	Notes                string               `json:"notes"`
 	Archived             bool                 `json:"archived"`
+	PrivacySetting       string               `json:"privacy_setting"`
 	PermalinkURL         string               `json:"permalink_url"`
 	CreatedAt            string               `json:"created_at"`
 	StartOn              string               `json:"start_on"`
@@ -85,6 +97,10 @@ type project struct {
 	CreatedFromTemplate  *named               `json:"created_from_template"`
 	CustomFieldSettings  []customFieldSetting `json:"custom_field_settings"`
 	parentMRN, workspace string
+	// forTeam says that what the whole team may see may be catalogued.
+	forTeam bool
+	// teamGID is the team it was listed under.
+	teamGID string
 }
 
 // statusUpdateRef is the compact form of a status update, which has a title rather than a name.
@@ -100,6 +116,7 @@ type section struct {
 }
 
 type portfolio struct {
+	PrivacySetting      string           `json:"privacy_setting"`
 	GID                 string           `json:"gid"`
 	Name                string           `json:"name"`
 	PermalinkURL        string           `json:"permalink_url"`
@@ -109,6 +126,7 @@ type portfolio struct {
 }
 
 type customField struct {
+	PrivacySetting      string `json:"privacy_setting"`
 	GID                 string `json:"gid"`
 	Name                string `json:"name"`
 	Description         string `json:"description"`
@@ -122,6 +140,7 @@ type customField struct {
 }
 
 type goal struct {
+	PrivacySetting   string `json:"privacy_setting"`
 	GID              string `json:"gid"`
 	Name             string `json:"name"`
 	Notes            string `json:"notes"`
@@ -154,6 +173,13 @@ type task struct {
 	Assignee        *named       `json:"assignee"`
 	Tags            []named      `json:"tags"`
 	Memberships     []membership `json:"memberships"`
+	// Parent is the task a subtask is under; only the tools ask for it.
+	Parent *named `json:"parent"`
+}
+
+// projectMember is a user or team a project is shared with.
+type projectMember struct {
+	Member *named `json:"member"`
 }
 
 // membership places a task in a project and one of its sections.
@@ -196,6 +222,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	b.finishGoals()
+	letGo(ctx, b.result, b.left)
+	if len(b.left) > 0 {
+		log.Info().Int("items", len(b.left)).Msg("Left out teams, projects, goals, portfolios and custom fields that Asana does not say everyone around them may see")
+	}
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -223,6 +253,8 @@ type builder struct {
 	pending []pendingEdge
 	seen    map[string]bool
 	edges   map[string]bool
+	// left is what only some of the workspace may see.
+	left []leftOut
 }
 
 type pendingEdge struct {
@@ -244,6 +276,10 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 			if !b.teamWanted(t) {
 				continue
 			}
+			if !b.config.openTeam(t) {
+				b.left = append(b.left, leftOut{b.config.AssetMRN(teamType, provider, t.GID), teamType})
+				continue
+			}
 			teamGIDs = append(teamGIDs, t.GID)
 			mrn := b.config.AssetMRN(teamType, provider, t.GID)
 			metadata := map[string]any{"team_id": t.GID, "workspace": wsName}
@@ -258,6 +294,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 				return fmt.Errorf("listing the projects of Asana team %s: %w", t.GID, err)
 			}
 			for i := range projects {
+				projects[i].forTeam, projects[i].teamGID = b.config.openToTeam(t), t.GID
 				projects[i].parentMRN, projects[i].workspace = mrn, wsName
 				if err := b.project(ctx, &projects[i]); err != nil {
 					return err
@@ -303,12 +340,24 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 }
 
 func (b *builder) teamWanted(t team) bool {
-	if len(b.config.Teams) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(b.config.Teams, func(k string) bool {
+	return len(b.config.Teams) == 0 || b.config.names(t)
+}
+
+// names reports whether the pipeline names a team.
+func (c *Config) names(t team) bool {
+	return slices.ContainsFunc(c.Teams, func(k string) bool {
 		return k == t.GID || strings.EqualFold(oneLine(k), oneLine(t.Name))
 	})
+}
+
+// openTeam reports whether a team and the projects open to the whole workspace in it may be read. Only its members see that a secret team exists.
+func (c *Config) openTeam(t team) bool {
+	return c.openToTeam(t) || t.Visibility == "request_to_join"
+}
+
+// openToTeam reports whether what a whole team sees may be read. Others see a team they have to ask to join, but not what it holds.
+func (c *Config) openToTeam(t team) bool {
+	return t.Visibility == "public" || c.names(t)
 }
 
 func (b *builder) projectQuery() url.Values {
@@ -319,7 +368,40 @@ func (b *builder) projectQuery() url.Values {
 	return q
 }
 
+// mayCatalogue reports whether everyone in the workspace, or in a team that is open or named, may see a project.
+func mayCatalogue(ctx context.Context, c *client, p *project) (bool, error) {
+	switch p.PrivacySetting {
+	case "public_to_workspace":
+		return true, nil
+	case "private_to_team":
+		return p.forTeam, nil
+	case "private":
+		if !p.forTeam {
+			return false, nil
+		}
+	default:
+		return false, nil
+	}
+	// Asana turns private_to_team into private with the team as a member, so only the members tell the two apart.
+	members, err := listAll[projectMember](ctx, c, "/memberships", url.Values{"parent": {p.GID}, "member": {p.teamGID}, "opt_fields": {"member.gid"}})
+	if statusOf(err) == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading whether the team is a member of Asana project %s: %w", p.GID, err)
+	}
+	return slices.ContainsFunc(members, func(m projectMember) bool { return m.Member != nil && m.Member.GID == p.teamGID }), nil
+}
+
 func (b *builder) project(ctx context.Context, p *project) error {
+	open, err := mayCatalogue(ctx, b.c, p)
+	if err != nil {
+		return err
+	}
+	if !open {
+		b.left = append(b.left, leftOut{b.config.AssetMRN(projectType, provider, p.GID), projectType})
+		return nil
+	}
 	mrn := b.config.AssetMRN(projectType, provider, p.GID)
 	metadata := map[string]any{
 		"project_id":    p.GID,
@@ -377,7 +459,7 @@ func (b *builder) project(ctx context.Context, p *project) error {
 func projectColumns(p *project) []pluginsdk.Column {
 	var cols []pluginsdk.Column
 	for _, s := range p.CustomFieldSettings {
-		if s.CustomField == nil || oneLine(s.CustomField.Name) == "" {
+		if s.CustomField == nil || !public(s.CustomField.PrivacySetting) || oneLine(s.CustomField.Name) == "" {
 			continue
 		}
 		cols = append(cols, pluginsdk.Column{
@@ -464,6 +546,13 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 	if err != nil {
 		return fmt.Errorf("listing the portfolios of Asana workspace %s: %w", w.GID, err)
 	}
+	portfolios = slices.DeleteFunc(portfolios, func(pf portfolio) bool {
+		if public(pf.PrivacySetting) {
+			return false
+		}
+		b.left = append(b.left, leftOut{b.config.AssetMRN(portfolioType, provider, pf.GID), portfolioType})
+		return true
+	})
 	for _, pf := range portfolios {
 		mrn := b.config.AssetMRN(portfolioType, provider, pf.GID)
 		metadata := map[string]any{"portfolio_id": pf.GID, "workspace": wsName}
@@ -500,6 +589,10 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 
 func (b *builder) customField(f *customField, wsMRN, wsName string) {
 	mrn := b.config.AssetMRN(customFieldType, provider, f.GID)
+	if !public(f.PrivacySetting) {
+		b.left = append(b.left, leftOut{mrn, customFieldType})
+		return
+	}
 	metadata := map[string]any{
 		"custom_field_id": f.GID,
 		"workspace":       wsName,
@@ -546,6 +639,10 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 	for i := range goals {
 		g := &goals[i]
 		mrn := b.config.AssetMRN(goalType, provider, g.GID)
+		if !public(g.PrivacySetting) || g.Team != nil && !slices.Contains(teamGIDs, g.Team.GID) {
+			b.left = append(b.left, leftOut{mrn, goalType})
+			continue
+		}
 		metadata := map[string]any{"goal_id": g.GID, "workspace": wsName, "is_workspace_level": g.IsWorkspaceLevel}
 		setIf(metadata, "team", g.Team.name())
 		if g.TimePeriod != nil {
@@ -562,9 +659,8 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 		b.goalAssets[g.GID] = len(b.result.Assets) - 1
 		b.document(mrn, g.Notes)
 		added = append(added, g.GID)
-		// A team goal hangs under its team when the team is catalogued; any other under the workspace.
 		parent := wsMRN
-		if g.Team != nil && slices.Contains(teamGIDs, g.Team.GID) {
+		if g.Team != nil {
 			parent = b.config.AssetMRN(teamType, provider, g.Team.GID)
 		}
 		b.edge(parent, mrn, "CONTAINS")
@@ -672,6 +768,7 @@ func (b *builder) document(mrn, text string) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(stripControl(text), maxDocBytes), Source: provider,
 	})
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 // describe turns notes into a one-line description.

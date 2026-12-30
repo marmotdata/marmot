@@ -46,9 +46,6 @@ export interface KnowledgeKind {
 	template?: string;
 }
 
-/** The provider every entry written in Marmot carries, since an asset needs one and the entry lives nowhere else. */
-export const KNOWLEDGE_PROVIDER = 'Marmot';
-
 /** How an entry relates to another asset, with the label read from the other end. */
 export interface KnowledgeRelation {
 	id: string;

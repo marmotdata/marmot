@@ -18,6 +18,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/yamux"
@@ -32,9 +33,14 @@ import (
 
 const (
 	dialTimeout      = 15 * time.Second
-	maxBackoff       = time.Minute
+	maxBackoff       = 30 * time.Second
 	minRenewInterval = 5 * time.Second
+	// takeOverWait is how long a connection goes on taking requests while Marmot has not yet registered the one that replaces it. Marmot gives itself handshakeTimeout to check a connection and once more to record it, and must have refused it by then. A Marmot that never says so only makes the change-over that much later.
+	takeOverWait = 2*handshakeTimeout + 5*time.Second
 )
+
+// errNotTaken is why a connection that Marmot ended before it had registered it is tried again. TLS tells this side no more than that; what this side can mend, such as an API key without the right to serve, the next enrolment says in words.
+var errNotTaken = errors.New("marmot closed the connection before taking it on; Marmot's own log says why")
 
 // LocalSource is a source this process serves, with its real config; that config never leaves the process.
 type LocalSource struct {
@@ -43,6 +49,12 @@ type LocalSource struct {
 	Config   map[string]any
 	// DisplayConfig is the masked config sent to Marmot for reference.
 	DisplayConfig map[string]any
+	// Queries says whether the plugin answers data queries, for a Marmot that does not have it. Nil says nothing.
+	Queries *bool
+	// Binding is set by the local runner alone, from the settings above. Tools bound to anything else are then refused.
+	Binding *Binding
+	// credentials are those in Config, worked out once by Serve.
+	credentials *[]credential
 }
 
 // Querier runs queries on local plugin processes. Implemented by plugin.InstanceManager.
@@ -53,6 +65,17 @@ type Querier interface {
 
 // EnrolFunc sends an enrolment to Marmot's API with the process's ordinary Marmot credential.
 type EnrolFunc func(ctx context.Context, in EnrolInput) (*EnrolResult, error)
+
+// MintIdentityFunc asks Marmot for a token for audience, for the tool call it sent with nonce.
+type MintIdentityFunc func(ctx context.Context, nonce []byte, audience string) (string, error)
+
+// ConnectionToken is the short-lived credential one tool call signs in with, for a source that signs in through a connection.
+type ConnectionToken struct {
+	Value, AppSlug string
+}
+
+// MintConnectionFunc asks Marmot for the credential of the tool call it sent with nonce.
+type MintConnectionFunc func(ctx context.Context, nonce []byte) (*ConnectionToken, error)
 
 // ServeOptions configures a serving process.
 type ServeOptions struct {
@@ -73,6 +96,24 @@ type ServeOptions struct {
 	PluginTools PluginTools
 	// Watcher runs the triggers the policy names on local plugin processes. Triggers run only with AllowTools, like tools; implemented by plugin.ToolHost.
 	Watcher TriggerWatcher
+	// MintIdentity, when set, gets a token of Marmot's identity for the tool call Marmot sent with nonce, whose source signs in with one. Only the local runner sets it: a runner outside Marmot signs in with credentials of its own.
+	MintIdentity MintIdentityFunc
+	// MintConnection is MintIdentity for a source that signs in through a connection. Such a source only reads, and one without this runs no tools.
+	MintConnection MintConnectionFunc
+	// SpentIn are earlier audit logs whose unexpired approvals stay spent, besides AuditLog's own, for a process that starts a new log now and then.
+	SpentIn []string
+	// ApprovedAfter, when set, refuses an approval any of whose approvers gave it before then. It is for a process whose earlier audit log is gone or damaged, so approvals from before could have been spent without a trace.
+	ApprovedAfter time.Time
+	// Drain, when set, is how long tools and queries already running may take to finish once ctx ends, no longer than their connection's certificate lasts. Zero cuts them off.
+	Drain time.Duration
+	// CutOff, when closed, ends Drain at once.
+	CutOff <-chan struct{}
+	// OnConnection, when set, is told when Marmot has registered the process's connection, from when requests reach it, and when the connection is lost.
+	OnConnection func(connected bool)
+	// OnTriggerRefused, when set, is told of a trigger whose parameters the plugin cannot use, which is then left out. Without it such a trigger stops Serve.
+	OnTriggerRefused func(source, trigger string, err error)
+	// OnWatch, when set, is told each time a trigger's watch ends before it settled, with why, and with nil once it has settled. It may be called from several goroutines at once.
+	OnWatch func(source, trigger string, err error)
 }
 
 // PluginTools runs tools on local plugin processes. Implemented by plugin.ToolHost. gate is run against the manifest of the process that will act, after it is started and before the plugin is called; when gate fails the plugin is not called and its error is returned as it was.
@@ -253,8 +294,9 @@ func overlaps(a, b map[string]bool) bool {
 	return false
 }
 
-// Serve enrols, connects to Marmot and answers queries until ctx is cancelled. Each certificate is replaced at half-life by enrolling again; a dropped connection is retried with capped exponential backoff.
+// Serve enrols, connects to Marmot and answers queries until ctx is cancelled. Each certificate is replaced at half-life by enrolling again; a dropped connection is made again at once, and one that fails or that Marmot does not take on after a growing pause.
 func Serve(ctx context.Context, opts ServeOptions) error {
+	opts.Sources = withRedactors(opts.Sources)
 	if unknown := opts.Policy.unknownSources(opts.Sources); len(unknown) > 0 {
 		log.Warn().Strs("sources", unknown).Str("policy", opts.Policy.Name()).Msg("The policy names sources this process does not serve")
 	}
@@ -270,54 +312,114 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		return err
 	}
 
+	var backoff time.Duration
+	var said string
+	serving := false
+	connected := func(yes bool) {
+		if yes {
+			backoff, said = 0, ""
+		}
+		if yes && !serving {
+			log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
+		}
+		serving = yes
+		if opts.OnConnection != nil {
+			opts.OnConnection(yes)
+		}
+	}
+	replaced := newReplacedConns()
+	defer func() { replaced.finish(opts, state.triggers) }()
 	var pinned *pins
-	backoff := time.Second
 	for {
 		conn, err := connect(ctx, opts, state, &pinned)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
+		if err == nil {
+			err = serveUntilDropped(ctx, opts, state, &pinned, conn, replaced, connected)
+			if ctx.Err() == nil {
+				connected(false)
 			}
-			if errors.Is(err, ErrCAFingerprintMismatch) {
-				return err
-			}
-			log.Warn().Err(err).Dur("retry_in", backoff).Msg("Could not connect to Marmot")
-			if !sleep(ctx, jitter(backoff)) {
-				return nil
-			}
-			backoff = min(backoff*2, maxBackoff)
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err == nil {
 			continue
 		}
-		backoff = time.Second
-		log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
-
-		if !serveUntilDropped(ctx, opts, state, &pinned, conn) {
+		if errors.Is(err, ErrCAFingerprintMismatch) {
+			return err
+		}
+		backoff = min(max(backoff*2, time.Second), maxBackoff)
+		// The same reason is said once, however long it lasts
+		if err.Error() != said {
+			said = err.Error()
+			log.Warn().Err(err).Msgf("Could not connect to Marmot, trying again after a growing pause of up to %s", maxBackoff)
+		}
+		if !sleep(ctx, jitter(backoff)) {
 			return nil
 		}
 	}
 }
 
-// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops (true) or ctx ends (false). A failed renewal keeps the current connection and tries again at half the remaining lifetime.
-func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn) bool {
+// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops or ctx ends. It returns errNotTaken when Marmot had not registered the connection that dropped. A renewal that fails, or that Marmot does not take on, keeps the current connection and is tried again at half the remaining lifetime.
+func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, replaced *replacedConns, connected func(bool)) error {
+	registered := conn.registered
+	// next is to replace conn once Marmot has registered it, so requests keep flowing.
+	var next *servingConn
 	for {
-		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
+		wait := max(time.Until(conn.expiresAt)/2, minRenewInterval)
+		var taken <-chan struct{}
+		var refused <-chan struct{}
+		if next != nil {
+			wait, taken, refused = takeOverWait, next.registered, next.mux.CloseChan()
+		}
+		timer := time.NewTimer(wait)
+		takeOver := false
 		select {
+		case <-registered:
+			registered = nil
+			connected(true)
 		case <-ctx.Done():
-			conn.close()
-			return false
+			timer.Stop()
+			replaced.add(conn)
+			if next != nil {
+				replaced.add(next)
+			}
+			return nil
 		case <-conn.mux.CloseChan():
-			log.Warn().Msg("Connection to Marmot closed, reconnecting")
+			timer.Stop()
 			conn.close()
-			return true
-		case <-time.After(renewIn):
-			next, err := connect(ctx, opts, state, pinned)
-			if err != nil {
-				log.Warn().Err(err).Msg("Could not renew certificate, will retry")
+			if next != nil {
+				conn, registered, next = next, next.registered, nil
 				continue
 			}
-			// The new connection is up before the old one closes, so queries keep flowing; queries already running on the old one finish first.
-			conn.drainAndClose()
-			conn = next
+			select {
+			case <-conn.registered:
+				log.Warn().Msg("Connection to Marmot closed, reconnecting")
+				return nil
+			default:
+				return errNotTaken
+			}
+		case <-refused:
+			next.close()
+			next = nil
+			log.Warn().Err(errNotTaken).Msg("Could not renew certificate, will retry")
+		case <-taken:
+			takeOver = true
+		case <-timer.C:
+			if next != nil {
+				takeOver = true
+				break
+			}
+			var err error
+			if next, err = connect(ctx, opts, state, pinned); err != nil {
+				next = nil
+				log.Warn().Err(err).Msg("Could not renew certificate, will retry")
+			}
+		}
+		timer.Stop()
+		if takeOver {
+			// What is already running on the old one finishes there.
+			replaced.add(conn)
+			conn, registered, next = next, next.registered, nil
 		}
 	}
 }
@@ -327,6 +429,8 @@ type servingConn struct {
 	mux       *yamux.Session
 	server    *grpc.Server
 	expiresAt time.Time
+	// registered is closed once Marmot has opened the connection's trigger stream, which it does for every session it has registered. Until then the handshake is done but Marmot may not know the session yet, so a request could still find nobody.
+	registered chan struct{}
 }
 
 func (c *servingConn) close() {
@@ -334,12 +438,84 @@ func (c *servingConn) close() {
 	_ = c.mux.Close()
 }
 
-// drainAndClose lets in-flight queries finish before closing, bounded by the certificate's expiry when Marmot closes the connection anyway.
-func (c *servingConn) drainAndClose() {
+// drain takes no more requests and closes the connection once what is running on it is done, once its certificate runs out, when Marmot closes it anyway, or when cut is closed.
+func (c *servingConn) drain(cut <-chan struct{}) {
+	done := make(chan struct{})
+	// Unguarded: requirePeer ends the panics of its calls
 	go func() {
 		c.server.GracefulStop()
-		_ = c.mux.Close()
+		close(done)
 	}()
+	expired := time.NewTimer(time.Until(c.expiresAt))
+	defer expired.Stop()
+	select {
+	case <-done:
+	case <-expired.C:
+		log.Warn().Msg("Something was still running when its connection's certificate ran out; cutting it off")
+	case <-cut:
+	}
+	c.close()
+	<-done
+}
+
+// replacedConns are the connections that take no more requests and stay open for what is running on them.
+type replacedConns struct {
+	wg sync.WaitGroup
+	// cut is closed when the process stops and whatever still runs then has had its time.
+	cut chan struct{}
+}
+
+func newReplacedConns() *replacedConns {
+	return &replacedConns{cut: make(chan struct{})}
+}
+
+// add drains conn, which Marmot has no need of any more for anything new.
+func (r *replacedConns) add(conn *servingConn) {
+	r.wg.Go(func() { conn.drain(r.cut) })
+}
+
+// finish waits for every connection to close, giving what is running opts.Drain. The trigger stream is ended first, since it would otherwise stay open for ever.
+func (r *replacedConns) finish(opts ServeOptions, triggers *triggerDispatcher) {
+	triggers.end()
+	done := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(done)
+	}()
+	if opts.Drain > 0 {
+		limit := time.NewTimer(opts.Drain)
+		defer limit.Stop()
+		select {
+		case <-done:
+		case <-opts.CutOff:
+			log.Warn().Msg("Something was still running when it was told to stop at once; cutting it off")
+		case <-limit.C:
+			log.Warn().Dur("after", opts.Drain).Msg("Something was still running when the time to stop ran out; cutting it off")
+		}
+	}
+	close(r.cut)
+	<-done
+}
+
+// muxListener accepts the streams Marmot opens on one connection. gRPC closes its listener before it lets running calls finish, and those calls are streams of the same connection, so closing this only tells Marmot to open no more of them.
+type muxListener struct {
+	*yamux.Session
+	accepting context.Context
+	stop      context.CancelFunc
+}
+
+func newMuxListener(mux *yamux.Session) *muxListener {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &muxListener{Session: mux, accepting: ctx, stop: cancel}
+}
+
+func (l *muxListener) Accept() (net.Conn, error) {
+	return l.AcceptStreamWithContext(l.accepting)
+}
+
+func (l *muxListener) Close() error {
+	l.stop()
+	return l.GoAway()
 }
 
 // connect enrols a fresh key and opens a mutual TLS connection to Marmot with it.
@@ -355,7 +531,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 
 	in := EnrolInput{CSR: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER}))}
 	for _, s := range opts.Sources {
-		in.Sources = append(in.Sources, EnrolSource{Name: s.Name, PluginID: s.PluginID, Config: s.DisplayConfig, Tools: servedToolsFor(ctx, opts, s)})
+		in.Sources = append(in.Sources, EnrolSource{Name: s.Name, PluginID: s.PluginID, Config: s.DisplayConfig, Tools: servedToolsFor(ctx, opts, s), Queries: s.Queries})
 	}
 	res, err := opts.Enrol(ctx, in)
 	if err != nil {
@@ -407,6 +583,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		_ = mux.Close()
 		return nil, err
 	}
+	registered := make(chan struct{})
 	server := grpc.NewServer(append(requirePeer(isReplicaOf(res.InstanceID)), grpc.Creds(establishedTLS{state: &state}))...)
 	pb.RegisterPluginServer(server, &pluginService{
 		verifier:     NewVerifier(bundle.keys, res.InstanceID, audience, binding),
@@ -418,12 +595,18 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		signer:       receiptSigner{key: key, leaf: certBlock.Bytes},
 		runner:       opts.PluginTools,
 		tools:        opts.AllowTools,
+		mint:         opts.MintIdentity,
+		connect:      opts.MintConnection,
 		spent:        process.spent,
 		triggers:     process.triggers,
-	})
-	go func() { _ = server.Serve(mux) }()
 
-	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt}, nil
+		approvedAfter: opts.ApprovedAfter,
+		registered:    sync.OnceFunc(func() { close(registered) }),
+	})
+	// Unguarded: requirePeer ends the panics of its calls
+	go func() { _ = server.Serve(newMuxListener(mux)) }()
+
+	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt, registered: registered}, nil
 }
 
 func serveMuxConfig() *yamux.Config {
@@ -444,12 +627,19 @@ type pluginService struct {
 	runner   PluginTools
 	// tools is --allow-tools.
 	tools bool
+	// mint is ServeOptions.MintIdentity and connect its MintConnection.
+	mint    MintIdentityFunc
+	connect MintConnectionFunc
 	// approvalKeys are the approval keys pinned from this connection's enrolment.
 	approvalKeys []*ecdsa.PublicKey
 	// spent is the process's record of approvals already used, shared by every connection, since a connection lasts only until the next renewal.
 	spent *spentApprovals
 	// triggers hands this connection's WatchTriggers stream the process's trigger events.
 	triggers *triggerDispatcher
+	// approvedAfter is ServeOptions.ApprovedAfter.
+	approvedAfter time.Time
+	// registered notes that Marmot has registered this connection.
+	registered func()
 }
 
 // accept verifies a signed query, checks this process serves its source and applies the local policy, lowering the query's row limit when the policy says so. Every refusal is logged and audited.
@@ -551,7 +741,7 @@ func (p *pluginService) PlanQuery(ctx context.Context, signed *pb.SignedQuery) (
 func (p *pluginService) plan(ctx context.Context, src LocalSource, q *pb.Query) (*pb.PlanQueryResponse, error) {
 	plan, err := p.querier.PlanQuery(ctx, src.PluginID, src.Config, requestFor(q))
 	if err != nil {
-		return nil, err
+		return nil, src.redaction(q.Statement, nil).err(err)
 	}
 	if plan == nil {
 		return &pb.PlanQueryResponse{}, nil
@@ -613,7 +803,7 @@ func (p *pluginService) ExecuteQuery(signed *pb.SignedQuery, out grpc.ServerStre
 func (p *pluginService) stream(out grpc.ServerStreamingServer[pb.QueryChunk], src LocalSource, q *pb.Query) (int64, error) {
 	stream, err := p.querier.ExecuteQuery(out.Context(), src.PluginID, src.Config, requestFor(q))
 	if err != nil {
-		return 0, err
+		return 0, src.redaction(q.Statement, nil).err(err)
 	}
 	defer func() { _ = stream.Close() }()
 
@@ -625,7 +815,7 @@ func (p *pluginService) stream(out grpc.ServerStreamingServer[pb.QueryChunk], sr
 			return rows, nil
 		}
 		if err != nil {
-			return rows, err
+			return rows, src.redaction(q.Statement, nil).err(err)
 		}
 		if remaining := q.MaxRows - rows; int64(len(chunk.Rows)) > remaining {
 			chunk.Rows = chunk.Rows[:remaining]

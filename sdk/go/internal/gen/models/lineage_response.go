@@ -22,6 +22,9 @@ type LineageResponse struct {
 	// edges
 	Edges []*LineageEdge `json:"edges"`
 
+	// MoreLinks is how many links between sources are left out, where one asset has very many.
+	MoreLinks int64 `json:"more_links,omitempty"`
+
 	// nodes
 	Nodes []*LineageNode `json:"nodes"`
 }

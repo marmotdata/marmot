@@ -20,7 +20,7 @@ func processRun(t *testing.T, service Service, pipeline string, assets []CreateA
 	run, err := service.StartRun(ctx, pipeline, "postgresql", "tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 
-	response, err := service.ProcessEntities(ctx, run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
+	response, err := service.ProcessEntities(ReadInFull(ctx), run.RunID, assets, edges, nil, nil, nil, pipeline, "postgresql")
 	require.NoError(t, err)
 
 	require.NoError(t, service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
@@ -49,6 +49,7 @@ func responseLineageStatuses(response *ProcessAssetsResponse) map[string]int {
 }
 
 func TestProcessEntities_ReportsAnIdenticalEdgeAsUnchanged(t *testing.T) {
+	t.Parallel()
 	// Running a pipeline twice over a source that has not changed must not report every edge as changed, just as it does not report every asset as changed.
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
@@ -81,6 +82,7 @@ func TestProcessEntities_ReportsAnIdenticalEdgeAsUnchanged(t *testing.T) {
 }
 
 func TestProcessEntities_ReportsAnEdgeWhoseColumnLineageChangedAsUpdated(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 
@@ -106,6 +108,7 @@ func TestProcessEntities_ReportsAnEdgeWhoseColumnLineageChangedAsUpdated(t *test
 }
 
 func TestProcessEntities_ReportsAnEdgeRestoredAfterOutOfBandDeletionAsChanged(t *testing.T) {
+	t.Parallel()
 	// The checkpoint alone cannot prove the edge is still there: one deleted by hand and written back by this run is a change.
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
@@ -126,6 +129,7 @@ func TestProcessEntities_ReportsAnEdgeRestoredAfterOutOfBandDeletionAsChanged(t 
 }
 
 func TestProcessEntities_ReportsAnEdgeTakenOverFromAnotherDeclarerAsUpdated(t *testing.T) {
+	t.Parallel()
 	// Another pipeline declaring the same edge takes it over, so the next run of the first pipeline takes it back and that is a change.
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
@@ -148,6 +152,7 @@ func TestProcessEntities_ReportsAnEdgeTakenOverFromAnotherDeclarerAsUpdated(t *t
 }
 
 func TestProcessEntities_ReportsAnEdgeThatFailedLastRunAsChanged(t *testing.T) {
+	t.Parallel()
 	// A failed checkpoint carries the same hash as a successful one, but the last run never wrote the edge, so finding it in place now is not "unchanged" even when it names this pipeline as its declarer.
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
@@ -157,7 +162,7 @@ func TestProcessEntities_ReportsAnEdgeThatFailedLastRunAsChanged(t *testing.T) {
 
 	first, _ := processRun(t, service, "orders-pipeline", []CreateAssetInput{tableInput("orders")}, []LineageInput{edge})
 	require.Len(t, first.Lineage, 1)
-	require.Equal(t, StatusFailed, first.Lineage[0].Status)
+	require.Equal(t, StatusWaiting, first.Lineage[0].Status)
 
 	// The other end arrives from another source, and the edge is declared under this pipeline's name before its next run.
 	processRun(t, service, "customers-pipeline", []CreateAssetInput{tableInput("customers")}, nil)

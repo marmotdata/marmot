@@ -33,6 +33,12 @@ class TestRunCreateAssetRequest(unittest.TestCase):
         model = RunCreateAssetRequest()
         if include_optional:
             return RunCreateAssetRequest(
+                answers_to = [
+                    marmot.generated.models.pluginsdk_identifier.PluginsdkIdentifier(
+                        kind = 'host',
+                        scope = '',
+                        value = '', )
+                    ],
                 attach_only = True,
                 description = '',
                 external_links = [
@@ -43,6 +49,14 @@ class TestRunCreateAssetRequest(unittest.TestCase):
                 metadata = { },
                 mrn = '',
                 name = '',
+                points_at = [
+                    marmot.generated.models.pluginsdk_pointer.PluginsdkPointer(
+                        evidence = 'address',
+                        kind = 'host',
+                        relation = 'served_by',
+                        scope = '',
+                        value = '', )
+                    ],
                 previous_mrns = [
                     ''
                     ],

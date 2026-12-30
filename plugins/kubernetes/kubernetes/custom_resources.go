@@ -499,9 +499,9 @@ func (d *Discoverer) discoverCustom(ctx context.Context, namespaces []string) ([
 		}
 		for _, ns := range scopes {
 			items, err := d.custom.list(ctx, r, ns, d.config.LabelSelector)
+			d.sawList(r.gvr.GroupResource().String(), r.assetType, ns, err)
 			if err != nil {
 				// One type the runner may not read does not stop the rest.
-				log.Warn().Err(err).Str("resource", r.gvr.String()).Str("namespace", ns).Msg("Failed to list custom resources")
 				continue
 			}
 			for i := range items {

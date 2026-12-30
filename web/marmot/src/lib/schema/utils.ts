@@ -1,9 +1,9 @@
-import type { Field, SchemaSection, SchemaProcessingResult, SchemaType } from './types';
-import { processJsonSchema, isJsonSchema, validateJsonSchema } from './json';
-import { processAvroSchema, isAvroSchema, validateAvroSchema } from './avro';
-import { processProtobufSchema, isProtobufSchema, validateProtobufSchema } from './protobuf';
-import { processDbtSchema, isDbtSchema, validateDbtSchema } from './dbt';
-import { processSqlColumnSchema, isSqlColumnSchema, validateSqlColumnSchema } from './sql';
+import type { Field, SchemaSection, SchemaProcessingResult, SchemaType } from './types.ts';
+import { processJsonSchema, isJsonSchema, validateJsonSchema } from './json.ts';
+import { processAvroSchema, isAvroSchema, validateAvroSchema } from './avro.ts';
+import { processProtobufSchema, isProtobufSchema, validateProtobufSchema } from './protobuf.ts';
+import { processDbtSchema, isDbtSchema, validateDbtSchema } from './dbt.ts';
+import { processSqlColumnSchema, isSqlColumnSchema, validateSqlColumnSchema } from './sql.ts';
 
 /**
  * Format example (ensures JSON is properly parsed if it's a string)

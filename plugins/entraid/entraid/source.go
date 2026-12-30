@@ -61,7 +61,7 @@ type Config struct {
 	IncludeMembers             bool `json:"include_members" group:"Discovery" label:"Members" description:"Record the people in each group by display name and work email. Off by default." default:"false"`
 	MaxMembers                 int  `json:"max_members,omitempty" group:"Discovery" label:"Most members per group" description:"Most members recorded for one group; a larger group is marked as cut short." default:"200" validate:"omitempty,min=1,max=2000"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

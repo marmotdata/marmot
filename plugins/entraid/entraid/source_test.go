@@ -161,7 +161,7 @@ func TestDiscoverMembers(t *testing.T) {
 
 	raw, err := json.Marshal(r.Assets)
 	require.NoError(t, err)
-	for _, trap := range []string{"7700", "7946", "Principal Engineer", "EMP-4711", "Building 7", "manager"} {
+	for _, trap := range []string{"770000770077", "794600467946", "Principal Engineer", "EMP-4711", "Building 7", "manager"} {
 		assert.NotContains(t, string(raw), trap, "no profile field beyond name and work email leaves the plugin")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -48,13 +49,24 @@ type Store interface {
 	Set(ctx context.Context, key string, value any, updatedBy string) error
 }
 
+// Querier is what a Store needs from Postgres: a pool, or a transaction to change a setting along with other rows.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 type postgresStore struct {
-	db *pgxpool.Pool
+	db Querier
 }
 
 // NewPostgresStore returns a Store backed by the instance_settings table.
 func NewPostgresStore(db *pgxpool.Pool) Store {
 	return &postgresStore{db: db}
+}
+
+// NewStore returns a Store that reads and writes through q.
+func NewStore(q Querier) Store {
+	return &postgresStore{db: q}
 }
 
 func (s *postgresStore) Get(ctx context.Context, key string, dst any) (bool, error) {

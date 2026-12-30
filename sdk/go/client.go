@@ -51,6 +51,7 @@ type ClientOptions struct {
 
 // Client is the entry point. Use NewClient to construct one.
 type Client struct {
+	Actions         *ActionsService
 	Admin           *AdminService
 	APIKeys         *APIKeysService
 	Assets          *AssetsService
@@ -60,7 +61,9 @@ type Client struct {
 	Knowledge       *KnowledgeService
 	Lineage         *LineageService
 	Metrics         *MetricsService
+	Models          *ModelsService
 	Owners          *OwnersService
+	PipelineTools   *PipelineToolsService
 	Plugins         *PluginsService
 	Runs            *RunsService
 	Query           *QueryService
@@ -114,6 +117,7 @@ func NewClient(opts ClientOptions) (*Client, error) {
 	gen := client.New(transport, strfmt.Default)
 
 	return &Client{
+		Actions:         &ActionsService{gen: gen},
 		Admin:           &AdminService{gen: gen},
 		APIKeys:         &APIKeysService{gen: gen},
 		Assets:          &AssetsService{gen: gen},
@@ -123,7 +127,9 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		Ingestion:       &IngestionService{gen: gen},
 		Lineage:         &LineageService{gen: gen},
 		Metrics:         &MetricsService{gen: gen},
+		Models:          &ModelsService{gen: gen},
 		Owners:          &OwnersService{gen: gen},
+		PipelineTools:   &PipelineToolsService{gen: gen},
 		Plugins:         &PluginsService{gen: gen},
 		Runs:            &RunsService{gen: gen},
 		Query:           &QueryService{gen: gen},
@@ -217,4 +223,12 @@ func hasUserAgent(req *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// unlessEmpty is how the Update methods leave an empty text out of the request.
+func unlessEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

@@ -47,6 +47,8 @@ Register an application with your provider, add its client ID and secret to your
 - **Group mappings** maps a group from your identity provider to a role, a team or both. Mappings apply at every sign-in, and a mapped role replaces the base role. Select **Add group mapping** and enter the group name exactly as the provider sends it.
 - **New members** decides what happens on someone's first sign-in: whether **Create members on their first single sign-on** is on (when it's off, only invited people can sign in), the **Default role** they get, which is the base role, a **Default team** and whether **Allow password sign-in** stays on. Admins can always sign in with a password, in case the provider is down.
 
+If a role is deleted while it's still the default role or part of a group mapping, people can still sign in, but Marmot leaves that role out. Someone who gets no other role has none until an admin gives them one under **Settings → Members**, and the server log names the missing role.
+
 To create a team for every group automatically instead of mapping them one by one, turn on `team_sync` in the provider's configuration. The Okta, Auth0, Keycloak and generic OIDC guides show how.
 
 Every sign-in at your provider, including the fresh sign-in Marmot asks for before a sensitive action, is sent with a PKCE challenge (`S256`). At an OIDC provider it also carries a nonce, and an ID token without that nonce is refused. If your provider is set up to require PKCE for Marmot's client, that works without further changes.

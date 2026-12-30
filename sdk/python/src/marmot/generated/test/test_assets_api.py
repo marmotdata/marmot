@@ -47,6 +47,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Delete an asset
         """
 
+    async def test_delete_assets_not_about_people_id(self) -> None:
+        """Test case for delete_assets_not_about_people_id
+
+        Take back that a table isn't about people
+        """
+
+    def test_delete_assets_not_about_people_id_sync(self) -> None:
+        """Test case for delete_assets_not_about_people_id (synchronous)
+
+        Take back that a table isn't about people
+        """
+
     async def test_delete_assets_owners(self) -> None:
         """Test case for delete_assets_owners
 
@@ -57,6 +69,30 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for delete_assets_owners (synchronous)
 
         Remove an owner from an asset
+        """
+
+    async def test_delete_assets_replaced_by_id(self) -> None:
+        """Test case for delete_assets_replaced_by_id
+
+        Take back that a table is replaced
+        """
+
+    def test_delete_assets_replaced_by_id_sync(self) -> None:
+        """Test case for delete_assets_replaced_by_id (synchronous)
+
+        Take back that a table is replaced
+        """
+
+    async def test_delete_assets_table_facts_id_line(self) -> None:
+        """Test case for delete_assets_table_facts_id_line
+
+        Turn off what Marmot counted
+        """
+
+    def test_delete_assets_table_facts_id_line_sync(self) -> None:
+        """Test case for delete_assets_table_facts_id_line (synchronous)
+
+        Turn off what Marmot counted
         """
 
     async def test_delete_assets_tags_id(self) -> None:
@@ -201,6 +237,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for get_assets_identity_id (synchronous)
 
         Get an asset's identity
+        """
+
+    async def test_get_assets_links_id(self) -> None:
+        """Test case for get_assets_links_id
+
+        Get links of an asset
+        """
+
+    def test_get_assets_links_id_sync(self) -> None:
+        """Test case for get_assets_links_id (synchronous)
+
+        Get links of an asset
         """
 
     async def test_get_assets_lookup(self) -> None:
@@ -371,6 +419,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get asset's glossary terms
         """
 
+    async def test_get_home_learned(self) -> None:
+        """Test case for get_home_learned
+
+        Say what Marmot has worked out by itself
+        """
+
+    def test_get_home_learned_sync(self) -> None:
+        """Test case for get_home_learned (synchronous)
+
+        Say what Marmot has worked out by itself
+        """
+
     async def test_get_mrn_resolve(self) -> None:
         """Test case for get_mrn_resolve
 
@@ -393,6 +453,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for get_zone_bindings (synchronous)
 
         List zone bindings
+        """
+
+    async def test_list_health_statements(self) -> None:
+        """Test case for list_health_statements
+
+        List what is wrong now
+        """
+
+    def test_list_health_statements_sync(self) -> None:
+        """Test case for list_health_statements (synchronous)
+
+        List what is wrong now
         """
 
     async def test_post_assets(self) -> None:
@@ -525,6 +597,66 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_assets_id (synchronous)
 
         Update an asset
+        """
+
+    async def test_put_assets_links_id_place(self) -> None:
+        """Test case for put_assets_links_id_place
+
+        Say where a source runs
+        """
+
+    def test_put_assets_links_id_place_sync(self) -> None:
+        """Test case for put_assets_links_id_place (synchronous)
+
+        Say where a source runs
+        """
+
+    async def test_put_assets_not_about_people_id(self) -> None:
+        """Test case for put_assets_not_about_people_id
+
+        Say that a table isn't about people
+        """
+
+    def test_put_assets_not_about_people_id_sync(self) -> None:
+        """Test case for put_assets_not_about_people_id (synchronous)
+
+        Say that a table isn't about people
+        """
+
+    async def test_put_assets_replaced_by_id(self) -> None:
+        """Test case for put_assets_replaced_by_id
+
+        Say which table replaces this one
+        """
+
+    def test_put_assets_replaced_by_id_sync(self) -> None:
+        """Test case for put_assets_replaced_by_id (synchronous)
+
+        Say which table replaces this one
+        """
+
+    async def test_put_assets_table_facts_id_line(self) -> None:
+        """Test case for put_assets_table_facts_id_line
+
+        Turn on again what Marmot counted
+        """
+
+    def test_put_assets_table_facts_id_line_sync(self) -> None:
+        """Test case for put_assets_table_facts_id_line (synchronous)
+
+        Turn on again what Marmot counted
+        """
+
+    async def test_put_assets_table_facts_id_line_right(self) -> None:
+        """Test case for put_assets_table_facts_id_line_right
+
+        Say that a guess is right
+        """
+
+    def test_put_assets_table_facts_id_line_right_sync(self) -> None:
+        """Test case for put_assets_table_facts_id_line_right (synchronous)
+
+        Say that a guess is right
         """
 
     async def test_put_zone_bindings(self) -> None:

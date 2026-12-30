@@ -15,9 +15,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -76,13 +78,13 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolReadFile, Version: 1, Title: "Read a file's text",
-			Description: "Returns the text of a file: a Markdown, text, CSV, JSON, YAML, XML or HTML file as it is, and a Word document's paragraphs. Cut at 64 KiB. Other files are refused.",
+			Description: "Returns the text of a file: a Markdown, text, CSV, JSON, YAML, XML or HTML file as it is, and a Word document's paragraphs. Cut at 64 KiB. Other files, and files outside the sites, teams and drives the pipeline names, are refused.",
 			Targets:     []pluginsdk.TargetKind{kindFile}, Params: []pluginsdk.ToolParam{driveParam, itemParam},
 			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
 		},
 		{
 			Name: toolReadPage, Version: 1, Title: "Read a site page",
-			Description: "Returns a SharePoint site page's title, description and the text of its text web parts, cut at 64 KiB.",
+			Description: "Returns a SharePoint site page's title, description and the text of its text web parts, cut at 64 KiB. The site must be one the pipeline names.",
 			Targets:     []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{
 				{Name: "site_id", Description: "ID of the site: host name, site collection ID and web ID joined by commas", Type: pluginsdk.ParamString, Required: true, MaxLength: 330, Pattern: `[A-Za-z0-9.-]{1,253},[0-9a-fA-F-]{36},[0-9a-fA-F-]{36}`},
@@ -92,7 +94,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolListMessages, Version: 1, Title: "List recent channel messages",
-			Description: "Returns a channel's most recent top-level messages, newest first: who sent each, when, and its text cut at 2 KiB.",
+			Description: "Returns a channel's most recent top-level messages, newest first: who sent each, when, and its text cut at 2 KiB. The team must be one the pipeline or its tools name.",
 			Targets:     []pluginsdk.TargetKind{kindChannel},
 			Params: []pluginsdk.ToolParam{teamParam, channelParam,
 				{Name: "top", Description: "How many messages to return, from 1 to 50. Defaults to 20", Type: pluginsdk.ParamInt, Min: 1, Max: maxMessageCount},
@@ -157,6 +159,8 @@ var (
 	ErrNotReady = errors.New("not in a state this tool can act on")
 	// ErrUnsupported is returned for a file a read cannot turn into text.
 	ErrUnsupported = errors.New("not a file this tool reads")
+	// ErrNotFound is returned for a page or channel that Graph does not return and, in the same words, for one that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Microsoft 365, the connection may lack a permission: it needs Sites.Read.All for files and pages, or Sites.Selected with access to the site, and Channel.ReadBasic.All for channels. It may also be that the pipeline doesn't name its site, team or drive. Marmot also leaves out what only some people may see")
 )
 
 // Tools returns the plugin's tool manifest.
@@ -188,6 +192,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 type engine struct {
 	config *Config
 	client *client
+	limits *limits
 	origin string
 }
 
@@ -201,7 +206,7 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 	if err != nil {
 		return nil, err
 	}
-	return &engine{config: config, client: c, origin: req.Origin}, nil
+	return &engine{config: config, client: c, limits: newLimits(c, false), origin: req.Origin}, nil
 }
 
 // fingerprint is a precondition over the state a plan looked at.
@@ -263,8 +268,93 @@ func (e *engine) libraryInScope(drive string) error {
 	return fmt.Errorf("%w: drive %s is not in tools.libraries", ErrOutOfScope, drive)
 }
 
+// siteNamed reports whether match holds for a site discovery reads: one the config names, or that of a team it names. It asks for sites one at a time and stops at the first match. A site that cannot be read does not stop it; unless one that can matches, a failure that may pass is returned.
+func (e *engine) siteNamed(ctx context.Context, match func(siteID string) (bool, error)) (bool, error) {
+	var paths []string
+	for _, s := range e.config.Sites {
+		ref, err := siteRef(s)
+		if err != nil {
+			return false, err
+		}
+		paths = append(paths, ref)
+	}
+	// The sites named by ID need no request, so they come first.
+	slices.SortStableFunc(paths, func(a, b string) int { return strings.Count(b, ",") - strings.Count(a, ",") })
+	if e.config.IncludeTeamSites {
+		for _, t := range e.config.Teams {
+			paths = append(paths, teamSitePath(t))
+		}
+	}
+	var failed error
+	for _, p := range paths {
+		id := strings.TrimPrefix(p, "/sites/")
+		if !siteIDPattern.MatchString(id) {
+			s, err := e.client.getSite(ctx, p)
+			if err != nil {
+				failed = unreadSite(failed, fmt.Errorf("looking up the sites the pipeline names: %w", err))
+				continue
+			}
+			id = s.ID
+		}
+		ok, err := match(id)
+		if ok {
+			return true, nil
+		}
+		if err != nil {
+			failed = unreadSite(failed, err)
+		}
+	}
+	return false, failed
+}
+
+// unreadSite logs why a site the pipeline names could not be read, and keeps the first failure that is not Graph having no such site for the account.
+func unreadSite(failed, err error) error {
+	log.Warn().Err(err).Msg("Could not read a site the pipeline names; the others are still looked at")
+	if failed == nil && !absent(err) {
+		return err
+	}
+	return failed
+}
+
+// driveNamed reports whether a drive is one discovery reads or tools may write to.
+func (e *engine) driveNamed(ctx context.Context, id string) (bool, error) {
+	// Drive ids are case sensitive.
+	if slices.Contains(e.config.Drives, id) || slices.Contains(e.config.Tools.Libraries, id) {
+		return true, nil
+	}
+	return e.siteNamed(ctx, func(siteID string) (bool, error) {
+		drives, err := list[drive](ctx, e.client, "/sites/"+siteID+"/drives")
+		if err != nil {
+			return false, fmt.Errorf("listing the libraries of the sites the pipeline names: %w", err)
+		}
+		return slices.ContainsFunc(drives, func(d drive) bool { return d.ID == id }), nil
+	})
+}
+
+// absent reports whether Graph has nothing at a path that the account may see.
+func absent(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
 func channelPath(req pluginsdk.ToolRequest) string {
 	return "/teams/" + strings.ToLower(req.StringParam("team_id")) + "/channels/" + req.StringParam("channel_id")
+}
+
+// openChannel reads the channel a request names, refusing one that is not for the whole team in the words for one that is not there.
+func (e *engine) openChannel(ctx context.Context, req pluginsdk.ToolRequest) (*channel, error) {
+	var ch channel
+	_, err := e.client.do(ctx, http.MethodGet, channelPath(req), nil, &ch)
+	if err != nil && !absent(err) {
+		return nil, fmt.Errorf("reading the channel: %w", err)
+	}
+	if statusOf(err) == http.StatusForbidden {
+		log.Warn().Msg("Microsoft Graph refused to read a channel; the account may not see it, or lacks Channel.ReadBasic.All")
+	}
+	if err != nil || !ch.forWholeTeam() {
+		return nil, fmt.Errorf("channel %s: %w", req.StringParam("channel_id"), ErrNotFound)
+	}
+	return &ch, nil
 }
 
 // markdownPath checks a path a tool was given and returns it escaped for a request, segment by segment.
@@ -301,6 +391,23 @@ func (e *engine) itemByID(ctx context.Context, drive, id string) (*driveItem, er
 		return nil, fmt.Errorf("reading file %s: %w", id, err)
 	}
 	return &item, nil
+}
+
+// hidden reports whether only some may see an item, which the tools then answer for as if it were not there. What Graph does not tell stays open to them.
+func (e *engine) hidden(ctx context.Context, drive string, item *driveItem) (bool, error) {
+	if e.config.IncludeLimited || item == nil {
+		return false, nil
+	}
+	seen, err := e.limits.file(ctx, drive, item.ID)
+	return seen == limited, err
+}
+
+// notFoundOr is err, or that there is no such thing.
+func notFoundOr(err error, what string) error {
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s: %w", what, ErrNotFound)
 }
 
 // download reads a file's content, following Graph's redirect to the download URL, which carries its own short-lived authorisation.
@@ -342,16 +449,16 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err := e.teamInScope(team); err != nil {
 			return nil, err
 		}
-		var ch channel
-		if _, err := e.client.do(ctx, http.MethodGet, channelPath(req), nil, &ch); err != nil {
-			return nil, fmt.Errorf("reading the channel: %w", err)
+		ch, err := e.openChannel(ctx, req)
+		if err != nil {
+			return nil, err
 		}
 		if ch.IsArchived {
 			return nil, fmt.Errorf("channel %s is archived: %w", oneLine(ch.DisplayName), ErrNotReady)
 		}
 		name := oneLine(ch.DisplayName)
 		body := messageBody(req.StringParam("text"), e.origin)
-		st := &state{channel: &ch}
+		st := &state{channel: ch}
 		st.plan = &pluginsdk.ToolPlan{
 			Target: "channel/" + team + "/" + ch.ID, TargetKind: kindChannel,
 			Summary:      "Post a message to channel " + name,
@@ -359,9 +466,6 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			Diff:         req.StringParam("text"),
 			Precondition: fingerprint(req.Tool, ch.ID, ch.DisplayName, ch.MembershipType, body),
 			Warnings:     []string{"A message cannot be deleted through Microsoft Graph once posted; people may read it at once."},
-		}
-		if ch.MembershipType == "private" || ch.MembershipType == "shared" {
-			st.plan.Warnings = append(st.plan.Warnings, name+" is a "+ch.MembershipType+" channel: everyone in it will see the message")
 		}
 		if req.Tool == toolReplyMessage {
 			var m chatMessage
@@ -388,6 +492,11 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		item, err := e.itemByPath(ctx, drive, p)
 		if err != nil {
 			return nil, err
+		}
+		if hidden, err := e.hidden(ctx, drive, item); err != nil {
+			return nil, err
+		} else if hidden {
+			item = nil
 		}
 		target := fileTarget(drive, p)
 		if req.Tool == toolCreateMarkdown {
@@ -459,8 +568,14 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		item, err := e.itemByID(ctx, drive, id)
+		if absent(err) {
+			return nil, notFoundOr(nil, "file "+id)
+		}
 		if err != nil {
 			return nil, err
+		}
+		if hidden, err := e.hidden(ctx, drive, item); err != nil || hidden {
+			return nil, notFoundOr(err, "file "+id)
 		}
 		if item.File == nil || !isMarkdown(item.Name) {
 			return nil, fmt.Errorf("file %s is not a Markdown file: %w", id, ErrNotReady)
@@ -582,13 +697,21 @@ func (e *engine) execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	return result, nil
 }
 
-// messageBody is the HTML a post sends: the text escaped, so no markup, link or mention is read from it, with its line breaks, and a line naming the run that sent it.
+// askedBy words the origin: a task run in full, any other caller by its kind and id.
+func askedBy(origin string) string {
+	if strings.HasPrefix(origin, pluginsdk.TaskRunOrigin) {
+		return "Marmot task run " + origin
+	}
+	return "Marmot " + origin
+}
+
+// messageBody is the HTML a post sends: the text escaped, so no markup, link or mention is read from it, with its line breaks, and a line naming what asked for it.
 func messageBody(text, origin string) string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	for i, l := range lines {
 		lines[i] = html.EscapeString(l)
 	}
-	return "<p>" + strings.Join(lines, "<br>") + "</p><p><em>Sent by Marmot task run " + html.EscapeString(origin) + "</em></p>"
+	return "<p>" + strings.Join(lines, "<br>") + "</p><p><em>Sent by " + html.EscapeString(askedBy(origin)) + "</em></p>"
 }
 
 // diffLines is a whole-file diff: the old lines removed and the new ones added, cut to keep a plan small.
@@ -615,9 +738,22 @@ var textExtensions = map[string]bool{".md": true, ".markdown": true, ".txt": tru
 
 func (e *engine) readFile(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	drive, id := req.StringParam("drive_id"), req.StringParam("item_id")
-	item, err := e.itemByID(ctx, drive, id)
+	named, err := e.driveNamed(ctx, drive)
 	if err != nil {
 		return nil, err
+	}
+	if !named {
+		return nil, fmt.Errorf("file %s: %w", id, ErrNotFound)
+	}
+	item, err := e.itemByID(ctx, drive, id)
+	if absent(err) {
+		return nil, fmt.Errorf("file %s: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if hidden, err := e.hidden(ctx, drive, item); err != nil || hidden {
+		return nil, notFoundOr(err, "file "+id)
 	}
 	if item.File == nil {
 		return nil, fmt.Errorf("item %s is not a file: %w", id, ErrUnsupported)
@@ -625,6 +761,9 @@ func (e *engine) readFile(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	ext := strings.ToLower(path.Ext(item.Name))
 	var text string
 	switch {
+	// A page's file holds what the page says before it is published.
+	case ext == ".aspx":
+		return nil, fmt.Errorf("%s is a site page; read_page reads it once it is published: %w", oneLine(item.Name), ErrUnsupported)
 	case textExtensions[ext] || strings.HasPrefix(item.File.MimeType, "text/"):
 		raw, err := e.download(ctx, drive, id, maxReadText+4)
 		if err != nil {
@@ -715,9 +854,24 @@ func docxText(raw []byte) (string, error) {
 
 func (e *engine) readPage(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	siteID, pageID := req.StringParam("site_id"), strings.ToLower(req.StringParam("page_id"))
-	page, err := readPage(ctx, e.client, siteID, pageID)
+	named, err := e.siteNamed(ctx, func(id string) (bool, error) { return strings.EqualFold(id, siteID), nil })
 	if err != nil {
 		return nil, err
+	}
+	if !named {
+		return nil, fmt.Errorf("page %s: %w", pageID, ErrNotFound)
+	}
+	page, err := readPage(ctx, e.client, siteID, pageID)
+	if err != nil && !absent(err) {
+		return nil, err
+	}
+	if err != nil || !page.published() {
+		return nil, fmt.Errorf("page %s: %w", pageID, ErrNotFound)
+	}
+	if !e.config.IncludeLimited {
+		if seen, err := e.limits.page(ctx, siteID, page); err != nil || seen == limited {
+			return nil, notFoundOr(err, "page "+pageID)
+		}
 	}
 	text := page.text()
 	return &pluginsdk.ToolResult{
@@ -732,6 +886,12 @@ func (e *engine) listMessages(ctx context.Context, req pluginsdk.ToolRequest) (*
 	top, ok := req.IntParam("top")
 	if !ok {
 		top = defaultMessageCount
+	}
+	if team := req.StringParam("team_id"); !containsFold(e.config.Teams, team) && !containsFold(e.config.Tools.Teams, team) {
+		return nil, fmt.Errorf("channel %s: %w", req.StringParam("channel_id"), ErrNotFound)
+	}
+	if _, err := e.openChannel(ctx, req); err != nil {
+		return nil, err
 	}
 	var out struct {
 		Value []chatMessage `json:"value"`
@@ -779,6 +939,8 @@ func wireError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrUnsupported):
 		return status.Error(codes.InvalidArgument, err.Error())
 	}

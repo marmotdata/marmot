@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package sharepoint runs the sharepoint plugin through Marmot against a WireMock fake of Entra ID's token endpoint and Microsoft Graph, reached at their fixed hosts through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, then that a second run changes nothing, that a run with Graph down changes nothing and that a file the library stops listing is removed.
+// Package sharepoint runs the sharepoint plugin through Marmot against a WireMock fake of Entra ID's token endpoint and Microsoft Graph, reached at their fixed hosts through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, then that a second run changes nothing, that a run with Graph down changes nothing, that a file the library stops listing is removed and that a folder closed to some is withdrawn with what is in it.
 package sharepoint
 
 import (
@@ -79,5 +79,15 @@ func TestSharePoint(t *testing.T) {
 		t.Errorf("run after a file disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+
+	// Limiting: the site's visitors may no longer see Reports, so it and the document in it go.
+	px.Load(t, fx.Path("fixture/limit"), nil)
+	left := []string{gone, "mrn://asset/folder/sharepoint@" + zone + "/b!financedocs01.01folder0001", "mrn://asset/file/sharepoint@" + zone + "/b!financedocs01.01file000002"}
+	fourth := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 2 {
+		t.Errorf("run after a folder was limited deleted %d assets, want 2", fourth.AssetsDeleted)
+	}
+	harness.AssertCatalog(t, c, want.Without(left...), left...)
 	px.RequireAllMatched(t, graphHost, loginHost)
 }

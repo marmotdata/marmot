@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createWebSocketChannel(doc *asyncapi3.Document, channelName str
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("WebSocket channel: %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Channel", "WebSocket", name)
@@ -58,7 +52,7 @@ func (s *Source) createWebSocketChannel(doc *asyncapi3.Document, channelName str
 		MRN:         &mrnValue,
 		Type:        "Channel",
 		Providers:   []string{"WebSocket"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

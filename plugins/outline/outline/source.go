@@ -39,7 +39,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "outline",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each collection's documents are listed with their text, a page of 100 at a time.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -61,7 +61,7 @@ type Config struct {
 	// Connection is what "Connect to Outline" stores. It is not a credential: Marmot trades it for an access token and sets APIKey. The plugin never sends it anywhere, and refuses to run with a Connection but no APIKey.
 	Connection string `json:"connection,omitempty" label:"Outline connection" description:"Set by Marmot when the pipeline is connected to Outline." hidden:"true" sensitive:"true"`
 
-	Collections []string `json:"collections,omitempty" group:"Discovery" label:"Collections" description:"IDs of the collections to catalog. Empty catalogs every collection the key can read."`
+	Collections []string `json:"collections,omitempty" group:"Discovery" label:"Collections" description:"IDs of the collections to catalog. Empty catalogs every collection open to the whole workspace, and a private one is cataloged only when it is named here."`
 
 	IncludeContent bool `json:"include_content" group:"Discovery" label:"Document text as documentation" description:"Attach each document's text to it as documentation." default:"true"`
 	IncludeOwners  bool `json:"include_owners" group:"Discovery" label:"Owners from creators" description:"Set each document's owner to the person who created it, by display name." default:"true"`
@@ -70,8 +70,8 @@ type Config struct {
 
 	MaxDocuments int `json:"max_documents,omitempty" group:"Advanced" label:"Most documents" description:"Stop after this many documents in one run." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the API key may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
@@ -209,6 +209,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := w.build()
+	// A document past the limit can't be told from one moved to a private collection, which must go.
+	if len(w.private) == 0 {
+		nameCutShort(ctx, result, w.cut)
+	}
+	var left []leftOut
+	for _, mrn := range w.private {
+		left = append(left, leftOut{mrn, collectionType})
+	}
+	for _, mrn := range w.unpublished {
+		left = append(left, leftOut{mrn, documentType})
+	}
+	letGo(ctx, result, left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Outline discovery completed")
 	return result, nil
 }

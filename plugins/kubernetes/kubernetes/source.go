@@ -80,6 +80,12 @@ type Discoverer struct {
 	custom               *CustomResources
 	// catalogue is what the current run has catalogued, for lineage.
 	catalogue *catalogue
+	// scope is the cluster by its own id, or empty when that could not be read.
+	scope string
+	// listed is whether the current run could list anything, and unread and unreadNamespaces are what it could not read.
+	listed           bool
+	unread           []*unreadGroup
+	unreadNamespaces []string
 }
 
 // NewDiscoverer returns a Discoverer for the given client and config.
@@ -125,6 +131,7 @@ func (d *Discoverer) WithCustomResources(cr *CustomResources) *Discoverer {
 // them.
 func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, error) {
 	d.catalogue = newCatalogue(d.assetMRN)
+	d.listed, d.unread, d.unreadNamespaces = false, nil, nil
 	// The API server must answer before anything is read, since an endpoint that answers 404 to everything would make every configured namespace look missing and the run would withdraw every asset.
 	if _, err := d.client.Discovery().ServerVersion(); err != nil {
 		return nil, fmt.Errorf("reaching the Kubernetes API server: %w", err)
@@ -132,6 +139,10 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 	namespaces, err := d.listNamespaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing namespaces: %w", err)
+	}
+
+	if d.scope, err = d.clusterScope(ctx); err != nil {
+		return nil, err
 	}
 
 	var assets []pluginsdk.Asset
@@ -160,11 +171,7 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 	}
 
 	for _, ns := range namespaces {
-		nsAssets, nsLineage, nsRunHistory, err := d.discoverNamespace(ctx, ns.Name)
-		if err != nil {
-			log.Warn().Err(err).Str("namespace", ns.Name).Msg("Failed to discover namespace resources")
-			continue
-		}
+		nsAssets, nsLineage, nsRunHistory := d.discoverNamespace(ctx, ns.Name)
 		assets = append(assets, nsAssets...)
 		lineage = append(lineage, nsLineage...)
 		runHistory = append(runHistory, nsRunHistory...)
@@ -185,6 +192,12 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 			lineage = append(lineage, p.lineage(d.catalogue)...)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(d.unread) > 0 && !d.listed && !d.config.DiscoverNamespaces {
+		return nil, fmt.Errorf("nothing could be read: %w", d.unread[0].err)
+	}
 	lineage = append(lineage, d.catalogue.ownerLineage()...)
 	lineage = dedupeLineage(lineage)
 
@@ -198,6 +211,7 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 		Assets:     assets,
 		Lineage:    lineage,
 		RunHistory: runHistory,
+		NotRead:    d.notReadParts(),
 	}, nil
 }
 
@@ -209,8 +223,9 @@ type workloadRef struct {
 }
 
 // discoverNamespace discovers the configured resource kinds within a
-// single namespace and links them together.
-func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([]pluginsdk.Asset, []pluginsdk.LineageEdge, []pluginsdk.AssetRunHistory, error) {
+// single namespace and links them together. A kind that cannot be listed
+// is noted as not read and does not stop the others.
+func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([]pluginsdk.Asset, []pluginsdk.LineageEdge, []pluginsdk.AssetRunHistory) {
 	var assets []pluginsdk.Asset
 	var lineage []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
@@ -218,9 +233,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 	if d.config.DiscoverDeployments {
 		deployments, err := d.listDeployments(ctx, namespace)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("listing deployments: %w", err)
-		}
+		d.sawList("deployments.apps", "Deployment", namespace, err)
 		for _, dep := range deployments {
 			assets = append(assets, d.createDeploymentAsset(dep))
 			d.catalogue.addObject("apps", "Deployment", dep.ObjectMeta)
@@ -231,9 +244,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 	if d.config.DiscoverStatefulSets {
 		statefulSets, err := d.listStatefulSets(ctx, namespace)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("listing stateful sets: %w", err)
-		}
+		d.sawList("statefulsets.apps", "StatefulSet", namespace, err)
 		for _, sts := range statefulSets {
 			assets = append(assets, d.createStatefulSetAsset(sts))
 			d.catalogue.addObject("apps", "StatefulSet", sts.ObjectMeta)
@@ -244,9 +255,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 	if d.config.DiscoverServices {
 		services, err := d.listServices(ctx, namespace)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("listing services: %w", err)
-		}
+		d.sawList("services", "Service", namespace, err)
 		for _, svc := range services {
 			assets = append(assets, d.createServiceAsset(svc))
 			d.catalogue.addObject("", "Service", svc.ObjectMeta)
@@ -266,9 +275,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 	if d.config.DiscoverCronJobs {
 		cronJobs, err := d.listCronJobs(ctx, namespace)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("listing cron jobs: %w", err)
-		}
+		d.sawList("cronjobs.batch", "CronJob", namespace, err)
 
 		jobsByCronJob := map[string][]batchv1.Job{}
 		if len(cronJobs) > 0 {
@@ -291,27 +298,22 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 	if d.config.DiscoverPods {
 		pods, err := d.listPods(ctx, namespace)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("listing pods: %w", err)
-		}
+		d.sawList("pods", "Pod", namespace, err)
 
-		deploymentByReplicaSet := map[string]string{}
-		if d.config.DiscoverDeployments {
-			deploymentByReplicaSet, err = d.mapReplicaSetsToDeployments(ctx, namespace)
-			if err != nil {
-				log.Warn().Err(err).Str("namespace", namespace).Msg("Failed to list replica sets; skipping deployment-to-pod lineage")
-			}
-		}
-
+		owners := newOwnerIndex(d, namespace)
 		for _, pod := range pods {
-			assets = append(assets, d.createPodAsset(pod))
+			asset := d.createPodAsset(pod)
+			if managers, ok := owners.managers(ctx, "Pod", &pod.ObjectMeta); ok {
+				asset.Metadata["managed_by"] = managedByMetadata(managers)
+			}
+			assets = append(assets, asset)
 			d.catalogue.addObject("", "Pod", pod.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("Pod", namespace, pod.Name)...)
 
 			ownerKind, ownerName := podController(pod)
 			switch ownerKind {
 			case "ReplicaSet":
-				if deployment, ok := deploymentByReplicaSet[ownerName]; ok {
+				if deployment := owners.deploymentOf(ctx, ownerName); deployment != "" && d.config.DiscoverDeployments {
 					lineage = append(lineage, pluginsdk.LineageEdge{
 						Source: d.assetMRN("Deployment", namespace, deployment),
 						Target: d.assetMRN("Pod", namespace, pod.Name),
@@ -330,7 +332,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 		}
 	}
 
-	return assets, lineage, runHistory, nil
+	return assets, lineage, runHistory
 }
 
 // listNamespaces resolves the namespaces to discover: the configured
@@ -339,10 +341,25 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 func (d *Discoverer) listNamespaces(ctx context.Context) ([]corev1.Namespace, error) {
 	if len(d.config.Namespaces) > 0 && !slices.Contains(d.config.Namespaces, "*") {
 		var namespaces []corev1.Namespace
-		for _, name := range d.config.Namespaces {
+		var forbidden error
+		for i, name := range d.config.Namespaces {
+			if slices.Contains(d.config.Namespaces[:i], name) {
+				continue
+			}
 			ns, err := d.client.CoreV1().Namespaces().Get(ctx, name, metav1.GetOptions{})
 			if apierrors.IsNotFound(err) {
 				log.Warn().Str("namespace", name).Msg("Configured namespace does not exist; skipping it")
+				continue
+			}
+			if apierrors.IsForbidden(err) {
+				// Without namespace assets only the name is needed, and the role may still allow the lists in the namespace.
+				if !d.config.DiscoverNamespaces {
+					namespaces = append(namespaces, corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}})
+					continue
+				}
+				log.Warn().Err(err).Str("namespace", name).Msg("Configured namespace may not be read")
+				d.unreadNamespaces = append(d.unreadNamespaces, name)
+				forbidden = fmt.Errorf("getting configured namespace %q: %w", name, err)
 				continue
 			}
 			// Any other error fails the run, since succeeding without the namespace would withdraw every asset an earlier run found in it.
@@ -350,6 +367,9 @@ func (d *Discoverer) listNamespaces(ctx context.Context) ([]corev1.Namespace, er
 				return nil, fmt.Errorf("getting configured namespace %q: %w", name, err)
 			}
 			namespaces = append(namespaces, *ns)
+		}
+		if len(namespaces) == 0 && forbidden != nil {
+			return nil, forbidden
 		}
 		return namespaces, nil
 	}
@@ -458,31 +478,6 @@ func (d *Discoverer) listPods(ctx context.Context, namespace string) ([]corev1.P
 	}
 }
 
-// mapReplicaSetsToDeployments maps replica set names to the deployment
-// that owns them, so pods (owned by replica sets) can be linked to
-// their deployment.
-func (d *Discoverer) mapReplicaSetsToDeployments(ctx context.Context, namespace string) (map[string]string, error) {
-	result := make(map[string]string)
-	opts := metav1.ListOptions{Limit: listPageSize}
-	for {
-		page, err := d.client.AppsV1().ReplicaSets(namespace).List(ctx, opts)
-		if err != nil {
-			return nil, err
-		}
-		for _, rs := range page.Items {
-			for _, ref := range rs.OwnerReferences {
-				if ref.Controller != nil && *ref.Controller && ref.Kind == "Deployment" {
-					result[rs.Name] = ref.Name
-				}
-			}
-		}
-		if page.Continue == "" {
-			return result, nil
-		}
-		opts.Continue = page.Continue
-	}
-}
-
 // mapJobsToCronJobs groups jobs by the cron job that owns them, for
 // run history. Jobs without a cron job owner (one-off jobs) are skipped.
 func (d *Discoverer) mapJobsToCronJobs(ctx context.Context, namespace string) (map[string][]batchv1.Job, error) {
@@ -570,7 +565,7 @@ type Config struct {
 	// Tools lives here rather than in DiscoveryConfig so the cloud
 	// plugins, which embed that, gain no tool settings until they
 	// implement tools themselves.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Example configuration for the plugin
@@ -589,13 +584,13 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "kubernetes",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Kubernetes",
 		Description:   "Discover namespaces, services, workloads, cron jobs and custom resources, such as Flux's, from Kubernetes clusters",
 		Icon:          "kubernetes",
 		Category:      "compute",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Run History"},
+		Features:      []string{"Assets", "Lineage", "Run History", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		// Marmot's own identity, where the API server trusts its issuer,
 		// leaves no token to create or rotate. With none of these settings
@@ -884,7 +879,7 @@ func newDynamicClient(config *Config, userAgent, purpose string) (dynamic.Interf
 	}
 	imp := restConfig.Impersonate
 	if purpose != "discovery" && (imp.UserName != "" || imp.UID != "" || len(imp.Groups) > 0 || len(imp.Extra) > 0) {
-		return nil, fmt.Errorf("the kubeconfig impersonates %q, which %s never do: use the runner's own credentials", imp.UserName, purpose)
+		return nil, fmt.Errorf("the kubeconfig impersonates %q, which %s never do: use a kubeconfig that does not", imp.UserName, purpose)
 	}
 	restConfig = rest.CopyConfig(restConfig)
 	restConfig.UserAgent = userAgent

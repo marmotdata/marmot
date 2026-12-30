@@ -47,7 +47,7 @@ type Config struct {
 	CACertificate string `json:"ca_certificate,omitempty" group:"Advanced" label:"CA certificate" description:"PEM certificates to trust for the server's TLS certificate, on top of the system's, for a directory with a private CA."`
 	Insecure      bool   `json:"insecure" group:"Advanced" label:"Allow unencrypted connections" description:"Allow an ldap:// connection without StartTLS to a server other than this machine, which sends the password unencrypted." default:"false"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Groups tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

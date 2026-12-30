@@ -87,7 +87,7 @@ func newFake(t *testing.T) *fake {
 	}
 	f.boards = []map[string]any{
 		{"id": bInc, "name": "Pipeline incidents", "desc": "Every pipeline incident.\nOne card per incident.", "closed": false, "idOrganization": wsData, "url": "https://trello.com/b/AbCd1234/pipeline-incidents", "prefs": map[string]any{"permissionLevel": "org", "voting": "disabled"}},
-		{"id": bData, "name": "Datasets", "desc": "", "closed": false, "idOrganization": wsData, "url": "https://trello.com/b/EfGh5678/datasets", "prefs": map[string]any{"permissionLevel": "private"}},
+		{"id": bData, "name": "Datasets", "desc": "", "closed": false, "idOrganization": wsData, "url": "https://trello.com/b/EfGh5678/datasets", "prefs": map[string]any{"permissionLevel": "org"}},
 		{"id": bCal, "name": "Campaign calendar", "desc": "Launch dates", "closed": false, "idOrganization": wsMarket, "url": "https://trello.com/b/IjKl9012/campaign-calendar", "prefs": map[string]any{"permissionLevel": "public"}},
 		{"id": bOld, "name": "Old roadmap", "desc": "", "closed": true, "idOrganization": wsMarket, "url": "https://trello.com/b/MnOp3456/old-roadmap", "prefs": map[string]any{"permissionLevel": "org"}},
 	}

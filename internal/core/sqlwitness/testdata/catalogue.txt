@@ -1,0 +1,23 @@
+# A made-up shop. After a column: * its values are few and harmless, ! it is held back as sensitive, then its type where the catalogue has one.
+customers: id bigint, tenant_id integer, email! text, country* text, created_at timestamptz, is_test boolean, segment* text, account_manager_id bigint, deleted_at timestamptz
+orders: id bigint, tenant_id integer, customer_id bigint, billing_address_id bigint, shipping_address_id bigint, store_id integer, status* text, channel text, currency* char(3), amount_cents bigint, discount_cents bigint, placed_at timestamptz, shipped_at timestamptz, deleted_at timestamptz
+order_items: order_id bigint, line_no integer, product_id bigint, quantity integer, unit_price numeric, returned boolean
+products: id bigint, sku text, name text, category_id integer, kind* text, active tinyint(1)
+categories: id integer, parent_id integer, name text
+payments: id bigint, order_id bigint, method* text, state* text, amount numeric, paid_at timestamptz
+refunds: id bigint, payment_id bigint, order_id bigint, amount numeric, reason text, refunded_at timestamptz
+addresses: id bigint, customer_id bigint, country* text, city text
+employees: id bigint, manager_id bigint, email! text, department* text, hired_on date
+stores: id integer, region* text, opened_on date
+warehouses: code text, region* text
+stock_levels: warehouse_code text, product_id bigint, day date, on_hand integer
+shipments: id bigint, order_id bigint, warehouse_code text, carrier* text, status* text, shipped_at timestamptz, delivered_at timestamptz
+subscriptions: id bigint, customer_id bigint, plan* text, status* text, started_on date, ended_on date, mrr numeric
+events: event_id text, user_id bigint, event_name text, occurred_at timestamptz, platform* text, session_id text
+sessions: id text, user_id bigint, started_at timestamptz
+users: id bigint, customer_id bigint, role* text, last_seen_at timestamptz
+tickets: id bigint, customer_id bigint, assignee_id bigint, priority* text, status* text, opened_at timestamptz, closed_at timestamptz
+exchange_rates: currency* char(3), day date, rate numeric
+calendar: day date, fiscal_year integer, is_holiday boolean
+crm.leads: id bigint, customer_id bigint, stage* text
+legacy.leads: id bigint, customer_id bigint, stage* text

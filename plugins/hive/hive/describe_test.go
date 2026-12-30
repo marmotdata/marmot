@@ -126,6 +126,7 @@ func TestParseDescribeFormatted_ReadsForeignKeys(t *testing.T) {
 		Column:       "customer_id",
 		ParentTable:  "sales.customers",
 		ParentColumn: "id",
+		Position:     1,
 	}, info.ForeignKeys[0])
 }
 

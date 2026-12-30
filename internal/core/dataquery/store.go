@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/core/lineage"
 )
 
 var (
@@ -77,6 +79,9 @@ type AssetContext struct {
 	ColumnsRead  *int                 `json:"columns_read,omitempty"`
 	PersonalData []PersonalDataColumn `json:"personal_data,omitempty"`
 	Certified    bool                 `json:"certified"`
+
+	// Partitions are the referenced MRNs this entry stands for when the query read several partitions of one table.
+	Partitions []string `json:"partitions,omitempty"`
 } // @name QueryAssetContext
 
 // PersonalDataColumn is a column the catalog marks as personal data, and whether the query returned it.
@@ -108,7 +113,9 @@ type Query struct {
 	Agent          *string `json:"agent,omitempty"`
 	Credential     *string `json:"credential,omitempty"`
 	// Origin names what caused the query, such as task_run:<id>, when something other than a person's request did.
-	Origin       *string        `json:"origin,omitempty"`
+	Origin *string `json:"origin,omitempty"`
+	// MayRead is how many bytes a statement of Marmot's own was allowed to read of a source that bills by use.
+	MayRead      int64          `json:"-"`
 	RowsReturned *int64         `json:"rows_returned,omitempty"`
 	Truncated    bool           `json:"truncated"`
 	Error        *string        `json:"error,omitempty"`
@@ -129,7 +136,8 @@ type QueryFilter struct {
 	SourceName    string
 	Decision      string
 	Status        string
-	MRN           string
+	// MRN keeps the queries that read an asset, or a partition of it.
+	MRN string
 	// Caller matches a principal as principal_type:principal_id or as its audit subject, such as user:alice.
 	Caller string
 	// Origin keeps the queries one cause ran, such as task_run:<id>.
@@ -139,6 +147,8 @@ type QueryFilter struct {
 	Reason  string
 	// Clients keeps only queries from these clients, such as mcp and cli
 	Clients []string
+	// WithoutMarmot leaves out what Marmot ran by itself, which is nobody's use of a table.
+	WithoutMarmot bool
 	// From and To bound when the query started; either may be zero
 	From time.Time
 	To   time.Time
@@ -163,6 +173,8 @@ type QueryOutcome struct {
 // stored here: they are ingestion sources, resolved through a SourceProvider.
 type Repository interface {
 	CreateQuery(ctx context.Context, q *Query) error
+	// CreateCheck records a statement that measures a source's tables, unless what such statements may read since midnight UTC would then be more than most. Statements that begin at the same moment, on any server, are added up as well.
+	CreateCheck(ctx context.Context, q *Query, most int64) (bool, error)
 	CompleteQuery(ctx context.Context, id string, outcome QueryOutcome) error
 	GetQuery(ctx context.Context, id string) (*Query, error)
 	ListQueries(ctx context.Context, filter QueryFilter) ([]*Query, int, error)
@@ -171,6 +183,8 @@ type Repository interface {
 
 	// TableFacts reads what the catalog knows about tables beyond the asset itself, keyed by asset id.
 	TableFacts(ctx context.Context, assetIDs []string) (map[string]TableFacts, error)
+	// TablesOfPartitions finds which of the given assets are partitions, by the table each is in.
+	TablesOfPartitions(ctx context.Context, mrns []string) ([]lineage.PartitionedTable, error)
 	CreateAccessRequest(ctx context.Context, req *AccessRequest) error
 	// RecentAccessRequest returns the caller's latest request for the same access since a time, or nil.
 	RecentAccessRequest(ctx context.Context, principalType, principalID, sourceName, needed string, since time.Time) (*AccessRequest, error)
@@ -178,6 +192,9 @@ type Repository interface {
 	Stats(ctx context.Context, filter StatsFilter) (*Stats, error)
 
 	ListSourceTables(ctx context.Context, filter SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error)
+	// PartitionsOf lists the partitions of those of some tables that are partitioned, by asset ID.
+	PartitionsOf(ctx context.Context, assetIDs []string) (map[string][]Partition, error)
+	SourceDatabases(ctx context.Context, sourceID, sourceLabel string) ([]string, error)
 	SourceActivity(ctx context.Context, sources []*Source) error
 	SourcesWithTables(ctx context.Context, ids []string, assets func(idExpr string, next int) (string, []any)) ([]string, error)
 	QueryableSourcesForAsset(ctx context.Context, assetID string) ([]string, error)
@@ -192,17 +209,46 @@ func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{db: db}
 }
 
+func (r *PostgresRepository) TablesOfPartitions(ctx context.Context, mrns []string) ([]lineage.PartitionedTable, error) {
+	return lineage.TablesOfPartitions(ctx, r.db, mrns)
+}
+
 func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
+	return createQuery(ctx, r.db, q)
+}
+
+func (r *PostgresRepository) CreateCheck(ctx context.Context, q *Query, most int64) (bool, error) {
+	within := false
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('table_check:' || $1, 0))`, q.SourceID); err != nil {
+			return fmt.Errorf("waiting for the other checks of a source: %w", err)
+		}
+		read, err := checksReadToday(ctx, tx, *q.SourceID)
+		if err != nil || read+q.MayRead > most {
+			return err
+		}
+		within = true
+		return createQuery(ctx, tx, q)
+	})
+	return within && err == nil, err
+}
+
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func createQuery(ctx context.Context, db rowQuerier, q *Query) error {
 	if q.ReferencedMRNs == nil {
 		q.ReferencedMRNs = []string{}
 	}
-	err := r.db.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_id, source_name,
-			statement, referenced_mrns, decision, decision_detail, status, outcome_reason, service_account, agent, credential, origin)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16)
+			statement, referenced_mrns, decision, decision_detail, status, outcome_reason, service_account, agent, credential, origin, may_read)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, NULLIF($17::bigint, 0))
 		RETURNING id, started_at`,
 		q.PrincipalType, q.PrincipalID, q.AuditSubject, q.Client, q.SourceID, q.SourceName,
-		q.Statement, q.ReferencedMRNs, q.Decision, q.DecisionDetail, q.Status, q.OutcomeReason, q.ServiceAccount, q.Agent, q.Credential, q.Origin,
+		q.Statement, q.ReferencedMRNs, q.Decision, q.DecisionDetail, q.Status, q.OutcomeReason, q.ServiceAccount, q.Agent, q.Credential, q.Origin, q.MayRead,
 	).Scan(&q.ID, &q.StartedAt)
 	if err != nil {
 		return fmt.Errorf("recording query: %w", err)
@@ -210,8 +256,21 @@ func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
 	return nil
 }
 
+// checksReadToday is how many bytes the statements that measured a source's tables since midnight UTC may have read.
+func checksReadToday(ctx context.Context, db rowQuerier, sourceID string) (int64, error) {
+	var read int64
+	err := db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(may_read), 0)::bigint FROM data_queries
+		WHERE origin = $1 AND source_id = $2 AND started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`, OriginTableCheck, sourceID).Scan(&read)
+	if err != nil {
+		return 0, fmt.Errorf("adding up what checks read: %w", err)
+	}
+	return read, nil
+}
+
 // CompleteQuery records a query's outcome and folds it into the hourly
 // rollups in one statement, so the dashboards can never drift from the log.
+// What Marmot ran by itself is nobody's use of a table and stays out of them.
 func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outcome QueryOutcome) error {
 	var contextArg, receiptArg any
 	if len(outcome.Context) > 0 {
@@ -230,7 +289,7 @@ func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outco
 			          source_name, decision, status, referenced_mrns, COALESCE(rows_returned, 0) AS rows_returned
 		), callers AS (
 			INSERT INTO data_query_stats_hourly (bucket, principal_type, principal_id, audit_subject, source_name, decision, status, queries, rows_returned)
-			SELECT bucket, principal_type, principal_id, audit_subject, source_name, decision, status, 1, rows_returned FROM q
+			SELECT bucket, principal_type, principal_id, audit_subject, source_name, decision, status, 1, rows_returned FROM q WHERE principal_type <> '`+PrincipalMarmot+`'
 			ON CONFLICT (bucket, principal_type, principal_id, source_name, decision, status) DO UPDATE
 			SET queries = data_query_stats_hourly.queries + 1,
 			    rows_returned = data_query_stats_hourly.rows_returned + EXCLUDED.rows_returned,
@@ -239,7 +298,7 @@ func (r *PostgresRepository) CompleteQuery(ctx context.Context, id string, outco
 		INSERT INTO data_query_table_stats_hourly (bucket, mrn, principal_type, principal_id, audit_subject, decision, queries)
 		SELECT DISTINCT q.bucket, m, q.principal_type, q.principal_id, q.audit_subject, q.decision, 1
 		FROM q, unnest(q.referenced_mrns) AS m
-		WHERE m NOT LIKE 'mrn://source/%'
+		WHERE m NOT LIKE 'mrn://source/%' AND q.principal_type <> '`+PrincipalMarmot+`'
 		ON CONFLICT (bucket, mrn, principal_type, principal_id, decision) DO UPDATE
 		SET queries = data_query_table_stats_hourly.queries + 1,
 		    audit_subject = EXCLUDED.audit_subject`,
@@ -273,8 +332,24 @@ func (r *PostgresRepository) GetQuery(ctx context.Context, id string) (*Query, e
 	return scanQuery(r.db.QueryRow(ctx, `SELECT `+queryColumns+` FROM data_queries WHERE id = $1`, id))
 }
 
+// readAs returns the MRNs a query of an asset can have read: its own and its partitions', since a source's plan names the partitions and not the table.
+func (r *PostgresRepository) readAs(ctx context.Context, mrn string) ([]string, error) {
+	if mrn == "" {
+		return nil, nil
+	}
+	return lineage.WithPartitions(ctx, r.db, mrn)
+}
+
+// readArgs returns the arguments of a query over the log, with the mode lineage.ReadAny needs when it looks for several MRNs.
+func readArgs(read []string, args []any) []any {
+	if len(read) > 1 {
+		return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
+	}
+	return args
+}
+
 // queryWhere turns a filter into a WHERE clause and its arguments, shared by the listing and the export so both read the same rows.
-func queryWhere(filter QueryFilter) (string, []any) {
+func queryWhere(filter QueryFilter, read []string) (string, []any) {
 	where := ` WHERE 1=1`
 	var args []any
 	arg := func(v any) string {
@@ -305,6 +380,9 @@ func queryWhere(filter QueryFilter) (string, []any) {
 	if len(filter.Clients) > 0 {
 		where += ` AND client = ANY(` + arg(filter.Clients) + `)`
 	}
+	if filter.WithoutMarmot {
+		where += ` AND principal_type <> ` + arg(PrincipalMarmot)
+	}
 	if filter.Decision != "" {
 		where += ` AND decision = ` + arg(filter.Decision)
 	}
@@ -322,8 +400,10 @@ func queryWhere(filter QueryFilter) (string, []any) {
 	if filter.Reason != "" {
 		where += ` AND ` + reasonExpr + ` = ` + arg(filter.Reason)
 	}
-	if filter.MRN != "" {
-		where += ` AND referenced_mrns @> ARRAY[` + arg(filter.MRN) + `]::text[]`
+	if len(read) == 1 {
+		where += ` AND referenced_mrns @> ` + arg(read) + `::text[]`
+	} else if len(read) > 1 {
+		where += ` AND ` + lineage.ReadAny("referenced_mrns", arg(read), len(read))
 	}
 	if !filter.From.IsZero() {
 		where += ` AND started_at >= ` + arg(filter.From)
@@ -341,17 +421,21 @@ func queryWhere(filter QueryFilter) (string, []any) {
 }
 
 func (r *PostgresRepository) ListQueries(ctx context.Context, filter QueryFilter) ([]*Query, int, error) {
-	where, args := queryWhere(filter)
+	read, err := r.readAs(ctx, filter.MRN)
+	if err != nil {
+		return nil, 0, err
+	}
+	where, args := queryWhere(filter, read)
 
 	var total int
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM data_queries`+where, args...).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM data_queries`+where, readArgs(read, args)...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting queries: %w", err)
 	}
 
 	args = append(args, filter.Limit, filter.Offset)
 	listQuery := `SELECT ` + queryColumns + ` FROM data_queries` + where +
 		fmt.Sprintf(` ORDER BY started_at DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
-	rows, err := r.db.Query(ctx, listQuery, args...)
+	rows, err := r.db.Query(ctx, listQuery, readArgs(read, args)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing queries: %w", err)
 	}
@@ -369,8 +453,12 @@ func (r *PostgresRepository) ListQueries(ctx context.Context, filter QueryFilter
 }
 
 func (r *PostgresRepository) EachQuery(ctx context.Context, filter QueryFilter, fn func(*Query) error) error {
-	where, args := queryWhere(filter)
-	rows, err := r.db.Query(ctx, `SELECT `+queryColumns+` FROM data_queries`+where+` ORDER BY started_at DESC`, args...)
+	read, err := r.readAs(ctx, filter.MRN)
+	if err != nil {
+		return err
+	}
+	where, args := queryWhere(filter, read)
+	rows, err := r.db.Query(ctx, `SELECT `+queryColumns+` FROM data_queries`+where+` ORDER BY started_at DESC`, readArgs(read, args)...)
 	if err != nil {
 		return fmt.Errorf("exporting queries: %w", err)
 	}

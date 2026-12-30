@@ -2,15 +2,21 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
@@ -18,7 +24,10 @@ import (
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -41,11 +50,22 @@ type ToolContext struct {
 	lookups            lookups.Recorder
 	knowledgeService   KnowledgeService
 	docsService        DocsService
+	sourceTexts        SourceTexts
+	notes              Notes
+	marks              sensitivity.FieldMarks
+	measured           *tablefacts.Reader
+	links              LinkReader
+	around             LineageReader
+	answers            Answerer
+	sight              func(auth.Principal) tablefacts.Sees
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
+	land               Land
+	learned            Learned
 	// rootURL is the address people open Marmot at, from config or else from the request, so links work without a configured root URL.
 	rootURL string
+	tasks   TaskService
 }
 
 // recordLookup counts a lookup with source=mcp; safe to call without a recorder.
@@ -64,7 +84,7 @@ type DiscoverDataInput struct {
 	Providers       []string              `json:"providers,omitempty" jsonschema:"Only these providers, such as PostgreSQL, Kafka or BigQuery. Close spellings match"`
 	Tags            []string              `json:"tags,omitempty" jsonschema:"Only assets carrying all of these tags"`
 	MetadataFilters []MetadataFilterInput `json:"metadata_filters,omitempty" jsonschema:"Only assets whose metadata matches, such as {key: partitions, operator: '>', value: 5}"`
-	Limit           *int                  `json:"limit,omitempty" jsonschema:"Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only"`
+	Limit           *int                  `json:"limit,omitempty" jsonschema:"Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only"`
 	Offset          int                   `json:"offset,omitempty" jsonschema:"Results to skip, for the next page. Default 0"`
 }
 
@@ -116,7 +136,7 @@ type TraceLineageInput struct {
 	ID        string `json:"id,omitempty" jsonschema:"The asset's MRN, ID or exact name"`
 	AssetID   string `json:"asset_id,omitempty" jsonschema:"Same as id, kept for older callers"`
 	MRN       string `json:"mrn,omitempty" jsonschema:"Same as id, kept for older callers"`
-	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what depends on it) or both. Default both"`
+	Direction string `json:"direction,omitempty" jsonschema:"upstream (what feeds it), downstream (what it feeds) or both. Default both"`
 	Depth     int    `json:"depth,omitempty" jsonschema:"Hops to follow, 1 to 10. Default 3"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Most assets to list, 1 to 200. Default 60, nearest first"`
 }
@@ -139,7 +159,7 @@ func (tc *ToolContext) requireDirectory(ctx context.Context) *mcpsdk.CallToolRes
 	if tc.mayBrowseMembers(ctx) {
 		return nil
 	}
-	return toolError(codePermission, fmt.Sprintf("Looking people up needs one of the %s permissions, and this identity holds none of them. Tell the user; asking by team still works.", directoryPermissionList()), step{"list teams", "explore_teams", nil})
+	return notAllowed(ctx, "look people up", directoryPermissionList(), " Asking by team still works.", step{"list teams", "explore_teams", nil})
 }
 
 // directoryPermissionList names every permission in directoryPermissions in resource:action form, joined as "a, b or c".
@@ -219,7 +239,7 @@ func (tc *ToolContext) discoverData(ctx context.Context, _ *mcpsdk.CallToolReque
 			return assetNotFound("discover_data", "id", ref, candidates), nil, nil
 		}
 		tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-		return textResult(tc.assetCard(ctx, a)), nil, nil
+		return textResult(tc.assetCard(ctx, a, 0)), nil, nil
 	}
 	return tc.searchAssets(ctx, args)
 }
@@ -353,7 +373,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		}
 	}
 
-	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true}
+	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true, NotHeld: true, FoldPartitions: len(args.MetadataFilters) == 0, AskedName: search.AskedName(query)}
 	if countsOnly {
 		filter.Limit, filter.Offset = 1, 0
 	}
@@ -364,27 +384,48 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	var (
 		assets []*asset.Asset
 		total  int
+		held   int
 		facets asset.AvailableFilters
-		err    error
+		unread string
+		// atLeast goes before a total that is only of what was counted
+		atLeast string
+		err     error
 	)
-	// The search service ranks text queries better, but can't apply metadata filters or count facets the same way, so it is used for plain text lists only.
-	if tc.searchService != nil && query != "" && len(args.MetadataFilters) == 0 && !countsOnly {
+	partitions := map[string]int{}
+	// The search service ranks text queries better, but can't apply metadata filters, so it lists and counts plain text only.
+	if tc.searchService != nil && query != "" && len(args.MetadataFilters) == 0 {
 		var resp *search.Response
-		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset})
+		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: filter.Limit, Offset: filter.Offset, Viewer: tc.principal})
 		if err == nil {
-			assets, total = searchResultsToAssets(resp.Results), resp.Total
+			assets, held = tc.notHeld(ctx, searchResultsToAssets(resp.Results))
+			total, unread = resp.Total, unsearched(resp.DocumentsSearched, resp.Incomplete)
+			if resp.TotalAtLeast {
+				atLeast = "At least "
+			}
+			if countsOnly {
+				facets = assetFacets(resp.Facets)
+			}
+			for _, r := range resp.Results {
+				partitions[r.ID] = r.Partitions
+			}
 		}
 	} else {
-		assets, total, facets, err = tc.assetService.Search(ctx, filter, true)
+		// Only the counts that are shown are worth waiting for: of a page those by type and provider, and none with metadata filters
+		filter.SkipTagCounts = !countsOnly
+		assets, total, facets, err = tc.assetService.Search(ctx, filter, len(args.MetadataFilters) == 0)
 	}
 	if err != nil {
 		if errors.Is(err, asset.ErrInvalidQuery) {
 			return toolError(codeInvalidArgument, "Marmot couldn't read that query. Use plain words without quotes or brackets.", step{"try plain words", "discover_data", map[string]any{"query": strings.Trim(query, `"'()`)}}), nil, nil
 		}
+		if errors.Is(err, search.ErrTooSlow) {
+			return toolError(codeUnavailable, tooSlowNote), nil, nil
+		}
 		log.Warn().Err(err).Msg("MCP discover_data search failed")
 		return unavailable("search the catalog"), nil, nil
 	}
 
+	read := len(assets) + held
 	capped := false
 	if len(args.MetadataFilters) > 0 {
 		capped = total > metadataScanCap
@@ -404,30 +445,63 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 			kept = kept[:limit]
 		}
 		assets = kept
+		read = len(kept)
+		// These count what matches without the metadata filters
+		facets = asset.AvailableFilters{}
 	}
+	total = max(0, total-held)
 
 	if countsOnly {
-		return textResult(tc.catalogCounts(total, facets, args, rewrites)), nil, nil
+		counts := atLeast + tc.catalogCounts(ctx, total, capped, facets, query, args, rewrites)
+		if unread != "" {
+			counts += "\n\n" + unread
+		}
+		if atLeast != "" && len(facets.Types)+len(facets.Providers)+len(facets.Tags) > 0 {
+			counts += "\n\nThe counts by type, provider and tag are of the matches that were counted, so there may be more of each, and of others."
+		}
+		return textResult(counts), nil, nil
 	}
 
 	var b strings.Builder
 	desc := describeSearch(query, args)
 	switch {
+	case total == 0 && atLeast != "":
+		fmt.Fprintf(&b, "No assets were found for %s.", desc)
 	case total == 0:
 		fmt.Fprintf(&b, "No assets match %s.", desc)
+	case len(assets) == 0 && held > 0:
+		fmt.Fprintf(&b, atLeast+"%d assets match %s, but those on this page are knowledge held back until someone looks at it.", total, desc)
 	case len(assets) == 0:
-		fmt.Fprintf(&b, "%d assets match %s, but none are left after offset %d.", total, desc, offset)
+		fmt.Fprintf(&b, atLeast+"%d assets match %s, but none are left after offset %d.", total, desc, offset)
 	default:
-		fmt.Fprintf(&b, "%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
-		if capped {
-			fmt.Fprintf(&b, " Metadata filters were applied to the first %d assets only; narrow with types, providers or a query to see the rest.", metadataScanCap)
-		}
+		fmt.Fprintf(&b, atLeast+"%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
+	}
+	if unread != "" {
+		b.WriteString(" " + unread)
+	}
+	if capped {
+		b.WriteString(cappedNote)
 	}
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
 	}
+	var shown []string
+	for _, a := range assets {
+		shown = append(shown, a.ID)
+	}
+	reads, replaced := tc.readsBeside(ctx, shown), tc.replacedOf(ctx, shown...)
+	assets = asset.NewFirst(assets, func(a *asset.Asset) string { return a.ID }, replaced)
 	for _, a := range assets {
 		b.WriteString("\n" + assetLine(a, tc.rootURL))
+		if r := replaced[a.ID]; r != nil {
+			b.WriteString("\n  " + oneLine(r.Advice()))
+		}
+		if line := reads[a.ID]; line != "" {
+			b.WriteString("\n  " + line)
+		}
+		if n := partitions[a.ID]; n > 0 {
+			b.WriteString("\n  " + plural(n, "partition"))
+		}
 	}
 	if len(facets.Types)+len(facets.Providers) > 0 && total > len(assets) {
 		fmt.Fprintf(&b, "\n\nAcross all %d matches: types %s; providers %s.", total, facetLine(facets.Types, 8), facetLine(facets.Providers, 8))
@@ -437,9 +511,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	if len(assets) > 0 {
 		next = append(next, step{"read one in full", "discover_data", map[string]any{"id": idFor(assets[0])}})
 	}
-	if total > offset+len(assets) && len(assets) > 0 {
+	if total+held > offset+read && read > 0 {
 		page := searchArgs(query, args)
-		page["offset"] = offset + len(assets)
+		page["offset"] = offset + read
 		page["limit"] = limit
 		next = append(next, step{"next page", "discover_data", page})
 	}
@@ -454,6 +528,51 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	}
 	writeNext(&b, next...)
 	return textResult(b.String()), nil, nil
+}
+
+// notHeld leaves out the assets that are knowledge entries held back from models, and returns how many those were. When that cannot be told it leaves out every entry.
+func (tc *ToolContext) notHeld(ctx context.Context, assets []*asset.Asset) ([]*asset.Asset, int) {
+	held := tc.held(ctx, entryIDs(assets))
+	if len(held) == 0 {
+		return assets, 0
+	}
+	kept := slices.DeleteFunc(slices.Clone(assets), func(a *asset.Asset) bool { return held[a.ID] != "" })
+	return kept, len(assets) - len(kept)
+}
+
+// entryIDs are the IDs of the assets that are knowledge entries.
+func entryIDs(assets []*asset.Asset) []string {
+	var ids []string
+	for _, a := range assets {
+		if isEntryType(a.Type) {
+			ids = append(ids, a.ID)
+		}
+	}
+	return ids
+}
+
+// heldNote is what follows an entry in a list of what someone owns, who is the one to look at it.
+func heldNote(why string) string {
+	if why == "" {
+		return ""
+	}
+	return " Held back, do not rely on it: " + oneLine(why)
+}
+
+// held says why each of the entries that is held back from models is. When that cannot be read, all of them are.
+func (tc *ToolContext) held(ctx context.Context, ids []string) map[string]string {
+	if tc.knowledgeService == nil || len(ids) == 0 {
+		return nil
+	}
+	held, err := tc.knowledgeService.Held(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not tell which knowledge entries are held back")
+		held = map[string]string{}
+		for _, id := range ids {
+			held[id] = "Marmot couldn't tell whether it still holds. Try again."
+		}
+	}
+	return held
 }
 
 // searchArgs rebuilds the arguments of a search so a next-page call keeps every filter.
@@ -500,16 +619,29 @@ func describeSearch(query string, args DiscoverDataInput) string {
 	return strings.Join(parts, ", ")
 }
 
-// catalogCounts answers "what is in the catalog" with totals by type, provider and tag, largest first.
-func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args DiscoverDataInput, rewrites []string) string {
+// cappedNote says that a count or list with metadata filters is of the first assets alone.
+var cappedNote = fmt.Sprintf(" Metadata filters were applied to the first %d assets only; narrow with types, providers or a query to see the rest.", metadataScanCap)
+
+// catalogCounts answers "what is in the catalog", or what matches when something was asked for, with totals by type, provider and tag, largest first.
+func (tc *ToolContext) catalogCounts(ctx context.Context, total int, capped bool, f asset.AvailableFilters, query string, args DiscoverDataInput, rewrites []string) string {
 	var b strings.Builder
-	if len(args.Types)+len(args.Providers)+len(args.Tags) > 0 {
-		fmt.Fprintf(&b, "%d assets match %s.", total, describeSearch("", args))
+	narrowed := len(searchArgs(query, args)) > 0
+	if narrowed {
+		fmt.Fprintf(&b, "%d assets match %s.", total, describeSearch(query, args))
 	} else {
 		fmt.Fprintf(&b, "The catalog holds %d assets.", total)
 	}
+	if capped {
+		b.WriteString(cappedNote)
+	}
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
+	}
+	if !narrowed {
+		b.WriteString(tc.placesLine(ctx))
+		if line := tc.learnedLine(ctx); line != "" {
+			b.WriteString("\n" + line)
+		}
 	}
 	if len(f.Types) > 0 {
 		b.WriteString("\nBy type: " + facetLine(f.Types, 0))
@@ -520,12 +652,17 @@ func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args D
 	if len(f.Tags) > 0 {
 		b.WriteString("\nTop tags: " + facetLine(f.Tags, 15))
 	}
+	ofType := func(t string) map[string]any {
+		page := searchArgs(query, args)
+		page["types"] = []string{t}
+		return page
+	}
 	var next []step
 	if types := byCount(f.Types); len(types) > 0 && len(args.Types) == 0 {
-		next = append(next, step{"list the " + named(types[0]) + " assets", "discover_data", map[string]any{"types": []string{types[0]}}})
+		next = append(next, step{"list the " + named(types[0]) + " assets", "discover_data", ofType(types[0])})
 	}
-	if len(args.Types)+len(args.Providers)+len(args.Tags) > 0 {
-		page := searchArgs("", args)
+	if narrowed && total > 0 {
+		page := searchArgs(query, args)
 		page["limit"] = 20
 		next = append(next, step{"list these assets", "discover_data", page})
 	}
@@ -534,6 +671,24 @@ func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args D
 	}
 	writeNext(&b, next...)
 	return b.String()
+}
+
+// assetFacets are the counts of a search in the form that assets are counted in.
+func assetFacets(f *search.Facets) asset.AvailableFilters {
+	if f == nil {
+		return asset.AvailableFilters{}
+	}
+	counts := func(values []search.FacetValue) map[string]int {
+		m := make(map[string]int, len(values))
+		for _, v := range values {
+			// One without a count is a value that may match, which says nothing here
+			if v.Count > 0 {
+				m[v.Value] = v.Count
+			}
+		}
+		return m
+	}
+	return asset.AvailableFilters{Types: counts(f.AssetTypes), Providers: counts(f.Providers), Tags: counts(f.Tags)}
 }
 
 // searchResultsToAssets converts search results into lightweight assets for listing.
@@ -547,6 +702,9 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 		}
 		if m, ok := r.Metadata["mrn"].(string); ok {
 			a.MRN = &m
+		}
+		if search.Deprecated(r) {
+			a.Tags = []string{"deprecated"}
 		}
 		switch providers := r.Metadata["providers"].(type) {
 		case []string:
@@ -563,9 +721,16 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 	return assets
 }
 
-// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget.
-func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
-	var b strings.Builder
+// assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then shares what the rest leaves of it, or a quarter if that is more, so that the columns still fit.
+func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) string {
+	card, _ := tc.cardOf(ctx, a, room)
+	return card
+}
+
+// cardOf is assetCard with the names of the sources whose texts it has something of.
+func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (string, []string) {
+	// b goes before what people wrote, long between it and the pages, and after behind them
+	var b, long, after strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	fmt.Fprintf(&b, "# %s\n%s", oneLine(deref(a.Name)), oneLine(a.Type))
 	if len(a.Providers) > 0 {
@@ -580,14 +745,20 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	}
 	if isEntry && tc.knowledgeService != nil {
 		fmt.Fprintf(&b, "\n\nThis is a %s knowledge entry; this card has only its summary. Read the whole entry with read_knowledge {\"id\": %q}.", strings.ToLower(kind.Label), a.ID)
+		if why := tc.held(ctx, []string{a.ID})[a.ID]; why != "" {
+			caution.Add(ctx, caution.Held, a.ID)
+			b.WriteString("\nCaution: do not rely on it. " + oneLine(why))
+		}
 	}
 
 	// Trust: who answers for it, when it last changed and anything that should make a reader careful.
 	owners := tc.ownerList(ctx, a.ID)
-	if owners == "" {
-		b.WriteString("\nOwners: none. Nobody is accountable for this asset; say so if an answer depends on it.")
-	} else {
+	if owners != "" {
 		b.WriteString("\nOwners: " + owners)
+	} else if by := tc.sourceOwners(ctx, a); by != "" {
+		b.WriteString("\nOwners: none to ask in Marmot. Named by the source: " + by + ".")
+	} else {
+		b.WriteString("\nOwners: none to ask about this asset; say so if an answer depends on it.")
 	}
 	if u := updatedText(a.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
@@ -600,52 +771,108 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 		sort.Strings(tags)
 		b.WriteString("\nTags: " + oneLine(strings.Join(tags, ", ")))
 	}
-	if terms, err := tc.assetService.GetTerms(ctx, a.ID); err == nil && len(terms) > 0 {
+	terms, termsErr := tc.assetService.GetTerms(ctx, a.ID)
+	if termsErr == nil && len(terms) > 0 {
 		names := make([]string, len(terms))
 		for i, t := range terms {
-			names[i] = t.TermName
+			names[i] = t.TermName + " (" + t.TermID + ")"
 		}
 		sort.Strings(names)
-		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its name for the definition)")
+		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its id for the definition)")
 	}
 	if tc.stale(ctx, a.ID) {
+		caution.Add(ctx, caution.Stale, a.ID)
 		b.WriteString("\nCaution: stale. The pipeline that refreshes it has missed more than two runs, so its data and details may be out of date.")
 	}
 	if a.IsStub {
+		caution.Add(ctx, caution.Placeholder, a.ID)
 		b.WriteString("\nCaution: this is a placeholder created from lineage. No plugin has catalogued it, so its details may be missing.")
 	}
+	replaced := tc.replacedOf(ctx, a.ID)[a.ID]
+	if replaced != nil {
+		lead := "\n"
+		if replaced.Confirmed {
+			caution.Add(ctx, caution.Superseded, a.ID)
+			lead = "\nCaution: "
+		}
+		b.WriteString(lead + oneLine(replaced.Advice()))
+	}
 	if deprecated(a) {
+		caution.Add(ctx, caution.Deprecated, a.ID)
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
-
-	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
-		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(truncate(s, 3000)))
+	if reads := tc.readsOf(ctx, a); reads.None {
+		caution.Add(ctx, caution.NoReads, a.ID)
+		b.WriteString("\nCaution: " + reads.Line() + " If other tables look like it, say so.")
+	} else if line := reads.Line(); line != "" {
+		b.WriteString("\nReads: " + line)
 	}
-	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, 3000)))
-	}
 
+	a = tc.told(ctx, a)
+	facts, marks := tc.factsOf(ctx, a)
+	// Any client of MCP may be a model, so the values a sensitive column lists are held back from each as from Ask Marmot's
+	facts = tc.withoutHeld(ctx, facts, a, terms, termsErr, marks)
+	for _, key := range facts.KeyLines() {
+		b.WriteString("\n" + key)
+	}
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n" + line)
+	}
+	linked, linkedAt := tc.linkSection(ctx, a), b.Len()
+	b.WriteString(linked)
+
+	said, sql := a.Metadata, deref(a.Query)
+	if facts.HidesLists(a.Schema) {
+		said, _ = asset.WithoutListedValuesIn(a.Metadata).(map[string]any)
+		sql = asset.WithoutListedValues(sql)
+	}
+	metadata := writeLongMetadata(&long, said)
+	if facts.KeyLine() != "" {
+		delete(metadata, "primary_key")
+	}
+	if tablefacts.ListsTested(metadata) {
+		// Said above, but for those somebody turned off
+		delete(metadata, "unique_keys")
+	}
+	if tablefacts.ListsAccepted(metadata) || facts.HidesLists(a.Schema) {
+		delete(metadata, "accepted_values")
+		columns := asset.Columns(a.Schema)
+		if beside := facts.AcceptedBeside(columns[:min(len(columns), maxSchemaColumns)]); beside != "" {
+			metadata["accepted_values"] = beside
+		}
+	}
 	if !isEntry {
-		tc.writeDocPages(ctx, &b, a)
-		tc.writeAppliedKnowledge(ctx, &b, a)
+		tc.writeAppliedKnowledge(ctx, &after, a)
 	}
 
-	writeSchema(&b, a.Schema)
-	writeMetadata(&b, a.Metadata)
-	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
+	keys, all := asset.ColumnReferences(metadata)
+	if shown := writeSchema(&after, a.Schema, keys, facts); all && shown == len(keys) {
+		delete(metadata, "foreign_keys")
+	}
+	if joins := facts.JoinLines(); len(joins) > 0 {
+		if more := facts.MoreJoins(); more != "" {
+			joins = append(joins, more)
+		}
+		after.WriteString("\n\n## Joins Marmot found\n- " + strings.Join(joins, "\n- "))
+	}
+	if same := facts.RepeatLines(); len(same) > 0 {
+		after.WriteString("\n\n## Rows that add up to the same as other rows\n- " + strings.Join(same, "\n- "))
+	}
+	writeMetadata(&after, metadata)
+	if strings.TrimSpace(sql) != "" {
 		lang := "sql"
 		if a.QueryLanguage != nil && *a.QueryLanguage != "" {
 			lang = *a.QueryLanguage
 		}
-		b.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(*a.Query, maxQueryText))))
+		after.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(sql, maxQueryText))))
 	}
 
 	lineageShown := false
 	if tc.lineageService != nil {
-		if resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, 2, "both"); err == nil && resp != nil {
+		if resp, err := tc.lineageAround(ctx, a.ID, 2, "both"); err == nil && resp != nil {
 			tc.recordLookup(ctx, lookups.CategoryLineage)
-			if s := lineageSection(resp, maxLineageInCard, a.ID); s != "" {
-				b.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
+			if s := lineageSection(resp, maxLineageInCard, a, "both"); s != "" {
+				after.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
 				lineageShown = true
 			}
 		}
@@ -653,14 +880,74 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 
 	if tc.dataProductService != nil {
 		if products, err := tc.dataProductService.GetDataProductsForAsset(ctx, a.ID); err == nil && len(products) > 0 {
-			b.WriteString("\n\n## Data products it belongs to")
+			after.WriteString("\n\n## Data products it belongs to")
 			for _, p := range products {
-				fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(p.Name), p.ID)
+				fmt.Fprintf(&after, "\n- %s (id %s)", oneLine(p.Name), p.ID)
 			}
 		}
 	}
 
+	words := room
+	for _, part := range []string{b.String(), long.String(), after.String()} {
+		words -= utf8.RuneCountInString(part)
+	}
+	words = max(words-cardEnd, room/4)
+	prose := func(text string, most int) string {
+		if room > 0 {
+			// truncate takes 0 for no limit
+			most = max(1, min(most, words))
+		}
+		text = truncate(text, most)
+		words = max(0, words-utf8.RuneCountInString(text))
+		return text
+	}
+	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
+		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(prose(s, 3000)))
+	}
+	if s := strings.TrimSpace(cleanText(deref(a.Description))); s != "" {
+		shown := prose(s, 3000)
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(shown))
+		if shown != s && !isEntry {
+			b.WriteString("\n[Cut here to fit. Read on with " + reading{tool: "fetch", id: idFor(a)}.from(max(1, len(strings.TrimSuffix(shown, "…")))) + ".]")
+		}
+	}
+	b.WriteString(long.String())
+	var from []string
+	if !isEntry {
+		pages := docsBudget
+		if room > 0 {
+			pages = min(pages, words)
+		}
+		tc.writeDocPages(ctx, &b, a, pages)
+		// The rest of the card keeps its room, and what is left goes to what the sources hold
+		most := cardBudget
+		if origin.IsAssistant(ctx) {
+			most = assistantBudget
+		}
+		if room > 0 {
+			most = min(most, room)
+		}
+		most -= cardEnd + utf8.RuneCountInString(b.String()) + utf8.RuneCountInString(after.String())
+		from = tc.writeSourceTexts(ctx, &b, a, min(most, writeupBudget))
+	}
+	b.WriteString(after.String())
+
 	out := b.String()
+	// Last and only where there is room, so that nothing else gives way to it
+	if tables := tc.pointedFrom(ctx, a); len(tables) > 0 {
+		section := "\n\n## Tables that point here\n- " + strings.Join(tables, "\n- ")
+		most := cardBudget
+		if room > 0 {
+			most = min(most, room-cardEnd)
+		}
+		if utf8.RuneCountInString(out)+utf8.RuneCountInString(section) <= most {
+			out += section
+		}
+	}
+	if over := utf8.RuneCountInString(out) - cardBudget; over > 0 && linked != "" {
+		// The rest of a full card was there before the links, so they give way to it
+		out = out[:linkedAt] + shorterLinks(linked, over) + out[linkedAt+len(linked):]
+	}
 	if len([]rune(out)) > cardBudget {
 		out = truncate(out, cardBudget) + "\n\n[This card was cut to fit. Ask for lineage with get_lineage.]"
 	}
@@ -673,18 +960,19 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	}
 	var nb strings.Builder
 	writeNext(&nb, next...)
-	return out + nb.String()
+	return out + nb.String(), from
 }
 
-// ownerList names an asset's owners with their kind and email, or returns empty.
+// ownerList names an asset's owners who can be asked, with their kind and email, or returns empty.
 func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	if tc.teamService == nil {
 		return ""
 	}
 	owners, err := tc.teamService.ListAssetOwners(ctx, assetID)
 	if err != nil {
-		return ""
+		return "could not be read just now"
 	}
+	owners = ownership.ToAsk(owners, Owner.gone)
 	parts := make([]string, 0, len(owners))
 	for _, o := range owners {
 		s := fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
@@ -697,8 +985,8 @@ func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	return strings.Join(parts, ", ")
 }
 
-// writeDocPages adds an asset's documentation pages, which often hold the only explanation of how a table is built, within docsBudget.
-func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a *asset.Asset) {
+// writeDocPages adds an asset's documentation pages, which often hold the only explanation of how a table is built, in left characters.
+func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a *asset.Asset, left int) {
 	if tc.docsService == nil || a.MRN == nil {
 		return
 	}
@@ -719,7 +1007,6 @@ func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a 
 		return
 	}
 	fmt.Fprintf(b, "\n\n## Documentation pages (%d)", len(pages))
-	left := docsBudget
 	for _, p := range pages {
 		fmt.Fprintf(b, "\n\n### %s (updated %s)", oneLine(p.Title), updatedText(p.UpdatedAt))
 		body := strings.TrimSpace(deref(p.Content))
@@ -750,7 +1037,7 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	if tc.knowledgeService == nil {
 		return
 	}
-	page, err := tc.knowledgeService.About(ctx, a.ID, knowledge.AboutFilter{States: []knowledge.State{knowledge.StateCurrent, knowledge.StatePending}, Limit: 10})
+	page, err := tc.knowledgeService.About(ctx, a.ID, knowledge.AboutFilter{States: []knowledge.State{knowledge.StateCurrent, knowledge.StatePending}, NotHeld: true, Limit: 10})
 	if err != nil || page == nil || len(page.Entries) == 0 {
 		return
 	}
@@ -771,35 +1058,197 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	}
 }
 
-// schemaColumn reads a schema value, which plugins store either as a bare type or as JSON with a type and description.
-func schemaColumn(raw string) (string, string) {
-	var c struct {
-		Type        string `json:"type"`
-		Description string `json:"description"`
+// told is an asset without what people turned off of what tests showed.
+func (tc *ToolContext) told(ctx context.Context, a *asset.Asset) *asset.Asset {
+	told, err := tc.measured.Told(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was turned off of a table")
 	}
-	if strings.HasPrefix(strings.TrimSpace(raw), "{") && json.Unmarshal([]byte(raw), &c) == nil && c.Type != "" {
-		return c.Type, c.Description
-	}
-	return raw, ""
+	return told[0]
 }
 
-func writeSchema(b *strings.Builder, schema map[string]string) {
-	if len(schema) == 0 {
-		return
+// sees tells which assets the caller may view.
+func (tc *ToolContext) sees(ctx context.Context) tablefacts.Sees {
+	if tc.sight == nil {
+		return tablefacts.SeesAll(tc.may(ctx, "assets", "view"))
 	}
-	cols := sortedKeys(schema)
+	return tc.sight(tc.principal)
+}
+
+// seesUnlessVisitor is sees for what comes from a table's rows, which is not for people without an account.
+func (tc *ToolContext) seesUnlessVisitor(ctx context.Context) tablefacts.Sees {
+	if common.IsVisitor(tc.principal) {
+		return tablefacts.SeesAll(false)
+	}
+	return tc.sees(ctx)
+}
+
+// readsOf is whether the source of a table counted reads of it. People without an account are not told.
+func (tc *ToolContext) readsOf(ctx context.Context, a *asset.Asset) tablefacts.Reads {
+	if common.IsVisitor(tc.principal) {
+		return tablefacts.Reads{}
+	}
+	reads, err := tc.measured.Reads(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is read")
+	}
+	return reads
+}
+
+// replacedOf says of some assets, by ID, which table somebody said replaces them. People without an account are not told.
+func (tc *ToolContext) replacedOf(ctx context.Context, ids ...string) map[string]*asset.Replaced {
+	if common.IsVisitor(tc.principal) {
+		return nil
+	}
+	replaced, err := tc.measured.Replaced(ctx, tc.sees(ctx), ids...)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which tables are replaced")
+	}
+	return replaced
+}
+
+// readsBeside is readsOf in short for the assets on a page of a search, by ID.
+func (tc *ToolContext) readsBeside(ctx context.Context, ids []string) map[string]string {
+	if common.IsVisitor(tc.principal) {
+		return nil
+	}
+	reads, err := tc.measured.ReadsOf(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read whether the tables a search found are read")
+	}
+	short := map[string]string{}
+	for id, is := range reads {
+		short[id] = is.Short()
+	}
+	return short
+}
+
+// factsOf is what the catalogue knows of a table, and what people marked on its columns.
+func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.Table, []assetdetail.FieldAnnotation) {
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	var measured []tablefacts.Measured
+	var err error
+	// What comes from a table's rows is not for people without an account
+	if !common.IsVisitor(tc.principal) {
+		measured, err = tc.measured.Of(ctx, a)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
+	}
+	joins, err := tc.measured.Joins(ctx, a, tc.seesUnlessVisitor(ctx))
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
+	}
+	tested, err := tc.measured.Tested(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read which keys tests showed of a table")
+	}
+	facts = facts.WithMeasured(measured).WithJoins(joins).WithTested(tested)
+	if a.MRN != nil {
+		facts.MRN = *a.MRN
+	}
+	if tc.marks == nil {
+		return facts, nil
+	}
+	marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what people wrote of a table's columns")
+		// A list of a marked column may not be told, and nobody knows which are marked
+		return facts.WithoutAny(), nil
+	}
+	return facts.With(a.Schema, marks), marks
+}
+
+// withoutHeld is the facts of a table without the values that its sensitive columns list, and for Ask Marmot's model without what people wrote on them either. Nobody knows which those are when its glossary terms cannot be read.
+func (tc *ToolContext) withoutHeld(ctx context.Context, facts tablefacts.Table, a *asset.Asset, terms []asset.AssetTerm, termsErr error, marks []assetdetail.FieldAnnotation) tablefacts.Table {
+	if termsErr != nil {
+		facts = facts.WithoutAny()
+	}
+	about, err := sensitivity.DescribeAsSaid(ctx, tc.marks, a, terms, marks)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is said not to be about people")
+	}
+	words := facts.Words
+	facts = facts.Without(about.ColumnHeld)
+	if !origin.IsAssistant(ctx) {
+		// A client of the person's own reads what colleagues wrote there, which says how to handle it more often than what it holds
+		facts.Words = words
+	}
+	return facts
+}
+
+// pointedFrom is what points to a table, a line for each of its columns that something does.
+func (tc *ToolContext) pointedFrom(ctx context.Context, a *asset.Asset) []string {
+	from, err := tc.measured.PointedFrom(ctx, a, tc.sees(ctx), !common.IsVisitor(tc.principal))
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what points to a table")
+	}
+	return tablefacts.Table{}.WithPointedFrom(from).PointedLines()
+}
+
+// writeSchema lists the columns, each with what it points to when keys has it, what was measured of it and what people wrote of it, and gives back how many of keys it wrote.
+func writeSchema(b *strings.Builder, schema, keys map[string]string, facts tablefacts.Table) (shown int) {
+	cols := asset.Columns(schema)
+	if len(cols) == 0 {
+		return 0
+	}
 	fmt.Fprintf(b, "\n\n## Schema (%d columns)", len(cols))
+	start := b.Len()
 	for i, col := range cols {
 		if i == maxSchemaColumns {
 			fmt.Fprintf(b, "\n[%d more columns not shown]", len(cols)-maxSchemaColumns)
 			break
 		}
-		typ, desc := schemaColumn(schema[col])
-		fmt.Fprintf(b, "\n- %s: %s", oneLine(col), truncate(oneLine(typ), 80))
-		if desc != "" {
-			fmt.Fprintf(b, ", %s", truncate(oneLine(desc), maxListSummary))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.Name), truncate(oneLine(facts.TypeOf(col)), 80))
+		if key := keys[col.Name]; key != "" {
+			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
+			shown++
+		}
+		long := maxColumnComment
+		if b.Len()-start > schemaBudget {
+			long = maxListSummary
+		}
+		if col.Comment != "" {
+			fmt.Fprintf(b, ", %s", truncate(oneLine(col.Comment), long))
+		}
+		if d, ok := facts.DeclaredOn(col.Name); ok && (len(col.Type) > 80 || !strings.Contains(col.Type, "'")) {
+			if said := d.Said(long); said != "" {
+				fmt.Fprintf(b, ", %s", said)
+			}
+		}
+		if m, ok := facts.MeasuredOn(col.Name); ok {
+			if said := m.Said(long); said != "" {
+				fmt.Fprintf(b, ", %s", said)
+			}
+		}
+		if w, ok := facts.On(col.Name); ok {
+			fmt.Fprintf(b, ", %s", w.Said(long))
 		}
 	}
+	return shown
+}
+
+// sourceComment reports whether a source keeps what it says of a table under this key.
+func sourceComment(key string) bool {
+	return strings.EqualFold(key, "comment") || strings.EqualFold(key, "description")
+}
+
+// writeLongMetadata writes the values too long for a line of writeMetadata and the table's comment, however short, and gives back the rest. The comment may say what a row is, so it comes before the pages and the schema, and a card cut to fit a batch still has it.
+func writeLongMetadata(b *strings.Builder, md map[string]interface{}) map[string]interface{} {
+	rest, left := maps.Clone(md), longBudget
+	for _, k := range sortedKeys(md) {
+		s, ok := md[k].(string)
+		if s = truncate(oneLine(s), maxLongMetadata); !ok || s == "" || len([]rune(s)) <= maxMetadataValue && !sourceComment(k) || len([]rune(s)) > left {
+			continue
+		}
+		if left == longBudget {
+			b.WriteString("\n\n## Longer metadata")
+		}
+		left -= len([]rune(s))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(k), s)
+		delete(rest, k)
+	}
+	return rest
 }
 
 func writeMetadata(b *strings.Builder, md map[string]interface{}) {
@@ -823,67 +1272,6 @@ func writeMetadata(b *strings.Builder, md map[string]interface{}) {
 		}
 		fmt.Fprintf(b, "\n- %s: %s", oneLine(k), truncate(oneLine(s), maxMetadataValue))
 	}
-}
-
-// lineageSection lists lineage nodes nearest first, upstream then downstream, each with its MRN and last run status, up to limit nodes.
-func lineageSection(resp *lineage.LineageResponse, limit int, selfID string) string {
-	var up, down []lineage.LineageNode
-	for _, n := range resp.Nodes {
-		if n.Asset == nil || n.Asset.ID == selfID {
-			continue
-		}
-		if n.Depth < 0 {
-			up = append(up, n)
-		} else if n.Depth > 0 {
-			down = append(down, n)
-		}
-	}
-	order := func(ns []lineage.LineageNode) {
-		sort.SliceStable(ns, func(i, j int) bool {
-			di, dj := abs(ns[i].Depth), abs(ns[j].Depth)
-			if di != dj {
-				return di < dj
-			}
-			return deref(ns[i].Asset.Name) < deref(ns[j].Asset.Name)
-		})
-	}
-	order(up)
-	order(down)
-	if len(up)+len(down) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	shown := 0
-	write := func(title string, ns []lineage.LineageNode) {
-		if len(ns) == 0 {
-			return
-		}
-		fmt.Fprintf(&b, "%s (%d):\n", title, len(ns))
-		for _, n := range ns {
-			if shown == limit {
-				return
-			}
-			hops := "hop"
-			if abs(n.Depth) > 1 {
-				hops = "hops"
-			}
-			fmt.Fprintf(&b, "- %d %s: %s (%s) %s", abs(n.Depth), hops, oneLine(deref(n.Asset.Name)), oneLine(n.Asset.Type), oneLine(idFor(n.Asset)))
-			if n.LastRunStatus != "" {
-				fmt.Fprintf(&b, " [last run %s]", oneLine(n.LastRunStatus))
-			}
-			if n.Asset.IsStub {
-				b.WriteString(" [placeholder]")
-			}
-			b.WriteString("\n")
-			shown++
-		}
-	}
-	write("Upstream, what feeds it", up)
-	write("Downstream, what depends on it", down)
-	if omitted := len(up) + len(down) - shown; omitted > 0 {
-		fmt.Fprintf(&b, "%d more not shown.\n", omitted)
-	}
-	return strings.TrimRight(b.String(), "\n")
 }
 
 func abs(n int) int {
@@ -923,6 +1311,7 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 		log.Warn().Err(err).Msg("MCP find_ownership owners failed")
 		return unavailable("read the owners"), nil, nil
 	}
+	owners = ownership.ToAsk(owners, Owner.gone)
 	sort.SliceStable(owners, func(i, j int) bool { return owners[i].Name < owners[j].Name })
 
 	var b strings.Builder
@@ -932,7 +1321,11 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 	}
 	var next []step
 	if len(owners) == 0 {
-		b.WriteString("\n\nNobody owns this asset. Say so rather than guessing; the owners of what feeds it may know more.")
+		if by := tc.sourceOwners(ctx, a); by != "" {
+			b.WriteString("\n\nIt has no owner to ask in Marmot. Named by the source: " + by + ".")
+		} else {
+			b.WriteString("\n\nIt has no owner to ask. Say so rather than guessing; the owners of what feeds it may know more.")
+		}
 		next = append(next, step{"see what feeds it", "trace_lineage", map[string]any{"id": idFor(a), "direction": "upstream", "depth": 1}})
 	}
 	for _, o := range owners {
@@ -1026,8 +1419,9 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 		if len(assets) > 0 {
 			fmt.Fprintf(&b, ", showing %d to %d", offset+1, offset+len(assets))
 		}
+		held := tc.held(ctx, entryIDs(assets))
 		for _, a := range assets {
-			b.WriteString("\n" + assetLine(a, tc.rootURL))
+			b.WriteString("\n" + assetLine(a, tc.rootURL) + heldNote(held[a.ID]))
 		}
 		more = more || total > offset+len(assets)
 	}
@@ -1067,7 +1461,104 @@ func (tc *ToolContext) lookupTerm(ctx context.Context, _ *mcpsdk.CallToolRequest
 	return tc.searchTerms(ctx, args)
 }
 
-// getTerm accepts a term ID or an exact name, since agents usually know the name.
+// termsNamed are the first maxMeanings glossary terms of exactly this name, and how many there are. Two teams may each have their own.
+func (tc *ToolContext) termsNamed(ctx context.Context, name string) ([]*glossary.GlossaryTerm, int, error) {
+	if name == "" {
+		return nil, 0, nil
+	}
+	res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Name: name, Limit: maxMeanings})
+	if err != nil {
+		return nil, 0, err
+	}
+	return res.Terms, res.Total, nil
+}
+
+// meanings are several terms of one name, each with what tells it from the others.
+func (tc *ToolContext) meanings(ctx context.Context, terms []*glossary.GlossaryTerm, total int) string {
+	tc.recordLookup(ctx, lookups.CategoryGlossaryTerm)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d glossary terms are called %s", total, named(terms[0].Name))
+	if total > len(terms) {
+		fmt.Fprintf(&b, "; the first %d are here", len(terms))
+	}
+	b.WriteString(". Give each meaning and whose it is; don't pick one.")
+	for _, t := range terms {
+		b.WriteString("\n\n")
+		tc.writeTermHead(&b, t)
+		if from := termSources(t); from != "" {
+			b.WriteString("\nSource: " + from)
+		}
+		if under := tc.termPath(ctx, t.ID); under != "" {
+			b.WriteString("\nUnder: " + under)
+		}
+		b.WriteString("\n\nDefinition:\n" + quoted(truncate(t.Definition, meaningsBudget/len(terms))))
+	}
+	next := []step{{"one in full, with its linked assets", "fetch", map[string]any{"id": terms[0].ID}}}
+	if total > len(terms) {
+		next = append(next, step{"the others", "search", map[string]any{"query": terms[0].Name, "kinds": []string{kindTerm}}})
+	}
+	writeNext(&b, next...)
+	return b.String()
+}
+
+// termSources says where a term's words come from: the plugins whose runs describe it, and people.
+func termSources(t *glossary.GlossaryTerm) string {
+	var from []string
+	add := func(s string) {
+		if s = oneLine(s); s != "" && !slices.Contains(from, s) {
+			from = append(from, s)
+		}
+	}
+	byHand := t.CreatedBy != nil
+	for _, w := range t.Writers {
+		add(asset.WriterSource(w))
+		byHand = byHand || w == glossary.ManualWriter
+	}
+	if byHand {
+		add("written in Marmot")
+	}
+	return strings.Join(from, ", ")
+}
+
+// termPath is what a term is under, from the top.
+func (tc *ToolContext) termPath(ctx context.Context, id string) string {
+	ancestors, err := tc.glossaryService.GetAncestors(ctx, id)
+	if err != nil {
+		return ""
+	}
+	names := make([]string, len(ancestors))
+	for i, t := range ancestors {
+		names[i] = oneLine(t.Name)
+	}
+	return strings.Join(names, " > ")
+}
+
+// termOwners names who can be asked about a term.
+func termOwners(term *glossary.GlossaryTerm) string {
+	owners := ownership.ToAsk(term.Owners, func(o glossary.Owner) bool { return o.Closed })
+	if len(owners) == 0 {
+		return "none to ask"
+	}
+	names := make([]string, len(owners))
+	for i, o := range owners {
+		names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
+	}
+	return strings.Join(names, ", ")
+}
+
+// writeTermHead writes what a term is, who can be asked about it and when it last changed.
+func (tc *ToolContext) writeTermHead(b *strings.Builder, term *glossary.GlossaryTerm) {
+	fmt.Fprintf(b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
+	if u := termURL(tc.rootURL, term.ID); u != "" {
+		fmt.Fprintf(b, "\nurl: %s", u)
+	}
+	b.WriteString("\nOwners: " + termOwners(term))
+	if u := updatedText(term.UpdatedAt); u != "" {
+		b.WriteString("\nUpdated: " + u)
+	}
+}
+
+// getTerm accepts a term ID or an exact name, since agents usually know the name. Several terms of the name are all told.
 func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermInput) (*mcpsdk.CallToolResult, any, error) {
 	var term *glossary.GlossaryTerm
 	if _, err := uuid.Parse(ref); err == nil {
@@ -1078,16 +1569,16 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 		}
 		term = t
 	} else {
-		res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Query: ref, Limit: 10})
+		terms, total, err := tc.termsNamed(ctx, ref)
 		if err != nil {
 			log.Warn().Err(err).Msg("MCP lookup_term search failed")
 			return unavailable("search the glossary"), nil, nil
 		}
-		for _, t := range res.Terms {
-			if strings.EqualFold(t.Name, ref) {
-				term = t
-				break
-			}
+		if len(terms) > 1 {
+			return textResult(tc.meanings(ctx, terms, total)), nil, nil
+		}
+		if len(terms) == 1 {
+			term = terms[0]
 		}
 	}
 	if term == nil {
@@ -1097,32 +1588,13 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 	limit, offset := pageBounds(args.Limit, args.Offset, 25, 100)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
-	if u := termURL(tc.rootURL, term.ID); u != "" {
-		fmt.Fprintf(&b, "\nurl: %s", u)
-	}
-	if len(term.Owners) > 0 {
-		names := make([]string, len(term.Owners))
-		for i, o := range term.Owners {
-			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
-		}
-		b.WriteString("\nOwners: " + strings.Join(names, ", "))
-	} else {
-		b.WriteString("\nOwners: none")
-	}
-	if u := updatedText(term.UpdatedAt); u != "" {
-		b.WriteString("\nUpdated: " + u)
-	}
+	tc.writeTermHead(&b, term)
 	b.WriteString("\n\nDefinition:\n" + quoted(term.Definition))
 	if term.Description != nil && strings.TrimSpace(*term.Description) != "" {
 		b.WriteString("\n\n" + quoted(truncate(*term.Description, 4000)))
 	}
-	if ancestors, err := tc.glossaryService.GetAncestors(ctx, term.ID); err == nil && len(ancestors) > 0 {
-		names := make([]string, len(ancestors))
-		for i, t := range ancestors {
-			names[i] = oneLine(t.Name)
-		}
-		b.WriteString("\n\nUnder: " + strings.Join(names, " > "))
+	if under := tc.termPath(ctx, term.ID); under != "" {
+		b.WriteString("\n\nUnder: " + under)
 	}
 	if children, err := tc.glossaryService.GetChildren(ctx, term.ID); err == nil && len(children) > 0 {
 		b.WriteString("\n\nNarrower terms:")
@@ -1130,9 +1602,7 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 			fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(c.Name), c.ID)
 		}
 	}
-	if len(term.Metadata) > 0 {
-		writeMetadata(&b, term.Metadata)
-	}
+	writeMetadata(&b, writeLongMetadata(&b, term.Metadata))
 	var next []step
 	linked, total, err := tc.assetService.GetAssetsByTerm(ctx, term.ID, limit, offset)
 	if err == nil {
@@ -1274,14 +1744,14 @@ func (tc *ToolContext) productCard(ctx context.Context, p *dataproduct.DataProdu
 	if u := productURL(tc.rootURL, p.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
-	if len(p.Owners) > 0 {
-		names := make([]string, len(p.Owners))
-		for i, o := range p.Owners {
+	if owners := ownership.ToAsk(p.Owners, func(o dataproduct.Owner) bool { return o.Closed }); len(owners) > 0 {
+		names := make([]string, len(owners))
+		for i, o := range owners {
 			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		}
 		b.WriteString("\nOwners: " + strings.Join(names, ", "))
 	} else {
-		b.WriteString("\nOwners: none")
+		b.WriteString("\nOwners: none to ask")
 	}
 	if len(p.Tags) > 0 {
 		b.WriteString("\nTags: " + oneLine(strings.Join(p.Tags, ", ")))
@@ -1396,6 +1866,7 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 		log.Warn().Err(err).Msg("MCP explore_teams members failed")
 		return unavailable("list the team's members"), nil, nil
 	}
+	members = ownership.ToAsk(members, func(m *TeamMember) bool { return m.Closed })
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s (team)\nid: %s", oneLine(t.Name), t.ID)
 	if u := teamURL(tc.rootURL, t.ID); u != "" {
@@ -1406,7 +1877,7 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 	}
 	fmt.Fprintf(&b, "\n\nMembers (%d):", len(members))
 	if len(members) == 0 {
-		b.WriteString("\nNone recorded in Marmot.")
+		b.WriteString("\nNobody to ask.")
 	}
 	for _, m := range members {
 		fmt.Fprintf(&b, "\n- %s (@%s, %s)", oneLine(m.Name), oneLine(m.Username), oneLine(m.Role))
@@ -1494,7 +1965,7 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 	if a == nil {
 		return assetNotFound("trace_lineage", "id", ref, candidates), nil, nil
 	}
-	resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, depth, direction)
+	resp, err := tc.lineageAround(ctx, a.ID, depth, direction)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP trace_lineage failed")
 		return unavailable("read the lineage"), nil, nil
@@ -1503,11 +1974,15 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nmrn: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
-	section := lineageSection(resp, limit, a.ID)
+	section := lineageSection(resp, limit, a, direction)
 	if section == "" {
 		b.WriteString("\n\nNo lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it.")
 	} else {
 		b.WriteString("\n\n" + section)
+	}
+	b.WriteString(tc.doubtsOf(ctx, a))
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n\n" + line)
 	}
 	var next []step
 	if section != "" && depth < 10 {

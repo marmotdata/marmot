@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
@@ -19,15 +22,13 @@ const (
 
 var errReadOnly = errors.New("only a single read-only Cypher query can run through Marmot")
 
-var (
-	// writeKeyword finds a clause that changes data, schema or the server, or reads outside the graph.
-	writeKeyword = regexp.MustCompile(`(?i)\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD|FOREACH|ALTER|RENAME|GRANT|REVOKE|DENY|START|STOP|TERMINATE|ENABLE|SHOW|TRANSACTIONS|INSERT|FINISH)\b`)
-	callKeyword  = regexp.MustCompile(`(?i)\bCALL\b`)
-	useKeyword   = regexp.MustCompile(`(?i)\bUSE\b`)
-	leadingUse   = regexp.MustCompile(`(?i)^\s*USE\s+`)
-	plainName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*`)
-	procName     = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_.]*)`)
-)
+// syntax is how Cypher writes comments, strings and names.
+var syntax = sqlSyntax{lineComments: []string{"//"}, returnEnds: true, flat: true, names: "`", texts: `'"`, escapes: `'"`}
+
+// clauses are the words that change data, schema or the server or read outside the graph.
+var clauses = strings.Fields("create merge delete detach set remove drop load foreach alter rename grant revoke deny start stop terminate enable show transactions insert finish")
+
+var plainName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*`)
 
 // readProcedures are the procedures a query may call: they read the graph's schema, never its data.
 var readProcedures = map[string]bool{
@@ -40,145 +41,217 @@ type checked struct {
 	cypher string
 	// database is the one a leading USE clause names, or "".
 	database string
+	// unplanned is set when the statement calls a function that may read what no plan names, or holds a name that a plan could give to something else too.
+	unplanned bool
+	// takesEnds is set when it calls a function that gives the nodes at the ends of a relationship.
+	takesEnds bool
 }
 
-// checkStatement runs the lexical gate and returns the statement without a trailing semicolon.
+// maxStatement is the longest statement in bytes, far more than people write.
+const maxStatement = 100_000
+
+// checkStatement runs the lexical gate and returns the statement without the semicolons after it. Neo4j first replaces every character written by its number, as in \u0027, anywhere in a statement, so the text with those replaced must pass as well, and it is the one that names the database.
 func checkStatement(cypher string) (*checked, error) {
-	code, err := codeOf(cypher)
+	if len(cypher) > maxStatement {
+		return nil, fmt.Errorf("the statement is %d bytes long and Marmot runs none longer than %d", len(cypher), maxStatement)
+	}
+	out, err := checkText(cypher)
 	if err != nil {
 		return nil, err
 	}
-	trimmed := strings.TrimRight(code, " \t\r\n")
-	if strings.HasSuffix(trimmed, ";") {
-		trimmed = strings.TrimRight(strings.TrimSuffix(trimmed, ";"), " \t\r\n")
+	plain := escaped.ReplaceAllStringFunc(cypher, func(m string) string {
+		if len(m) < len(`\u0027`) {
+			return m
+		}
+		n, _ := strconv.ParseUint(m[len(m)-4:], 16, 16)
+		return string(rune(n))
+	})
+	if plain == cypher {
+		return out, nil
 	}
-	if strings.TrimSpace(trimmed) == "" {
-		return nil, fmt.Errorf("%w: the statement is empty", errReadOnly)
+	read, err := checkText(plain)
+	if err != nil {
+		return nil, err
 	}
-	if strings.Contains(trimmed, ";") {
+	out.database, out.unplanned, out.takesEnds = read.database, out.unplanned || read.unplanned, out.takesEnds || read.takesEnds
+	return out, nil
+}
+
+// escaped is a character by its number, or a backslash with the character it escapes, which begins no number.
+var escaped = regexp.MustCompile(`(?s)\\(?:u+[0-9A-Fa-f]{4}|.)`)
+
+// madeUpName is a name as Neo4j makes them up: anon_0 for what has no name, and two blanks, the name and @1 to tell variables of one name apart, which plans show as the name alone.
+var madeUpName = regexp.MustCompile(`^anon_[0-9]+$|^\s|  `)
+
+func checkText(cypher string) (*checked, error) {
+	words, err := syntax.read(cypher)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errReadOnly, err)
+	}
+	end, single := words.single()
+	if !single {
 		return nil, fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
 	}
-	for _, loc := range writeKeyword.FindAllStringIndex(trimmed, -1) {
-		// A property such as n.set or a parameter such as $remove is a name, not a clause.
-		if loc[0] > 0 && (trimmed[loc[0]-1] == '.' || trimmed[loc[0]-1] == '$') {
-			continue
-		}
-		return nil, fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(trimmed[loc[0]:loc[1]]))
+	if end == 0 {
+		return nil, fmt.Errorf("%w: the statement is empty", errReadOnly)
 	}
-	for _, loc := range callKeyword.FindAllStringIndex(trimmed, -1) {
-		if loc[0] > 0 && (trimmed[loc[0]-1] == '.' || trimmed[loc[0]-1] == '$') {
-			continue
-		}
-		rest := strings.TrimLeft(trimmed[loc[1]:], " \t\r\n")
-		// CALL { ... } and CALL (x) { ... } are subqueries, which the rest of the gate already covers.
-		if strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "(") {
-			continue
-		}
-		m := procName.FindStringSubmatch(rest)
-		if m == nil || !readProcedures[strings.ToLower(m[1])] {
-			return nil, fmt.Errorf("%w: only the schema procedures db.labels, db.relationshipTypes, db.propertyKeys and db.schema.* can be called", errReadOnly)
+	uses := 0
+	unplanned := false
+	for i, w := range words {
+		unplanned = unplanned || (w.kind == kindWord || w.kind == kindName) && madeUpName.MatchString(w.text)
+		switch {
+		case words.isProperty(i):
+		case w.is(clauses...):
+			return nil, fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(w.text))
+		case w.is("use"):
+			uses++
+		case w.is("call"):
+			// CALL { ... } and CALL (x) { ... } are subqueries, which the rest of the gate already covers
+			if next := words.at(i + 1); !next.sign("{") && !next.sign("(") && !readProcedures[words.procedure(i+1)] {
+				return nil, fmt.Errorf("%w: only the schema procedures db.labels, db.relationshipTypes, db.propertyKeys and db.schema.* can be called", errReadOnly)
+			}
 		}
 	}
 
-	out := &checked{cypher: strings.TrimSpace(cypher[:len(trimmed)])}
-	uses := useKeyword.FindAllStringIndex(trimmed, -1)
-	if len(uses) > 0 {
-		lead := leadingUse.FindStringIndex(trimmed)
-		if lead == nil || len(uses) > 1 {
+	takesEnds := words.called(func(name string) bool { return name == "startnode" || name == "endnode" })
+	for _, function := range words.functions() {
+		if function.runs() {
+			return nil, fmt.Errorf("%w: the function %s is not allowed, it can run a statement of its own or reach outside the graph", errReadOnly, function.text())
+		}
+		unplanned = unplanned || !function.computes(cypher)
+		takesEnds = takesEnds || isOneOf(function.text(), givingEnds)
+	}
+
+	out := &checked{cypher: strings.TrimSpace(cypher[:end]), unplanned: unplanned, takesEnds: takesEnds}
+	if uses > 0 {
+		if uses > 1 || !words.at(0).is("use") {
 			return nil, fmt.Errorf("%w: USE may only start the statement", errReadOnly)
 		}
-		rest := cypher[lead[1]:]
-		switch {
-		case strings.HasPrefix(rest, "`"):
-			end := strings.Index(rest[1:], "`")
-			for end >= 0 && strings.HasPrefix(rest[1+end+1:], "`") {
-				next := strings.Index(rest[1+end+2:], "`")
-				if next < 0 {
-					end = -1
-					break
-				}
-				end += 2 + next
-			}
-			if end < 0 {
-				return nil, fmt.Errorf("%w: a quoted name is not closed", errReadOnly)
-			}
-			out.database = strings.ReplaceAll(rest[1:1+end], "``", "`")
-		default:
-			name := plainName.FindString(rest)
-			after := strings.TrimLeft(rest[len(name):], " \t")
-			if name == "" || strings.HasPrefix(after, "(") {
-				return nil, fmt.Errorf("%w: USE must name a database", errReadOnly)
-			}
-			out.database = name
+		if out.database = words.database(cypher); out.database == "" {
+			return nil, fmt.Errorf("%w: USE must name a database", errReadOnly)
 		}
 	}
 	return out, nil
 }
 
-// codeOf returns a statement with comments, strings and backtick-quoted names overwritten, byte for byte the same length, so what is left is keywords, plain names and punctuation.
-func codeOf(cypher string) (string, error) {
-	out := []byte(cypher)
-	fill := func(from, to int, with byte) {
-		for i := from; i < to && i < len(out); i++ {
-			if out[i] != '\n' {
-				out[i] = with
-			}
+// isProperty reports whether the word at i is a property such as n.set or a parameter such as $remove, which is a name and not a clause. After a number a dot is part of it.
+func (words sqlWords) isProperty(i int) bool {
+	before, number := words.at(i-1), words.at(i-2)
+	if before.to != words[i].from {
+		return false
+	}
+	return before.sign("$") || before.sign(".") && (number.to != before.from || number.kind != kindNumber && !number.glued)
+}
+
+// computing are the functions, or with a dot at the end the namespaces, that only work with what they are given: Neo4j's own, those of APOC and those of Graph Data Science. readsMore are those among them that read nodes which no plan names.
+var (
+	computing = strings.Fields(`
+coll. date. datetime. db.namefromelementid duration. graph. localdatetime. localtime. point. string. time. uuid. vector.
+apoc.agg. apoc.any. apoc.bitwise. apoc.coll. apoc.convert. apoc.data. apoc.date. apoc.diff. apoc.hashing. apoc.json. apoc.label. apoc.map. apoc.math. apoc.node. apoc.nodes. apoc.number.
+apoc.path. apoc.rel. apoc.schema. apoc.scoring. apoc.temporal. apoc.text. apoc.util. apoc.version apoc.meta.cypher. apoc.xml.parse
+apoc.create.uuid apoc.create.uuidbase64 apoc.create.uuidbase64tohex apoc.create.uuidhextobase64 apoc.create.vnode apoc.create.vrelationship apoc.create.virtual.fromnode
+gds.similarity. gds.alpha.similarity. gds.util.nan gds.util.infinity gds.util.isfinite gds.util.isinfinite gds.version`)
+	readsMore = []string{"apoc.map.fromnodes", "apoc.hashing.fingerprintgraph"}
+	// givingEnds are those that, given a relationship, also give the nodes at its ends, beside every startNode and endNode.
+	givingEnds = []string{"apoc.agg.graph", "apoc.convert.tojson", "apoc.convert.tosortedjsonmap", "apoc.path.create", "apoc.text.tocypher"}
+)
+
+// running are the functions and namespaces that run a text, read files, addresses or the server's settings, or send data to somebody else.
+var running = strings.Fields(`
+genai. ai. apoc.cypher. apoc.agg.row apoc.periodic. apoc.load. apoc.import. apoc.export. apoc.static. apoc.ml. apoc.nlp. apoc.model. apoc.bolt. apoc.es. apoc.mongo. apoc.mongodb. apoc.couchbase. apoc.redis. apoc.gephi.`)
+
+func isOneOf(function string, names []string) bool {
+	return slices.ContainsFunc(names, func(n string) bool {
+		return function == n || strings.HasSuffix(n, ".") && strings.HasPrefix(function, n)
+	})
+}
+
+// functionName is the name of a function in the statement, a word for each part.
+type functionName []sqlWord
+
+// functions gives the functions called by a name with a namespace. One without is Neo4j's own, as nobody else can add one there.
+func (words sqlWords) functions() []functionName {
+	named := func(w sqlWord) bool { return w.kind == kindWord || w.kind == kindName }
+	var out []functionName
+	for i := range words {
+		if !words[i].sign("(") || !named(words.at(i-1)) {
+			continue
+		}
+		from := i - 1
+		for words.at(from-1).sign(".") && named(words.at(from-2)) {
+			from -= 2
+		}
+		var f functionName
+		for at := from; at < i; at += 2 {
+			f = append(f, words[at])
+		}
+		// The procedures have a check of their own
+		if strings.Contains(f.text(), ".") && !words.at(from-1).is("call") {
+			out = append(out, f)
 		}
 	}
-	for i := 0; i < len(cypher); {
-		switch {
-		case strings.HasPrefix(cypher[i:], "//"):
-			end := strings.IndexByte(cypher[i:], '\n')
-			if end < 0 {
-				end = len(cypher) - i
-			}
-			fill(i, i+end, ' ')
-			i += end
-		case strings.HasPrefix(cypher[i:], "/*"):
-			end := strings.Index(cypher[i+2:], "*/")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a comment is not closed", errReadOnly)
-			}
-			fill(i, i+end+4, ' ')
-			i += end + 4
-		case cypher[i] == '\'' || cypher[i] == '"':
-			quote := cypher[i]
-			j := i + 1
-			for ; j < len(cypher); j++ {
-				if cypher[j] == '\\' {
-					j++
-					continue
-				}
-				if cypher[j] == quote {
-					break
-				}
-			}
-			if j >= len(cypher) {
-				return "", fmt.Errorf("%w: a string is not closed", errReadOnly)
-			}
-			fill(i, j+1, '0')
-			i = j + 1
-		case cypher[i] == '`':
-			j := i + 1
-			for ; j < len(cypher); j++ {
-				if cypher[j] == '`' {
-					if j+1 < len(cypher) && cypher[j+1] == '`' {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(cypher) {
-				return "", fmt.Errorf("%w: a quoted name is not closed", errReadOnly)
-			}
-			fill(i, j+1, 'x')
-			i = j + 1
-		default:
-			i++
+	return out
+}
+
+// text is the name in small letters.
+func (f functionName) text() string {
+	parts := make([]string, len(f))
+	for i, w := range f {
+		parts[i] = w.text
+	}
+	return strings.Join(parts, ".")
+}
+
+// runs reports whether a function can be one of those in running. One right after a number may have lost its first letters to it.
+func (f functionName) runs() bool { return f[0].glued || isOneOf(f.text(), running) }
+
+// computes reports whether a function only works with what it is given. Letters beyond ASCII make it another name than it may look.
+func (f functionName) computes(cypher string) bool {
+	for _, w := range f {
+		if strings.ContainsFunc(cypher[w.from:w.to], func(r rune) bool { return r >= utf8.RuneSelf }) {
+			return false
 		}
 	}
-	return string(out), nil
+	return isOneOf(f.text(), computing) && !isOneOf(f.text(), readsMore)
+}
+
+// procedure is the name of the procedure that begins at i, in small letters, or empty where that is not certain.
+func (words sqlWords) procedure(i int) string {
+	path := ""
+	for ; ; i += 2 {
+		w := words.at(i)
+		if w.kind != kindWord || !w.exact {
+			return ""
+		}
+		path += w.text
+		if !words.at(i + 1).sign(".") {
+			return path
+		}
+		path += "."
+	}
+}
+
+// database is the one that USE names at the start of a statement, or empty.
+func (words sqlWords) database(cypher string) string {
+	w := words.at(1)
+	if w.kind == kindName {
+		return strings.ReplaceAll(cypher[w.from+1:w.to-1], "``", "`")
+	}
+	if w.kind != kindWord {
+		return ""
+	}
+	name := plainName.FindString(cypher[w.from:])
+	end := w.from + len(name)
+	for _, next := range words[1:] {
+		if next.to > end {
+			// A name that goes on is another one, and graph.byName('x') is a function
+			if next.from <= end || next.sign("(") || next.sign(".") {
+				return ""
+			}
+			break
+		}
+	}
+	return name
 }
 
 // prepare checks a statement and works out the database it runs on, which must be one the pipeline catalogues.
@@ -229,7 +302,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	labels, types, complete := readsOf(ex.plan)
-	plan := &pluginsdk.QueryPlan{Incomplete: !complete}
+	plan := &pluginsdk.QueryPlan{Incomplete: !complete || stmt.unplanned || stmt.takesEnds && hasNamelessEnd(ex.plan)}
 	for _, l := range labels {
 		plan.ReferencedMRNs = append(plan.ReferencedMRNs, config.assetMRN(typeLabel, stmt.database, l))
 	}
@@ -237,6 +310,13 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		plan.ReferencedMRNs = append(plan.ReferencedMRNs, config.assetMRN(typeRelationship, stmt.database, t))
 	}
 	return plan, nil
+}
+
+// namelessEnd is a node at the end of a relationship that the plan gives neither a name nor a label, because the pattern has none.
+var namelessEnd = regexp.MustCompile(`\(\)<?-\[|\]->?\(\)`)
+
+func hasNamelessEnd(n *planNode) bool {
+	return n != nil && (namelessEnd.MatchString(n.Details) || slices.ContainsFunc(n.Children, hasNamelessEnd))
 }
 
 // planOperators are the operators whose reads the plugin understands. Any other operator marks the plan incomplete, since it may read what the plan does not name.
@@ -258,98 +338,273 @@ DirectedRelationshipIndexSeek UndirectedRelationshipIndexSeek DirectedRelationsh
 DirectedRelationshipIndexContainsScan UndirectedRelationshipIndexContainsScan DirectedRelationshipIndexEndsWithScan UndirectedRelationshipIndexEndsWithScan
 DirectedRelationshipIndexSeekByRange UndirectedRelationshipIndexSeekByRange
 NodeCountFromCountStore RelationshipCountFromCountStore
-Expand(All) Expand(Into) OptionalExpand(All) OptionalExpand(Into) VarLengthExpand(All) VarLengthExpand(Into) VarLengthExpand(Pruning)
+Expand(All) Expand(Into) OptionalExpand(All) OptionalExpand(Into) VarLengthExpand(All) VarLengthExpand(Into) VarLengthExpand(Pruning) VarLengthExpand(Pruning,BFS,All)
 BFSPruningVarExpand ShortestPath`) {
 		planOperators[op] = true
 	}
 }
 
-var (
-	// relPattern finds a relationship in a plan's details, such as -[r:KNOWS|LIKES]-> or -[anon_0*]-.
-	relPattern = regexp.MustCompile(`-\[([^\]]*)\]-`)
-	// nodeEnd finds the variable at each end of a relationship pattern.
-	nodeEnd = regexp.MustCompile(`\(([A-Za-z_][A-Za-z0-9_]*)\)-\[|\]->?\(([A-Za-z_][A-Za-z0-9_]*)\)`)
-	// labelPredicate finds var:Label, var:A&B or var:A|B, written without a space after the colon, unlike a map entry.
-	labelPredicate = regexp.MustCompile("([A-Za-z_][A-Za-z0-9_]*):(" + name + `(?:[&|]` + name + `)*)`)
-	typeList       = regexp.MustCompile(`:(` + name + `(?:\|` + name + `)*)`)
+const (
+	quoted = "`(?:[^`]|``)+`"
+	name   = `(?:` + quoted + `|[\p{L}_][\p{L}\p{N}\p{M}_]*)`
 )
 
-const name = "(?:`(?:[^`]|``)+`|[A-Za-z_][A-Za-z0-9_]*)"
+var (
+	// relPattern finds a relationship in a plan's details with the nodes at its ends, such as (a)-[r:KNOWS|LIKES]->() or (a)<-[anon_0:KNOWS*1..2]-(`b c`). An end is empty where the plan gives it no name.
+	relPattern = regexp.MustCompile(`\((` + name + `|)\)<?-\[((?:[^\]` + "`" + `]|` + quoted + `)*)\]->?\((` + name + `|)\)`)
+	// relInside takes what stands in the brackets apart: the name, the types, the properties of an index and the number of steps.
+	relInside = regexp.MustCompile(`^(` + name + `|)(?::(` + name + `(?:\|` + name + `)*))?(?:\([^()]*\))?(\*[0-9.]*)?$`)
+	// labelPredicate finds var:Label, var:A&B or var:A|B, written without a space after the colon, unlike a map entry.
+	labelPredicate = regexp.MustCompile(`(` + name + `):(` + name + `(?:[&|]` + name + `)*)`)
+	labelDemand    = regexp.MustCompile(`^` + labelPredicate.String() + `$`)
+	givenName      = regexp.MustCompile(` AS (` + name + `)`)
+	// ownMatch finds a pattern that an expression matches by itself, which the plan does not take apart.
+	ownMatch = regexp.MustCompile(`(?i)\bMATCH\b|shortestPaths?\(`)
+)
 
-// readsOf walks a plan and returns the labels and relationship types it reads, and whether those are everything it reads. Every node at either end of a relationship it expands must carry a label somewhere in the plan, or the statement could read nodes of any label.
+var (
+	countedNode = regexp.MustCompile(`\((?:` + name + `)?:(` + name + `)\)`)
+	// countedNodes and countedRelationships are the counts that Neo4j keeps ready, such as count( (:Person) ) AS n and count( (:Person)-[:KNOWS|LIKES]->() ) AS n, where every label and type they rest on is written out.
+	countedNodes         = regexp.MustCompile(`^count\( (` + countedNode.String() + `(?:, ` + countedNode.String() + `)*) \)(?: AS ` + name + `)?$`)
+	countedRelationships = regexp.MustCompile(`^count\( \((?::(` + name + `))?\)<?-\[(?:` + name + `)?:(` + name + `(?:\|` + name + `)*)\]->?\((?::(` + name + `))?\) \)(?: AS ` + name + `)?$`)
+)
+
+// countReads gives the labels and types that an operator's ready count rests on, or false when it may rest on others. A count says nothing of the nodes at an end without a label.
+func countReads(op, details string) (labels, types []string, ok bool) {
+	if m := countedNodes.FindStringSubmatch(details); m != nil && op == "NodeCountFromCountStore" {
+		for _, m := range countedNode.FindAllStringSubmatch(m[1], -1) {
+			labels = append(labels, unquoteName(m[1]))
+		}
+		return labels, nil, true
+	}
+	if m := countedRelationships.FindStringSubmatch(details); m != nil && op == "RelationshipCountFromCountStore" {
+		return append(splitNames(m[1]), splitNames(m[3])...), splitNames(m[2]), true
+	}
+	return nil, nil, false
+}
+
+// planStep is an operator with the way up to the root of the plan.
+type planStep struct {
+	up       *planStep
+	branches int
+	// gives holds the names the operator brings in, and demands the names that must have a label for a row to get past it.
+	gives, demands map[string]bool
+}
+
+// readsOf walks a plan and returns the labels and relationship types it reads, and whether those are everything it reads. Every node that a relationship brings in must be held to a label further up in the plan, or the statement could read nodes of any label.
 func readsOf(root *planNode) (labels, types []string, complete bool) {
 	if root == nil {
 		return nil, nil, false
 	}
 	complete = true
-	labelSet, typeSet, labelled := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	var ends []string
-	var walk func(n *planNode)
-	walk = func(n *planNode) {
-		op := n.Operator
-		if i := strings.IndexByte(op, '@'); i >= 0 {
-			op = op[:i]
-		}
+	labelSet, typeSet, given := map[string]bool{}, map[string]bool{}, map[string]int{}
+	type end struct {
+		name string
+		at   *planStep
+	}
+	var ends []end
+	var walk func(n *planNode, up *planStep)
+	walk = func(n *planNode, up *planStep) {
+		op, _, _ := strings.Cut(n.Operator, "@")
 		op = strings.TrimPrefix(op, "Partitioned")
 		if !planOperators[op] {
 			complete = false
+		}
+		at := &planStep{up: up, branches: len(n.Children), gives: map[string]bool{}, demands: map[string]bool{}}
+		give := func(name string) {
+			at.gives[name] = true
+			given[name]++
+		}
+		for _, m := range givenName.FindAllStringSubmatch(n.Details, -1) {
+			give(unquoteName(m[1]))
 		}
 		details := n.Details
 		if op == "ProcedureCall" {
 			// The gate lets only schema procedures through; their arguments name nothing.
 			details = ""
 		}
+		if strings.HasSuffix(op, "CountFromCountStore") {
+			counted, counts, ok := countReads(op, details)
+			for _, l := range counted {
+				labelSet[l] = true
+			}
+			for _, t := range counts {
+				typeSet[t] = true
+			}
+			complete = complete && ok
+			details = ""
+		}
+		both := strings.Contains(op, "Relationship") || op == "ProjectEndpoints"
+		second := strings.Contains(op, "Expand") && !strings.Contains(op, "Into)")
+		reads := both || strings.Contains(op, "Expand") || op == "ShortestPath"
+		if !reads && ownMatch.MatchString(details) {
+			complete = false
+		}
 		var rest strings.Builder
-		last := 0
-		for _, m := range relPattern.FindAllStringSubmatchIndex(details, -1) {
-			rest.WriteString(details[last:m[0]])
+		last, typed := 0, false
+		for from := 0; ; {
+			m := relPattern.FindStringSubmatchIndex(details[from:])
+			if m == nil {
+				break
+			}
+			for i := range m {
+				m[i] += from
+			}
+			// In a path the end of one relationship is the start of the next
+			from = m[6] - 1
+			rest.WriteString(details[last:max(last, m[0])])
 			last = m[1]
-			inner := details[m[2]:m[3]]
-			t := typeList.FindStringSubmatch(inner)
-			if t == nil {
+			first, inner, other := details[m[2]:m[3]], relInside.FindStringSubmatch(details[m[4]:m[5]]), details[m[6]:m[7]]
+			if inner == nil {
 				complete = false
 				continue
 			}
-			for _, name := range splitNames(t[1]) {
-				typeSet[name] = true
+			for _, t := range splitNames(inner[2]) {
+				typeSet[t] = true
+				typed = true
+			}
+			switch steps := inner[3] != ""; {
+			case reads:
+				// A relationship of many steps has a name in the plan only where it is used, and then gives the nodes between its ends, whose labels nobody knows
+				if inner[2] == "" || steps && (inner[1] != "" || op == "ShortestPath") {
+					complete = false
+				}
+			case steps:
+				complete = false
+			case inner[2] == "":
+				// A path names again the relationships that other operators read
+				complete = complete && inner[1] != ""
+			default:
+				// A count of the relationships at a node gives nothing of the nodes at their other ends
+				complete = complete && (first == "" || other == "")
+			}
+			if first != "" && both {
+				give(unquoteName(first))
+				ends = append(ends, end{unquoteName(first), at})
+			}
+			if other != "" && (both || second) {
+				give(unquoteName(other))
+				ends = append(ends, end{unquoteName(other), at})
 			}
 		}
 		rest.WriteString(details[last:])
-		for _, m := range nodeEnd.FindAllStringSubmatch(details, -1) {
-			for _, v := range m[1:] {
-				if v != "" {
-					ends = append(ends, v)
-				}
-			}
-		}
-		// Scans, seeks and count lookups must name what they read.
-		leafReads := strings.Contains(op, "Scan") || strings.Contains(op, "Seek") || strings.Contains(op, "CountStore")
-		found := false
-		for _, m := range labelPredicate.FindAllStringSubmatch(rest.String(), -1) {
-			expr := m[2]
-			for _, l := range splitNames(expr) {
-				labelSet[l] = true
-			}
-			labelled[m[1]] = true
-			found = true
-		}
-		if leafReads && !found && len(typeSet) == 0 {
+		if strings.Contains(rest.String(), "-[") || strings.Contains(rest.String(), "]-") {
+			// A relationship written in a way this does not know
 			complete = false
 		}
-		if op == "NodeCountFromCountStore" && !found {
+		demand := ""
+		if op == "Filter" {
+			demand = details
+		} else if strings.HasPrefix(op, "OptionalExpand") {
+			demand, _ = strings.CutPrefix(details[last:], " WHERE ")
+		}
+		for _, part := range conjuncts(demand) {
+			if m := labelDemand.FindStringSubmatch(part); m != nil {
+				at.demands[unquoteName(m[1])] = true
+			}
+		}
+		// Scans and seeks must name what they read.
+		leafReads := strings.Contains(op, "Scan") || strings.Contains(op, "Seek")
+		found := false
+		for _, m := range labelPredicate.FindAllStringSubmatch(rest.String(), -1) {
+			for _, l := range splitNames(m[2]) {
+				labelSet[l] = true
+			}
+			if leafReads {
+				give(unquoteName(m[1]))
+			}
+			found = true
+		}
+		if leafReads && !found && !typed {
 			complete = false
 		}
 		for _, c := range n.Children {
-			walk(c)
+			walk(c, at)
 		}
 	}
-	walk(root)
-	for _, v := range ends {
-		if !labelled[v] {
-			complete = false
-		}
+	walk(root, nil)
+	for _, e := range ends {
+		complete = complete && held(e.name, e.at, given[e.name] > 1)
 	}
 	return sortedKeys(labelSet), sortedKeys(typeSet), complete
+}
+
+// held reports whether the node that the operator at brings in under this name must have a label to get into the result. The plan can use a name again for something else, so with again the search ends where the name is given anew or two parts of the plan meet.
+func held(name string, at *planStep, again bool) bool {
+	for step := at; step != nil; step = step.up {
+		if step != at && step.gives[name] {
+			return false
+		}
+		if step.demands[name] {
+			return true
+		}
+		if again && step.up != nil && step.up.branches > 1 {
+			return false
+		}
+	}
+	return false
+}
+
+// conjuncts splits a predicate at each AND, also within brackets around a whole part, so that every part it gives has to hold. It gives none where the text leaves that open: Neo4j writes OR and CASE without brackets and a string without escaping its quotes.
+func conjuncts(s string) []string {
+	if strings.ContainsAny(s, `'"`) {
+		return nil
+	}
+	s = strings.TrimSpace(s)
+	var out []string
+	part := func(from, to int) {
+		if p := strings.TrimSpace(s[from:to]); from == 0 && to == len(s) {
+			out = append(out, p)
+		} else {
+			out = append(out, conjuncts(p)...)
+		}
+	}
+	depth, from, bracketed := 0, 0, strings.HasPrefix(s, "(")
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+			bracketed = bracketed && (depth > 0 || i == len(s)-1)
+		case '`':
+			end := strings.IndexByte(s[i+1:], '`')
+			if end < 0 {
+				return nil
+			}
+			i += end + 1
+		default:
+			if depth != 0 || !isLetter(c) {
+				continue
+			}
+			start := i
+			for i+1 < len(s) && isLetter(s[i+1]) {
+				i++
+			}
+			switch s[start : i+1] {
+			case "OR", "XOR", "CASE":
+				return nil
+			case "AND":
+				part(from, start)
+				from = i + 1
+			}
+		}
+		if depth < 0 {
+			return nil
+		}
+	}
+	if depth != 0 {
+		return nil
+	}
+	if bracketed {
+		return conjuncts(s[1 : len(s)-1])
+	}
+	part(from, len(s))
+	return out
+}
+
+func isLetter(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= utf8.RuneSelf
 }
 
 var namePattern = regexp.MustCompile(name)
@@ -358,12 +613,16 @@ var namePattern = regexp.MustCompile(name)
 func splitNames(expr string) []string {
 	var out []string
 	for _, part := range namePattern.FindAllString(expr, -1) {
-		if strings.HasPrefix(part, "`") {
-			part = strings.ReplaceAll(part[1:len(part)-1], "``", "`")
-		}
-		out = append(out, part)
+		out = append(out, unquoteName(part))
 	}
 	return out
+}
+
+func unquoteName(s string) string {
+	if strings.HasPrefix(s, "`") {
+		return strings.ReplaceAll(s[1:len(s)-1], "``", "`")
+	}
+	return s
 }
 
 // stampPattern keeps only characters safe to show in Neo4j's transaction listing.

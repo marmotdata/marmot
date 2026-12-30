@@ -14,6 +14,9 @@ import (
 // swagger:model UpdateScheduleRequest
 type UpdateScheduleRequest struct {
 
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; switching it on again needs the access:manage permission.
+	CheckTables *bool `json:"check_tables,omitempty"`
+
 	// config
 	Config any `json:"config,omitempty"`
 
@@ -26,8 +29,7 @@ type UpdateScheduleRequest struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
-	// IngestOnQuery refreshes the source's catalog in the background after
-	// data queries, rate-limited per source.
+	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
 	IngestOnQuery bool `json:"ingest_on_query,omitempty"`
 
 	// name
@@ -42,8 +44,7 @@ type UpdateScheduleRequest struct {
 	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
-	// Queryable lets agents and users query this source through Marmot; the
-	// plugin must support queries.
+	// Queryable lets agents and users query this source through Marmot; the plugin must support queries. Omit it to leave it unchanged; changing it needs the access:manage permission. Moving to a plugin that does not support queries turns it off.
 	Queryable bool `json:"queryable,omitempty"`
 }
 

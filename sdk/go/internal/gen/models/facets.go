@@ -33,6 +33,9 @@ type Facets struct {
 
 	// types
 	Types map[string]int64 `json:"types,omitempty"`
+
+	// TypesAtLeast are the kinds of which more may match than types says, or some may when it leaves one out.
+	TypesAtLeast []ResultType `json:"types_at_least"`
 }
 
 // Validate validates this facets
@@ -52,6 +55,10 @@ func (m *Facets) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateTags(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTypesAtLeast(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -181,6 +188,31 @@ func (m *Facets) validateTags(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *Facets) validateTypesAtLeast(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.TypesAtLeast) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.TypesAtLeast); i++ {
+
+		if err := m.TypesAtLeast[i].Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("types_at_least" + "." + strconv.Itoa(i))
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("types_at_least" + "." + strconv.Itoa(i))
+			}
+
+			return err
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this facets based on the context it is used
 func (m *Facets) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -198,6 +230,10 @@ func (m *Facets) ContextValidate(ctx context.Context, formats strfmt.Registry) e
 	}
 
 	if err := m.contextValidateTags(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTypesAtLeast(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -316,6 +352,32 @@ func (m *Facets) contextValidateTags(ctx context.Context, formats strfmt.Registr
 
 				return err
 			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *Facets) contextValidateTypesAtLeast(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.TypesAtLeast); i++ {
+
+		if typeutils.IsZero(m.TypesAtLeast[i]) { // not required
+			continue
+		}
+
+		if err := m.TypesAtLeast[i].ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("types_at_least" + "." + strconv.Itoa(i))
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("types_at_least" + "." + strconv.Itoa(i))
+			}
+
+			return err
 		}
 
 	}

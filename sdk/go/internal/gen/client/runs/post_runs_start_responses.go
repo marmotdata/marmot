@@ -28,6 +28,12 @@ func (o *PostRunsStartReader) ReadResponse(response runtime.ClientResponse, cons
 			return nil, err
 		}
 		return result, nil
+	case 400:
+		result := NewPostRunsStartBadRequest()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/runs/start] postRunsStart", response, response.Code())
 	}
@@ -92,6 +98,74 @@ func (o *PostRunsStartOK) GetPayload() *models.PluginRun {
 func (o *PostRunsStartOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.PluginRun)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsStartBadRequest creates a PostRunsStartBadRequest with default headers values
+func NewPostRunsStartBadRequest() *PostRunsStartBadRequest {
+	return &PostRunsStartBadRequest{}
+}
+
+// PostRunsStartBadRequest describes a response with status code 400, with default header values.
+//
+// The zone in config has a # in it
+type PostRunsStartBadRequest struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs start bad request response has a 2xx status code
+func (o *PostRunsStartBadRequest) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs start bad request response has a 3xx status code
+func (o *PostRunsStartBadRequest) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs start bad request response has a 4xx status code
+func (o *PostRunsStartBadRequest) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs start bad request response has a 5xx status code
+func (o *PostRunsStartBadRequest) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs start bad request response a status code equal to that given
+func (o *PostRunsStartBadRequest) IsCode(code int) bool {
+	return code == 400
+}
+
+// Code gets the status code for the post runs start bad request response
+func (o *PostRunsStartBadRequest) Code() int {
+	return 400
+}
+
+func (o *PostRunsStartBadRequest) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/start][%d] postRunsStartBadRequest %s", 400, payload)
+}
+
+func (o *PostRunsStartBadRequest) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/start][%d] postRunsStartBadRequest %s", 400, payload)
+}
+
+func (o *PostRunsStartBadRequest) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsStartBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

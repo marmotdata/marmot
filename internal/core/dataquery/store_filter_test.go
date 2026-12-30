@@ -135,3 +135,17 @@ func TestRowCountOf(t *testing.T) {
 	assert.Nil(t, rowCountOf(map[string]any{"row_count": "lots"}))
 	assert.Nil(t, rowCountOf(nil))
 }
+
+func TestTableFactsLeaveOutOwnersWhoseAccountIsClosed(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen', false), ('lea', 'Lea', true);
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a', 'a', 'mrn://asset/table/pg/a', 'Table', '{pg}', 't'), ('b', 'b', 'mrn://asset/table/pg/b', 'Table', '{pg}', 't');
+		INSERT INTO asset_owners (asset_id, user_id) SELECT 'a', id FROM users WHERE name IN ('Gwen', 'Lea');
+		INSERT INTO asset_owners (asset_id, user_id) SELECT 'b', id FROM users WHERE name = 'Gwen'`)
+	require.NoError(t, err)
+	facts, err := NewPostgresRepository(db).TableFacts(t.Context(), []string{"a", "b"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Lea"}, facts["a"].Owners)
+	assert.Empty(t, facts["b"].Owners)
+}

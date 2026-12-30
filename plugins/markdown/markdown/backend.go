@@ -41,6 +41,8 @@ type backend interface {
 var (
 	errTooLarge = errors.New("file is larger than max_file_bytes")
 	errNotFound = errors.New("no such file")
+	// errNotRegular is a file that a link or a folder took the place of since it was listed.
+	errNotRegular = errors.New("not a regular file")
 )
 
 // dirBackend reads a folder on disk: a local path, or an S3 prefix or Git
@@ -132,7 +134,7 @@ func (b *dirBackend) read(_ context.Context, p string, max int64) ([]byte, error
 		return nil, fmt.Errorf("reading %s: %w", p, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", p)
+		return nil, fmt.Errorf("%s: %w", p, errNotRegular)
 	}
 	// Lstat checks the file itself; a folder on the way to it could still be
 	// a link out of the root, so the resolved path must stay inside it.

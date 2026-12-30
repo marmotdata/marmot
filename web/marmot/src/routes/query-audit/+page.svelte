@@ -363,7 +363,7 @@
 						actor={actorName(q)}
 						actor-kind={actorKind(q)}
 						service-account={actorServiceAccount(q)}
-						client={q.client}
+						client={q.client === 'assistant' ? m.dataquery_client_assistant_short() : q.client}
 						source={q.source_name}
 						provider={providers.get(q.source_name) ?? ''}
 						query={q.statement}

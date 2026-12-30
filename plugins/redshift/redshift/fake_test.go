@@ -114,6 +114,9 @@ func (f *fakeRedshift) DescribeStatement(_ context.Context, in *redshiftdata.Des
 	case st.res.fail != "":
 		out.Status = types.StatusStringFailed
 		out.Error = aws.String(st.res.fail)
+		if st.polls == f.pendingPolls+1 && st.res.onRun != nil {
+			st.res.onRun(f)
+		}
 	default:
 		if st.polls == f.pendingPolls+1 && st.res.onRun != nil {
 			st.res.onRun(f)

@@ -43,7 +43,7 @@ const (
 const channelPattern = `#[^\s#<>@:,]{1,100}`
 
 var channelParam = pluginsdk.ToolParam{
-	Name: "channel", Description: "Text or announcement channel to post in, by name with its #, such as #sales. It must be one the pipeline catalogs and the runner allows, and a name two channels share is refused",
+	Name: "channel", Description: "Text or announcement channel to post in, by name with its #, such as #sales. It must be one the pipeline catalogs and tools.channels lists, and a name two channels share is refused",
 	Type: pluginsdk.ParamString, Required: true, MaxLength: 101, Pattern: channelPattern,
 }
 
@@ -58,7 +58,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message as the bot to a channel in the Discord server the runner allows, never a direct message, with a footer naming the task run. With a title it is posted as an embed, linked to url when given. Mentions in the text, @everyone and @here included, never notify anyone. " +
+			Description: "Posts a message as the bot to a channel of the Discord server listed in tools.channels, never a direct message, with a footer naming the task run. With a title it is posted as an embed, linked to url when given. Mentions in the text, @everyone and @here included, never notify anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -75,7 +75,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report as an embed to a channel in the Discord server the runner allows, never a direct message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. Mentions never notify anyone. " +
+			Description: "Posts a report as an embed to a channel of the Discord server listed in tools.channels, never a direct message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. Mentions never notify anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -276,14 +276,20 @@ func (e *engine) resolve(ctx context.Context, name string, forPost bool) (*chann
 		return nil, fmt.Errorf("%w: #%s is left out by the pipeline's channel settings", ErrOutOfScope, ch.Name)
 	}
 	if forPost && !e.config.allowed(ch.Name) {
-		return nil, fmt.Errorf("%w: #%s is not in the runner's tools.channels", ErrOutOfScope, ch.Name)
+		return nil, fmt.Errorf("%w: #%s is not in the pipeline's tools.channels setting", ErrOutOfScope, ch.Name)
 	}
 	return &ch, nil
 }
 
-// footer stamps the task run that posted, so a message can be traced to it.
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
+
+// footer stamps what asked for the post, so a message can be traced to it.
 func (e *engine) footer() string {
-	return "Sent by a Marmot task (run " + noMentions(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))) + ")"
+	return "Sent by " + noMentions(oneLine(e.askedBy()))
 }
 
 // wordJoiner is an invisible character that breaks a mention where it is put and reads the same.
@@ -456,9 +462,18 @@ func (e *engine) lookDelete(ctx context.Context, req pluginsdk.ToolRequest) (*st
 	return st, nil
 }
 
+// footerStart returns where the footer that follows before starts in content, whichever kind of caller it names, or -1.
+func footerStart(content, before string) int {
+	start := -1
+	for _, caller := range []string{"a Marmot task (run ", "Ask Marmot (turn ", "a Marmot MCP client (call "} {
+		start = max(start, strings.LastIndex(content, before+"Sent by "+caller))
+	}
+	return start
+}
+
 // stripFooter removes the footer line render added and restores the mentions it broke, so posting the text again does not stamp the old run.
 func stripFooter(content string) string {
-	if i := strings.LastIndex(content, "\n-# Sent by a Marmot task"); i >= 0 {
+	if i := footerStart(content, "\n-# "); i >= 0 {
 		content = content[:i]
 	}
 	return restoreMentions(content)

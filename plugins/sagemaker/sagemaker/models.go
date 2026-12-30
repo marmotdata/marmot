@@ -42,7 +42,8 @@ func (s *Source) discoverModels(ctx context.Context) ([]pluginsdk.Asset, *modelI
 
 		detail, err := s.client.DescribeModel(ctx, &sagemaker.DescribeModelInput{ModelName: &name})
 		if err != nil {
-			log.Warn().Err(err).Str("model", name).Msg("Failed to describe model")
+			log.Warn().Err(err).Str("model", name).Msg("Failed to describe model, cataloguing its name only")
+			assets = append(assets, s.newAsset("Model", name, "", nil))
 			continue
 		}
 
@@ -156,7 +157,8 @@ func (s *Source) discoverModelPackageGroups(ctx context.Context) ([]pluginsdk.As
 
 		asset, err := s.modelPackageGroupAsset(ctx, name, summary)
 		if err != nil {
-			log.Warn().Err(err).Str("model_package_group", name).Msg("Failed to describe model package group")
+			log.Warn().Err(err).Str("model_package_group", name).Msg("Failed to describe model package group, cataloguing its name only")
+			assets = append(assets, s.newAsset("Model", name, "", nil))
 			continue
 		}
 		assets = append(assets, asset)

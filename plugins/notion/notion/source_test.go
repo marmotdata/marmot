@@ -35,6 +35,9 @@ type fakeNotion struct {
 	noUsers bool
 	// limited answers the next n requests 429.
 	limited int
+	// owner is the kind of owner the token has, and meStatus answers for it when set.
+	owner    string
+	meStatus int
 }
 
 func page(id, title, parentType, parentID, createdBy string) map[string]any {
@@ -81,7 +84,7 @@ var fakeSources = []map[string]any{{
 }}
 
 func newFake(t *testing.T) *fakeNotion {
-	f := &fakeNotion{t: t, pageSize: 100}
+	f := &fakeNotion{t: t, pageSize: 100, owner: "workspace"}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -136,6 +139,12 @@ func (f *fakeNotion) serve(w http.ResponseWriter, r *http.Request) {
 			resp["next_cursor"] = "c" + strconv.Itoa(end)
 		}
 		write(resp)
+	case r.URL.Path == "/v1/users/me":
+		if f.meStatus != 0 {
+			http.Error(w, `{"code":"bad","message":"no"}`, f.meStatus)
+			return
+		}
+		write(map[string]any{"object": "user", "id": "u-bot", "type": "bot", "bot": map[string]any{"owner": map[string]any{"type": f.owner, "user": map[string]any{"id": "u-alice", "person": map[string]any{"email": "alice@example.com"}}}}})
 	case r.URL.Path == "/v1/users":
 		if f.noUsers {
 			http.Error(w, `{"code":"restricted_resource","message":"Insufficient permissions"}`, http.StatusForbidden)

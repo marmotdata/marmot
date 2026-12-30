@@ -110,6 +110,12 @@ type ClientService interface {
 	// DisableTOTPContext disable totp with password and second factor.
 	DisableTOTPContext(ctx context.Context, params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error)
 
+	// GetHomeNeeds list what waits for the caller.
+	GetHomeNeeds(params *GetHomeNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeNeedsOK, error)
+
+	// GetHomeNeedsContext list what waits for the caller.
+	GetHomeNeedsContext(ctx context.Context, params *GetHomeNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeNeedsOK, error)
+
 	// GetInvitesToken look up an invitation.
 	GetInvitesToken(params *GetInvitesTokenParams, opts ...ClientOption) (*GetInvitesTokenOK, error)
 
@@ -211,6 +217,12 @@ type ClientService interface {
 
 	// PostUsersOauthLinkContext link o auth account.
 	PostUsersOauthLinkContext(ctx context.Context, params *PostUsersOauthLinkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostUsersOauthLinkOK, error)
+
+	// PostUsersSetup set the first password.
+	PostUsersSetup(params *PostUsersSetupParams, opts ...ClientOption) (*PostUsersSetupOK, error)
+
+	// PostUsersSetupContext set the first password.
+	PostUsersSetupContext(ctx context.Context, params *PostUsersSetupParams, opts ...ClientOption) (*PostUsersSetupOK, error)
 
 	// PostUsersSignOut sign out.
 	PostUsersSignOut(params *PostUsersSignOutParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostUsersSignOutNoContent, error)
@@ -875,6 +887,73 @@ func (a *Client) DisableTOTPContext(ctx context.Context, params *DisableTOTPPara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for disableTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetHomeNeeds lists what waits for the caller.
+//
+// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetHomeNeedsContext] instead.
+func (a *Client) GetHomeNeeds(params *GetHomeNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeNeedsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetHomeNeedsContext(ctx, params, authInfo, opts...)
+}
+
+// GetHomeNeedsContext lists what waits for the caller.
+//
+// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing..
+//
+// Do not use the deprecated [GetHomeNeedsParams.Context] with this method: it would be ignored.
+func (a *Client) GetHomeNeedsContext(ctx context.Context, params *GetHomeNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeNeedsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetHomeNeedsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getHomeNeeds",
+		Method:             "GET",
+		PathPattern:        "/api/v1/home/needs",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetHomeNeedsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetHomeNeedsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getHomeNeeds: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -2007,6 +2086,72 @@ func (a *Client) PostUsersOauthLinkContext(ctx context.Context, params *PostUser
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postUsersOauthLink: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostUsersSetup sets the first password.
+//
+// Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostUsersSetupContext] instead.
+func (a *Client) PostUsersSetup(params *PostUsersSetupParams, opts ...ClientOption) (*PostUsersSetupOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostUsersSetupContext(ctx, params, opts...)
+}
+
+// PostUsersSetupContext sets the first password.
+//
+// Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator..
+//
+// Do not use the deprecated [PostUsersSetupParams.Context] with this method: it would be ignored.
+func (a *Client) PostUsersSetupContext(ctx context.Context, params *PostUsersSetupParams, opts ...ClientOption) (*PostUsersSetupOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostUsersSetupParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postUsersSetup",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/setup",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostUsersSetupReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostUsersSetupOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postUsersSetup: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

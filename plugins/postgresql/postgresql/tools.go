@@ -89,12 +89,12 @@ var (
 	commentParam  = pluginsdk.ToolParam{Name: "comment", Description: "The comment to set. Leave it out or empty to remove the comment", Type: pluginsdk.ParamString, MaxLength: maxCommentBytes, Multiline: true}
 )
 
-// ToolSpecs is the plugin's tool manifest. The reads return a table's activity counters and its indexes' usage. The writes set a table's or a column's comment, each its own inverse; none creates, drops or alters anything else or runs free-form SQL.
+// ToolSpecs is the plugin's tool manifest. The reads return a table's row estimate, changes and vacuum times and its indexes' usage. The writes set a table's or a column's comment, each its own inverse; none creates, drops or alters anything else or runs free-form SQL.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolTableStats, Version: 1,
-			Title:         "Read a table's activity counters",
+			Title:         "Read a table's row estimate, changes and last vacuum",
 			Description:   "Returns PostgreSQL's cumulative statistics for a table: estimated live and dead rows, rows changed since the last analyze, sequential and index scans, rows inserted, updated and deleted, and when it was last vacuumed and analyzed. The counters are estimates and restart when statistics are reset.",
 			Targets:       []pluginsdk.TargetKind{kindTable},
 			Params:        []pluginsdk.ToolParam{databaseParam, schemaParam, tableParam},
@@ -194,6 +194,9 @@ func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, re
 		return nil, fmt.Errorf("starting a transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := useOwnNames(ctx, tx); err != nil {
+		return nil, err
+	}
 	c, err := readComment(ctx, tx, req)
 	if err != nil {
 		return nil, wireError(err)
@@ -219,7 +222,10 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 		defer pool.Close()
 		var result *pluginsdk.ToolResult
 		err = readOnly(ctx, pool, func(tx pgx.Tx) error {
-			var err error
+			err := useOwnNames(ctx, tx)
+			if err != nil {
+				return err
+			}
 			switch req.Tool {
 			case toolTableStats:
 				result, err = tableStats(ctx, tx, config, req)
@@ -375,14 +381,14 @@ func commentStatement(ctx context.Context, q pgx.Tx, req pluginsdk.ToolRequest, 
 	var stmt string
 	var err error
 	if req.Tool == toolSetColumnComment {
-		err = q.QueryRow(ctx, `SELECT format('COMMENT ON COLUMN %I.%I.%I IS %L', $1::text, $2::text, $3::text, $4::text)`,
+		err = q.QueryRow(ctx, `SELECT pg_catalog.format('COMMENT ON COLUMN %I.%I.%I IS %L', $1::text, $2::text, $3::text, $4::text)`,
 			req.StringParam("schema"), req.StringParam("table"), req.StringParam("column"), text).Scan(&stmt)
 	} else {
 		keyword, ok := commentKeyword[c.RelKind]
 		if !ok {
 			return "", fmt.Errorf("%s has relation kind %q, which takes no comment through a tool", label(req), c.RelKind)
 		}
-		err = q.QueryRow(ctx, `SELECT format('COMMENT ON `+keyword+` %I.%I IS %L', $1::text, $2::text, $3::text)`,
+		err = q.QueryRow(ctx, `SELECT pg_catalog.format('COMMENT ON `+keyword+` %I.%I IS %L', $1::text, $2::text, $3::text)`,
 			req.StringParam("schema"), req.StringParam("table"), text).Scan(&stmt)
 	}
 	if err != nil {
@@ -478,6 +484,9 @@ func setComment(ctx context.Context, pool *pgxpool.Pool, config *Config, req plu
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	if err := useOwnNames(ctx, tx); err != nil {
+		return nil, err
+	}
 	c, err := readComment(ctx, tx, req)
 	if err != nil {
 		if errors.Is(err, errNotFound) {
@@ -507,6 +516,10 @@ func setComment(ctx context.Context, pool *pgxpool.Pool, config *Config, req plu
 	undo, err := undoRequest(req, c)
 	if err != nil {
 		return nil, err
+	}
+	// The database's event triggers run with it and find their names as they do for anyone else
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path TO DEFAULT"); err != nil {
+		return nil, fmt.Errorf("setting the search path: %w", err)
 	}
 	if _, err := tx.Exec(ctx, stmt); err != nil {
 		return nil, privilegeError(fmt.Errorf("setting the comment on %s: %w", label(req), err))
@@ -580,7 +593,7 @@ func tableStats(ctx context.Context, tx pgx.Tx, config *Config, req pluginsdk.To
 	}
 	return &pluginsdk.ToolResult{
 		Target: mrn, TargetKind: kindTable,
-		Summary: fmt.Sprintf("Activity counters of %s.%s", req.StringParam("schema"), req.StringParam("table")),
+		Summary: fmt.Sprintf("Row estimate, changes and last vacuum of %s.%s", req.StringParam("schema"), req.StringParam("table")),
 		Output:  data,
 		// The counters are estimates PostgreSQL keeps, not exact counts.
 		Untrusted: true,
@@ -608,7 +621,7 @@ func indexUsage(ctx context.Context, tx pgx.Tx, config *Config, req pluginsdk.To
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT s.indexrelname, pg_catalog.pg_get_indexdef(i.indexrelid), i.indisunique, i.indisprimary, i.indisvalid,
+		SELECT s.indexrelname, `+shown(`pg_catalog.pg_get_indexdef(i.indexrelid)`)+`, i.indisunique, i.indisprimary, i.indisvalid,
 		       pg_catalog.pg_relation_size(i.indexrelid), s.idx_scan, s.idx_tup_read, s.idx_tup_fetch
 		FROM pg_catalog.pg_index i
 		JOIN pg_catalog.pg_stat_user_indexes s ON s.indexrelid = i.indexrelid

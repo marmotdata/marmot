@@ -7,6 +7,7 @@
     "discover.go listRowCounts: estimated_row_count from crdb_internal.table_row_statistics (exact after ANALYZE; a materialized view cannot be analysed and reads 0)",
     "discover.go listColumns + buildColumns: pluginsdk.Column JSON from information_schema.columns: column_name, data_type (crdb_sql_type), is_nullable, is_primary_key (omitted when false), description (column comment), default_expression, generation_expression for computed columns; hidden columns (the implicit rowid) dropped",
     "discover.go listForeignKeys: FOREIGN_KEY per referencing/referenced pair from pg_constraint, including the cross-schema order_items -> inventory.products",
+    "discover.go listForeignKeys + foreignkeys.go: the foreign_keys metadata lists each table's keys by constraint name, with the columns in the key's order; an unnamed key is called <table>_<columns>_fkey by CockroachDB",
     "discover.go viewLineage + views.go: VIEW_OF from each relation named after FROM/JOIN in pg_views/pg_matviews definitions, with column lineage from plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 lineage/sql (postgres parser, cockroachdb dialect); the postgres parser marks any renamed column non-plain, so a rename is 'expression' (corrected after the first run, see the agent log)",
     "Vendor facts (crdb_sql_type strings, version string, owners, hidden rowid) read from the seeded fixture's catalog before the plugin's first run",
     "plugin-sdk mrn: mrn://asset/<type>/cockroachdb@<zone>/<db>.<schema>.<name>, database .../<db>",
@@ -102,6 +103,46 @@
       ]
     },
     {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.shifts",
+      "type": "Table",
+      "name": "shifts",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "foreign_keys": [
+          {"name": "shifts_previous", "columns": ["site", "previous_slot"], "referenced_table": "public.shifts", "referenced_columns": ["site", "slot"]}
+        ],
+        "database": "shop",
+        "schema": "public",
+        "table_name": "shifts",
+        "object_type": "table",
+        "owner": "root",
+        "estimated_row_count": 1
+      },
+      "columns": [
+        {
+          "column_name": "slot",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "site",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "previous_slot",
+          "data_type": "INT8",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
       "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.stock_levels",
       "type": "Table",
       "name": "stock_levels",
@@ -111,6 +152,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "stock_levels_product_id_fkey", "columns": ["product_id"], "referenced_table": "inventory.products", "referenced_columns": ["id"]}
+        ],
         "database": "shop",
         "schema": "inventory",
         "table_name": "stock_levels",
@@ -222,6 +266,10 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "order_items_order_id_fkey", "columns": ["order_id"], "referenced_table": "public.orders", "referenced_columns": ["id"]},
+          {"name": "order_items_product_id_fkey", "columns": ["product_id"], "referenced_table": "inventory.products", "referenced_columns": ["id"]}
+        ],
         "database": "shop",
         "schema": "public",
         "table_name": "order_items",
@@ -298,6 +346,9 @@
       "description": null,
       "tags": [],
       "metadata": {
+        "foreign_keys": [
+          {"name": "orders_customer_id_fkey", "columns": ["customer_id"], "referenced_table": "public.customers", "referenced_columns": ["id"]}
+        ],
         "database": "shop",
         "schema": "public",
         "table_name": "orders",
@@ -330,6 +381,11 @@
     {
       "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
       "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.shifts",
       "type": "CONTAINS"
     },
     {
@@ -446,7 +502,7 @@
     }
   ],
   "run": {
-    "assets_created": 10,
-    "lineage_created": 14
+    "assets_created": 11,
+    "lineage_created": 15
   }
 }

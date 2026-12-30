@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/metrics"
 )
 
@@ -85,7 +86,8 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, termID string) ([]O
 			COALESCE(u.name, t.name) as name,
 			CASE WHEN u.id IS NOT NULL THEN 'user' ELSE 'team' END as type,
 			ui.provider_email,
-			u.profile_picture
+			u.profile_picture,
+			` + ownership.ClosedSQL + `
 		FROM glossary_term_owners gto
 		LEFT JOIN users u ON gto.user_id = u.id
 		LEFT JOIN teams t ON gto.team_id = t.id
@@ -102,7 +104,7 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, termID string) ([]O
 	owners := []Owner{}
 	for rows.Next() {
 		var owner Owner
-		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture); err != nil {
+		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture, &owner.Closed); err != nil {
 			return nil, fmt.Errorf("scanning owner: %w", err)
 		}
 		owners = append(owners, owner)
@@ -417,6 +419,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 		argCount += 2
 	}
 
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("lower(name) = lower($%d)", argCount))
+		args = append(args, filter.Name)
+		argCount++
+	}
+
 	if filter.ParentTermID != nil {
 		if *filter.ParentTermID == "" {
 			conditions = append(conditions, "parent_term_id IS NULL")
@@ -449,7 +457,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 	query := fmt.Sprintf(`SELECT %s
 		FROM glossary_terms
 		%s
-		ORDER BY name ASC
+		ORDER BY name ASC, created_at, id
 		LIMIT $%d OFFSET $%d`, termColumns, where, argCount, argCount+1)
 
 	args = append(args, filter.Limit, filter.Offset)
@@ -482,6 +490,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 	if err := rows.Err(); err != nil {
 		r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), false)
 		return nil, fmt.Errorf("iterating search results: %w", err)
+	}
+	if filter.Name != "" {
+		if err := r.loadWriters(ctx, terms); err != nil {
+			r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), false)
+			return nil, err
+		}
 	}
 
 	r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), true)

@@ -13,9 +13,11 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/recent"
@@ -213,7 +215,9 @@ func entry[In any](tool *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, any]) toolEntr
 // activityTools are the activity tools this caller may use. A tool whose service this build lacks, or whose route the caller may not read, is left out, so an agent never sees a tool it would be refused.
 func (s *Server) activityTools(ctx context.Context, tc *ToolContext) []toolEntry {
 	var out []toolEntry
-	if s.activity.Attention != nil || s.knowledgeService != nil || s.activity.Schedules != nil {
+	// In a channel the answer is read by others, so what is the caller's own, their inbox and what they viewed, is left out.
+	alone := !auth.IsNarrowed(tc.principal)
+	if alone && (s.activity.Attention != nil || s.knowledgeService != nil || s.activity.Schedules != nil) {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_my_attention", Title: "What needs me", Description: attentionDescription, Annotations: readOnlyTool, InputSchema: flatSchema[AttentionInput]()}, tc.getMyAttention))
 	}
 	if s.activity.Runs != nil && tc.may(ctx, "ingestion", "view") {
@@ -225,7 +229,7 @@ func (s *Server) activityTools(ctx context.Context, tc *ToolContext) []toolEntry
 	if _, ok := s.signals.(StaleLister); ok {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_stale_assets", Title: "Stale assets", Description: staleAssetsDescription, Annotations: readOnlyTool, InputSchema: flatSchema[StaleAssetsInput]()}, tc.getStaleAssets))
 	}
-	if s.activity.Recent != nil {
+	if alone && s.activity.Recent != nil {
 		out = append(out, entry(&mcpsdk.Tool{Name: "get_recent_items", Title: "Recently viewed", Description: recentDescription, Annotations: readOnlyTool, InputSchema: flatSchema[RecentInput]()}, tc.getRecentItems))
 	}
 	if s.activity.Metrics != nil && tc.may(ctx, "metrics", "view") {
@@ -404,16 +408,16 @@ func urgency(state string) int {
 // attentionPath is where an item is dealt with, as Home links it.
 func attentionPath(it AttentionItem) string {
 	switch {
-	case it.Kind == "proposal" && it.TaskID != "":
-		return "/tasks/" + url.PathEscape(it.TaskID) + "/proposals/" + url.PathEscape(it.ID)
+	case it.Kind == "proposal" && it.ID != "":
+		return actions.Path(it.ID)
 	case it.Kind == "knowledge" && it.AssetID != "":
 		return "/knowledge/" + url.PathEscape(it.AssetID)
 	case it.Kind == "pipeline" && it.ScheduleID != "":
-		return "/plugins/" + url.PathEscape(it.ScheduleID)
+		return consolepages.Pipeline(it.ScheduleID)
 	case it.Kind == "connection" && it.ConnectionID != "":
 		return "/settings/connections/" + url.PathEscape(it.ConnectionID)
 	case it.Kind == "chat_routing":
-		return "/tasks"
+		return "/agents"
 	}
 	return ""
 }
@@ -428,14 +432,14 @@ func attentionWords(it AttentionItem) string {
 			what = "knowledge entry"
 		}
 	case "proposal":
-		what = "proposed change by task"
+		what = "change an agent asks for"
 	case "connection":
 		what = "connection"
 		if it.Provider != "" {
 			what = it.Provider + " connection"
 		}
 	case "chat_routing":
-		return "task proposals reach you nowhere in chat; set where approvals go"
+		return "changes agents ask for reach you nowhere in chat; set where approvals go"
 	}
 	switch it.State {
 	case stateOverdue:
@@ -507,6 +511,9 @@ var runStatuses = map[string]string{
 	"failed": "failed", "failure": "failed", "error": "failed", "errored": "failed", "cancelled": "cancelled", "canceled": "cancelled",
 }
 
+// maxRunWarnings bounds the warnings listed under one run.
+const maxRunWarnings = 3
+
 // runRow is a pipeline run as get_runs lists it, from a plugin run or a scheduled job that never started its plugin.
 type runRow struct {
 	pipeline string
@@ -514,6 +521,7 @@ type runRow struct {
 	at       time.Time
 	took     time.Duration
 	err      string
+	warnings []string
 	changes  string
 	path     string
 	cli      bool
@@ -521,7 +529,7 @@ type runRow struct {
 
 func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, in RunsInput) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.may(ctx, "ingestion", "view") {
-		return toolError(codePermission, "Reading pipeline runs needs the ingestion:view permission, which this identity doesn't hold. Tell the user."), nil, nil
+		return notAllowed(ctx, "see pipeline runs", "ingestion:view", ""), nil, nil
 	}
 	if tc.activity.Runs == nil {
 		return unavailable("read pipeline runs"), nil, nil
@@ -618,8 +626,15 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 		if r.err != "" {
 			fmt.Fprintf(&b, "\n  error: %s", truncate(oneLine(r.err), 300))
 		}
+		for i, w := range r.warnings {
+			if i == maxRunWarnings {
+				fmt.Fprintf(&b, "\n  %s", plural(len(r.warnings)-i, "more warning"))
+				break
+			}
+			fmt.Fprintf(&b, "\n  warning: %s", truncate(oneLine(w), 300))
+		}
 	}
-	if u := tc.pageURL("/plugins"); u != "" {
+	if u := tc.pageURL(consolepages.Pipelines); u != "" {
 		fmt.Fprintf(&b, "\n\nAll pipelines and their runs: %s", u)
 	}
 	return textResult(b.String()), nil, nil
@@ -633,9 +648,10 @@ func pluginRunRow(r *plugin.Run) runRow {
 	}
 	if r.Summary != nil {
 		row.changes = changesText(r.Summary.AssetsCreated, r.Summary.AssetsUpdated, r.Summary.AssetsDeleted, r.Summary.LineageCreated)
+		row.warnings = r.Summary.Warnings
 	}
 	if id, ok := strings.CutPrefix(r.Owner, "schedule:"); ok && id != "" {
-		row.path = "/plugins/" + url.PathEscape(id)
+		row.path = consolepages.Pipeline(id)
 	} else {
 		row.cli = true
 	}
@@ -643,7 +659,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 }
 
 func jobRunRow(j *runs.JobRun) runRow {
-	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: "/plugins?run=" + url.QueryEscape(j.ID)}
+	row := runRow{pipeline: j.PipelineName, status: "failed before its plugin started", at: j.CreatedAt, err: deref(j.ErrorMessage), path: consolepages.Pipeline(deref(j.ScheduleID))}
 	if j.FinishedAt != nil {
 		row.at = *j.FinishedAt
 	}
@@ -725,8 +741,9 @@ func (tc *ToolContext) getMyAssets(ctx context.Context, _ *mcpsdk.CallToolReques
 		fmt.Fprintf(&b, "; showing %d to %d", offset+1, offset+len(list))
 	}
 	b.WriteString(":")
+	held := tc.held(ctx, entryIDs(list))
 	for _, a := range list {
-		b.WriteString("\n" + tc.assetRow(a))
+		b.WriteString("\n" + tc.assetRow(a) + heldNote(held[a.ID]))
 	}
 	if link, err := discoverlink.Build(discoverlink.Input{Owners: owners}); err == nil {
 		if u := tc.pageURL(link.Path); u != "" {
@@ -856,7 +873,7 @@ func recentKindWords(it recent.Item) string {
 
 func (tc *ToolContext) getCatalogMetrics(ctx context.Context, _ *mcpsdk.CallToolRequest, in MetricsInput) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.may(ctx, "metrics", "view") {
-		return toolError(codePermission, "Reading catalog metrics needs the metrics:view permission, which this identity doesn't hold. Tell the user."), nil, nil
+		return notAllowed(ctx, "see how the catalog is used", "metrics:view", ""), nil, nil
 	}
 	m := tc.activity.Metrics
 	if m == nil {
@@ -954,10 +971,12 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 		msg := strings.TrimSpace(strings.Join(append(notes, capitalise(err.Error())+"."), " "))
 		return toolError(codeInvalidArgument, msg), nil, nil
 	}
-	total := 0
+	total, unread := 0, ""
 	if link.Countable && tc.searchService != nil {
-		if resp, err := tc.searchService.Search(ctx, link.SearchFilter()); err == nil && resp != nil {
-			total = resp.Total
+		filter := link.SearchFilter()
+		filter.Viewer = tc.principal
+		if resp, err := tc.searchService.Search(ctx, filter); err == nil && resp != nil {
+			total, unread = resp.Total, unsearched(resp.DocumentsSearched, resp.Incomplete)
 		}
 	}
 	u := tc.pageURL(link.Path)
@@ -966,7 +985,7 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "[%s](%s)\n\nurl: %s", discoverlink.Label(total), u, u)
-	if link.Countable && total == 0 && tc.searchService != nil {
+	if link.Countable && total == 0 && tc.searchService != nil && unread == "" {
 		b.WriteString("\n\nNothing matches these filters right now, so the page will be empty.")
 	}
 	if len(notes) > 0 {

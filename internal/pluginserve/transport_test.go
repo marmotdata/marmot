@@ -79,3 +79,20 @@ func TestRequirePeerChecksEveryCall(t *testing.T) {
 		})
 	}
 }
+
+func TestACallThatPanicsIsAnError(t *testing.T) {
+	unary, stream := peerInterceptors(func(*x509.Certificate) error { return nil })
+	ctx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: credentials.TLSInfo{State: *verifiedState(&x509.Certificate{})}})
+	_, err := unary(ctx, nil, &grpc.UnaryServerInfo{}, func(context.Context, any) (any, error) { panic("secret") })
+	assert.Equal(t, codes.Internal, status.Code(err))
+	assert.NotContains(t, err.Error(), "secret")
+	err = stream(nil, onlyContext{ctx: ctx}, &grpc.StreamServerInfo{}, func(any, grpc.ServerStream) error { panic("secret") })
+	assert.Equal(t, codes.Internal, status.Code(err))
+}
+
+type onlyContext struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (o onlyContext) Context() context.Context { return o.ctx }

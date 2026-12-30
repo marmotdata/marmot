@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -153,7 +154,9 @@ type recordedRequest struct {
 // /query/sql path, a broker). Tests register the tables it should know
 // about and then run a real discovery against it.
 type fakeController struct {
-	mu sync.Mutex
+	// refused names tables that are listed but whose config the login may not read.
+	refused []string
+	mu      sync.Mutex
 
 	health   string
 	tables   []string
@@ -281,6 +284,8 @@ func (f *fakeController) start(t *testing.T) *httptest.Server {
 			writeJSONOr404(w, f.schemas, strings.TrimSuffix(strings.TrimPrefix(path, "tables/"), "/schema"))
 		case strings.HasPrefix(path, "tables/") && strings.HasSuffix(path, "/size"):
 			writeJSONOr404(w, f.sizes, strings.TrimSuffix(strings.TrimPrefix(path, "tables/"), "/size"))
+		case slices.Contains(f.refused, strings.TrimPrefix(path, "tables/")):
+			http.Error(w, `{"code":403,"error":"Permission is denied"}`, http.StatusForbidden)
 		case strings.HasPrefix(path, "tables/"):
 			writeJSONOr404(w, f.configs, strings.TrimPrefix(path, "tables/"))
 		case strings.HasPrefix(path, "schemas/"):

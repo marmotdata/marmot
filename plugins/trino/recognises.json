@@ -1,0 +1,8 @@
+{
+  "plugin": "trino",
+  "images": ["trino"],
+  "port": 8080,
+  "schemes": ["trino"],
+  "charts": ["trino"],
+  "settings": { "host": "host", "port": "port" }
+}

@@ -44,14 +44,14 @@ const idChars = `[A-Za-z0-9_-]{1,64}`
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "gitbook",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "GitBook",
 		Description:   "Discover organizations, collections, spaces, pages and sites from GitBook, with page text as documentation and links from Git-synced spaces to their repositories",
 		Icon:          "gitbook",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each page's document is read on its own, so a large space takes a while.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
@@ -70,16 +70,18 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot signs in to GitBook through its OAuth authorization at https://oauth.gitbook.com and sets Token to an access token before every run.
-	Token string `json:"token,omitempty" label:"Personal access token" description:"A GitBook personal access token, created under Settings, Developer settings. The plugin sees what the token's owner can see." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Personal access token" description:"A GitBook personal access token, created under Settings, Developer settings. It reads what its owner can see. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to GitBook" stores. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"GitBook connection" description:"Set by Marmot when the pipeline is connected to GitBook." hidden:"true" sensitive:"true"`
 
 	Organizations []string `json:"organizations,omitempty" label:"Organizations" description:"IDs of the GitBook organizations to catalog. Empty catalogs every organization the token belongs to."`
-	Spaces        []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Empty catalogs every space in the organizations."`
+	Spaces        []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Empty catalogs every space in the organizations that all their members may open."`
 
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Page text as documentation" description:"Attach each page's text, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks   bool `json:"include_links" group:"What to include" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page it links to." default:"true"`
 	IncludeSites   bool `json:"include_sites" group:"What to include" label:"Sites" description:"Catalog the organizations' published sites and link each to the spaces it publishes. Needs the site:read scope." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog the collections, spaces and sites that not every member may open, and open the texts of those GitBook does not tell about. Everyone who can view assets in Marmot then sees them." default:"false"`
 	IncludeMembers bool `json:"include_members" group:"What to include" label:"Member names" description:"List the display names of each organization's members on the organization. Email addresses and roles are never read." default:"false"`
 
 	RepositoryHosts map[string]string `json:"repository_hosts,omitempty" group:"Advanced" label:"Self-hosted repository hosts" description:"Hosts of self-hosted GitHub Enterprise or GitLab instances, as host to github or gitlab, so Git-synced spaces on them link to repositories. github.com and gitlab.com are known."`
@@ -87,14 +89,14 @@ type Config struct {
 
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=200000"`
 
-	// Tools bounds what tools may read and change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them." hidden:"true"`
+	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // ToolsConfig bounds what the plugin's tools may touch, on top of what the token may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Spaces        []string `json:"spaces,omitempty" description:"IDs of the spaces whose pages tools may search and read. Empty allows none"`
-	ProposeSpaces []string `json:"propose_spaces,omitempty" description:"IDs of the spaces in which tools may open, close and reopen change requests. Empty allows none"`
+	Spaces        []string `json:"spaces,omitempty" label:"Spaces to read" description:"IDs of the spaces whose pages tools may search and read. Empty allows none"`
+	ProposeSpaces []string `json:"propose_spaces,omitempty" label:"Spaces for change requests" description:"IDs of the spaces in which tools may open, close and reopen change requests. Empty allows none"`
 }
 
 // Example configuration for the plugin
@@ -236,6 +238,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := r.build()
+	sayWhoMaySee(result, config.IncludeLimited, func(mrn string) string {
+		if r.openPages[mrn] {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("GitBook discovery completed")
 	return result, nil
 }

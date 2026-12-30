@@ -1,6 +1,7 @@
 package lineage
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,10 +10,14 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
 )
+
+const tooManyRelations = "These two assets already have too many links of unusual types. Use a type such as FEEDS or DEPENDS_ON, or delete one of them first"
 
 // @Summary Get direct lineage by ID
 // @Description Get a specific direct lineage connection by its ID
@@ -56,6 +61,9 @@ func (h *Handler) getDirectLineage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isVisitor(r) {
+		edge.DeclaredBy = ""
+	}
 	h.lookups.Record(r.Context(), lookups.CategoryLineage)
 
 	common.RespondJSON(w, http.StatusOK, edge)
@@ -71,6 +79,7 @@ func (h *Handler) getDirectLineage(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success 200 {object} lineage.LineageEdge
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postLineageDirect
 // @Router /api/v1/lineage/direct [post]
@@ -94,12 +103,20 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 	if edge.Type != "" {
 		lineageType = edge.Type
 	}
-	edgeID, err := h.lineageService.CreateDeclaredLineage(r.Context(), edge.Source, edge.Target, lineageType, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
+	edgeID, err := h.lineageService.CreateDeclaredLineage(sending(r), edge.Source, edge.Target, lineageType, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
 	if err != nil {
 		log.Error().Err(err).
 			Str("source", edge.Source).
 			Str("target", edge.Target).
 			Msg("Failed to create direct lineage")
+		if errors.Is(err, asset.ErrAssetNotFound) {
+			common.RespondError(w, http.StatusNotFound, "Source or target asset not found")
+			return
+		}
+		if errors.Is(err, lineage.ErrManyRelations) {
+			common.RespondError(w, http.StatusBadRequest, tooManyRelations)
+			return
+		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create lineage")
 		return
 	}
@@ -118,6 +135,7 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Success 200 "OK"
 // @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID deleteLineageDirectID
 // @Router /api/v1/lineage/direct/{id} [delete]
@@ -138,7 +156,15 @@ func (h *Handler) deleteDirectLineage(w http.ResponseWriter, r *http.Request) {
 		Str("remote_addr", r.RemoteAddr).
 		Msg("Deleting direct lineage connection")
 
-	if err := h.lineageService.DeleteDirectLineage(r.Context(), edgeID); err != nil {
+	edge, err := h.lineageService.GetDirectLineage(r.Context(), edgeID)
+	if err == nil && edge == nil {
+		common.RespondError(w, http.StatusNotFound, "Lineage edge not found")
+		return
+	}
+	if err == nil {
+		err = h.lineageService.DeleteDirectLineage(r.Context(), edgeID)
+	}
+	if err != nil {
 		log.Error().Err(err).
 			Str("edge_id", edgeID).
 			Msg("Failed to delete direct lineage")
@@ -150,7 +176,7 @@ func (h *Handler) deleteDirectLineage(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Get asset lineage
-// @Description Get upstream and downstream lineage for a specific asset
+// @Description Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.
 // @Tags lineage
 // @Accept json
 // @Produce json
@@ -193,7 +219,8 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 
 	excludeTypes := parseEdgeTypes(r.URL.Query().Get("exclude_types"))
 
-	lineageResp, err := h.lineageService.GetAssetLineage(r.Context(), assetID, limit, direction)
+	viewer, _ := common.PrincipalFromContext(r.Context())
+	lineageResp, err := assetlinks.NewLineage(h.lineageService, h.links).Around(r.Context(), viewer, assetID, limit, direction)
 	if err != nil {
 		log.Error().Err(err).
 			Str("asset_id", assetID).
@@ -216,6 +243,18 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 
 	h.lookups.Record(r.Context(), lookups.CategoryLineage)
 
+	list := make([]*asset.Asset, len(lineageResp.Nodes))
+	for i, n := range lineageResp.Nodes {
+		list[i] = n.Asset
+	}
+	for i, a := range common.ForReader(r.Context(), h.measured, list...) {
+		lineageResp.Nodes[i].Asset = a
+	}
+	if isVisitor(r) {
+		for i := range lineageResp.Edges {
+			lineageResp.Edges[i].DeclaredBy = ""
+		}
+	}
 	common.RespondJSON(w, http.StatusOK, lineageResp)
 }
 
@@ -258,7 +297,7 @@ func withoutEdgeTypes(resp *lineage.LineageResponse, exclude map[string]bool, ro
 		}
 	}
 
-	return &lineage.LineageResponse{Nodes: nodes, Edges: edges}
+	return &lineage.LineageResponse{Nodes: nodes, Edges: edges, MoreLinks: resp.MoreLinks}
 }
 
 // declarerOf names the caller as the declarer of edges they add, so an edge added by hand or by a script reads as theirs.
@@ -267,4 +306,17 @@ func declarerOf(r *http.Request) string {
 		return principal.DisplayName()
 	}
 	return ""
+}
+
+// sending is the request's context with the caller as the sender of what it declares.
+func sending(r *http.Request) context.Context {
+	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+		return lineage.WithSender(r.Context(), runs.OwnerOf(principal))
+	}
+	return r.Context()
+}
+
+func isVisitor(r *http.Request) bool {
+	p, _ := common.PrincipalFromContext(r.Context())
+	return common.IsVisitor(p)
 }

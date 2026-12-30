@@ -34,6 +34,11 @@ func WithSigningKeyEncryptor(enc *crypto.Encryptor) ServiceOption {
 	return func(s *service) { s.encryptor = enc }
 }
 
+// SigningKeyIsEncrypted reports whether a stored JWT signing key was encrypted with a server encryption key.
+func SigningKeyIsEncrypted(stored string) bool {
+	return strings.HasPrefix(stored, sealedSigningKeyPrefix)
+}
+
 // openSigningKey returns the signing key a stored value holds, whether it was stored encrypted or in the clear.
 func openSigningKey(stored string, enc *crypto.Encryptor) ([]byte, error) {
 	sealed, ok := strings.CutPrefix(stored, sealedSigningKeyPrefix)
@@ -116,7 +121,7 @@ func PrepareSigningKey(ctx context.Context, repo Repository, enc *crypto.Encrypt
 		log.Warn().Msg("The JWT signing key is stored unencrypted because server.encryption_key is not set, so anyone who can read the database can sign tokens for any user")
 		return nil
 	}
-	if strings.HasPrefix(stored, sealedSigningKeyPrefix) {
+	if SigningKeyIsEncrypted(stored) {
 		return nil
 	}
 

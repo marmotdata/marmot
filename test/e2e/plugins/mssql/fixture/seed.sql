@@ -17,16 +17,24 @@ EXEC sp_addextendedproperty 'MS_Description', 'People who place orders', 'SCHEMA
 EXEC sp_addextendedproperty 'MS_Description', 'Login email', 'SCHEMA', 'dbo', 'TABLE', 'customers', 'COLUMN', 'email';
 CREATE TABLE sales.orders (
     id INT PRIMARY KEY,
-    customer_id INT NOT NULL REFERENCES dbo.customers (id),
+    customer_id INT NOT NULL CONSTRAINT fk_orders_customer REFERENCES dbo.customers (id),
     status VARCHAR(20) NOT NULL DEFAULT 'new',
     placed_at DATETIME2(3) NOT NULL DEFAULT SYSUTCDATETIME(),
     total DECIMAL(10,2) NULL
 );
 CREATE TABLE sales.order_items (
-    order_id INT NOT NULL REFERENCES sales.orders (id),
+    order_id INT NOT NULL CONSTRAINT fk_items_order REFERENCES sales.orders (id),
     sku CHAR(8) NOT NULL,
     quantity INT NOT NULL DEFAULT 1,
     PRIMARY KEY (order_id, sku)
+);
+-- A key to its own table over two columns: in the metadata, and no edge.
+CREATE TABLE sales.shifts (
+    slot INT NOT NULL,
+    site INT NOT NULL,
+    previous_slot INT NULL,
+    PRIMARY KEY (site, slot),
+    CONSTRAINT fk_shifts_previous FOREIGN KEY (site, previous_slot) REFERENCES sales.shifts (site, slot)
 );
 GO
 CREATE VIEW sales.order_summary AS

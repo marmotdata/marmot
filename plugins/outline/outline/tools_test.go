@@ -123,7 +123,7 @@ func TestSearch(t *testing.T) {
 	assert.Equal(t, "the <b>orders</b> pipeline", matches[0].(map[string]any)["context"])
 	body := f.callsTo("documents.search")[0].Body
 	assert.Equal(t, testCollection, body["collectionId"])
-	assert.EqualValues(t, 1, body["limit"])
+	assert.EqualValues(t, 100, body["limit"])
 }
 
 func TestCreateDocument(t *testing.T) {
@@ -244,7 +244,7 @@ func TestWritePlanAgainstDraftRefused(t *testing.T) {
 	f := newFake(t)
 	f.on("documents.info", doc(docDraft, "wHd1h8JZ7g", "My draft", "x", testCollection, "", false))
 	_, err := f.source().PlanTool(context.Background(), f.toolConfig(), toolReq(toolAddComment, map[string]any{"document_id": docDraft, "text": "hi"}))
-	assert.Equal(t, codes.FailedPrecondition, code(err))
+	assert.Equal(t, codes.NotFound, code(err))
 }
 
 func TestRevisionBody(t *testing.T) {

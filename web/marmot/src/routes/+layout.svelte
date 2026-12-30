@@ -1,28 +1,38 @@
 <script lang="ts">
 	import '#lib/icon-bundle.ts';
 	import '#lib/mm/index.ts';
-	import { onMount, type Snippet } from 'svelte';
+	import '#lib/plugins/marks.ts';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import '../app.css';
 	import { page } from '$app/state';
 	import { auth, isAnonymousMode } from '#lib/stores/auth.ts';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/env';
 	import { m } from '#lib/paraglide/messages.js';
 	import { settingsAttention, refreshSettingsAttention } from '#lib/settings/attention.ts';
-	import { myAccess, loadMyAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, loadMyAccess, holdsAtRoot, pageOpens } from '#lib/iam/myAccess.ts';
+	import { settle } from '#lib/iam/held.ts';
+	import { refreshWaitingChanges, waitingChanges } from '#lib/changes/waiting.ts';
 	import { settingsGroups } from '#lib/settings/sections.ts';
 	import { locale } from '#lib/i18n/index.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { theme } from '#lib/stores/theme.ts';
 	import { notifications, unreadCount } from '#lib/stores/notifications.ts';
 	import { encryptionConfigured, allowUnencrypted } from '#lib/stores/encryption.ts';
+	import { signInHosts } from '#lib/stores/signInHosts.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import { recordView, viewedItem } from '#lib/home/api.ts';
+	import { toasts } from '#lib/stores/toast.ts';
 	import { chrome, mmIcon, type Crumb } from '#lib/mm/index.ts';
+	import { beside } from '#lib/mm/room.svelte.ts';
 	import Banner from '#lib/components/Banner.svelte';
 	import PluginAdvisoryBanner from '#lib/components/PluginAdvisoryBanner.svelte';
 	import { advisoryBanner } from '#lib/plugins/advisoryBanner.svelte.ts';
+	import AssistantPanel from '#components/assistant/AssistantPanel.svelte';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { pageContext } from '#lib/assistant/pageContext.ts';
+	import { keepLink, takeLink, withoutLink } from '#lib/assistant/link.ts';
 	import ToastContainer from '#components/ui/ToastContainer.svelte';
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import { addedSearchKind } from '#components/query/catalogSearch.ts';
@@ -47,24 +57,68 @@
 	let checkingAnonymousMode = $state(true);
 	let manualNavigation = false;
 	let palette = $state<MmCommandPalette>();
-	let shell = $state<HTMLElement & { mainElement: HTMLElement | null }>();
+	let shell = $state<
+		HTMLElement & { mainElement: HTMLElement | null; updateComplete: Promise<boolean> }
+	>();
 
 	// SvelteKit resets the window scroll, but under mm-app-shell its shadow <main> is what scrolls.
 	afterNavigate(({ type, from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) assistant.pageOpened();
 		if (type === 'link' && !to?.url.hash && from?.url.pathname !== to?.url.pathname) {
 			shell?.mainElement?.scrollTo({ top: 0 });
 		}
 	});
 
+	// Pages lay themselves out by the room the panel leaves them, see Room
+	$effect(() => {
+		const host = shell;
+		if (!host || !askable || !assistant.open) return;
+		const observer = new ResizeObserver(([entry]) => {
+			const main = entry.target as HTMLElement;
+			const blade = main.parentNode?.querySelector<HTMLElement>('[part~="blade"]');
+			beside.page = entry.contentRect.width;
+			beside.withBlade = main.clientWidth + (blade?.offsetWidth ?? 0);
+		});
+		let gone = false;
+		// On the first load the shell has yet to draw the element to measure
+		host.updateComplete.then(() => {
+			if (!gone && host.mainElement) observer.observe(host.mainElement);
+		});
+		return () => {
+			gone = true;
+			observer.disconnect();
+			beside.page = beside.withBlade = 0;
+		};
+	});
+
+	// Just before the next page is drawn, so it opens right and a leave that was called off has closed nothing
+	onNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) pageOpens();
+	});
+
 	const path = $derived(page.url.pathname);
-	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own
+	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own, and a page someone outside was sent the link of
 	const bare = $derived(
-		path.startsWith('/login') || path.startsWith('/invite/') || path === '/confirm'
+		path.startsWith('/login') ||
+			path.startsWith('/invite/') ||
+			path === '/confirm' ||
+			path === '/setup' ||
+			path === '/p'
 	);
 
 	onMount(() => {
 		init();
-		return () => notifications.stopPolling();
+		// What someone may do can change while the tab is open, usually by an administrator they asked in another one
+		const onVisible = () => {
+			if (document.visibilityState === 'visible') userProfile.refresh();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		document.addEventListener('input', settle, { once: true, capture: true });
+		return () => {
+			document.removeEventListener('visibilitychange', onVisible);
+			document.removeEventListener('input', settle, { capture: true });
+			notifications.stopPolling();
+		};
 	});
 
 	async function init() {
@@ -84,6 +138,12 @@
 				bannerConfig = data.banner;
 				encryptionConfigured.set(data.encryption_configured ?? true);
 				allowUnencrypted.set(data.allow_unencrypted ?? false);
+				signInHosts.set(data.sign_in_hosts ?? []);
+				// Nobody can sign in yet, and a token kept from an earlier Marmot at this address is no use here
+				const setUpFirst = data.setup_required || (data.setup_page === 'open' && !$auth);
+				// Sign-in at an identity provider that failed comes back to /login?error, which the setup page says too
+				const failed = path === '/login' && page.url.searchParams.has('error');
+				if (setUpFirst && path !== '/setup') goto(resolve(failed ? '/setup?error' : '/setup'));
 			}
 		} catch (error) {
 			console.error('Failed to fetch UI config:', error);
@@ -116,6 +176,11 @@
 		if (showSettings && $myAccess.checked && path) refreshSettingsAttention($myAccess);
 	});
 
+	// Asked again on navigation, at most once a minute, so what waits for the viewer shows without opening the page
+	$effect(() => {
+		if ($auth && path) refreshWaitingChanges();
+	});
+
 	// Opening an asset, term, product or saved query puts it on the viewer's Jump back in list on Home
 	$effect(() => {
 		if (browser && $auth) recordView(viewedItem(page.route.id, page.params, page.url.searchParams));
@@ -146,8 +211,11 @@
 		| 'knowledge'
 		| 'products'
 		| 'query'
+		| 'pages'
 		| 'insights'
 		| 'plugins'
+		| 'agents'
+		| 'changes'
 		| 'audit'
 		| 'rules'
 		| 'settings'
@@ -183,6 +251,8 @@
 				return 'products';
 			case 'query':
 				return 'query';
+			case 'pages':
+				return 'pages';
 			case 'insights':
 			case 'metrics':
 				return 'insights';
@@ -190,6 +260,11 @@
 			case 'pipelines':
 			case 'plugins':
 				return 'plugins';
+			case 'agents':
+			case 'tasks':
+				return 'agents';
+			case 'actions':
+				return 'changes';
 			case 'query-audit':
 				return 'audit';
 			case 'asset-rules':
@@ -218,8 +293,11 @@
 		knowledge: m.nav_knowledge,
 		products: m.nav_data_products,
 		query: m.nav_query,
+		pages: m.nav_pages,
 		insights: m.nav_insights,
 		plugins: m.nav_runs,
+		agents: m.nav_agents,
+		changes: m.nav_changes,
 		audit: m.nav_query_audit,
 		rules: m.nav_asset_rules,
 		settings: m.nav_settings,
@@ -293,6 +371,7 @@
 				keywords: ['sql', 'editor']
 			});
 		list.push(
+			{ id: 'pages', label: m.nav_pages(), icon: 'dashboard', href: '/pages' },
 			{ id: 'insights', label: m.nav_insights(), icon: 'insights', href: '/insights' },
 			{
 				id: 'plugins',
@@ -300,6 +379,20 @@
 				icon: 'extension',
 				href: '/runs',
 				keywords: ['pipelines', 'ingestion', 'runs']
+			},
+			{
+				id: 'agents',
+				label: m.nav_agents(),
+				icon: 'smart-toy',
+				href: '/agents',
+				keywords: ['automation', 'schedule', 'alerts', 'results']
+			},
+			{
+				id: 'changes',
+				label: m.nav_changes(),
+				icon: 'approval',
+				href: '/actions',
+				keywords: ['approve', 'approvals', 'actions', 'tools', 'waiting']
 			}
 		);
 		if (showQueryLog)
@@ -369,10 +462,18 @@
 		data_product: 'data-product'
 	};
 
+	/** Whether the results in the palette are of a search that was cut short, which a line above them says. */
+	let cutShort = $state(false);
+
 	const search: PaletteSearch = async (query, signal) => {
-		const response = await fetchApi(`/search?q=${encodeURIComponent(query)}&limit=8`, { signal });
-		if (!response.ok) return [];
-		const data: { results?: SearchResult[] } = await response.json();
+		const response = await fetchApi(`/search?q=${encodeURIComponent(query)}&limit=8&part=results`, {
+			signal
+		});
+		// The palette says that the search failed, as nothing found would read as nothing there
+		if (!response.ok) throw new Error(`search: ${response.status}`);
+		const data: { results?: SearchResult[]; incomplete?: boolean } = await response.json();
+		if (data.incomplete && !data.results?.length) throw new Error('search: out of time');
+		cutShort = !!data.incomplete;
 		return (data.results ?? []).map((r): PaletteResult => {
 			const meta = r.metadata ?? {};
 			const providers = meta.providers;
@@ -437,6 +538,56 @@
 		}).catch((error) => console.error('Failed to update theme preference:', error));
 	}
 
+	// Marmot is there for everyone signed in: whoever can't use it yet is told why in its panel
+	$effect(() => {
+		if (browser && $auth && !bare) assistant.check();
+	});
+
+	// A link to a conversation, such as one from chat, opens it in Marmot's panel once its person is signed in
+	$effect(() => {
+		if (!browser) return;
+		const linked = page.url.searchParams.has('ask');
+		if (linked) keepLink(page.url.searchParams.get('ask'));
+		if (!$auth || bare) return;
+		const id = takeLink();
+		if (linked) goto(resolve(withoutLink(page.url) as '/'), { replace: true, reset: false });
+		if (id) untrack(() => openLinked(id));
+	});
+
+	async function openLinked(id: string) {
+		const opened = await assistant.openLinked(id);
+		// The session had ended, so the link waits for the next sign-in
+		if (!$auth) keepLink(id);
+		else if (!opened) toasts.error(m.assistant_error_link_missing());
+	}
+
+	let dockWidth = $state(0);
+	const askable = $derived(!!$auth && !bare && assistant.offered);
+
+	// Ctrl+J (⌘J on Apple) opens and closes Marmot from anywhere; the shell takes mod+B and the palette mod+K
+	function onKeydown(e: KeyboardEvent) {
+		if (!askable || e.defaultPrevented || e.altKey || e.shiftKey) return;
+		if (e.key.toLowerCase() !== 'j' || !(e.metaKey || e.ctrlKey)) return;
+		e.preventDefault();
+		assistant.toggle();
+	}
+
+	// A question typed in the palette starts a new conversation about the page the person is on, unless Marmot is still answering or can't be asked yet, when it waits in the box
+	function onPaletteAsk(e: CustomEvent<{ query: string }>) {
+		const text = e.detail?.query?.trim();
+		if (!text) return;
+		if (assistant.running || !assistant.ready) {
+			assistant.draft = text;
+			assistant.show();
+			return;
+		}
+		assistant.reset();
+		assistant.ask(
+			text,
+			pageContext(page.route.id, page.params, page.url, crumbs.at(-1)?.label ?? '')
+		);
+	}
+
 	const themeChoice = $derived($theme === 'auto' ? 'system' : $theme);
 	const profileName = $derived($userProfile?.name || $userProfile?.username || '');
 </script>
@@ -445,12 +596,19 @@
 	<title>{title}</title>
 </svelte:head>
 
+<svelte:window onkeydown={onKeydown} />
+
 <!-- Keyed on the locale so a language change re-renders the shell in place instead of reloading the document -->
 {#key $locale}
 	{#if bare}
 		{@render children()}
 	{:else}
-		<mm-app-shell {bleed} bind:this={shell}>
+		<mm-app-shell
+			{bleed}
+			class:beside-assistant={askable && assistant.open}
+			bind:this={shell}
+			assistant-label={m.assistant_name()}
+		>
 			{#if activeAdvisory}
 				<div slot="banner">
 					<PluginAdvisoryBanner
@@ -512,13 +670,30 @@
 							{m.nav_query()}
 						</mm-nav-item>
 					{/if}
+					<mm-nav-item href={resolve('/pages')} icon="dashboard" current={current === 'pages'}>
+						{m.nav_pages()}
+					</mm-nav-item>
 					<mm-nav-item href={resolve('/insights')} icon="insights" current={current === 'insights'}>
 						{m.nav_insights()}
+					</mm-nav-item>
+					<mm-nav-item href={resolve('/agents')} icon="smart-toy" current={current === 'agents'}>
+						{m.nav_agents()}
 					</mm-nav-item>
 				</mm-nav-group>
 				<mm-nav-group label={m.nav_group_operate()}>
 					<mm-nav-item href={resolve('/runs')} icon="extension" current={current === 'plugins'}>
 						{m.nav_runs()}
+					</mm-nav-item>
+					<mm-nav-item
+						href={resolve('/actions')}
+						icon="approval"
+						current={current === 'changes'}
+						attention={$waitingChanges > 0 ? $waitingChanges : undefined}
+						attention-label={$waitingChanges > 0
+							? m.nav_changes_waiting({ count: $waitingChanges })
+							: ''}
+					>
+						{m.nav_changes()}
 					</mm-nav-item>
 					{#if showQueryLog}
 						<mm-nav-item href={resolve('/query-audit')} icon="policy" current={current === 'audit'}>
@@ -549,9 +724,16 @@
 				notifications={!!$auth}
 				unread={$auth ? $unreadCount : 0}
 				help-href="https://marmotdata.io/docs"
+				assistant-label={askable ? m.assistant_open() : ''}
+				assistant-open={askable && assistant.open ? true : undefined}
+				assistant-shortcut="mod+j"
 				onmm-open-search={() => palette?.show()}
 				onmm-open-notifications={() => goto(resolve('/notifications'))}
+				onmm-toggle-assistant={() => assistant.toggle()}
 			>
+				{#if askable}
+					<mm-logo slot="assistant-icon" variant="mascot" size={20} label=""></mm-logo>
+				{/if}
 				<!-- A single crumb only repeats the page title under it, so the top bar shows a trail once there is somewhere to go back to; a page without such a title asks for its lone crumb. -->
 				{#if crumbs.length > 1 || (crumbs.length === 1 && $chrome.path === path && $chrome.showLoneCrumb)}
 					<mm-breadcrumbs slot="start">
@@ -584,19 +766,58 @@
 				search-href="/discover?q={'{query}'}"
 				{commands}
 				{search}
+				class={{ 'cut-short': cutShort }}
+				style:--cut-short={JSON.stringify(m.discover_cut_short_line())}
+				onmm-query={() => (cutShort = false)}
+				ask-label={askable ? m.assistant_open() : ''}
 				onmm-select={onPaletteSelect}
 				onmm-search-all={onSearchAll}
-			></mm-command-palette>
+				onmm-ask={onPaletteAsk}
+			>
+				{#if askable}
+					<mm-logo slot="ask-icon" variant="mascot" size={16} label=""></mm-logo>
+				{/if}
+			</mm-command-palette>
+			<!-- Marmot docks in the shell's assistant column, so the page reflows beside it and it stays open from page to page -->
+			{#if askable && assistant.open}
+				<div slot="assistant" class="assistant-dock" bind:clientWidth={dockWidth}>
+					<AssistantPanel pageTitle={crumbs.at(-1)?.label ?? ''} />
+				</div>
+			{/if}
 			{@render children()}
 		</mm-app-shell>
 	{/if}
 {/key}
 
-<ToastContainer />
+<ToastContainer dockWidth={askable && assistant.open ? dockWidth : 0} />
 
 <style>
+	/* Beside the open panel a page's @container rules go by its own room. With the panel shut the nearest container is the shell, which is as wide as the window */
+	.beside-assistant::part(main) {
+		container: page / inline-size;
+	}
+	/* Not a row of the list, as Enter would then open it instead of the best match */
+	mm-command-palette.cut-short::part(listbox)::before {
+		content: var(--cut-short);
+		display: block;
+		padding: var(--space-1) var(--space-4);
+		color: var(--mm-text-2);
+		font: var(--text-dense);
+	}
+	.assistant-dock {
+		block-size: 100%;
+	}
 	/* The rail crops a logo slotted straight into it to its "M"; ours sits inside the home link, so it is cropped here */
 	:global(mm-sidebar-nav[collapsed]) .logo mm-logo {
 		--mm-logo-monogram: 1;
+	}
+	/* A phone has room for the way back but not for the page's own name as well, which is the heading right under it */
+	@media (max-width: 560px) {
+		mm-breadcrumb:last-child:not(:first-child) {
+			display: none;
+		}
+		mm-breadcrumb:nth-last-child(2)::part(separator) {
+			display: none;
+		}
 	}
 </style>

@@ -70,6 +70,8 @@ func fixture(t *testing.T) []byte {
 			fixtureErr = err
 			return
 		}
+		// The tests install it from its bytes, so the built file is not needed again.
+		defer func() { _ = os.RemoveAll(dir) }()
 		path := filepath.Join(dir, "fixture")
 		cmd := exec.Command("go", "build", "-o", path, ".")
 		cmd.Dir = "testdata/fixture"

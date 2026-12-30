@@ -29,9 +29,16 @@ class FieldAnnotationInput(BaseModel):
     certified: StrictBool | None = None
     description: StrictStr | None = None
     glossary_term_ids: list[StrictStr] | None = None
-    path: StrictStr | None = None
+    path: StrictStr | None = Field(
+        default=None,
+        description="Path is the field's name after those of the fields it is in, such as customer.email, or $ for the whole schema.",
+    )
     pii: StrictBool | None = None
-    var_schema: StrictStr | None = Field(default=None, alias="schema")
+    var_schema: StrictStr | None = Field(
+        default=None,
+        description="Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.",
+        alias="schema",
+    )
     __properties: ClassVar[list[str]] = [
         "certified",
         "description",

@@ -55,6 +55,18 @@ type DBTSeedFields struct {
 	Environment        string `json:"environment" metadata:"environment" description:"Deployment environment"`
 }
 
+// DBTTableFields are what a project's tests, metrics, exposures and owners add to the warehouse table they are about.
+type DBTTableFields struct {
+	UniqueKeys      []uniqueKey      `json:"unique_keys" metadata:"unique_keys" description:"Columns that dbt tests to have one row for each value, with the day the tests last passed"`
+	ForeignKeys     []foreignKey     `json:"foreign_keys" metadata:"foreign_keys" description:"What columns point to by the project's relationships tests, with the day each last passed"`
+	ForeignKeyCount int              `json:"foreign_key_count" metadata:"foreign_key_count" description:"How many relationships there are, when more than are listed"`
+	AcceptedValues  []acceptedValues `json:"accepted_values" metadata:"accepted_values" description:"Values a column may hold by its accepted_values test, with the day it last passed. Empty values pass the test"`
+	Metrics         string           `json:"dbt_metrics" metadata:"dbt_metrics" description:"Metrics worked out from the table, one a line, with how and what they mean"`
+	UsedBy          string           `json:"used_by" metadata:"used_by" description:"Dashboards and applications declared as exposures of the table, one a line, with their owner"`
+	Owners          []string         `json:"owners" metadata:"owners" description:"Who owns the table, from its meta or its group"`
+	OwnersFrom      string           `json:"owners_from" metadata:"owners_from" description:"Where in dbt the owners are written"`
+}
+
 // DBTColumnFields represents DBT column-specific metadata fields
 type DBTColumnFields struct {
 	ColumnName        string   `json:"column_name" metadata:"column_name" description:"Column name"`

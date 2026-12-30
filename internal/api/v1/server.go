@@ -1,11 +1,14 @@
 package v1
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,29 +17,42 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/assets"
 	"github.com/marmotdata/marmot/internal/api/v1/health"
 	workloadidentityAPI "github.com/marmotdata/marmot/internal/api/v1/workloadidentity"
+	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/marmotdata/marmot/internal/integrations/chat"
+	"github.com/marmotdata/marmot/internal/integrations/chatops/converse"
 	"github.com/marmotdata/marmot/internal/integrations/githubapp"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/integrations/oauthconnect"
 	"github.com/marmotdata/marmot/internal/integrations/signin"
 
 	"github.com/marmotdata/marmot/internal/api/auth"
+	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	agentsAPI "github.com/marmotdata/marmot/internal/api/v1/agents"
+	answersAPI "github.com/marmotdata/marmot/internal/api/v1/answers"
 	assetrulesAPI "github.com/marmotdata/marmot/internal/api/v1/assetrules"
+	assistantAPI "github.com/marmotdata/marmot/internal/api/v1/assistant"
+	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/api/v1/dataproducts"
 	queryAPI "github.com/marmotdata/marmot/internal/api/v1/dataquery"
 	docsAPI "github.com/marmotdata/marmot/internal/api/v1/docpages"
 	githubconnectAPI "github.com/marmotdata/marmot/internal/api/v1/githubconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/glossary"
+	homeAPI "github.com/marmotdata/marmot/internal/api/v1/home"
 	hostidentityAPI "github.com/marmotdata/marmot/internal/api/v1/hostidentity"
 	knowledgeAPI "github.com/marmotdata/marmot/internal/api/v1/knowledge"
+	landAPI "github.com/marmotdata/marmot/internal/api/v1/land"
 	"github.com/marmotdata/marmot/internal/api/v1/lineage"
 	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
 	metricsAPI "github.com/marmotdata/marmot/internal/api/v1/metrics"
+	modelsAPI "github.com/marmotdata/marmot/internal/api/v1/models"
 	notificationsAPI "github.com/marmotdata/marmot/internal/api/v1/notifications"
 	oauthconnectAPI "github.com/marmotdata/marmot/internal/api/v1/oauthconnect"
+	pagesAPI "github.com/marmotdata/marmot/internal/api/v1/pages"
+	pipelinetoolsAPI "github.com/marmotdata/marmot/internal/api/v1/pipelinetools"
 	"github.com/marmotdata/marmot/internal/api/v1/plugins"
 	serveAPI "github.com/marmotdata/marmot/internal/api/v1/pluginserve"
 	recentAPI "github.com/marmotdata/marmot/internal/api/v1/recent"
@@ -46,37 +62,59 @@ import (
 	searchAPI "github.com/marmotdata/marmot/internal/api/v1/search"
 	serviceaccountsAPI "github.com/marmotdata/marmot/internal/api/v1/serviceaccounts"
 	subscriptionsAPI "github.com/marmotdata/marmot/internal/api/v1/subscriptions"
+	suggestionsAPI "github.com/marmotdata/marmot/internal/api/v1/suggestions"
+	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/api/v1/teams"
 	"github.com/marmotdata/marmot/internal/api/v1/ui"
 	"github.com/marmotdata/marmot/internal/api/v1/users"
 	webhooksAPI "github.com/marmotdata/marmot/internal/api/v1/webhooks"
 	"github.com/marmotdata/marmot/internal/core/accessexpiry"
+	actionsService "github.com/marmotdata/marmot/internal/core/actions"
 	agentService "github.com/marmotdata/marmot/internal/core/agent"
+	"github.com/marmotdata/marmot/internal/core/answers"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	assetruleService "github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/core/assistant"
 	authService "github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/datapage"
 	dataproductService "github.com/marmotdata/marmot/internal/core/dataproduct"
 	queryService "github.com/marmotdata/marmot/internal/core/dataquery"
 	docsService "github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/enrichment"
+	"github.com/marmotdata/marmot/internal/core/firstquestions"
 	glossaryService "github.com/marmotdata/marmot/internal/core/glossary"
+	coreHealth "github.com/marmotdata/marmot/internal/core/health"
+	homeService "github.com/marmotdata/marmot/internal/core/home"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
+	"github.com/marmotdata/marmot/internal/core/land"
+	"github.com/marmotdata/marmot/internal/core/learned"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/mfa"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	notificationService "github.com/marmotdata/marmot/internal/core/notification"
 	recentService "github.com/marmotdata/marmot/internal/core/recent"
 	roleService "github.com/marmotdata/marmot/internal/core/role"
 	runService "github.com/marmotdata/marmot/internal/core/runs"
 	searchService "github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/sight"
+	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/marmotdata/marmot/internal/core/subscription"
+	"github.com/marmotdata/marmot/internal/core/suggest"
+	"github.com/marmotdata/marmot/internal/core/sysinfo"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
+	"github.com/marmotdata/marmot/internal/core/tasks"
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
 	webhookService "github.com/marmotdata/marmot/internal/core/webhook"
+	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/metrics"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
@@ -110,6 +148,9 @@ import (
 
 type Server struct {
 	config         *config.Config
+	localRunner    *localrunner.Runner
+	pluginSockets  *plugin.SocketDir
+	actions        *actionsSetup
 	metricsService *metrics.Service
 	wsHub          *websocket.Hub
 	scheduler      *runService.Scheduler
@@ -120,6 +161,12 @@ type Server struct {
 
 	// Notices for API keys and grants about to expire
 	accessExpiry *accessexpiry.Runner
+
+	// Retires suggested facts nobody confirmed and flags those about something that changed
+	knowledgeUpkeep *knowledgeService.Upkeep
+	// tableChecks is nil where data queries are switched off.
+	tableChecks *tablefacts.Checker
+	places      *land.Refresher
 
 	// Asset rule membership evaluation
 	assetRuleMembershipService *assetruleService.MembershipService
@@ -134,6 +181,10 @@ type Server struct {
 	// Elasticsearch
 	esIndexer   *elasticsearch.Client
 	syncService *searchService.IndexSyncService
+	// searchRepair reindexes by itself when Elasticsearch missed changes or is filled by an earlier release
+	searchRepair *background.SingletonTask
+	// documentWords has searches read the documents stored by a release that did not
+	documentWords *background.SingletonTask
 
 	// Operator Run CRD syncer
 	operatorSyncer *operatorSync.Syncer
@@ -150,10 +201,36 @@ type Server struct {
 	// communityPlugins owns the community plugins this server runs
 	communityPlugins *communityApprovals.Manager
 
+	// modelConnections keeps the language models the assistant and agents use
+	modelConnections *modelconn.Service
+
+	// assistant answers people on the connected model; it calls the routes RegisterRoutes sets up
+	assistant *assistant.Service
+	// pages keeps the pages people make from its answers
+	pages *datapage.Service
+
+	// agents runs the agents people made, or is nil where they are switched off
+	agents *tasks.Service
+
+	// chat is the bots people ask Marmot through, which are listened to once StartChat is called
+	chat     *chatSetup
+	chatGate *chatGate
+
 	handlers []interface{ Routes() []common.Route }
 }
 
+// outside is what a server reaches outside itself, which tests put something of their own in place of.
+type outside struct {
+	platforms []chat.Platform
+	hub       func(runner *localrunner.Runner, runnerEnabled bool, serveHub *pluginserve.Hub) actionsService.Hub
+}
+
+// New puts a server together and starts what it does in the background. Nothing listens to chat or runs an agent until StartChat and StartAgents.
 func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Recorder) *Server {
+	return newServer(config, db, lookupsRecorder, outside{platforms: ChatPlatforms(), hub: toolHub})
+}
+
+func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Recorder, out outside) *Server {
 	guardPluginFiles(config)
 
 	metricsStore := metrics.NewPostgresStore(db)
@@ -161,7 +238,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	metricsService.Start(context.Background())
 	recorder := metricsService.GetRecorder()
 
-	assetRepo := asset.NewPostgresRepository(db, recorder)
+	assetRepo := asset.NewPostgresRepository(db, recorder, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects}))
 	userRepo := userService.NewPostgresRepository(db)
 	lineageRepo := lineageService.NewPostgresRepository(db)
 	assetDocsRepo := assetdocs.NewPostgresRepository(db)
@@ -175,6 +252,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	settingsStore := settingsService.NewPostgresStore(db)
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))
+	audience := authService.NewFlatAudience(db)
+	common.SetAudienceResolver(audience)
+	common.SetChatWrites(chatWrites())
 	roleStore := roleService.NewPostgresStore(db)
 	roleSvc := roleService.NewService(roleStore)
 	serviceAccountStore := serviceaccountService.NewPostgresRepository(db)
@@ -194,6 +274,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		}
 	}
 	if err := authService.PrepareSigningKey(context.Background(), authRepo, signingKeyEnc); err != nil {
+		if errors.Is(err, authService.ErrSigningKeyUnreadable) {
+			log.Fatal().Err(err).Msg("This database was used with an encryption key this server was not given. Put that key back in server.encryption_key or server.encryption_key_file. If it is lost, see https://marmotdata.io/docs/Configure#lost-encryption-key")
+		}
 		log.Fatal().Err(err).Msg("Failed to prepare the session signing key")
 	}
 	// Signed-out tokens are refused before they expire rather than only being forgotten by the browser
@@ -202,10 +285,11 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)),
 		authService.WithSigningKeyEncryptor(signingKeyEnc))
 	glossarySvc := glossaryService.NewService(glossaryRepo)
+	sourceTexts := sourcetext.New(assetDocsSvc, assetSvc)
 	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, assetDocsSvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)
 	teamSvc := teamService.NewService(teamRepo)
-	searchSvc := searchService.NewService(searchRepo)
+	searchService.RegisterGate(searchService.ResultTypeTask, "tasks", "view")
 	dataProductSvc := dataproductService.NewService(dataProductRepo)
 	docsRepo := docsService.NewPostgresRepository(db)
 	docsSvc := docsService.NewService(docsRepo)
@@ -273,10 +357,13 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	dataProductSvc.SetRuleObserver(membershipSvc)
 
 	// Register notification observers
-	runsSvc.SetCompletionObserver(&runCompletionNotifier{
+	runNotifier := &runCompletionNotifier{
 		notificationSvc: notificationSvc,
 		userSvc:         userSvc,
-	})
+		failedBefore:    runRepo.FailedBefore,
+		overtaken:       runRepo.Overtaken,
+	}
+	runsSvc.SetCompletionObserver(runNotifier)
 	assetSvc.SetNotificationObserver(&assetChangeNotifier{
 		notificationSvc: notificationSvc,
 		teamSvc:         teamSvc,
@@ -332,6 +419,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 			fmt.Fprintln(os.Stderr, "Then set it via:")
 			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ENCRYPTION_KEY=\"your-generated-key\"")
 			fmt.Fprintln(os.Stderr, "")
+			fmt.Fprintln(os.Stderr, "Or have Marmot make a key and keep it in a file:")
+			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ENCRYPTION_KEY_FILE=/path/to/encryption.key")
+			fmt.Fprintln(os.Stderr, "")
 			fmt.Fprintln(os.Stderr, "Or to run WITHOUT encryption (NOT RECOMMENDED):")
 			fmt.Fprintln(os.Stderr, "  export MARMOT_SERVER_ALLOW_UNENCRYPTED=true")
 			fmt.Fprintln(os.Stderr, "═══════════════════════════════════════════════════════════════")
@@ -363,48 +453,65 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 	pluginVersionsCtx, stopPluginVersions := context.WithCancel(context.Background())
 	ownEndpoints, ownPorts, ownDirs := communityApprovals.OwnAddresses(config)
-	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
+	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, ListenDSN: config.BuildDirectDSN(), Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
 	runsSvc.SetCommunityApprovals(communityPlugins)
+	assetSight := sight.ByPermission(userSvc)
+	links := assetlinks.New(db, assetSight)
+	// One service, so that everybody who asks shares its turns
+	answering := answers.New(db, assetSight, userSvc)
+	runsSvc.SetIdentifiers(links)
+	links.Start(context.Background())
 	if pluginVersions != nil {
 		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.
 		pluginVersions.OnCommunityBlocks(communityPlugins.ApplyBlocks)
 	}
+	// The core plugins this server starts and has to kill leave nothing behind either.
+	pluginSockets, err := plugin.NewSocketDir()
+	if err != nil {
+		log.Warn().Err(err).Msg("Plugins make their sockets in the temp folder itself")
+	}
+	plugin.UseSocketDir(pluginSockets)
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
+		// Each step ends its own panics, so that one that breaks leaves out none of those after it
+		defer fault.Caught(nil, "Loading plugins failed")
 		defer pluginLoadState.MarkReady()
 		// Versions an admin or the auto-update policy chose, and the plugins installed, are read from Postgres before anything is installed, so a replica never starts on a version the cluster has moved off and every replica downloads the same plugins.
 		// Without the manager, which needs only a valid config, every pinned plugin is installed as before.
 		installNames := install.CoreNames()
 		if pluginVersions != nil {
-			if err := pluginVersions.Load(pluginVersionsCtx); err != nil {
+			if err := fault.Try(nil, "Reading plugin versions failed", func() error { return pluginVersions.Load(pluginVersionsCtx) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to read plugin versions; using the versions this release pins")
 			}
-			if err := pluginVersions.Preinstall(pluginVersionsCtx, config.Plugins.Preinstall); err != nil {
+			if err := fault.Try(nil, "Adding preinstalled plugins failed", func() error { return pluginVersions.Preinstall(pluginVersionsCtx, config.Plugins.Preinstall) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to add the plugins plugins.preinstall names")
 			}
 			installOpts = pluginVersions.InstallOptions()
 			installNames = pluginVersions.InstalledNames()
 		}
 		if config.Plugins.Autoinstall {
-			if err := install.Ensure(context.Background(), installOpts, installNames); err != nil {
+			if err := fault.Try(nil, "Installing core plugins failed", func() error { return install.Ensure(context.Background(), installOpts, installNames) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to install core plugins; continuing with what is available")
 			}
 		}
-		if err := install.LoadPlugins(installOpts, installNames); err != nil {
+		if err := fault.Try(nil, "Loading external plugins failed", func() error { return install.LoadPlugins(installOpts, installNames) }); err != nil {
 			log.Error().Err(err).Msg("Failed to load external plugins")
 		}
 		if pluginVersions != nil {
-			pluginVersions.MarkLoaded()
-			pluginVersions.Start(pluginVersionsCtx)
+			_ = fault.Try(nil, "Keeping plugins at their chosen versions failed and stays off until Marmot restarts", func() error { pluginVersions.MarkLoaded(); pluginVersions.Start(pluginVersionsCtx); return nil })
 		}
 		// Approved community plugins are installed and registered after the core ones, under their own IDs, which no core plugin can take.
-		communityPlugins.Start(pluginVersionsCtx)
+		_ = fault.Try(nil, "Starting community plugins failed and stays off until Marmot restarts", func() error { communityPlugins.Start(pluginVersionsCtx); return nil })
 		if scheduleEncryptor != nil {
-			if err := scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor); err != nil {
+			if err := fault.Try(nil, "Encrypting plaintext pipeline secrets failed", func() error { return scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor) }); err != nil {
 				log.Error().Err(err).Msg("Failed to encrypt plaintext pipeline secrets")
 			}
 		}
-		if n, err := runRepo.MaskStoredSecrets(context.Background()); err != nil {
+		n := 0
+		if err := fault.Try(nil, "Masking secrets stored in run configs failed", func() (err error) {
+			n, err = runRepo.MaskStoredSecrets(context.Background())
+			return err
+		}); err != nil {
 			log.Error().Err(err).Msg("Failed to mask secrets stored in run configs")
 		} else if n > 0 {
 			log.Info().Int("runs", n).Msg("Masked secrets stored in run configs")
@@ -443,10 +550,6 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		schedulerConfig.IdentityMinter = workloadIssuer
 	}
 	scheduler := runService.NewScheduler(scheduleSvc, runsSvc, scheduleEncryptor, pluginRegistry, pluginLoadState, schedulerConfig)
-
-	if err := scheduler.Start(context.Background()); err != nil {
-		log.Error().Err(err).Msg("Failed to start scheduler")
-	}
 
 	oauthManager := authService.NewOAuthManager()
 	oauthManager.SetTeamService(teamSvc)
@@ -583,68 +686,104 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	webhookSvc := webhookService.NewService(webhookRepo, scheduleEncryptor, webhookDispatcher)
 	notificationSvc.SetExternalNotifier(webhookSvc)
 
+	assetDetails := assetdetail.NewStore(db)
+
+	catalogue := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
+	classifier := sensitivity.NewClassifier(catalogue)
+	// Which tables are read is told only while data queries are on
+	reads := tablefacts.NewReader(db, assetSvc, assetdetail.NewStore(db), classifier)
+	if !config.Query.Enabled {
+		reads.WithoutCounts()
+	}
+	// Which table replaces another is a person's word and no count, so it is told either way
+	replaced := func(ctx context.Context, viewer authService.Principal, assetIDs []string) (map[string]*asset.Replaced, error) {
+		if sight.IsVisitor(viewer) {
+			return nil, nil
+		}
+		return reads.Replaced(ctx, sight.ByMRN(db, assetSight, viewer), assetIDs...)
+	}
+	searchSvc := searchService.NewService(searchRepo, searchService.WithReads(reads), searchService.WithReplaced(replaced))
 	var finalSearchSvc searchService.Service = searchSvc
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
 	var reindexer *searchService.Reindexer
+	documentWords := background.NewSingletonTask(background.SingletonConfig{
+		Name: "document-words", DB: db, Interval: searchService.DocumentWordsInterval,
+		TaskFn: searchService.NewDocumentFiller(searchRepo).Run,
+	})
+	documentWords.Start(context.Background())
+
+	var searchRepair *background.SingletonTask
 
 	if esConfig := config.Search.Elasticsearch; esConfig != nil && esConfig.Enabled {
 		if len(esConfig.Addresses) > 0 {
 			var err error
 			esClient, err = elasticsearch.NewClient(esConfig)
-			switch {
-			case err != nil:
+			answers := err == nil && esClient.Healthy(context.Background())
+			if err == nil {
+				err = searchRepo.ListUnsent(context.Background(), true)
+			}
+			if err == nil && !answers {
+				// Whether it was ever filled is unknown. A reindex, once it answers, fills it and clears the mark.
+				err = searchRepo.MarkMissed(context.Background())
+			}
+			if err != nil {
 				log.Error().Err(err).Msg("Failed to init Elasticsearch - using PostgreSQL only")
-			case !esClient.Healthy(context.Background()):
-				log.Error().Msg("Elasticsearch unreachable at startup - using PostgreSQL only")
-				esClient.Close()
-				esClient = nil
-			default:
+				if esClient != nil {
+					esClient.Close()
+					esClient = nil
+				}
+			} else {
 				timeout := time.Duration(config.Search.Timeout) * time.Second
 				if timeout <= 0 {
 					timeout = 10 * time.Second
 				}
-				finalSearchSvc = searchService.NewExternalSearchService(esClient, searchSvc, timeout)
-
-				if err := esClient.CreateIndex(context.Background()); err != nil {
-					log.Error().Err(err).Msg("Failed to create Elasticsearch index")
+				if answers {
+					finalSearchSvc = searchService.NewExternalSearchService(esClient, searchSvc, timeout)
+					if err := esClient.CreateIndex(context.Background()); err != nil {
+						log.Error().Err(err).Msg("Failed to create Elasticsearch index")
+					}
+				} else {
+					log.Warn().Msg("Elasticsearch unreachable at startup - using PostgreSQL until it answers and is filled")
+					finalSearchSvc = searchService.NewExternalSearchServiceOnceFilled(esClient, searchSvc, timeout, searchRepo)
 				}
 
 				syncSvc = searchService.NewIndexSyncService(esClient, searchRepo)
 				syncSvc.Start(context.Background())
 
-				assetSvc.AddMembershipObserver(&assetSearchSyncAdapter{syncSvc: syncSvc})
-				assetSvc.SetNotificationObserver(&assetNotificationSearchAdapter{
-					syncSvc: syncSvc,
-					delegate: &assetChangeNotifier{
-						notificationSvc: notificationSvc,
-						teamSvc:         teamSvc,
-						lineageSvc:      lineageSvc,
-						assetSvc:        assetSvc,
-						subscriptionSvc: subscriptionSvc,
-					},
-				})
-
+				assetSvc.SetSearchObserver(syncSvc)
+				assetDetails.SetSearchObserver(syncSvc)
 				glossarySvc.SetSearchObserver(syncSvc)
 				teamSvc.SetSearchObserver(syncSvc)
 				dataProductSvc.SetSearchObserver(syncSvc)
-				docsSvc.SetSearchObserver(&docsSearchSyncAdapter{syncSvc: syncSvc, assetSvc: assetSvc})
+				docsSvc.SetSearchObserver(docsSearchSyncAdapter{syncSvc})
 
 				reindexer = searchService.NewReindexer(esClient, searchRepo, esConfig.BulkSize)
 				reindexBroadcaster := websocket.NewSearchReindexBroadcaster(wsHub)
 				reindexer.SetBroadcaster(adminAPI.RecordReindexCompletion(reindexBroadcaster, settingsStore))
 
-				if esConfig.ReindexOnStart {
+				if esConfig.ReindexOnStart && answers {
 					go func() {
+						defer fault.Caught(nil, "Failed to run startup reindex")
 						if err := reindexer.RunOnce(context.Background()); err != nil {
 							log.Error().Err(err).Msg("Failed to run startup reindex")
 						}
 					}()
 				}
 
-				log.Info().Strs("addresses", esConfig.Addresses).Msg("Elasticsearch search enabled")
+				searchRepair = background.NewSingletonTask(background.SingletonConfig{
+					Name: "search-index-repair", DB: db, Interval: searchService.RepairInterval,
+					TaskFn: searchService.NewRepairer(esClient, searchRepo, reindexer).Run,
+				})
+				searchRepair.Start(context.Background())
+
+				if answers {
+					log.Info().Strs("addresses", esConfig.Addresses).Msg("Elasticsearch search enabled")
+				}
 			}
 		}
+	} else if err := searchRepo.ListUnsent(context.Background(), false); err != nil {
+		log.Warn().Err(err).Msg("Failed to empty the list of changes for a search index that is no longer used")
 	}
 
 	// Data queries: a queryable source is an ingestion source with querying switched
@@ -655,8 +794,11 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	var serveHub *pluginserve.Hub
 	var serveEnroller *pluginserve.Enroller
 	var serveKeyring *pluginserve.Keyring
+	servePrincipals := pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc}
+	localRunner := newLocalRunner(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, workloadIssuer, githubProviders)
 	if config.Query.Enabled && config.Query.Serve.Enabled {
-		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc})
+		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, localRunner.owners, localRunner.runner.MayRunTool)
+		localRunner.hub, localRunner.keyring = serveHub, serveKeyring
 	}
 	if config.Query.Enabled {
 		pluginInstances = plugin.NewInstanceManager(time.Duration(config.Query.InstanceIdleTTL) * time.Second)
@@ -679,12 +821,21 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 				Grantors:             queryGrantors(db),
 				PipelineIdentity:     queryPipelineIdentity(workloadIssuer),
 				Connections:          githubConnections,
+				Replaced:             replaced,
 			},
 		)
 	}
 
+	agentAccess := newAgentAccess(userSvc, serviceAccountSvc)
+	agentReporter := tasks.NewNotificationReporter(agentAccess, notificationSvc)
+	announcer, gate := converse.NewAnnouncer(actionsService.NewAnnouncer(notificationSvc)), &chatGate{}
 	server := &Server{
-		config:                     config,
+		config:        config,
+		localRunner:   localRunner.runner,
+		pluginSockets: pluginSockets,
+		actions: newActions(db, localRunner.runner, out.hub(localRunner.runner, config.Plugins.LocalRunner.Enabled, serveHub), authSvc,
+			newAgentAnnouncer(db, announcer, agentReporter, agentAccess), gate.mayApprove),
+		chatGate:                   gate,
 		metricsService:             metricsService,
 		wsHub:                      wsHub,
 		scheduler:                  scheduler,
@@ -697,9 +848,82 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		webhookDispatcher:          webhookDispatcher,
 		esIndexer:                  esClient,
 		syncService:                syncSvc,
+		searchRepair:               searchRepair,
+		documentWords:              documentWords,
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
 		communityPlugins:           communityPlugins,
+		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
+	}
+	server.modelConnections.SetClassifier(classifier)
+	measured := measuredFacts(querySvc, db, assetSvc, classifier)
+	if measured == nil {
+		// What people turned off of what tests showed stays off
+		measured = tablefacts.NewReader(db, assetSvc, assetdetail.NewStore(db), classifier).WithoutCounts()
+	}
+	server.modelConnections.OnRefusal(newRefusalNotice(db, notificationSvc))
+	server.modelConnections.Usage().Start(context.Background())
+	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
+	server.assistant.SetCatalog(catalogue)
+	if querySvc != nil {
+		server.assistant.SetQueryLog(querySvc)
+	}
+	var knowledgeOptions []knowledgeService.ServiceOption
+	if syncSvc != nil {
+		knowledgeOptions = append(knowledgeOptions, knowledgeService.OnConfirmed(syncSvc.SyncAsset))
+	}
+	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db), knowledgeOptions...)
+	notesSvc := notes.New(assetSvc, knowledgeSvc, docsSvc, teamSvc).WithSuggestions(config.Knowledge.Suggestions.Enabled, config.Knowledge.Suggestions.ConfirmDays)
+	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
+	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
+	server.knowledgeUpkeep.Start(context.Background())
+	healthAccess := coreHealth.Access{Sight: sight.ByPermission(userSvc), Roles: userSvc, Watched: links.Watched}
+	agentDeps := tasks.Deps{
+		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, SourceTexts: sourceTexts, PipelineRuns: runsSvc,
+		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
+		Reporter: agentReporter, Mirror: tasks.NewAssetMirror(assetSvc),
+	}
+	if syncSvc != nil {
+		agentDeps.Search = syncSvc
+	}
+	agentDeps.Health = coreHealth.NewStore(db, healthAccess, true)
+	server.agents = newAgents(config, agentDeps, server.actions, localRunner.runner, serveHub)
+	coreManifest, err := install.CoreManifest()
+	if err != nil {
+		log.Fatal().Err(err).Msg("Failed to read the core plugins")
+	}
+	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{Databases: []string{
+		net.JoinHostPort(config.Database.Host, strconv.Itoa(config.Database.Port)),
+		net.JoinHostPort(cmp.Or(config.Database.DirectHost, config.Database.Host), strconv.Itoa(cmp.Or(config.Database.DirectPort, config.Database.Port))),
+	}, Contained: sysinfo.InContainer(), Names: sysinfo.MachineNames(), Database: config.Database.Name})
+	finished := runEnds{suggestSvc}
+	if server.agents != nil {
+		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
+		finished = append(finished, server.agents)
+	}
+	if checks, ok := querySvc.(queryService.Checks); ok {
+		server.tableChecks = tablefacts.NewChecker(db, checks, assetSvc, assetdetail.NewStore(db), classifier)
+		server.tableChecks.Start(context.Background())
+		finished = append(finished, server.tableChecks)
+	}
+	server.places = land.NewRefresher(db)
+	server.places.Start(context.Background())
+	finished = append(finished, server.places)
+	places := land.NewStore(db, assetSight)
+	workedOut := learned.New(db, assetSight, userSvc, measured, links, server.tableChecks)
+	runsSvc.SetFinishObserver(finished)
+	// A run that failed before it could start has no plugin run whose end would tell its starter.
+	scheduleSvc.SetFinishObserver(append(runEnds{toldOfRunEnd{runNotifier}}, finished...))
+	server.chat = newChat(config, chatDeps{
+		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Inbox: notificationSvc, Tokens: authSvc, Audience: audience,
+		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
+	}, announcer, gate)
+	// Once everything that hears of what a run changes is in place
+	if err := scheduler.Start(context.Background()); err != nil {
+		log.Error().Err(err).Msg("Failed to start scheduler")
+	}
+	if err := connectDocker(context.Background(), config.Docker.Endpoint, scheduleSvc, settingsStore); err != nil {
+		log.Error().Err(err).Msg("Failed to add the pipeline that catalogs docker.endpoint")
 	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
@@ -707,22 +931,67 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		schedulesHandler.SetIdentityIssuer(workloadIssuer)
 	}
 	schedulesHandler.SetConnections(githubConnections)
+	if pluginInstances != nil {
+		schedulesHandler.SetQueryRunner(func() (queryService.QueryRunner, func()) {
+			one := plugin.NewInstanceManager(time.Minute)
+			return one, one.Stop
+		})
+	}
 	if pluginVersions != nil {
 		schedulesHandler.SetPluginInstaller(pluginVersions)
 	}
+	schedulesHandler.SetTools(func(ctx context.Context, id string) ([]string, error) {
+		on, err := localRunner.runner.Tools().Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return on.Tools, nil
+	})
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).WithLineage(assetlinks.NewLineage(lineageSvc, links)).WithAnswers(answering).
+		WithSight(func(viewer authService.Principal) tablefacts.Sees { return sight.ByMRN(db, assetSight, viewer) }).
+		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
+		WithTasks(server.agents, server.actions.service).WithLand(places).WithLearned(workedOut)
+	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
+	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, actionsHandler, userSvc, authSvc, config)
+	var toolSets []assistant.ToolSet
+	if server.actions.hub != nil {
+		sources := actionSources{db: db, schedules: scheduleSvc}
+		tools := mcp.NewActionTools(server.actions.service, sources, assetSvc)
+		mcpHandler.WithActions(tools)
+		toolSets = append(toolSets, assistant.ToolSet{
+			Name: pluginToolSet, Tools: &pluginTools{tools: tools, broker: server.actions.service, sources: sources, changes: actionsHandler},
+		})
+	}
+	if server.agents != nil {
+		toolSets = append(toolSets, assistant.ToolSet{Name: agentToolSet, Tools: tasksHandler.AssistantTools()})
+	}
+	if len(toolSets) > 0 {
+		server.assistant.WithTools(assistant.JoinTools(toolSets...))
+	}
+
+	modelsHandler := modelsAPI.NewHandler(server.modelConnections, userSvc, authSvc, config)
+	if server.agents != nil {
+		modelsHandler.WithAgents(server.agents)
+	}
+
+	var setup *userService.Setup
+	if config.SetupLinks() {
+		setup = userService.NewSetup(db)
+	}
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
-		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc),
+		// Agents read the alerts, so with them turned off nothing is
+		health.NewStatementsHandler(coreHealth.NewStore(db, healthAccess, server.agents != nil && server.actions.hub != nil), userSvc, authSvc, config),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight).WithNotices(notificationSvc),
+		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
-		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
-		mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)).
-			WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}),
+		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured).WithLinks(links),
+		mcpHandler,
+		answersAPI.NewHandler(answering, userSvc, authSvc, config),
 		metricsAPI.NewHandler(metricsService, userSvc, authSvc, config),
 		runs.NewHandler(runsSvc, userSvc, authSvc, scheduleSvc, config),
 		glossary.NewHandler(glossarySvc, userSvc, authSvc, config, lookupsRecorder),
@@ -733,25 +1002,49 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		subscriptionsAPI.NewHandler(subscriptionSvc, userSvc, authSvc, config),
 		teams.NewHandler(teamSvc, userSvc, authSvc, config),
 		webhooksAPI.NewHandler(webhookSvc, teamSvc, userSvc, authSvc, config, encryptionConfigured),
-		searchAPI.NewHandler(finalSearchSvc, userSvc, authSvc, metricsService, config),
+		searchAPI.NewHandler(finalSearchSvc, userSvc, authSvc, metricsService, config).WithMeasured(measured),
 		schedulesHandler,
 		websocket.NewHandler(wsHub, config),
 		rolesAPI.NewHandler(roleSvc, userSvc, authSvc, config),
 		serviceaccountsAPI.NewHandler(serviceAccountSvc, userSvc, authSvc, config),
 		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions).WithCommunity(communityPlugins),
 		hostidentityAPI.NewHandler(hostIdentityDetector(workloadIssuer), userSvc, authSvc, config),
-		ui.NewHandler(config, encryptionConfigured),
+		ui.NewHandler(config, encryptionConfigured).WithSetup(setup, config.Auth.Anonymous.Enabled || len(oauthManager.AllProviders()) > 0),
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
-		knowledgeAPI.NewHandler(knowledgeSvc, userSvc, authSvc, config),
+		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
+		homeAPI.NewHandler(homeService.NewService(server.actions.service, scheduleSvc, knowledgeSvc, homeService.NewJobRuns(db, assetSight)), userSvc, authSvc, config).WithLearned(workedOut),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
+		landAPI.NewHandler(places, userSvc, authSvc, config),
+		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
+		modelsHandler,
+		assistantAPI.NewHandler(server.assistant, userSvc, authSvc, config),
+		chatAPI.NewHandler(chatAPI.Deps{
+			Service: server.chat.service, Connections: server.chat.connections, Platforms: chatPlatformViews(server.chat.platforms), Teams: teamSvc, HasKey: scheduleEncryptor != nil,
+		}, userSvc, authSvc, config),
+		actionsHandler,
+		tasksHandler,
+		pipelinetoolsAPI.NewHandler(localRunner.runner, server.actions.hub, scheduleSvc, userSvc, authSvc, config),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances
 		server.handlers = append(server.handlers, queryAPI.NewHandler(querySvc, userSvc, authSvc, config))
-		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), userSvc, authSvc, config))
+		catalog := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
+		first := firstquestions.NewService(querySvc, assetSvc, sensitivity.NewClassifier(catalog)).WithTold(measured)
+		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), first, userSvc, authSvc, config))
+		pages, err := datapage.New(datapage.Deps{
+			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,
+			Classifier: sensitivity.NewClassifier(catalog), Catalog: pagesAPI.Catalog{Assets: catalog},
+			Person: pagesAPI.PersonFrom(userSvc),
+		})
+		if err != nil {
+			log.Fatal().Err(err).Msg("Failed to set up pages")
+		}
+		pages.Start(context.Background())
+		server.pages = pages
+		server.handlers = append(server.handlers, pagesAPI.NewHandler(pages, server.assistant, userSvc, authSvc, config))
 	}
 	if serveHub != nil {
 		server.serveHub = serveHub
@@ -794,14 +1087,63 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	return server
 }
 
+// ModelConnections returns the language models this server connects to, for the assistant and agents to resolve a model from.
+func (s *Server) ModelConnections() *modelconn.Service {
+	return s.modelConnections
+}
+
 // CommunityPlugins returns the manager of the community plugins this server runs.
 func (s *Server) CommunityPlugins() *communityApprovals.Manager {
 	return s.communityPlugins
 }
 
+// StopRuns ends the pipeline runs this server is at. Called as soon as the server is told to stop, it leaves one that is writing the most time to finish.
+func (s *Server) StopRuns() {
+	if s.scheduler != nil {
+		s.scheduler.Stop()
+	}
+}
+
 func (s *Server) Stop() {
+	// Before the assistant, so that nobody asks it anything while it stops
+	if s.chat != nil {
+		s.chat.stop()
+	}
+	if s.assistant != nil {
+		s.assistant.Stop()
+	}
+	if s.pages != nil {
+		s.pages.Stop()
+	}
+	// Before what they act through, so that a run under way ends as interrupted rather than as failed
+	if s.agents != nil {
+		s.agents.Stop()
+	}
+	s.knowledgeUpkeep.Stop()
+	s.tableChecks.Stop()
+	s.places.Stop()
+	if s.actions != nil {
+		s.actions.stop()
+	}
+	if s.modelConnections != nil {
+		s.modelConnections.Usage().Stop()
+	}
+	if s.localRunner != nil {
+		s.localRunner.Stop()
+	}
 	if s.operatorSyncer != nil {
 		s.operatorSyncer.Stop()
+	}
+	if s.documentWords != nil {
+		s.documentWords.Stop()
+	}
+	if s.searchRepair != nil {
+		s.searchRepair.Stop()
+	}
+	// Before all that a run writing to the catalog tells of what it writes, and the notifications of how it ended
+	s.StopRuns()
+	if s.agents != nil {
+		s.agents.FlushEvents()
 	}
 	if s.syncService != nil {
 		s.syncService.Stop()
@@ -830,9 +1172,6 @@ func (s *Server) Stop() {
 	if s.notificationService != nil {
 		s.notificationService.Stop()
 	}
-	if s.scheduler != nil {
-		s.scheduler.Stop()
-	}
 	if s.wsHub != nil {
 		s.wsHub.Stop()
 	}
@@ -851,6 +1190,7 @@ func (s *Server) Stop() {
 	if s.serveHub != nil {
 		s.serveHub.Stop()
 	}
+	s.pluginSockets.Remove()
 }
 
 // newPluginVersions sets up moving core plugins to other versions without a Marmot upgrade.
@@ -861,6 +1201,7 @@ func newPluginVersions(cfg *config.Config, db *pgxpool.Pool, opts install.Option
 	}
 	return pluginUpdates.New(pluginUpdates.Config{
 		DB:            db,
+		ListenDSN:     cfg.BuildDirectDSN(),
 		Install:       opts,
 		IndexEnabled:  cfg.Plugins.Updates.Enabled,
 		IndexRef:      cfg.Plugins.Updates.Index,
@@ -870,9 +1211,9 @@ func newPluginVersions(cfg *config.Config, db *pgxpool.Pool, opts install.Option
 }
 
 // startServeHub starts accepting plugins that serve queries from outside Marmot. Serving was explicitly enabled, so a missing encryption key or an unusable listener stops startup rather than silently leaving served sources unreachable.
-func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
+func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, owners pluginserve.OwnerLookup, mayRunTool func(ctx context.Context, source, tool string) error) (*pluginserve.Hub, *pluginserve.Enroller, *pluginserve.Keyring) {
 	store := pluginserve.NewStore(db)
-	keyCfg := pluginserve.KeyConfig{CAKeyURI: cfg.Query.Serve.CAKeyURI, SigningKeyURI: cfg.Query.Serve.SigningKeyURI, ApprovalKeyURI: cfg.Query.Serve.ApprovalKeyURI}
+	keyCfg := serveKeyConfig(cfg)
 	keyring, err := pluginserve.LoadKeyring(context.Background(), store, encryptor, keyCfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to load plugin serving keys")
@@ -881,31 +1222,15 @@ func startServeHub(cfg *config.Config, db *pgxpool.Pool, schedules *runService.S
 		log.Warn().Msg("query.serve KMS keys are configured but the serving keys in use are stored in the database; rotate the serving keys to move them to the KMS")
 	}
 
-	owners := func(ctx context.Context, source string) (pluginserve.Owner, error) {
-		schedule, err := schedules.GetScheduleByName(ctx, source)
-		if err != nil {
-			return pluginserve.Owner{}, err
-		}
-		if !schedule.Served() {
-			return pluginserve.Owner{}, fmt.Errorf("source %q is not served from outside Marmot", source)
-		}
-		return pluginserve.Owner{Type: *schedule.ServedByType, ID: *schedule.ServedByID}, nil
-	}
-
 	_, port, err := net.SplitHostPort(cfg.Query.Serve.ListenAddress)
 	if err != nil {
 		log.Fatal().Err(err).Str("listen_address", cfg.Query.Serve.ListenAddress).Msg("Invalid query.serve.listen_address")
 	}
 
-	// A replica address without a port, such as a pod IP, uses the listen port; JoinHostPort brackets IPv6 addresses.
-	replicaAddress := cfg.Query.Serve.ReplicaAddress
-	if _, _, err := net.SplitHostPort(replicaAddress); err != nil && replicaAddress != "" {
-		replicaAddress = net.JoinHostPort(replicaAddress, port)
-	}
-
 	hub := pluginserve.NewHub(keyring, store, owners, principals, pluginserve.HubConfig{
 		ListenAddress:  cfg.Query.Serve.ListenAddress,
-		ReplicaAddress: replicaAddress,
+		ReplicaAddress: serveReplicaAddress(cfg, port),
+		MayRunTool:     mayRunTool,
 	})
 	if err := hub.Start(); err != nil {
 		log.Fatal().Err(err).Msg("Failed to start plugin serving")
@@ -933,10 +1258,59 @@ func servedRunner(hub *pluginserve.Hub) queryService.ServedRunner {
 	return hub
 }
 
+// AccessChecks answers whether a person may make a request to this server, without making it.
+func (s *Server) AccessChecks() http.Handler {
+	var routes []common.Route
+	for _, handler := range s.handlers {
+		routes = append(routes, handler.Routes()...)
+	}
+	return accessChecks(routes)
+}
+
+// accessChecks serves the same routes with the same middleware, sign-in and permission checks included, and no content in place of what each route does.
+func accessChecks(routes []common.Route) http.Handler {
+	handlers := map[string]http.HandlerFunc{}
+	for _, route := range routes {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		for _, middleware := range slices.Backward(route.Middleware) {
+			handler = middleware(handler)
+		}
+		handlers[route.Method+" "+strings.TrimSuffix(route.Path, "/")] = handler
+	}
+	mux := http.NewServeMux()
+	for pattern, handler := range handlers {
+		mux.HandleFunc(pattern, handler)
+		mux.HandleFunc(pattern+"/{$}", handler)
+	}
+	return mux
+}
+
+// chatWrites are the routes a chat turn may send anything but a read to, which are the ones the assistant is allowed to ask for.
+func chatWrites() []common.Route {
+	_, ops, err := assistant.Operations()
+	if err != nil {
+		log.Error().Err(err).Msg("Could not read what the assistant may do, so nothing can be changed from chat")
+		return nil
+	}
+	var out []common.Route
+	for _, op := range ops {
+		if op.Method != http.MethodGet {
+			out = append(out, common.Route{Method: op.Method, Path: op.Path})
+		}
+	}
+	return out
+}
+
 func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	var routes []common.Route
 	for _, handler := range s.handlers {
 		routes = append(routes, handler.Routes()...)
+	}
+
+	// The assistant acts through these same routes, so every check on them applies to it
+	if s.assistant != nil {
+		s.assistant.SetAPI(mux)
+		s.assistant.SetAccess(accessChecks(routes))
 	}
 
 	routesByPath := make(map[string][]common.Route)
@@ -1108,13 +1482,18 @@ func (a *userPreferencesAdapter) extractNotificationPrefs(user *userService.User
 	return result
 }
 
-// runCompletionNotifier sends notifications when manual runs complete
+// runCompletionNotifier tells whoever started a run by hand when it failed or was cancelled, and when it worked after the one before had failed. A run that went as usual is no news.
 type runCompletionNotifier struct {
 	notificationSvc *notificationService.Service
 	userSvc         userService.Service
+	// failedBefore reports whether the pipeline's run before this one failed.
+	failedBefore func(ctx context.Context, run *plugin.Run) (bool, error)
+	// overtaken reports whether a later run had gone well by the time that this one ended.
+	overtaken func(ctx context.Context, run *plugin.Run) (bool, error)
 }
 
 func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.Run) {
+	defer fault.Caught(fault.About{"run_id": run.RunID}, "Telling of a finished run failed")
 	// Skip notifications for system/synthetic users that have no DB entry
 	switch run.CreatedBy {
 	case "scheduler", "system", "operator", "anonymous", "query":
@@ -1134,18 +1513,35 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 	var title, message string
 	switch run.Status {
 	case plugin.StatusCompleted:
-		title = "Pipeline Completed"
-		message = fmt.Sprintf("Pipeline \"%s\" completed successfully.", run.PipelineName)
-		if run.Summary != nil && run.Summary.TotalEntities > 0 {
-			message = fmt.Sprintf("Pipeline \"%s\" completed successfully. %d entities processed.", run.PipelineName, run.Summary.TotalEntities)
+		failed, err := n.failedBefore(ctx, run)
+		if err != nil {
+			log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to read whether the run before failed, so nobody is told that the pipeline works again")
+			return
 		}
+		if !failed {
+			return
+		}
+		title = "Pipeline Works Again"
+		message = fmt.Sprintf("Pipeline \"%s\" completed. Its run before this one had failed.", run.PipelineName)
 	case plugin.StatusFailed:
+		// A run that failed before its plugin started is no run to compare with.
+		if run.ID != "" {
+			if overtaken, err := n.overtaken(ctx, run); err != nil {
+				log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to read whether a later run went well, so the failure is told")
+			} else if overtaken {
+				return
+			}
+		}
 		title = "Pipeline Failed"
 		message = fmt.Sprintf("Pipeline \"%s\" failed.", run.PipelineName)
 		if run.ErrorMessage != "" {
 			message = fmt.Sprintf("Pipeline \"%s\" failed: %s", run.PipelineName, run.ErrorMessage)
 		}
 	case plugin.StatusCancelled:
+		// marmot ingest itself tells whoever ran it.
+		if strings.HasPrefix(run.Owner, string(authService.PrincipalTypeUser)+":") {
+			return
+		}
 		title = "Pipeline Cancelled"
 		message = fmt.Sprintf("Pipeline \"%s\" was cancelled.", run.PipelineName)
 	default:
@@ -1159,8 +1555,14 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		"status":        string(run.Status),
 		"link":          fmt.Sprintf("/runs?tab=history&run=%s", run.ID),
 	}
+	if run.ID == "" {
+		data["link"] = "/runs"
+	}
 	if run.Summary != nil && run.Summary.TotalEntities > 0 {
 		data["total_entities"] = run.Summary.TotalEntities
+	}
+	if run.Status == plugin.StatusCompleted {
+		data["recovered"] = true
 	}
 	if run.ErrorMessage != "" {
 		data["error_message"] = run.ErrorMessage
@@ -1174,7 +1576,8 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		Data:       data,
 	}
 
-	if err := n.notificationSvc.Create(ctx, input); err != nil {
+	// Not queued, as the queue is dropped when the server stops, and its stop ends runs.
+	if _, err := n.notificationSvc.CreateSync(ctx, input); err != nil {
 		log.Warn().Err(err).Str("user_id", user.ID).Msg("Failed to send run completion notification")
 	}
 }
@@ -1313,6 +1716,7 @@ func (n *assetChangeNotifier) OnAssetDeleted(ctx context.Context, a *asset.Asset
 }
 
 func (n *assetChangeNotifier) notifyLineageNeighborsOfSchemaChange(ctx context.Context, assetMRN, assetName string) {
+	defer fault.Caught(fault.About{"asset_mrn": assetMRN}, "Notifying the neighbours of a changed asset failed")
 	// Notify downstream asset owners (they have an upstream schema change)
 	downstreamMRNs, err := n.lineageSvc.GetImmediateNeighbors(ctx, assetMRN, "downstream")
 	if err != nil {
@@ -1643,52 +2047,11 @@ func (n *docsMentionNotifier) handleTeamMention(ctx context.Context, mention doc
 
 // docsSearchSyncAdapter adapts IndexSyncService to docs.SearchObserver.
 type docsSearchSyncAdapter struct {
-	syncSvc  *searchService.IndexSyncService
-	assetSvc asset.Service
+	*searchService.IndexSyncService
 }
 
-func (a *docsSearchSyncAdapter) OnDocChanged(ctx context.Context, entityType docsService.EntityType, entityID string) {
-	switch entityType {
-	case docsService.EntityTypeAsset:
-		asst, err := a.assetSvc.GetByMRN(ctx, entityID)
-		if err != nil || asst == nil {
-			log.Warn().Err(err).Str("entity_id", entityID).Msg("Failed to resolve asset for search sync")
-			return
-		}
-		a.syncSvc.SyncAsset(ctx, asst.ID)
-	default:
-		a.syncSvc.OnEntityChanged(ctx, string(entityType), entityID)
-	}
-}
-
-// assetSearchSyncAdapter adapts IndexSyncService to asset.MembershipObserver.
-type assetSearchSyncAdapter struct {
-	syncSvc *searchService.IndexSyncService
-}
-
-func (a *assetSearchSyncAdapter) OnAssetCreated(ctx context.Context, asst *asset.Asset) {
-	a.syncSvc.SyncAsset(ctx, asst.ID)
-}
-
-func (a *assetSearchSyncAdapter) OnAssetDeleted(ctx context.Context, assetID string) error {
-	a.syncSvc.DeleteAsset(ctx, assetID)
-	return nil
-}
-
-// assetNotificationSearchAdapter wraps NotificationObserver to also sync changes to ES.
-type assetNotificationSearchAdapter struct {
-	syncSvc  *searchService.IndexSyncService
-	delegate asset.NotificationObserver
-}
-
-func (a *assetNotificationSearchAdapter) OnAssetUpdated(ctx context.Context, asst *asset.Asset, changeType string, changedFields []string) {
-	a.syncSvc.SyncAsset(ctx, asst.ID)
-	a.delegate.OnAssetUpdated(ctx, asst, changeType, changedFields)
-}
-
-func (a *assetNotificationSearchAdapter) OnAssetDeleted(ctx context.Context, asst *asset.Asset) {
-	a.syncSvc.DeleteAsset(ctx, asst.ID)
-	a.delegate.OnAssetDeleted(ctx, asst)
+func (a docsSearchSyncAdapter) OnDocChanged(ctx context.Context, entityType docsService.EntityType, entityID string) {
+	a.OnEntityChanged(ctx, string(entityType), entityID)
 }
 
 type responseWriter struct {
@@ -1703,6 +2066,11 @@ func (rw *responseWriter) WriteHeader(code int) {
 		rw.written = true
 	}
 	rw.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets http.ResponseController flush streamed answers through the wrapper.
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
 }
 
 func (rw *responseWriter) Write(b []byte) (int, error) {

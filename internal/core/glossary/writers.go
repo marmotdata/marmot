@@ -44,6 +44,27 @@ func (r *PostgresRepository) DeleteWriter(ctx context.Context, termID, writer st
 	return left, nil
 }
 
+// loadWriters fills in who describes each of terms.
+func (r *PostgresRepository) loadWriters(ctx context.Context, terms []*GlossaryTerm) error {
+	byID := make(map[string]*GlossaryTerm, len(terms))
+	ids := make([]string, len(terms))
+	for i, t := range terms {
+		byID[t.ID], ids[i] = t, t.ID
+	}
+	rows, err := r.db.Query(ctx, `SELECT term_id::text, writer FROM glossary_term_writers WHERE term_id = ANY($1::uuid[]) ORDER BY writer`, ids)
+	if err != nil {
+		return fmt.Errorf("reading who describes glossary terms: %w", err)
+	}
+	var id, writer string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &writer}, func() error {
+		byID[id].Writers = append(byID[id].Writers, writer)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("reading who describes glossary terms: %w", err)
+	}
+	return nil
+}
+
 // TermsByWriter returns the live terms writer describes, each with the matching writers; a trailing * matches a writer prefix.
 func (r *PostgresRepository) TermsByWriter(ctx context.Context, writer string) (map[string][]string, error) {
 	start := time.Now()

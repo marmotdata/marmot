@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -16,7 +17,7 @@ import (
 )
 
 const (
-	// issueFooterPrefix starts the line the plugin adds to every issue description and comment it writes, naming the task run.
+	// issueFooterPrefix starts the line the plugin adds to every issue description and comment it writes for a task run. footerPrefixes gives those for other callers.
 	issueFooterPrefix = "Posted by Marmot, task run "
 	// createdByProperty is the issue property create_issue sets, by which delete_issue recognises the plugin's own issues.
 	createdByProperty = "marmot.created_by"
@@ -33,6 +34,8 @@ type engine struct {
 	c      *client
 	tools  ToolsConfig
 	origin string
+	// projects are the projects discovery reads whether they are private or not.
+	projects []string
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -46,13 +49,29 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 	}
 	// The SDK has already refused an origin that is not printable ASCII without spaces, so it cannot split the header.
 	c.userAgent = "marmot-plugin-atlassian/tools (origin " + origin + ")"
-	return &engine{c: c, tools: config.Tools, origin: origin}, nil
+	return &engine{c: c, tools: config.Tools, origin: origin, projects: config.Projects}, nil
 }
 
-// runID is the task run's id, without the task_run: prefix.
-func (e *engine) runID() string { return strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) }
+// callers words each kind of origin in a footer, without characters that Markdown escapes.
+var callers = map[pluginsdk.OriginKind]string{
+	pluginsdk.OriginTaskRun: "task run ", pluginsdk.OriginChatTurn: "chat turn ", pluginsdk.OriginMCPCall: "MCP call ",
+}
 
-func (e *engine) issueFooter() string { return issueFooterPrefix + e.runID() }
+// footerPrefixes returns the start of a footer for every kind of caller, from the one for a task run.
+func footerPrefixes(taskRunPrefix string) []string {
+	var out []string
+	for _, caller := range callers {
+		out = append(out, strings.TrimSuffix(taskRunPrefix, callers[pluginsdk.OriginTaskRun])+caller)
+	}
+	return out
+}
+
+func (e *engine) footer(taskRunPrefix string) string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // the SDK has already refused an origin it can't read
+	return strings.TrimSuffix(taskRunPrefix, callers[pluginsdk.OriginTaskRun]) + callers[origin.Kind] + origin.ID
+}
+
+func (e *engine) issueFooter() string { return e.footer(issueFooterPrefix) }
 
 // stamp is the issue property every issue write sets alongside its change.
 func (e *engine) stamp(tool string) map[string]any {
@@ -225,6 +244,7 @@ type toolIssue struct {
 		} `json:"comment"`
 		Subtasks   []struct{ Key string } `json:"subtasks"`
 		IssueLinks []issueLink            `json:"issuelinks"`
+		issueLimits
 	} `json:"fields"`
 	Changelog *struct {
 		Total     int               `json:"total"`
@@ -250,35 +270,70 @@ func (is *toolIssue) statusName() string {
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
 
-// readIssue reads one issue with the fields asked for, and its project.
+// withCreator asks for the property naming the run that created an issue.
+func withCreator() url.Values { return url.Values{"properties": {createdByProperty}} }
+
+// createdBy reports whether the plugin created an issue for a run. It is false unless the property naming the run was asked for.
+func (is *toolIssue) createdBy(origin string) bool {
+	var by struct {
+		Origin string `json:"origin"`
+	}
+	return json.Unmarshal(is.Properties[createdByProperty], &by) == nil && by.Origin != "" && by.Origin == origin
+}
+
+// readIssue reads one issue with the fields asked for, and its project. One that only some may see is not found.
 func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Values) (*toolIssue, error) {
-	q := url.Values{"fields": {fields + ",project,updated"}}
+	q := url.Values{"fields": {fields + ",project,updated," + issueLimitFields}}
 	for k, v := range extra {
 		q[k] = v
 	}
 	var is toolIssue
 	if err := e.c.get(ctx, e.c.jira, issuePath(key), q, &is); err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
+			return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
 		}
 		return nil, err
 	}
-	if is.Key == "" {
-		return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
+	// The tools that finish or take back what a run created ask who created an issue, and may act on a limited one of their own run, such as in a project that gives new issues a security level.
+	if is.Key == "" || is.Fields.limited() && !is.createdBy(e.origin) {
+		return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
 	}
 	return &is, nil
 }
 
-// scopedIssue reads an issue and refuses it unless its project is one tools may use.
+// scopedIssue reads an issue and refuses it unless its project is one tools may use. The refusal goes by the key the caller gave, so it doesn't tell whether the issue is there or which project it was moved to.
 func (e *engine) scopedIssue(ctx context.Context, key, fields string, extra url.Values) (*toolIssue, error) {
 	is, err := e.readIssue(ctx, key, fields, extra)
-	if err != nil {
+	if err == nil && e.tools.projectAllowed(is.projectKey()) {
+		return is, nil
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
-	if !e.tools.projectAllowed(is.projectKey()) {
-		return nil, fmt.Errorf("issue %s is in project %s, which is %w: allow it in tools.jira_projects", key, is.projectKey(), ErrOutOfScope)
+	if project := key[:max(0, strings.LastIndex(key, "-"))]; !e.tools.projectAllowed(project) {
+		return nil, fmt.Errorf("issue %s: project %s is %w: allow it in tools.jira_projects", key, project, ErrOutOfScope)
 	}
-	return is, nil
+	return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
+}
+
+// openParent is the key of an issue's parent, or empty when only some may see the parent or that cannot be told.
+func (e *engine) openParent(ctx context.Context, is *toolIssue) string {
+	if is.Fields.Parent == nil || is.Fields.Parent.Key == "" {
+		return ""
+	}
+	parent, err := e.readIssue(ctx, is.Fields.Parent.Key, "parent", nil)
+	if err != nil {
+		return ""
+	}
+	project := parent.projectKey()
+	if project == is.projectKey() || e.tools.projectAllowed(project) || slices.Contains(e.projects, project) {
+		return parent.Key
+	}
+	var p jiraProject
+	if err := e.c.get(ctx, e.c.jira, "/rest/api/3/project/"+url.PathEscape(project), nil, &p); err != nil || p.IsPrivate {
+		return ""
+	}
+	return parent.Key
 }
 
 func issueVersion(is *toolIssue) string { return "updated:" + is.Fields.Updated }
@@ -314,7 +369,7 @@ func (e *engine) createMeta(ctx context.Context, project, typeName string) (stri
 		q := url.Values{"startAt": {strconv.Itoa(start)}, "maxResults": {strconv.Itoa(createMetaPage)}}
 		if err := e.c.get(ctx, e.c.jira, base, q, &out); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return "", "", false, nil, fmt.Errorf("project %s: %w", project, ErrNotFound)
+				return "", "", false, nil, fmt.Errorf("project %s: %w", project, errIssueNotFound)
 			}
 			return "", "", false, nil, err
 		}
@@ -469,7 +524,8 @@ func (e *engine) deleteIssue(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		changes = max(is.Changelog.Total, len(is.Changelog.Histories))
 	}
 	if comments > 0 || changes > 0 || len(is.Fields.Subtasks) > 0 {
-		return nil, fmt.Errorf("issue %s has %d comments, %d changes and %d subtasks since it was created, so the plugin will not delete it and creating it cannot be undone: %w", is.Key, comments, changes, len(is.Fields.Subtasks), ErrState)
+		// How many is not said, since some of the comments may be for a role or group only.
+		return nil, fmt.Errorf("issue %s has been commented on, changed or given subtasks since it was created, so the plugin will not delete it and creating it cannot be undone: %w", is.Key, ErrState)
 	}
 	description := withoutFooter(adfToMarkdown(is.Fields.Description), issueFooterPrefix)
 	if len(description) > maxIssueText {
@@ -507,7 +563,7 @@ func (e *engine) deleteIssue(ctx context.Context, req pluginsdk.ToolRequest) (*p
 }
 
 func (e *engine) addComment(ctx context.Context, req pluginsdk.ToolRequest) (*prepared, error) {
-	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", nil)
+	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", withCreator())
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +620,7 @@ func (e *engine) transitions(ctx context.Context, key string) ([]transition, err
 }
 
 func (e *engine) transitionIssue(ctx context.Context, req pluginsdk.ToolRequest) (*prepared, error) {
-	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", nil)
+	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", withCreator())
 	if err != nil {
 		return nil, err
 	}
@@ -849,18 +905,26 @@ func (e *engine) unlinkIssues(ctx context.Context, req pluginsdk.ToolRequest) (*
 	var link issueLink
 	if err := e.c.get(ctx, e.c.jira, "/rest/api/3/issueLink/"+url.PathEscape(id), nil, &link); err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+			return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
 		}
 		return nil, err
 	}
 	if link.InwardIssue == nil || link.OutwardIssue == nil {
-		return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+		return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
 	}
-	from, err := e.scopedIssue(ctx, link.OutwardIssue.Key, "summary", nil)
+	// The person named the link, so an issue that is not there must not be named to them.
+	end := func(key string) (*toolIssue, error) {
+		is, err := e.scopedIssue(ctx, key, "summary", nil)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOutOfScope) {
+			return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
+		}
+		return is, err
+	}
+	from, err := end(link.OutwardIssue.Key)
 	if err != nil {
 		return nil, err
 	}
-	to, err := e.scopedIssue(ctx, link.InwardIssue.Key, "summary", nil)
+	to, err := end(link.InwardIssue.Key)
 	if err != nil {
 		return nil, err
 	}

@@ -18,20 +18,20 @@ import (
 type UpdateUserInput struct {
 
 	// active
-	Active bool `json:"active,omitempty"`
+	Active *bool `json:"active,omitempty"`
 
 	// name
-	Name string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 
 	// password
 	// Min Length: 8
-	Password string `json:"password,omitempty"`
+	Password *string `json:"password,omitempty"`
 
 	// preferences
 	Preferences any `json:"preferences,omitempty"`
 
 	// profile picture
-	ProfilePicture string `json:"profile_picture,omitempty"`
+	ProfilePicture *string `json:"profile_picture,omitempty"`
 
 	// role names
 	// Min Items: 1
@@ -61,7 +61,7 @@ func (m *UpdateUserInput) validatePassword(formats strfmt.Registry) error {
 		return nil
 	}
 
-	if err := validate.MinLength("password", "body", m.Password, 8); err != nil {
+	if err := validate.MinLength("password", "body", *m.Password, 8); err != nil {
 		return err
 	}
 

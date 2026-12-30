@@ -20,7 +20,7 @@ func TestBinaryOverTheWire(t *testing.T) {
 	meta, err := bin.Meta(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "gitbook", meta.ID)
-	assert.Equal(t, ">=0.13.0", meta.MarmotVersion)
+	assert.Equal(t, ">=0.17.0", meta.MarmotVersion)
 	assert.True(t, meta.SupportsTools)
 	assert.True(t, meta.SupportsTriggers)
 	assert.Len(t, meta.Tools, 5)

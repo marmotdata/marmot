@@ -11,7 +11,6 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/rs/zerolog/log"
 )
 
 // batchSize is how many pages one request reads with their text: the most MediaWiki returns content for without the apihighlimits right.
@@ -76,9 +75,11 @@ type page struct {
 	ExtLinks     []struct {
 		URL string `json:"url"`
 	} `json:"extlinks"`
-	Revisions    []revision `json:"revisions"`
-	Redirects    []titleRef `json:"redirects"`
-	Extract      *string    `json:"extract"`
+	Revisions []revision `json:"revisions"`
+	Redirects []titleRef `json:"redirects"`
+	Extract   *string    `json:"extract"`
+	// Actions says what the one asking may do with the page, of the actions asked about.
+	Actions      map[string]bool `json:"actions"`
 	CategoryInfo *struct {
 		Hidden bool `json:"hidden"`
 	} `json:"categoryinfo"`
@@ -110,6 +111,9 @@ func (p *page) merge(o *page) {
 	}
 	if p.Extract == nil {
 		p.Extract = o.Extract
+	}
+	if p.Actions == nil {
+		p.Actions = o.Actions
 	}
 	if p.CategoryInfo == nil {
 		p.CategoryInfo = o.CategoryInfo
@@ -185,6 +189,12 @@ type wiki struct {
 	categories map[string]*page
 	// categoryOrder keeps categories in the order they were found.
 	categoryOrder []string
+	// notRead names what a limit left unread.
+	notRead []pluginsdk.NotRead
+	limits  *limits
+	// left are the pages left out because only some may read them, and leftCategories those that only they are in, where the run has to name them.
+	left           []*page
+	leftCategories []string
 }
 
 // pageProps are the props a run reads for every page.
@@ -229,13 +239,26 @@ func (w *wiki) read(ctx context.Context) error {
 	}
 	for _, id := range w.config.Namespaces {
 		if len(w.pages) >= w.config.MaxPages {
+			w.stoppedAtMaxPages()
 			break
 		}
 		if err := w.readNamespace(ctx, id); err != nil {
 			return fmt.Errorf("listing the pages of namespace %d: %w", id, err)
 		}
 	}
+	if len(w.pages) == 0 && len(w.left) == 0 {
+		w.unread("The wiki listed no page in any of the pipeline's namespaces. The login may have lost the right to read them.")
+	}
 	return w.readCategories(ctx)
+}
+
+func (w *wiki) stoppedAtMaxPages() {
+	w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages))
+}
+
+// unread names the pages the run did not send as not read, with the categories that only those may be in.
+func (w *wiki) unread(reason string) {
+	w.notRead = []pluginsdk.NotRead{{Type: pageType, Reason: reason}, {Type: categoryType, Reason: reason}}
 }
 
 func (w *wiki) readNamespace(ctx context.Context, id int) error {
@@ -259,12 +282,20 @@ func (w *wiki) readNamespace(ctx context.Context, id int) error {
 	if err != nil && err != stop {
 		return err
 	}
+	limited, err := w.limits.limited(ctx, titlesOf(set.list()))
+	if err != nil {
+		return err
+	}
 	for _, p := range set.list() {
 		if p.Missing || p.Invalid || p.Redirect || p.NS != id {
 			continue
 		}
+		if limited[p.Title] {
+			w.left = append(w.left, p)
+			continue
+		}
 		if len(w.pages) >= w.config.MaxPages {
-			log.Warn().Int("max_pages", w.config.MaxPages).Msg("Reached max_pages; the remaining pages are not catalogued")
+			w.stoppedAtMaxPages()
 			break
 		}
 		w.pages = append(w.pages, p)
@@ -276,13 +307,18 @@ func (w *wiki) readNamespace(ctx context.Context, id int) error {
 func (w *wiki) readCategories(ctx context.Context) error {
 	w.categories = map[string]*page{}
 	var queue []string
+	stopped := false
 	enqueue := func(refs []titleRef) {
 		for _, c := range refs {
 			if c.Hidden {
 				continue
 			}
 			name := w.site.categoryName(c.Title)
-			if _, seen := w.categories[name]; seen || name == "" || len(w.categoryOrder) >= maxCategories {
+			if _, seen := w.categories[name]; seen || name == "" {
+				continue
+			}
+			if len(w.categoryOrder) >= maxCategories {
+				stopped = true
 				continue
 			}
 			w.categories[name] = nil
@@ -293,10 +329,31 @@ func (w *wiki) readCategories(ctx context.Context) error {
 	for _, p := range w.pages {
 		enqueue(p.Categories)
 	}
-	for len(queue) > 0 {
+	if err := w.walkCategories(ctx, &queue, enqueue); err != nil {
+		return err
+	}
+	if n := len(w.categoryOrder); n == 0 || len(w.notRead) > 0 {
+		for _, p := range w.left {
+			enqueue(p.Categories)
+		}
+		if err := w.walkCategories(ctx, &queue, enqueue); err != nil {
+			return err
+		}
+		w.leftCategories = slices.Clone(w.categoryOrder[n:])
+		w.categoryOrder = w.categoryOrder[:n]
+	}
+	if stopped {
+		w.notRead = append(w.notRead, pluginsdk.NotRead{Type: categoryType, Reason: fmt.Sprintf("The wiki has more than %d categories, the most a run reads.", maxCategories)})
+	}
+	return nil
+}
+
+func (w *wiki) walkCategories(ctx context.Context, pending *[]string, enqueue func([]titleRef)) error {
+	for len(*pending) > 0 {
+		queue := *pending
 		n := min(batchSize, len(queue))
 		batch := queue[:n]
-		queue = queue[n:]
+		*pending = queue[n:]
 		titles := make([]string, len(batch))
 		for i, name := range batch {
 			titles[i] = w.site.categoryTitle(name)
@@ -314,9 +371,14 @@ func (w *wiki) readCategories(ctx context.Context) error {
 		if err := w.client.query(ctx, params, set.add); err != nil {
 			return fmt.Errorf("reading categories: %w", err)
 		}
+		limited, err := w.limits.limited(ctx, titlesOf(set.list()))
+		if err != nil {
+			return err
+		}
 		for _, c := range set.list() {
 			name := w.site.categoryName(c.Title)
-			if _, ok := w.categories[name]; !ok {
+			// An open page names its categories, but what a category's own page says may be for some alone.
+			if _, ok := w.categories[name]; !ok || limited[c.Title] {
 				continue
 			}
 			w.categories[name] = c
@@ -332,7 +394,7 @@ func (w *wiki) mrn(assetType string, parts ...string) string {
 
 func (w *wiki) build() *pluginsdk.DiscoveryResult {
 	cfg, s := w.config, w.site
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: w.notRead}
 	edge := func(source, target, kind string) {
 		if source != "" && target != "" && source != target {
 			result.Lineage = append(result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: kind})
@@ -383,7 +445,8 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 	repos := repoMapper{githubHosts: cfg.GitHubHosts, gitlabHosts: cfg.GitLabHosts, zones: cfg.RepoZones}
 	for i, p := range w.pages {
 		mrn := pageMRN[i]
-		result.Assets = append(result.Assets, w.pageAsset(p, mrn))
+		asset := w.pageAsset(p, mrn)
+		result.Assets = append(result.Assets, asset)
 		edge(nsMRN[p.NS], mrn, "CONTAINS")
 		for _, c := range p.Categories {
 			if !c.Hidden {
@@ -409,6 +472,11 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			if rev := p.latest(); rev != nil && p.ContentModel == "wikitext" {
 				if md := strings.TrimSpace(wikitextToMarkdown(rev.Slots.Main.Content, s)); md != "" {
 					result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
+					if w.limits != nil && w.limits.untold != "" {
+						asset.Metadata["text_closed_reason"] = w.limits.untold
+					} else {
+						result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+					}
 				}
 			}
 		}
@@ -457,7 +525,7 @@ func (w *wiki) categoryAsset(name string, c *page, mrn string) pluginsdk.Asset {
 			description = firstParagraph(wikitextToPlain(rev.Slots.Main.Content, w.site))
 		}
 	}
-	return w.asset(categoryType, name, mrn, description, link, metadata)
+	return w.asset(categoryType, name, mrn, w.opening(description, metadata), link, metadata)
 }
 
 func (w *wiki) pageAsset(p *page, mrn string) pluginsdk.Asset {
@@ -517,7 +585,16 @@ func (w *wiki) pageAsset(p *page, mrn string) pluginsdk.Asset {
 	} else if rev != nil && p.ContentModel == "wikitext" {
 		description = firstParagraph(wikitextToPlain(rev.Slots.Main.Content, w.site))
 	}
-	return w.asset(pageType, oneLine(p.Title), mrn, description, link, metadata)
+	return w.asset(pageType, oneLine(p.Title), mrn, w.opening(description, metadata), link, metadata)
+}
+
+// opening is the start of a page's text, unless the wiki does not tell who may read the page.
+func (w *wiki) opening(text string, metadata map[string]any) string {
+	if text == "" || w.limits == nil || w.limits.untold == "" {
+		return text
+	}
+	metadata["text_closed_reason"] = w.limits.untold
+	return ""
 }
 
 func (w *wiki) asset(assetType, name, mrn, description, link string, metadata map[string]any) pluginsdk.Asset {

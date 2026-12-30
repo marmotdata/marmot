@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // DefaultFlushInterval is how often in-memory deltas are persisted.
@@ -62,6 +64,7 @@ func (f *Flusher) run(ctx context.Context) {
 	defer ticker.Stop()
 
 	flush := func() {
+		defer fault.Caught(nil, "lookups: failed to persist deltas; dropping this window")
 		snap := f.recorder.Snapshot()
 		if len(snap) == 0 {
 			return

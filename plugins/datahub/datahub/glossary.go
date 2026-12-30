@@ -54,7 +54,7 @@ func (c *collector) discoverGlossary(ctx context.Context, cl *client) error {
 		if t.Properties != nil {
 			name = strings.TrimSpace(t.Properties.Name)
 			definition = strings.TrimSpace(t.Properties.Description)
-			sourceURL = t.Properties.SourceURL
+			sourceURL = webLink(t.Properties.SourceURL)
 		}
 		name = firstNonEmpty(name, lastLevel(t.HierarchicalName), refName(t.URN, nil))
 		parents := parentPath(t.ParentNodes)

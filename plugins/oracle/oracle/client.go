@@ -2,10 +2,19 @@ package oracle
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -13,6 +22,9 @@ import (
 )
 
 const queryTimeout = 30 * time.Second
+
+// connectTimeout is how long one connection may take, sign-in included.
+const connectTimeout = 15 * time.Second
 
 // defaultBlockSize is what Oracle ships with; it is only used when
 // v$parameter cannot be read.
@@ -37,6 +49,80 @@ func buildConnectionURL(c *Config) string {
 	return go_ora.BuildUrl(c.Host, c.Port, c.ServiceName, c.User, c.Password, options)
 }
 
+// connector ends a connection attempt when its context does. The driver starts TLS and signs in without looking at the context, so a server that takes the connection and never answers would hold it for ever.
+type connector struct{ driver.Connector }
+
+func newConnector(c *Config) connector {
+	inner := go_ora.NewConnector(buildConnectionURL(c)).(*go_ora.OracleConnector)
+	inner.Dialer(dialer{})
+	return connector{inner}
+}
+
+func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	opened := &sockets{ctx: ctx}
+	stop := context.AfterFunc(ctx, opened.close)
+	// The driver watches a context by taking the socket away from under a TLS handshake that is starting, which is a panic, so it gets one that never ends.
+	conn, err := c.Connector.Connect(context.WithValue(context.WithoutCancel(ctx), socketsKey{}, opened))
+	if stop() {
+		// The driver leaves its socket open when a sign-in fails.
+		if err != nil {
+			opened.close()
+		}
+		return conn, err
+	}
+	if err == nil {
+		_ = conn.Close()
+	}
+	return nil, ctx.Err()
+}
+
+// sockets are what one attempt dialled, more than one when a listener sends it on.
+type sockets struct {
+	ctx    context.Context
+	mu     sync.Mutex
+	closed bool
+	open   []net.Conn
+}
+
+type socketsKey struct{}
+
+func (s *sockets) add(conn net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open = append(s.open, conn)
+	if s.closed {
+		_ = conn.Close()
+	}
+}
+
+func (s *sockets) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	for _, conn := range s.open {
+		_ = conn.Close()
+	}
+}
+
+type dialer struct{}
+
+func (dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	opened, ok := ctx.Value(socketsKey{}).(*sockets)
+	if ok {
+		ctx = opened.ctx
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		opened.add(conn)
+	}
+	return conn, nil
+}
+
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
@@ -53,13 +139,10 @@ func (s *Source) initConnection(ctx context.Context) error {
 // initConnection, and the per-config connections the query path caches,
 // through connect.
 func openConnection(ctx context.Context, config *Config) (*sql.DB, error) {
-	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	db, err := sql.Open("oracle", buildConnectionURL(config))
-	if err != nil {
-		return nil, fmt.Errorf("opening connection: %w", err)
-	}
+	db := sql.OpenDB(newConnector(config))
 
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(1)
@@ -68,6 +151,10 @@ func openConnection(ctx context.Context, config *Config) (*sql.DB, error) {
 
 	if err := db.PingContext(timeoutCtx); err != nil {
 		db.Close()
+		// A listener without TLS closes the connection at the handshake, which the driver tells as a bare EOF.
+		if config.SSL && (errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)) && config.speaksPlainText(ctx) {
+			err = tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}
+		}
 		return nil, fmt.Errorf("pinging database: %w", err)
 	}
 
@@ -301,8 +388,7 @@ func (s *Source) listTables(ctx context.Context, owner string) ([]tableRow, erro
 		var t tableRow
 		if err := rows.Scan(&t.Owner, &t.Name, &t.Tablespace, &t.NumRows, &t.Blocks, &t.LastAnalyzed,
 			&t.Partitioned, &t.Temporary, &t.IOTType, &t.Compression); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan table row")
-			continue
+			return nil, fmt.Errorf("scanning table row: %w", err)
 		}
 		tables = append(tables, t)
 	}
@@ -364,8 +450,7 @@ func (s *Source) scanViews(ctx context.Context, query, owner string) ([]viewRow,
 		var textLength sql.NullInt64
 		var textVC, text sql.NullString
 		if err := rows.Scan(&v.Owner, &v.Name, &textLength, &textVC, &text); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan view row")
-			continue
+			return nil, fmt.Errorf("scanning view row: %w", err)
 		}
 		v.TextLength = textLength.Int64
 		// The LONG column holds the complete text; TEXT_VC is cut at 4000
@@ -428,8 +513,7 @@ func (s *Source) listMaterializedViews(ctx context.Context, owner string) ([]mvi
 		var mv mviewRow
 		var text sql.NullString
 		if err := rows.Scan(&mv.Owner, &mv.Name, &text, &mv.RefreshMode, &mv.RefreshMethod, &mv.BuildMode, &mv.LastRefresh, &mv.Staleness); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan materialized view row")
-			continue
+			return nil, fmt.Errorf("scanning materialized view row: %w", err)
 		}
 		mv.Query = text.String
 		mviews = append(mviews, mv)
@@ -657,8 +741,7 @@ func (s *Source) listProcedures(ctx context.Context, owner string) ([]procedureR
 		var p procedureRow
 		var status sql.NullString
 		if err := rows.Scan(&p.Owner, &p.Name, &p.Type, &status, &p.Created, &p.LastDDL); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan procedure row")
-			continue
+			return nil, fmt.Errorf("scanning procedure row: %w", err)
 		}
 		p.Status = status.String
 		procedures = append(procedures, p)
@@ -683,4 +766,61 @@ func isSyntaxError(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "ORA-00933") || strings.Contains(msg, "ORA-03048") || strings.Contains(msg, "ORA-03049")
+}
+
+// tnsPing asks a listener whether it is there, as tnsping does, and carries no user and no service. It is a connect packet: its length, type 1, the versions and sizes the client takes, and where its text starts and how long that is.
+var tnsPing = func() []byte {
+	const text, start = "(CONNECT_DATA=(COMMAND=ping))", 58
+	b := make([]byte, start, start+len(text))
+	for at, v := range map[int]uint16{0: uint16(start + len(text)), 4: 1 << 8, 8: 310, 10: 300, 14: 2048, 16: 32767, 18: 0x4f98, 22: 1, 24: uint16(len(text)), 26: start} {
+		binary.BigEndian.PutUint16(b[at:], v)
+	}
+	return append(b, text...)
+}()
+
+func (c *Config) dial(ctx context.Context) (net.Conn, error) {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(c.Host, strconv.Itoa(c.Port)))
+	if err != nil {
+		return nil, err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	return conn, nil
+}
+
+// refusesTLS reports whether the listener hangs up on a TLS handshake or answers it with something else. One that completes it or sends an alert, as for want of a client certificate, does speak TLS, and may close the connection only then.
+func (c *Config) refusesTLS(ctx context.Context) bool {
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	// Nothing is sent over it, so whose certificate it is does not matter.
+	err = tls.Client(conn, &tls.Config{ServerName: c.Host, InsecureSkipVerify: true}).HandshakeContext(ctx) //nolint:gosec // G402: the handshake alone, to see whether there is one
+	var other tls.RecordHeaderError
+	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.As(err, &other)
+}
+
+// speaksPlainText reports whether the listener speaks no TLS and answers a ping sent without it. A closed connection alone does not tell, as a broken listener closes it too.
+func (c *Config) speaksPlainText(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if !c.refusesTLS(ctx) {
+		return false
+	}
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.Write(tnsPing); err != nil {
+		return false
+	}
+	head := make([]byte, 8)
+	if _, err := io.ReadFull(conn, head); err != nil {
+		return false
+	}
+	// Accept, refuse, redirect and resend are what a listener answers a connect packet with.
+	return slices.Contains([]byte{2, 4, 5, 11}, head[4]) && head[2] == 0 && head[3] == 0
 }

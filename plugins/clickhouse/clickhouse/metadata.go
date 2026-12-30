@@ -15,7 +15,6 @@ type ClickHouseTableFields struct {
 	TableName string `json:"table_name" metadata:"table_name" description:"Table name"`
 	Engine    string `json:"engine" metadata:"engine" description:"Table engine (MergeTree, ReplacingMergeTree, etc.)"`
 	RowCount  int64  `json:"row_count" metadata:"row_count" description:"Estimated row count"`
-	SizeBytes int64  `json:"size_bytes" metadata:"size_bytes" description:"Table size in bytes"`
 	Comment   string `json:"comment" metadata:"comment" description:"Table comment/description"`
 }
 

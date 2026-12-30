@@ -7,6 +7,7 @@ package dagster
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/url"
@@ -45,7 +46,7 @@ type Config struct {
 
 	CodeLocations []string `json:"code_locations,omitempty" group:"Discovery" description:"Only discover these code locations. Empty means all of them"`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs tools may launch, re-execute and terminate runs of, and whose schedules and sensors they may start and stop. Tools run only in a runner that allows them"`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs tools may launch, re-execute and terminate runs of, and whose schedules and sensors they may start and stop. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner"`
 }
 
 // Example configuration for the plugin
@@ -73,7 +74,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "dagster",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Dagster",
 		Description:   "Discover jobs, ops and software-defined assets from Dagster",
 		Icon:          "dagster",
@@ -168,6 +169,19 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var assets []pluginsdk.Asset
 	var lineage []pluginsdk.LineageEdge
 	var runHistory []pluginsdk.AssetRunHistory
+	var notRead []pluginsdk.NotRead
+
+	unloaded, err := s.client.UnloadedLocations(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to ask which code locations are loaded")
+		notRead = append(notRead, unloadedParts("Dagster did not say whether all its code locations are loaded.")...)
+	}
+	for _, name := range unloaded {
+		if len(s.config.CodeLocations) == 0 || slices.Contains(s.config.CodeLocations, name) {
+			log.Warn().Str("code_location", name).Msg("Dagster could not load a code location")
+			notRead = append(notRead, unloadedParts("Dagster could not load the code location "+name+".")...)
+		}
+	}
 
 	for _, repo := range repositories {
 		jobAssets, jobLineage, jobRuns := s.discoverJobs(ctx, repo, names)
@@ -182,6 +196,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		nodes, err := s.client.RepositoryAssetNodes(ctx, repo)
 		if err != nil {
 			log.Warn().Err(err).Str("code_location", repo.Location.Name).Msg("Failed to discover software-defined assets")
+			notRead = append(notRead, notListed("", "Dataset", "assets of some code locations"))
 			continue
 		}
 
@@ -200,6 +215,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:       assets,
 		Lineage:      lineage,
 		RunHistory:   runHistory,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }
@@ -262,6 +278,7 @@ func (s *Source) discoverJobs(ctx context.Context, repo Repository, names map[st
 				log.Warn().Err(err).Str("job", job.Name).Msg("Failed to read job runs")
 			} else {
 				runs = fetched
+				s.readRunErrors(ctx, job.Name, runs)
 			}
 		}
 
@@ -701,13 +718,15 @@ func runHistoryFor(pipelineMRN, jobName string, runs []Run) pluginsdk.AssetRunHi
 			continue
 		}
 
+		ended := maps.Clone(facets)
+		withRunError(ended, run.Error)
 		events = append(events, pluginsdk.RunHistoryEvent{
 			RunID:        run.RunID,
 			JobNamespace: "dagster",
 			JobName:      jobName,
 			EventType:    eventType,
 			EventTime:    end,
-			RunFacets:    facets,
+			RunFacets:    ended,
 		})
 	}
 
@@ -881,16 +900,22 @@ func flattenMetadataEntry(entry MetadataEntry) (string, any, bool) {
 
 	switch entry.Typename {
 	case "TextMetadataEntry":
-		return key, entry.Text, entry.Text != ""
+		return cleaned(key, entry.Text)
 	case "UrlMetadataEntry":
-		return key, entry.URL, entry.URL != ""
+		return cleaned(key, entry.URL)
 	case "PathMetadataEntry":
-		return key, entry.Path, entry.Path != ""
+		return cleaned(key, entry.Path)
 	case "JsonMetadataEntry":
-		return key, entry.JSONString, entry.JSONString != ""
+		return cleaned(key, entry.JSONString)
 	default:
 		return "", nil, false
 	}
+}
+
+// cleaned is an entry's value without what its addresses may hold of a secret, and whether anything is left of it.
+func cleaned(key, value string) (string, any, bool) {
+	value = cleanAddressesIn(value)
+	return key, value, value != ""
 }
 
 // metadataKey turns a Dagster label into a metadata key. Labels are free text

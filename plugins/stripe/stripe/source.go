@@ -57,7 +57,7 @@ type Config struct {
 
 	APIBase string `json:"api_base,omitempty" group:"Advanced" label:"API base URL" description:"Base URL of the Stripe API. Leave empty for https://api.stripe.com."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them."`
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
 }
 
 // Example configuration for the plugin

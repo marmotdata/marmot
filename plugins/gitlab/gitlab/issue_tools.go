@@ -26,15 +26,16 @@ const (
 
 // toolIssue is an issue as the tools read it.
 type toolIssue struct {
-	IID         int64  `json:"iid"`
-	ProjectID   int64  `json:"project_id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	State       string `json:"state"`
-	WebURL      string `json:"web_url"`
-	UpdatedAt   string `json:"updated_at"`
-	Locked      bool   `json:"discussion_locked"`
-	Author      struct {
+	IID          int64  `json:"iid"`
+	ProjectID    int64  `json:"project_id"`
+	Title        string `json:"title"`
+	Description  string `json:"description"`
+	State        string `json:"state"`
+	WebURL       string `json:"web_url"`
+	UpdatedAt    string `json:"updated_at"`
+	Locked       bool   `json:"discussion_locked"`
+	Confidential *bool  `json:"confidential"`
+	Author       struct {
 		ID       int64  `json:"id"`
 		Username string `json:"username"`
 	} `json:"author"`
@@ -56,12 +57,26 @@ type note struct {
 
 func projectPath(p *project) string { return "/projects/" + strconv.Itoa(p.ID) }
 
-func (e *engine) getIssue(ctx context.Context, p *project, iid int64) (*toolIssue, error) {
+// getIssue reads an issue. A confidential one is refused in the words for one that is not there, unless the same run opened it, such as in a project whose issues start out confidential.
+func (e *engine) getIssue(ctx context.Context, p *project, iid int64, origin string) (*toolIssue, error) {
 	var is toolIssue
-	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/issues/"+strconv.FormatInt(iid, 10), nil, nil, &is); err != nil {
+	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/issues/"+strconv.FormatInt(iid, 10), nil, nil, &is); err != nil && statusOf(err) != http.StatusNotFound {
 		return nil, fmt.Errorf("reading issue %s#%d: %w", p.PathWithNamespace, iid, err)
+	} else if err != nil || confidential(is.Confidential) && !e.openedBy(ctx, &is, origin) {
+		return nil, fmt.Errorf("issue %s#%d: %w", p.PathWithNamespace, iid, ErrNotFound)
 	}
 	return &is, nil
+}
+
+// openedBy reports whether the plugin opened an issue for a run: the token's user wrote it, and it carries the run's footer.
+func (e *engine) openedBy(ctx context.Context, is *toolIssue, origin string) bool {
+	if !runIDPattern.MatchString(strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)) || !strings.Contains(is.Description, footer(e.config.marmotRoot(), origin)) {
+		return false
+	}
+	var me struct {
+		ID int64 `json:"id"`
+	}
+	return e.client.do(ctx, http.MethodGet, "/user", nil, nil, &me) == nil && me.ID != 0 && me.ID == is.Author.ID
 }
 
 // issueKey names what open_issue was asked for: the fingerprint, or else a
@@ -101,6 +116,10 @@ func (e *engine) openIssue(ctx context.Context, p *project, req pluginsdk.ToolRe
 		if is.Author.ID != me.ID || !strings.Contains(is.Description, commentMarker) || !strings.Contains(is.Description, marker) {
 			continue
 		}
+		if confidential(is.Confidential) {
+			// Reporting it again would open to everyone what somebody made confidential.
+			return nil, fmt.Errorf("an issue for this cannot be opened through Marmot; open it in GitLab")
+		}
 		target := fmt.Sprintf("%s#%d", p.PathWithNamespace, is.IID)
 		if is.State != "opened" {
 			return nil, fmt.Errorf("this was already reported and closed as %s; reopen that issue rather than reporting it again", target)
@@ -120,11 +139,11 @@ func (e *engine) openIssue(ctx context.Context, p *project, req pluginsdk.ToolRe
 	}
 
 	title, text := req.StringParam("title"), req.StringParam("description")
-	safeTitle := noMentions(oneLine(title))
+	safeTitle := inert(oneLine(title))
 	if safeTitle == "" {
 		return nil, fmt.Errorf("title is empty")
 	}
-	description := noMentions(strings.TrimSpace(text)) + footer(e.config.marmotRoot(), req.Origin) + "\n" + marker
+	description := inert(strings.TrimSpace(text)) + footer(e.config.marmotRoot(), req.Origin) + "\n" + marker
 	return &prepared{
 		target:  p.PathWithNamespace,
 		kind:    kindIssue,
@@ -160,7 +179,7 @@ func (e *engine) setIssueState(ctx context.Context, p *project, req pluginsdk.To
 	if !hmac.Equal([]byte(req.StringParam("receipt")), []byte(receipt(e.receiptKey, e.host, int64(p.ID), iid))) {
 		return nil, fmt.Errorf("%s is %w: the receipt does not match", target, ErrNotOurs)
 	}
-	is, err := e.getIssue(ctx, p, iid)
+	is, err := e.getIssue(ctx, p, iid, req.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +211,7 @@ func (e *engine) setIssueState(ctx context.Context, p *project, req pluginsdk.To
 
 func (e *engine) commentOnIssue(ctx context.Context, p *project, req pluginsdk.ToolRequest) (*prepared, error) {
 	iid, _ := req.IntParam("iid")
-	is, err := e.getIssue(ctx, p, iid)
+	is, err := e.getIssue(ctx, p, iid, req.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +247,7 @@ func (e *engine) commentOnMergeRequest(ctx context.Context, p *project, req plug
 // wrong or redundant, so the precondition is its state and last update.
 func (e *engine) comment(target string, kind pluginsdk.TargetKind, state, updatedAt, webURL, notesPath string, req pluginsdk.ToolRequest) *prepared {
 	text := req.StringParam("body")
-	body := noMentions(strings.TrimRight(text, "\n ")) + footer(e.config.marmotRoot(), req.Origin)
+	body := inert(strings.TrimRight(text, "\n ")) + footer(e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:       target,
 		kind:         kind,

@@ -428,7 +428,7 @@ func discoverDev(ctx context.Context, source plugin.Source, config plugin.RawPlu
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 	printStep("Discovering...")
-	result, err := source.Discover(ctx, config)
+	result, err := source.Discover(pluginsdk.AcceptNotRead(ctx), config)
 	if err != nil {
 		return nil, fmt.Errorf("discovery failed: %w", err)
 	}
@@ -447,7 +447,8 @@ func printDevResult(result *plugin.DiscoveryResult) error {
 }
 
 func writeDevResult(w io.Writer, result *plugin.DiscoveryResult) {
-	counts := []string{fmt.Sprintf("%d asset%s", len(result.Assets), plural(len(result.Assets), "", "s"))}
+	assets := plugin.Catalogued(result)
+	counts := []string{fmt.Sprintf("%d asset%s", len(assets), plural(len(assets), "", "s"))}
 	for _, c := range []struct {
 		n    int
 		what string
@@ -460,12 +461,15 @@ func writeDevResult(w io.Writer, result *plugin.DiscoveryResult) {
 		}
 	}
 	fmt.Fprintf(w, "\nDiscovered %s. Nothing was sent (--dry-run).\n", strings.Join(counts, ", "))
-	if len(result.Assets) == 0 {
+	for _, part := range result.NotRead {
+		fmt.Fprintf(w, "Not read: %s\n", part.Reason)
+	}
+	if len(assets) == 0 {
 		return
 	}
 	fmt.Fprintln(w)
-	rows := make([][3]string, 0, len(result.Assets))
-	for _, a := range result.Assets {
+	rows := make([][3]string, 0, len(assets))
+	for _, a := range assets {
 		name := ""
 		if a.Name != nil {
 			name = *a.Name

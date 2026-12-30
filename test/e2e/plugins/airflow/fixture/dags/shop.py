@@ -24,7 +24,7 @@ with DAG(
 ):
     extract = EmptyOperator(task_id="extract")
     transform = BashOperator(task_id="transform", bash_command="echo transform", retries=2)
-    load = BashOperator(task_id="load", bash_command="echo load", outlets=[ORDERS_TABLE, LAKE])
+    load = BashOperator(task_id="load", bash_command="test ! -e /tmp/e2e-fail", outlets=[ORDERS_TABLE, LAKE])
     extract >> transform >> load
 
 with DAG(

@@ -6,6 +6,7 @@
     "discover.go read: GET /orgs -> e2eorg1 'E2E Acme'; Organization AssetMRN(Organization, GitBook, e2eorg1), metadata organization_id, type business, created_at, url = urls.app; emailDomains not decoded",
     "discover.go readOrganization: GET /orgs/e2eorg1/collections -> e2ecol1 Engineering (description 'How we build things'), e2ecol2 Runbooks (parent e2ecol1); Collection metadata collection_id, organization_id, parent_collection_id when set, url; CONTAINS org -> e2ecol1 (no parent), e2ecol1 -> e2ecol2",
     "readOrganization: GET /orgs/e2eorg1/spaces page 1 -> e2esp1 with next.page e2e-next; page 2 -> e2esp2 and e2esp3, which has deletedAt and is skipped",
+    "restricted.go leaveOutRestricted: e2esp4 has defaultLevel null, no access for members, so it is left out and its pages are never asked for; every other space and collection says inherit",
     "readOrganization: include_members: GET /members -> Ada Lovelace and Grace Hopper by user.displayName, CI bot dropped as serviceAccount, sorted -> organization metadata members; emails and photoURL are not decoded",
     "readOrganization: include_sites: GET /sites -> e2esite1, e2esite2; GET site-spaces of each -> e2esp1 and e2esp2; Site metadata site_id, organization_id, published, type, visibility, created_at, url = urls.app; published_url = urls.published without query only when published and visibility public or unlisted: e2esite1 'https://docs.e2e-acme.example/' (token query dropped), e2esite2 share-link has none; CONTAINS org -> site, REFERENCES site -> its spaces",
     "build spaces: metadata space_id, organization_id, collection_id = parent, visibility, language, created_at, url; updatedAt, revision, emoji and counts not recorded. e2esp1 public -> published_url 'https://e2e-acme.gitbook.io/handbook' (query dropped); e2esp2 share-link -> no published_url (its URL carries the trap token)",
@@ -17,6 +18,7 @@
     "build pages: CONTAINS e2esp1 -> e2ep1, e2ep1 -> e2ep2, e2esp1 -> e2eg1, e2eg1 -> e2ep3, e2esp2 -> e2ep4",
     "document.go: Welcome links page e2ep3 (same space) -> REFERENCES e2ep1 -> e2ep3; the user mention renders nothing. Escalation links page e2ep2 in space e2esp1 -> REFERENCES e2ep4 -> e2ep2. Deploy's table has a users column, left blank",
     "documentation: four document pages carry text, source GitBook; Setup's is 'Install the toolchain with `make setup`.'",
+    "texts.go sayWhoMaySee: e2esp1 is public, so the texts of its pages are marked with marmot.text.open; e2esp2 inherits and the site it is on, e2esite2, says no defaultLevel, so Escalation gets closedReason as text_closed_reason",
     "run counters: 12 assets created; 15 lineage edges created (the repository edge fails as unresolved and is not counted)",
     "removal fixture: the Handbook tree drops Setup (e2ep2): the run deletes that one asset, and its CONTAINS and the REFERENCES from Escalation go with it"
   ],
@@ -228,6 +230,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "GitBook does not say that every member may open the space. Give every member access to it, or use a token that sees only what everyone may and turn on include_limited.",
         "page_id": "e2ep4",
         "space_id": "e2esp2",
         "space": "On-call",

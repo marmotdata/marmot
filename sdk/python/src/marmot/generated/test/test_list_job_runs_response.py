@@ -40,6 +40,7 @@ class TestListJobRunsResponse(unittest.TestCase):
                         assets_created = 56,
                         assets_deleted = 56,
                         assets_updated = 56,
+                        certificate_not_trusted = True,
                         claimed_at = '',
                         claimed_by = '',
                         config = { },
@@ -50,9 +51,45 @@ class TestListJobRunsResponse(unittest.TestCase):
                         error_message = '',
                         extracting_at = '',
                         finished_at = '',
+                        found_nothing = True,
                         id = '',
+                        identity_refused = True,
                         lineage_created = 56,
                         log = '',
+                        missing = marmot.generated.models.missing_assets.MissingAssets(
+                            count = 56,
+                            inside = [
+                                marmot.generated.models.missing_inside.MissingInside(
+                                    mrn = '',
+                                    name = '',
+                                    type = '', )
+                                ],
+                            inside_count = 56,
+                            none_of = [
+                                marmot.generated.models.missing_type.MissingType(
+                                    count = 56,
+                                    type = '', )
+                                ],
+                            nothing = True,
+                            others = 56,
+                            put_away = 56,
+                            reasons = [
+                                ''
+                                ],
+                            removed = 56,
+                            removed_at = '',
+                            removed_by = '',
+                            removing = True,
+                            removing_at = '',
+                            still_described = 56,
+                            types = [
+                                marmot.generated.models.missing_type.MissingType(
+                                    count = 56,
+                                    type = '', )
+                                ],
+                            warnings = [
+                                ''
+                                ], ),
                         pipeline_name = '',
                         plugin_run_id = '',
                         run_id = '',
@@ -61,6 +98,9 @@ class TestListJobRunsResponse(unittest.TestCase):
                         started_at = '',
                         status = '',
                         updated_at = '',
+                        warnings = [
+                            ''
+                            ],
                         writing_at = '', )
                     ],
                 total = 56

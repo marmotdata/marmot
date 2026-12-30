@@ -68,6 +68,7 @@ type fakeGitHub struct {
 	infoErr       error
 	inst          *installationInfo
 	instCalls     int
+	userErr       error
 }
 
 func (f *fakeGitHub) mint(_ context.Context, installation int64, repoIDs []int64, permissions map[string]string) (*InstallationToken, error) {
@@ -102,6 +103,22 @@ func (f *fakeGitHub) installation(_ context.Context, id int64) (*installationInf
 	}
 	return f.inst, nil
 }
+
+func (f *fakeGitHub) user(context.Context, string) (*account, error) {
+	return &account{ID: 501, Login: "alice-gh"}, f.userErr
+}
+
+func (f *fakeGitHub) repository(context.Context, string, string, string) (*ghRepo, error) {
+	return nil, &apiError{Status: http.StatusNotFound, Op: "read repository"}
+}
+
+func (f *fakeGitHub) repositories(context.Context, string) ([]ghRepo, error) { return nil, nil }
+
+func (f *fakeGitHub) collaborator(context.Context, string, string, string, string) (*collaborator, error) {
+	return nil, &apiError{Status: http.StatusNotFound, Op: "read collaborator"}
+}
+
+func (f *fakeGitHub) revoke(context.Context, string) error { return nil }
 
 func testKey(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 

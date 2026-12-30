@@ -34,58 +34,62 @@ type ServiceFields struct {
 // DeploymentFields represents Kubernetes deployment metadata fields
 // +marmot:metadata
 type DeploymentFields struct {
-	Namespace         string `json:"namespace" metadata:"namespace" description:"Namespace the deployment lives in"`
-	Replicas          int32  `json:"replicas" metadata:"replicas" description:"Desired replica count"`
-	ReadyReplicas     int32  `json:"ready_replicas" metadata:"ready_replicas" description:"Number of ready replicas"`
-	AvailableReplicas int32  `json:"available_replicas" metadata:"available_replicas" description:"Number of available replicas"`
-	UpdatedReplicas   int32  `json:"updated_replicas" metadata:"updated_replicas" description:"Number of replicas updated to the latest pod template"`
-	Strategy          string `json:"strategy" metadata:"strategy" description:"Rollout strategy (RollingUpdate, Recreate)"`
-	Paused            bool   `json:"paused" metadata:"paused" description:"Whether rollouts are paused"`
-	Images            string `json:"images" metadata:"images" description:"Container images (comma-separated)"`
-	ContainerCount    int    `json:"container_count" metadata:"container_count" description:"Number of containers in the pod template"`
-	ServiceAccount    string `json:"service_account" metadata:"service_account" description:"Service account the pods run as"`
+	Namespace         string              `json:"namespace" metadata:"namespace" description:"Namespace the deployment lives in"`
+	Replicas          int32               `json:"replicas" metadata:"replicas" description:"Desired replica count"`
+	ReadyReplicas     int32               `json:"ready_replicas" metadata:"ready_replicas" description:"Number of ready replicas"`
+	AvailableReplicas int32               `json:"available_replicas" metadata:"available_replicas" description:"Number of available replicas"`
+	UpdatedReplicas   int32               `json:"updated_replicas" metadata:"updated_replicas" description:"Number of replicas updated to the latest pod template"`
+	Strategy          string              `json:"strategy" metadata:"strategy" description:"Rollout strategy (RollingUpdate, Recreate)"`
+	Paused            bool                `json:"paused" metadata:"paused" description:"Whether rollouts are paused"`
+	Images            string              `json:"images" metadata:"images" description:"Container images (comma-separated)"`
+	ContainerCount    int                 `json:"container_count" metadata:"container_count" description:"Number of containers in the pod template"`
+	ServiceAccount    string              `json:"service_account" metadata:"service_account" description:"Service account the pods run as"`
+	ManagedBy         []map[string]string `json:"managed_by" metadata:"managed_by" description:"What defines the workload and would undo a direct change (manager, kind, name, namespace and the key it was read from). Empty when nothing on the workload names a manager"`
 }
 
 // StatefulSetFields represents Kubernetes stateful set metadata fields
 // +marmot:metadata
 type StatefulSetFields struct {
-	Namespace       string `json:"namespace" metadata:"namespace" description:"Namespace the stateful set lives in"`
-	Replicas        int32  `json:"replicas" metadata:"replicas" description:"Desired replica count"`
-	ReadyReplicas   int32  `json:"ready_replicas" metadata:"ready_replicas" description:"Number of ready replicas"`
-	UpdatedReplicas int32  `json:"updated_replicas" metadata:"updated_replicas" description:"Number of replicas updated to the latest pod template"`
-	Strategy        string `json:"strategy" metadata:"strategy" description:"Update strategy (RollingUpdate, OnDelete)"`
-	HeadlessService string `json:"headless_service" metadata:"headless_service" description:"Headless service governing the stateful set"`
-	Images          string `json:"images" metadata:"images" description:"Container images (comma-separated)"`
-	ContainerCount  int    `json:"container_count" metadata:"container_count" description:"Number of containers in the pod template"`
-	ServiceAccount  string `json:"service_account" metadata:"service_account" description:"Service account the pods run as"`
-	VolumeClaims    string `json:"volume_claims" metadata:"volume_claims" description:"Volume claim templates (name:size/storageClass, comma-separated)"`
+	Namespace       string              `json:"namespace" metadata:"namespace" description:"Namespace the stateful set lives in"`
+	Replicas        int32               `json:"replicas" metadata:"replicas" description:"Desired replica count"`
+	ReadyReplicas   int32               `json:"ready_replicas" metadata:"ready_replicas" description:"Number of ready replicas"`
+	UpdatedReplicas int32               `json:"updated_replicas" metadata:"updated_replicas" description:"Number of replicas updated to the latest pod template"`
+	Strategy        string              `json:"strategy" metadata:"strategy" description:"Update strategy (RollingUpdate, OnDelete)"`
+	HeadlessService string              `json:"headless_service" metadata:"headless_service" description:"Headless service governing the stateful set"`
+	Images          string              `json:"images" metadata:"images" description:"Container images (comma-separated)"`
+	ContainerCount  int                 `json:"container_count" metadata:"container_count" description:"Number of containers in the pod template"`
+	ServiceAccount  string              `json:"service_account" metadata:"service_account" description:"Service account the pods run as"`
+	VolumeClaims    string              `json:"volume_claims" metadata:"volume_claims" description:"Volume claim templates (name:size/storageClass, comma-separated)"`
+	ManagedBy       []map[string]string `json:"managed_by" metadata:"managed_by" description:"What defines the workload and would undo a direct change (manager, kind, name, namespace and the key it was read from). Empty when nothing on the workload names a manager"`
 }
 
 // CronJobFields represents Kubernetes cron job metadata fields
 // +marmot:metadata
 type CronJobFields struct {
-	Namespace          string `json:"namespace" metadata:"namespace" description:"Namespace the cron job lives in"`
-	Schedule           string `json:"schedule" metadata:"schedule" description:"Cron schedule expression"`
-	Timezone           string `json:"timezone" metadata:"timezone" description:"Time zone the schedule is evaluated in"`
-	Suspended          bool   `json:"suspended" metadata:"suspended" description:"Whether the cron job is suspended"`
-	ConcurrencyPolicy  string `json:"concurrency_policy" metadata:"concurrency_policy" description:"Concurrency policy (Allow, Forbid, Replace)"`
-	Images             string `json:"images" metadata:"images" description:"Container images (comma-separated)"`
-	LastScheduleTime   string `json:"last_schedule_time" metadata:"last_schedule_time" description:"When the cron job last fired"`
-	LastSuccessfulTime string `json:"last_successful_time" metadata:"last_successful_time" description:"When the cron job last completed successfully"`
+	Namespace          string              `json:"namespace" metadata:"namespace" description:"Namespace the cron job lives in"`
+	Schedule           string              `json:"schedule" metadata:"schedule" description:"Cron schedule expression"`
+	Timezone           string              `json:"timezone" metadata:"timezone" description:"Time zone the schedule is evaluated in"`
+	Suspended          bool                `json:"suspended" metadata:"suspended" description:"Whether the cron job is suspended"`
+	ConcurrencyPolicy  string              `json:"concurrency_policy" metadata:"concurrency_policy" description:"Concurrency policy (Allow, Forbid, Replace)"`
+	Images             string              `json:"images" metadata:"images" description:"Container images (comma-separated)"`
+	LastScheduleTime   string              `json:"last_schedule_time" metadata:"last_schedule_time" description:"When the cron job last fired"`
+	LastSuccessfulTime string              `json:"last_successful_time" metadata:"last_successful_time" description:"When the cron job last completed successfully"`
+	ManagedBy          []map[string]string `json:"managed_by" metadata:"managed_by" description:"What defines the workload and would undo a direct change (manager, kind, name, namespace and the key it was read from). Empty when nothing on the workload names a manager"`
 }
 
 // PodFields represents Kubernetes pod metadata fields
 // +marmot:metadata
 type PodFields struct {
-	Namespace      string `json:"namespace" metadata:"namespace" description:"Namespace the pod lives in"`
-	Phase          string `json:"phase" metadata:"phase" description:"Pod lifecycle phase (Pending, Running, Succeeded, Failed)"`
-	Node           string `json:"node" metadata:"node" description:"Node the pod is scheduled on"`
-	Images         string `json:"images" metadata:"images" description:"Container images (comma-separated)"`
-	QOSClass       string `json:"qos_class" metadata:"qos_class" description:"Quality of service class (Guaranteed, Burstable, BestEffort)"`
-	ServiceAccount string `json:"service_account" metadata:"service_account" description:"Service account the pod runs as"`
-	RestartCount   int32  `json:"restart_count" metadata:"restart_count" description:"Total container restarts"`
-	OwnerKind      string `json:"owner_kind" metadata:"owner_kind" description:"Kind of the controlling owner (ReplicaSet, StatefulSet, DaemonSet, Job)"`
-	OwnerName      string `json:"owner_name" metadata:"owner_name" description:"Name of the controlling owner"`
+	Namespace      string              `json:"namespace" metadata:"namespace" description:"Namespace the pod lives in"`
+	Phase          string              `json:"phase" metadata:"phase" description:"Pod lifecycle phase (Pending, Running, Succeeded, Failed)"`
+	Node           string              `json:"node" metadata:"node" description:"Node the pod is scheduled on"`
+	Images         string              `json:"images" metadata:"images" description:"Container images (comma-separated)"`
+	QOSClass       string              `json:"qos_class" metadata:"qos_class" description:"Quality of service class (Guaranteed, Burstable, BestEffort)"`
+	ServiceAccount string              `json:"service_account" metadata:"service_account" description:"Service account the pod runs as"`
+	RestartCount   int32               `json:"restart_count" metadata:"restart_count" description:"Total container restarts"`
+	OwnerKind      string              `json:"owner_kind" metadata:"owner_kind" description:"Kind of the controlling owner (ReplicaSet, StatefulSet, DaemonSet, Job)"`
+	OwnerName      string              `json:"owner_name" metadata:"owner_name" description:"Name of the controlling owner"`
+	ManagedBy      []map[string]string `json:"managed_by" metadata:"managed_by" description:"What manages the workload the pod belongs to (manager, kind, name, namespace and the key it was read from). Empty when nothing names a manager, absent when the workload could not be read"`
 }
 
 // CustomResourceFields represents the metadata fields of any catalogued custom resource

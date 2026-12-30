@@ -445,3 +445,20 @@ func TestLifecycleOnPluginOwnedTables(t *testing.T) {
 	run(h, "r3", "drop", nil, []ds{withFacets(pgTable("never_seen"), lifecycle("DROP", ""))})
 	assert.NotContains(t, h.allMRNs(), pgMRN("never_seen"))
 }
+
+func TestADropKeepsADatasetPeopleWroteOn(t *testing.T) {
+	h := newHarness(t)
+	run(h, "r1", "load", nil, []ds{pgTable("described"), pgTable("plain")})
+	about := "What finance closes the month on"
+	_, err := h.assets.Update(h.ctx, h.asset(pgMRN("described")).ID, asset.UpdateInput{UserDescription: &about})
+	require.NoError(t, err)
+
+	drop := map[string]any{"lifecycleStateChange": facet("https://openlineage.io/spec/facets/1-0-1/LifecycleStateChangeDatasetFacet.json", map[string]any{"lifecycleStateChange": "DROP"})}
+	for _, id := range []string{"r2", "r3"} {
+		run(h, id, "drop", nil, []ds{withFacets(pgTable("described"), drop), withFacets(pgTable("plain"), drop)})
+		assert.NotContains(t, h.allMRNs(), pgMRN("plain"))
+		kept := h.asset(pgMRN("described"))
+		assert.Equal(t, about, *kept.UserDescription)
+		assert.Equal(t, "DROP", kept.Metadata["lifecycle_state"])
+	}
+}

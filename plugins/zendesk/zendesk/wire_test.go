@@ -55,7 +55,7 @@ func TestCompiledPluginOverTheWire(t *testing.T) {
 	f := newFake(t)
 	f.ticket(nil)
 	f.override(route{Method: http.MethodPut, Path: "/api/v2/tickets/35436", Body: ticketBody(map[string]any{"group_id": 42})})
-	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": []map[string]any{{"id": 31, "title": "Reset your password", "section_id": 22}}}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": []map[string]any{{"id": 31, "title": "Reset your password", "section_id": 22, "user_segment_id": nil}}}})
 
 	env := []string{"SSL_CERT_FILE=" + f.certFile(t), "HTTPS_PROXY=" + f.connectProxy(t), "HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
 	bin := plugintest.Build(t, "..").With(pluginsdk.OpenOptions{Env: env})
@@ -63,9 +63,9 @@ func TestCompiledPluginOverTheWire(t *testing.T) {
 
 	found, err := bin.Discover(ctx, f.config(nil))
 	require.NoError(t, err)
-	assert.Len(t, found.Assets, 23)
-	assert.Len(t, found.Lineage, 11)
-	assert.Len(t, found.Documentation, 3)
+	assert.Len(t, found.Assets, 20)
+	assert.Len(t, found.Lineage, 10)
+	assert.Len(t, found.Documentation, 2)
 
 	config := toolConfig(f, nil)
 	read, err := bin.ExecuteTool(ctx, config, request(toolSearchArticles, map[string]any{"query": "password"}))

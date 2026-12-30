@@ -68,6 +68,9 @@ func (e *engine) readFile(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	if err != nil {
 		return nil, fmt.Errorf("reading repository %s/%s: %w", proj, repoName, err)
 	}
+	if err := e.readable(ctx, proj, repo); err != nil {
+		return nil, fmt.Errorf("reading repository %s/%s: %w", proj, repoName, err)
+	}
 	ref := req.StringParam("ref")
 	kind := "branch"
 	switch {
@@ -104,6 +107,9 @@ func (e *engine) readPullRequest(ctx context.Context, req pluginsdk.ToolRequest)
 	proj, repoName, number := req.StringParam("project"), req.StringParam("repo"), intParam(req, "number")
 	repo, err := e.c.getRepository(ctx, proj, repoName)
 	if err != nil {
+		return nil, fmt.Errorf("reading repository %s/%s: %w", proj, repoName, err)
+	}
+	if err := e.readable(ctx, proj, repo); err != nil {
 		return nil, fmt.Errorf("reading repository %s/%s: %w", proj, repoName, err)
 	}
 	pr, err := e.c.getPullRequest(ctx, proj, repo.ID, number)

@@ -39,6 +39,7 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.root_url`                | Public URL of this Marmot instance                                                  | -         |
 | `server.custom_response_headers` | Extra HTTP headers added to every response (config file only)                       | -         |
 | `server.encryption_key`          | Key used to encrypt stored credentials at rest, generate one with `marmot generate-encryption-key` | -         |
+| `server.encryption_key_file`     | Path of a file that holds the encryption key, which Marmot makes on first start. Set this or `server.encryption_key`, not both | -         |
 | `server.allow_unencrypted`       | Allow running without an encryption key, storing credentials unencrypted            | `false`   |
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
@@ -54,17 +55,54 @@ A request whose body has not fully arrived within `server.request_body_timeout` 
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
 
+### Encryption key file
+
+With `server.encryption_key_file` set, Marmot makes a random key the first time it starts and writes it to that path, readable only by its own user. It uses the same key on every later start. The folder must exist and Marmot's user needs write access to it. In a container, put the file on a volume. Replicas need to share the same file.
+
+Back the file up whenever you back up the database, and store the two copies apart. A restore needs both, and a backup that holds both protects nothing.
+
+The key protects a copied database or backup: without it, nobody can read the credentials inside. It doesn't protect against someone who has taken over the machine Marmot runs on, because they can read the key too.
+
+Marmot doesn't start, and says why, when:
+
+| What it finds | What to do |
+| --- | --- |
+| The file can't be read, is empty or doesn't hold a key | Put the key back from your backup, and check that Marmot's user can read the file |
+| The file is missing and the database already holds encrypted secrets | Put the file back, because a new key could not read those secrets. If the key is lost, see [Lost encryption key](#lost-encryption-key) |
+| `server.encryption_key` is set too | Keep the one that holds the key this Marmot already uses |
+
+To move from `server.encryption_key` to a file, write that same key to the file before you change the setting.
+
+### Lost encryption key
+
+Nothing can read the stored secrets without the key. To start again with a new one:
+
+1. Stop Marmot and back up the database.
+2. Delete the keys Marmot made for itself from the database:
+
+   ```sql
+   DELETE FROM system_secrets WHERE key IN (
+     'jwt_signing_key',
+     'workload_identity_signing_keys',
+     'workload_identity_signing_key'
+   );
+   DELETE FROM plugin_serve_keys
+     WHERE ca_key IS NOT NULL OR signing_key IS NOT NULL;
+   ```
+
+3. With `server.encryption_key_file`, remove the file if it's still there. With `server.encryption_key`, set a new key from `marmot generate-encryption-key`.
+4. Start Marmot. Everyone signs in again, and API keys keep working.
+5. Enter every stored secret again: pipeline credentials, model API keys, chat bot tokens, webhook URLs, alert source secrets, the GitHub App and the sign-in apps of community plugins.
+6. Reset [two-factor sign-in](Authentication/totp.md) for everyone who uses it, enrol again any [plugin that serves queries](../Populating/serve-queries.md) from outside Marmot and have the systems that trust [workload identity](workload-identity.md) read its new keys.
+7. [Pages](../pages.md) can't be read with another key. Their owners delete them and make them again.
+
+A Marmot that ran without an encryption key can also be told that its secrets look encrypted, when a stored password or token is a long base64 string. Nothing is lost then: write a key from `marmot generate-encryption-key` to the file yourself, start Marmot and enter that one credential again.
+
 ### Session signing key
 
-Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With `server.encryption_key` set, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
+Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With an encryption key, from `server.encryption_key` or `server.encryption_key_file`, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
 
-If `server.encryption_key` changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
-
-```sql
-DELETE FROM system_secrets WHERE key = 'jwt_signing_key';
-```
-
-API keys keep working either way. Pipeline credentials stored with the previous encryption key can't be read with a new one either, so enter them again.
+If the encryption key changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Put the previous encryption key back, or follow [Lost encryption key](#lost-encryption-key).
 
 A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. The same applies to upgrading: once the first replica on the new release starts, replicas still on the earlier release reject every existing session, and sessions they start are rejected by the new release. Upgrade all replicas together rather than one at a time: stop every replica on the earlier release before the first one on the new release starts.
 
@@ -85,11 +123,14 @@ Marmot needs PostgreSQL 15 or later, and a database user that can create tables 
 | `database.port`          | PostgreSQL port                          | `5432`      |
 | `database.user`          | Database username                        | `postgres`  |
 | `database.password`      | Database password                        | `postgres`  |
+| `database.password_file` | Path of a file that holds the database password. Set this or `database.password`, not both | -           |
 | `database.name`          | Database name                            | `marmot`    |
 | `database.sslmode`       | SSL mode (disable, require, verify-full) | `disable`   |
 | `database.max_conns`     | Maximum open connections                 | `50`        |
 | `database.idle_conns`    | Minimum idle connections                 | `25`        |
 | `database.conn_lifetime` | Connection lifetime in minutes           | `5`         |
+| `database.direct_host`   | The database's own host, when `database.host` is a connection pooler. [Plugin tools](./plugin-tools.md#several-servers) need it. With it, servers also follow changes to [chat bots](./chat.md) and plugins at once rather than within a minute | `database.host` |
+| `database.direct_port`   | The port that goes with `database.direct_host` | `database.port` |
 
 ## Logging
 
@@ -116,6 +157,11 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
+| `auth.admin_password`            | The password `admin` gets in a new Marmot, best given as `MARMOT_AUTH_ADMIN_PASSWORD`. At least 8 characters. It counts when Marmot starts, as long as `admin` has no password and nobody else is an administrator, or still has the password `admin` of Marmot 0.16 and earlier. Marmot doesn't start then if the password can't be used. See [the first password](access-control.md#the-first-password) | - |
+| `auth.first_visitor_setup`       | For 30 minutes after a new Marmot made its database, whoever opens it first can choose the password of `admin` in the browser. `false` always asks for a link. It has no effect when the password is given beforehand | `true` |
+| `auth.setup_link`                | In a new Marmot, `admin` has no password until one is chosen, in the browser or through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link). `false` gives a new Marmot the password `admin` instead, which has to be changed at the first sign-in; prefer `auth.admin_password`. A Marmot that already has a database keeps its passwords; `true` also replaces the password `admin` there if it was never changed | On for a new database |
+| `auth.admin_password_file`       | Path of a file that holds that password, in place of `auth.admin_password`. While the password still counts, Marmot doesn't start if the file is missing or empty. It never starts with both settings | - |
+| `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when that takes more than the default | `marmot setup-link`, or `docker exec <container> marmot setup-link` in Docker |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
 | `auth.<provider>.client_secret`  | OAuth client secret                                | -                  |
@@ -156,6 +202,7 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `pipelines.scheduler_interval` | Seconds between scheduler checks for due pipeline runs      | `60`    |
 | `pipelines.lease_expiry`       | Seconds before an abandoned run lease is reclaimed          | `300`   |
 | `pipelines.claim_expiry`       | Seconds before an unstarted run claim expires               | `30`    |
+| `docker.endpoint`              | Address of a [Docker filter](../Populating/docker.md), such as `tcp://docker-proxy:2375`. Marmot makes a daily pipeline for it and runs it at once. This happens once: a pipeline you delete doesn't come back. Without the setting that pipeline is switched off, and what it cataloged stays | - |
 
 ## Kubernetes operator
 
@@ -184,11 +231,120 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | `query.serve.enabled`         | Accept plugins that serve queries from outside Marmot                                | `false` |
 | `query.serve.listen_address`  | Address the serve listener binds                                                     | `:8443` |
 | `query.serve.public_address`  | `host:port` serving plugins dial, when not the Marmot host on the listen port        | -       |
-| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries to; only needed with several    | -       |
+| `query.serve.replica_address` | Host, or `host:port`, other replicas forward queries and plugin tools to; only needed with several | -       |
 | `query.serve.ca_key_uri`      | KMS URI of the serving CA key (ECDSA P-256); stored in the database when unset        | -       |
 | `query.serve.signing_key_uri` | KMS URI of the query signing key (ECDSA P-256)                                        | -       |
+| `query.serve.approval_key_uri` | KMS URI of the key that signs approvals (ECDSA P-256). Set all 3 keys or none        | -       |
 
 See [serve queries from your network](./serving-plugins.md).
+
+## Language models
+
+Define the models Ask Marmot and agents use. Each entry of `models.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `name` | Name people pick the model by. Required | - |
+| `protocol` | `openai` for an OpenAI-compatible API or `anthropic`. Required | - |
+| `base_url` | Where the API starts, usually ending in `/v1`. Required for `openai` | Anthropic's public API for `anthropic` |
+| `model` | The model's name as the server knows it. Required | - |
+| `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
+| `location` | Where the model runs: `local`, `private` or `external`. It decides whether the model may receive [sensitive data](./models.md#choose-where-sensitive-data-may-go) | Counts as `external` |
+| `private_data` | Whether the model may receive [sensitive data](./models.md#choose-for-each-model), whatever its location: `allowed` or `withheld`. A stricter `models.sensitive_data.allowed` wins | Decided by `location` |
+| `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
+| `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
+| `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
+| `output_price_per_mtok` | US dollars per million output tokens | The list price |
+| `cached_input_price_per_mtok` | US dollars per million input tokens read from the provider's cache. Needs both other prices | The input price |
+| `api_key_env` | Name of the environment variable that holds the API key | - |
+| `api_key_path` | Path to a file that holds the API key | - |
+| `api_key` | The API key itself. Set only one of the three key settings | - |
+
+A Claude model at Anthropic's own API can [sign in with a workload identity](./models.md#sign-in-to-anthropic-without-an-api-key) instead of an API key:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `identity_token_path` | Path to a file that holds an OIDC token, such as a projected Kubernetes service account token. Marmot reads it again for each sign-in. Required with the next two | - |
+| `federation_rule_id` | ID of the federation rule in the Claude Console, `fdrl_...` | - |
+| `organization_id` | ID of your Anthropic organisation, a UUID | - |
+| `service_account_id` | ID of the rule's service account, `svac_...`. The rule decides the account, so this can stay out | - |
+| `workspace_id` | ID of the workspace, `wrkspc_...`. Required when the rule covers more than one | The rule's workspace |
+
+These settings choose the default models:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.defaults.chat` | Name of the model that answers people in Ask Marmot | Chosen in Marmot |
+| `models.defaults.agents` | Name of the model that runs agents | Chosen in Marmot |
+| `models.defaults.planning` | Name of the model that takes over a run when the agent is about to make a change | The agent's model |
+
+These settings choose [where sensitive data may go](./models.md#choose-where-sensitive-data-may-go):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.sensitive_data.allowed` | Models that may receive it: `per_model`, `local_private`, `local` or `any` | Chosen in Marmot, `per_model` at first |
+| `models.sensitive_data.untraced` | Whether text Marmot can't trace to the catalog counts as sensitive: `sensitive` or `allowed` | Chosen in Marmot, `sensitive` at first |
+| `models.sensitive_data.continue_on` | Name of the model that takes over when another may not receive it | Chosen in Marmot |
+
+These settings control how models are added in Marmot:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `models.managed` | Whether only the configuration can add models. Marmot then lists them and refuses to add, change or delete any | `false` |
+| `models.find_local` | Whether the form for a first model looks for [Ollama, LM Studio and llama.cpp on Marmot's machine](./models.md#models-marmot-finds-by-itself) | `true` |
+
+An environment variable can't name an entry of a list. To set up one model without a file, use `MARMOT_MODELS_` followed by the setting, such as `MARMOT_MODELS_BASE_URL` or `MARMOT_MODELS_API_KEY`. The same settings can sit directly under `models` in the file.
+
+See [connect language models](./models.md) for examples with Docker, Helm and each provider.
+
+## Agents
+
+Limits for the [agents Marmot runs](./agents.md):
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `agents.enabled` | Let people create agents and let agents run. Agents also need `query.enabled` | `true` |
+| `agents.max_concurrent_runs` | Runs under way at the same time, over all servers | `2` |
+| `agents.retention_days` | Days finished runs and their results are kept. `0` keeps them | `90` |
+| `agents.tokens_per_month` | Tokens all agents together may use in a calendar month. `0` sets no limit | `0` |
+| `agents.defaults.max_steps` | Calls to the model in one run | `25` |
+| `agents.defaults.max_queries` | Queries in one run | `20` |
+| `agents.defaults.max_rows` | Rows each query returns | `200` |
+| `agents.defaults.max_tokens` | Tokens in one run, sent and received | `300000` |
+| `agents.defaults.timeout_seconds` | How long one run may take | `600` |
+| `agents.ceilings.max_steps` | Highest `max_steps` an agent can be given | `50` |
+| `agents.ceilings.max_queries` | Highest `max_queries` | `50` |
+| `agents.ceilings.max_rows` | Highest `max_rows` | `1000` |
+| `agents.ceilings.max_tokens` | Highest `max_tokens` | `2000000` |
+| `agents.ceilings.timeout_seconds` | Highest `timeout_seconds` | `1800` |
+
+A default above its ceiling is lowered to the ceiling.
+
+## Chat
+
+Define the bots people [ask Marmot through in chat](./chat.md). Each entry of `chat.connections` takes these settings:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `provider` | `slack`, `discord` or `telegram`. Required | - |
+| `name` | Name the bot is listed by | The platform's name |
+| `bot_token` | The bot's token. Required, in one of its three forms | - |
+| `bot_token_path` | Path to a file that holds the bot's token | - |
+| `bot_token_env` | Name of the environment variable that holds the bot's token | - |
+| `app_token` | Slack's app-level token. Required for Slack, in one of its three forms | - |
+| `app_token_path` | Path to a file that holds the app token | - |
+| `app_token_env` | Name of the environment variable that holds the app token | - |
+
+These settings are for all bots:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `chat.enabled` | Let Marmot connect to chat services | `true` |
+| `chat.approve_from_chat` | Let people [approve changes in a direct message](../Chat/approvals-in-chat.md). When it is set, it can't be changed in Marmot | Chosen in Marmot, where it is on |
+
+To set up one bot without a file, use `MARMOT_CHAT_` followed by the setting, such as `MARMOT_CHAT_PROVIDER` or `MARMOT_CHAT_BOT_TOKEN`. The same settings can sit directly under `chat` in the file.
+
+Links in messages use `server.root_url`. When it isn't set, they use the address the administrator's browser had when connecting the bot. A bot from the configuration has no links without it.
 
 ## OpenLineage
 
@@ -248,6 +404,7 @@ See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 | `plugins.updates.check_interval` | Seconds between plugin index checks | `43200` |
 | `plugins.updates.index` | OCI reference or `https://` URL of the plugin index | `<registry>/index:latest` |
 | `plugins.allowed_file_paths` | Files and directories on the server that a source's file settings, such as a token or certificate file, may name | - |
+| `plugins.local_runner.enabled` | Run [plugin tools](./plugin-tools.md) on this server once a pipeline has one switched on. With `false`, they run only on runners of your own | `true` |
 
 See [plugin updates](./plugin-updates.md) for how plugin versions are chosen and changed.
 

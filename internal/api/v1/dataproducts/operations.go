@@ -44,8 +44,8 @@ type CreateRequest struct {
 } // @name CreateDataProductRequest
 
 type UpdateRequest struct {
-	Name        *string                `json:"name,omitempty"`
-	Description *string                `json:"description,omitempty"`
+	Name        *string                `json:"name,omitempty" extensions:"x-isnullable"`
+	Description *string                `json:"description,omitempty" extensions:"x-isnullable"`
 	Metadata    map[string]interface{} `json:"metadata,omitempty"`
 	Tags        []string               `json:"tags,omitempty"`
 	Owners      []OwnerRequest         `json:"owners,omitempty"`
@@ -484,6 +484,8 @@ func (h *Handler) addAssets(w http.ResponseWriter, r *http.Request) {
 	err := h.dataProductService.AddAssets(r.Context(), id, req.AssetIDs, principal.ID())
 	if err != nil {
 		switch {
+		case errors.Is(err, dataproduct.ErrAssetNotFound):
+			common.RespondError(w, http.StatusNotFound, "Asset not found")
 		case errors.Is(err, dataproduct.ErrNotFound):
 			common.RespondError(w, http.StatusNotFound, "Data product not found")
 		case errors.Is(err, dataproduct.ErrInvalidInput):

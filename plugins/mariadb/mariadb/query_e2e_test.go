@@ -169,12 +169,8 @@ func TestQueryE2E_PlanQueryThroughAMergeableViewResolvesToItsBaseTables(t *testi
 	assert.False(t, plan.Incomplete)
 }
 
-func TestQueryE2E_PlanQueryThroughAMaterialisedViewResolvesToTheViewItself(t *testing.T) {
-	// qcustomer_totals has a GROUP BY, which forces MariaDB to materialise
-	// it as a derived table instead of merging it; the canonical rewrite
-	// then names the view itself, not its base tables, so the plan must
-	// resolve to the view's own MRN, which is exactly the asset a grant
-	// would be written against.
+// qcustomer_totals has a GROUP BY, so MariaDB reads it apart from the query around it. What it reads are its tables all the same.
+func TestQueryE2E_PlanQueryThroughAMaterialisedViewResolvesToItsBaseTables(t *testing.T) {
 	config, dsn := queryDSNConfig(t)
 	setUpQuerySchema(t, dsn)
 	bin := buildBinary(t)
@@ -182,12 +178,13 @@ func TestQueryE2E_PlanQueryThroughAMaterialisedViewResolvesToTheViewItself(t *te
 
 	result, err := bin.Discover(ctx, config)
 	require.NoError(t, err)
-	view := requireAsset(t, result, "View", "qcustomer_totals")
+	orders := requireAsset(t, result, "Table", "qorders")
+	customers := requireAsset(t, result, "Table", "qcustomers")
 
 	plan, _, err := bin.Query(ctx, config, pluginsdk.QueryRequest{Statement: "SELECT * FROM qcustomer_totals"})
 	require.NoError(t, err)
 	require.NotNil(t, plan)
-	assert.Equal(t, []string{*view.MRN}, plan.ReferencedMRNs)
+	assert.ElementsMatch(t, []string{*orders.MRN, *customers.MRN}, plan.ReferencedMRNs)
 	assert.False(t, plan.Incomplete)
 }
 

@@ -16,7 +16,7 @@ It fails closed in three ways:
 ## Use
 
 ```
-export E2E_STACK_NAME=saas E2E_PORT=18150 E2E_METRICS_PORT=19150 E2E_DB_PORT=55550
+export E2E_STACK_NAME=saas E2E_PORT=18150 E2E_METRICS_PORT=19150 E2E_DB_PORT=28150
 ./fakes/proxy/proxy.sh up                     # listens on 127.0.0.1:$((E2E_PORT+5)) unless E2E_PROXY_PORT is set
 E2E_EXTRA_ENV=$(./fakes/proxy/proxy.sh env) E2E_PLUGINS=slack ./stack/stack.sh up
 ...

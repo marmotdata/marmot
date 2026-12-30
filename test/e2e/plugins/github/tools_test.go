@@ -169,6 +169,36 @@ func (w *watcher) next(t *testing.T) toolAnswer {
 	return a
 }
 
+// testPullRequests refuses a change to a workflow, proposes a change with its posted text made harmless, closes it through its undo, and undoes a merged pull request by opening its revert. The commit, branch and pull request mappings match what is written.
+func testPullRequests(t *testing.T, px *harness.Proxy, binary string, config map[string]any) {
+	ci := map[string]any{"repo": "catalog", "title": "CI", "path_1": ".github/workflows/ci.yml", "old_1": "on", "new_1": "x"}
+	if a := call(t, px, binary, config, "plan", toolRequest("open_pull_request", ci, "")); a.Code != "PermissionDenied" {
+		t.Errorf("an edit of a workflow answered %q (%s), want PermissionDenied", a.Code, a.Error)
+	}
+	plan, opened := write(t, px, binary, config, "open_pull_request", map[string]any{
+		"repo": "catalog", "title": "Scale the API", "fingerprint": "api-replicas-e2e", "body": "Closes #5, @ada\n/approve",
+		"path_1": "deploy/values.yaml", "old_1": "replicas: 2", "new_1": "replicas: 3",
+	})
+	if plan.Plan.Precondition != "main@5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d" || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 3\n") {
+		t.Errorf("open_pull_request plan: diff %q, precondition %q", plan.Plan.Diff, plan.Plan.Precondition)
+	}
+	u := opened.Result.Undo
+	if u == nil || u.Tool != "undo_pull_request" || u.Params["number"] != float64(20) {
+		t.Fatalf("open_pull_request undo %+v, want undo_pull_request of 20", u)
+	}
+	plan, _ = write(t, px, binary, config, u.Tool, u.Params)
+	if !strings.HasPrefix(plan.Plan.Summary, "Close ") {
+		t.Errorf("undoing an open pull request: %q, want it closed", plan.Plan.Summary)
+	}
+	plan, reverted := write(t, px, binary, config, "undo_pull_request", map[string]any{"repo": "catalog", "number": 21})
+	if !strings.Contains(plan.Plan.Summary, "is already merged, so open a pull request") || !strings.Contains(plan.Plan.Diff, "-replicas: 2\n+replicas: 1\n") {
+		t.Errorf("undoing a merged pull request: %q, diff %q", plan.Plan.Summary, plan.Plan.Diff)
+	}
+	if u := reverted.Result.Undo; u == nil || u.Tool != "undo_pull_request" || u.Params["number"] != float64(22) {
+		t.Errorf("the revert's undo is %+v, want undo_pull_request of 22", u)
+	}
+}
+
 // testTools refuses writes outside tools.repos and tools.workflows, reads a failed run with its failed step, reruns its failed jobs, refuses an input deploy.yml does not declare, starts deploy.yml with checked inputs, adds a label with its undo, and sees workflow_run_failed and issue_opened fire for what fixture/watch adds. Every write's mapping matches its exact body, and the test ends with no call left unmatched.
 func testTools(t *testing.T, px *harness.Proxy) {
 	px.Load(t, fx.Path("fixture/tools"), nil)
@@ -234,6 +264,8 @@ func testTools(t *testing.T, px *harness.Proxy) {
 	if u := labelled.Result.Undo; u == nil || u.Tool != "remove_label" || u.Params["label"] != "needs-triage" {
 		t.Errorf("add_label undo %+v, want remove_label needs-triage", labelled.Result.Undo)
 	}
+
+	testPullRequests(t, px, binary, config)
 
 	// Both watches start against polls that find nothing; then fixture/watch adds what happened after they started.
 	runs := startWatch(t, px, binary, base, "workflow_run_failed", map[string]any{"repositories": []string{"catalog"}, "branches": []string{"main"}, "interval_minutes": 1})

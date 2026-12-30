@@ -56,6 +56,21 @@ func SetServiceAccountService(svc serviceaccount.Service) {
 	globalServiceAccountService = svc
 }
 
+var globalAudience auth.AudienceResolver
+
+// SetAudienceResolver registers what says what a channel's audience may do. Until it is set, a chat token for a channel is refused.
+func SetAudienceResolver(a auth.AudienceResolver) { globalAudience = a }
+
+// currentAudience is the registered resolver at the time of each request, since routes may be built before it is registered.
+type currentAudience struct{}
+
+func (currentAudience) Audience(ctx context.Context, teamID string) (auth.Principal, error) {
+	if globalAudience == nil {
+		return nil, auth.ErrAudience
+	}
+	return globalAudience.Audience(ctx, teamID)
+}
+
 // LastSeenToucher records that a member made a request; it throttles its own writes.
 type LastSeenToucher interface {
 	Touch(userID string)
@@ -120,7 +135,7 @@ func passwordChangeGate(next http.HandlerFunc) http.HandlerFunc {
 
 // WithAuth middleware handles API key, JWT, and K8s ServiceAccount token authentication.
 func WithAuth(userService user.Service, authService auth.Service, cfg *config.Config) func(http.HandlerFunc) http.HandlerFunc {
-	resolver := auth.NewResolver(userService)
+	resolver := auth.NewResolver(userService, auth.WithAudience(currentAudience{}))
 	k8sValidator := globalK8sValidator
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		next = passwordChangeGate(next)
@@ -138,7 +153,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				}
 
 				if errors.Is(err, user.ErrUserInactive) {
-					setWWWAuthenticate(w, cfg)
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "User account is inactive")
 					return
 				}
@@ -156,7 +171,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					Str("endpoint", r.URL.Path).
 					Str("method", r.Method).
 					Msg("Failed to validate API key")
-				setWWWAuthenticate(w, cfg)
+				setWWWAuthenticate(w, r, cfg)
 				RespondError(w, http.StatusUnauthorized, "Invalid API key")
 				return
 			}
@@ -170,7 +185,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				if err == nil {
 					p, err := resolver.Resolve(r.Context(), claims)
 					if err != nil {
-						setWWWAuthenticate(w, cfg)
+						setWWWAuthenticate(w, r, cfg)
 						if errors.Is(err, auth.ErrUserInactive) {
 							RespondError(w, http.StatusUnauthorized, "User account is inactive")
 						} else {
@@ -189,8 +204,20 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 							return
 						}
 					}
+					if auth.IsNarrowed(p) && !openToChannels(r, p) {
+						RespondError(w, http.StatusForbidden, "This is not available in a channel. Ask in a direct message or open Marmot")
+						return
+					}
+					kind := auth.CredentialSession
+					if claims.ClientID == auth.ChatClientID {
+						kind = auth.CredentialChat
+						if !chatMay(r) {
+							RespondError(w, http.StatusForbidden, "This is only done in Marmot itself")
+							return
+						}
+					}
 					ctx := setPrincipalContext(r.Context(), p)
-					ctx = withCredential(ctx, auth.Credential{Type: auth.CredentialSession, AuthMethod: claims.AuthMethod})
+					ctx = withCredential(ctx, auth.Credential{Type: kind, AuthMethod: claims.AuthMethod})
 					next(w, r.WithContext(ctx))
 					return
 				}
@@ -200,8 +227,9 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					RespondError(w, http.StatusInternalServerError, "Could not check your sign-in")
 					return
 				}
-				if errors.Is(err, auth.ErrTokenRevoked) {
-					setWWWAuthenticate(w, cfg)
+				// Nor is a chat token, which must not be sent on to anything that would check it elsewhere.
+				if errors.Is(err, auth.ErrTokenRevoked) || errors.Is(err, auth.ErrChatToken) {
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "Invalid token")
 					return
 				}
@@ -225,7 +253,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				if oauthMgr := globalOAuthManager; oauthMgr != nil {
 					if exchUser := tryOIDCExchange(r.Context(), oauthMgr, tokenString); exchUser != nil {
 						if !exchUser.Active {
-							setWWWAuthenticate(w, cfg)
+							setWWWAuthenticate(w, r, cfg)
 							RespondError(w, http.StatusUnauthorized, "User account is inactive")
 							return
 						}
@@ -250,7 +278,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				}
 
 				if errors.Is(err, user.ErrUserInactive) {
-					setWWWAuthenticate(w, cfg)
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "User account is inactive")
 					return
 				}
@@ -268,7 +296,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					Str("endpoint", r.URL.Path).
 					Str("method", r.Method).
 					Msg("Failed to validate bearer token as JWT or API key")
-				setWWWAuthenticate(w, cfg)
+				setWWWAuthenticate(w, r, cfg)
 				RespondError(w, http.StatusUnauthorized, "Invalid token")
 				return
 			}
@@ -287,7 +315,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				return
 			}
 
-			setWWWAuthenticate(w, cfg)
+			setWWWAuthenticate(w, r, cfg)
 			RespondError(w, http.StatusUnauthorized, "Authentication required")
 		}
 	}
@@ -339,8 +367,22 @@ func setPrincipalContext(ctx context.Context, p auth.Principal) context.Context 
 // It supports both user principals (via UserContextKey) and non-user principals like service
 // accounts (via PrincipalContextKey).
 func RequirePermission(userService user.Service, resourceType, action string) func(http.HandlerFunc) http.HandlerFunc {
+	return RequirePermissionOr(userService, resourceType, action, permissionDenied)
+}
+
+// permissionDenied is what a refused caller reads where nothing better is said.
+const permissionDenied = "Permission denied"
+
+// RequirePermissionOr is RequirePermission with its own words for a caller whose roles lack the permission, for a route whose callers cannot tell from its path what is missing.
+func RequirePermissionOr(userService user.Service, resourceType, action, refusal string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
+			// What follows reads the person's own permissions, which are only half of what a narrowed one needs.
+			if BeyondAudience(r.Context(), resourceType, action) {
+				RespondError(w, http.StatusForbidden, permissionDenied)
+				return
+			}
+
 			usr, userOk := r.Context().Value(UserContextKey).(*user.User)
 
 			if userOk {
@@ -354,7 +396,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 							return
 						}
 						if !hasRolePermission {
-							RespondError(w, http.StatusForbidden, "Permission denied")
+							RespondError(w, http.StatusForbidden, refusal)
 							return
 						}
 						next(w, r)
@@ -368,7 +410,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 					return
 				}
 				if !hasPermission {
-					RespondError(w, http.StatusForbidden, "Permission denied")
+					RespondError(w, http.StatusForbidden, refusal)
 					return
 				}
 				next(w, r)
@@ -383,7 +425,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 			}
 
 			if !p.HasPermission(resourceType, action) {
-				RespondError(w, http.StatusForbidden, "Permission denied")
+				RespondError(w, http.StatusForbidden, refusal)
 				return
 			}
 
@@ -428,12 +470,13 @@ func GetAuthenticatedUser(ctx context.Context) (*user.User, bool) {
 	return user, ok
 }
 
-func setWWWAuthenticate(w http.ResponseWriter, cfg *config.Config) {
-	if cfg.Server.RootURL != "" {
-		w.Header().Set("WWW-Authenticate",
-			fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`,
-				cfg.Server.RootURL))
+// setWWWAuthenticate tells an app where to sign in. Without a root URL it does so only for an address of this machine, so a forged Host cannot point an app anywhere else.
+func setWWWAuthenticate(w http.ResponseWriter, r *http.Request, cfg *config.Config) {
+	root, derived := PublicRootURL(r, cfg)
+	if root == "" || derived && !isLoopback(root) {
+		return
 	}
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`, root))
 }
 
 // tryOIDCExchange tries a JWT from each registered OIDC provider first as an ID token, then as an access token, and each provider accepts either only when it signed the token for Marmot's client ID or an allowed audience.

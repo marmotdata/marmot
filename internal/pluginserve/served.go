@@ -11,6 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/fault"
+	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
 // ServedTools is what a serving process reports at enrolment about one source's tools and triggers: the manifests its plugin process gave it, their digests as it computed them, and a summary of what its own policy allows. It is informative only. Marmot uses it to offer tools and show what they need, but the serving process enforces its own copy of the policy on every request, so a summary that is stale, wrong or forged can make Marmot ask for something that is refused, never make the process run it.
@@ -20,6 +26,8 @@ type ServedTools struct {
 	Triggers       []pluginsdk.TriggerSpec `json:"triggers,omitempty"`
 	TriggersDigest string                  `json:"triggers_digest,omitempty"`
 	Policy         PolicySummary           `json:"policy"`
+	// NoQueries is set by Marmot when the process said that the source's plugin answers no data queries.
+	NoQueries bool `json:"no_queries,omitempty"`
 }
 
 // PolicySummary is what the serving process's policy allows for one source, without the approvers' keys.
@@ -34,6 +42,10 @@ type PolicySummary struct {
 	ApprovalTrust string `json:"approval_trust,omitempty"`
 	// ApprovalMaxAge is the longest an approval may run before it expires.
 	ApprovalMaxAge string `json:"approval_max_age,omitempty"`
+	// SoleAdmin is set when the policy accepts a sole admin's approval in place of two people's for a tool of the highest risk.
+	SoleAdmin bool `json:"sole_admin,omitempty"`
+	// Standing is set when the policy accepts a standing approval, ApprovalRuleStanding. A runner older than those never sets it.
+	Standing bool `json:"standing,omitempty"`
 }
 
 // ToolSummary is one tool the policy names on the source.
@@ -66,6 +78,8 @@ func (p *Policy) summarise(source string, allowTools bool, specs []pluginsdk.Too
 	if p.Approvals != nil {
 		out.ApprovalTrust = p.Approvals.Trust
 		out.ApprovalMaxAge = p.Approvals.MaxAge.String()
+		out.SoleAdmin = p.Approvals.SoleAdmin
+		out.Standing = p.Approvals.Standing
 	}
 	sp := p.Sources[source]
 	out.PinnedManifest = sp.Manifest
@@ -73,6 +87,12 @@ func (p *Policy) summarise(source string, allowTools bool, specs []pluginsdk.Too
 		s := ToolSummary{Name: name, Read: isReadTool(specs, name), Approvers: ap.Approvers}
 		if !s.Read {
 			s.Approvals = ap.need().required
+			for _, former := range sp.formerNeeds(name) {
+				s.Approvals = max(s.Approvals, former.required)
+				if len(s.Approvers) == 0 {
+					s.Approvers = former.approvers
+				}
+			}
 		}
 		out.Tools = append(out.Tools, s)
 	}
@@ -157,15 +177,102 @@ func checkServedTools(name string, sa *ServedTools) error {
 	return nil
 }
 
-// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to any replica. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNotConnected when no enrolment of the source's owner has reported one.
+// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to a replica that answers. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNoToolsAllowed when the process that is connected reported none, and ErrNotConnected when none is connected and no enrolment of the source's owner has reported one.
 func (h *Hub) ServedTools(ctx context.Context, source string) (*ServedTools, bool, error) {
 	owner, err := h.owners(ctx, source)
 	if err != nil {
 		return nil, false, err
 	}
-	return h.store.servedTools(ctx, source, owner, sessionFreshness)
+	served, connected, err := h.store.servedTools(ctx, source, owner, sessionFreshness)
+	if err != nil {
+		return nil, false, err
+	}
+	if connected {
+		if connected, err = h.answered(ctx, source, owner); err != nil {
+			return nil, false, err
+		}
+	}
+	switch {
+	case served != nil:
+		return served, connected, nil
+	case connected:
+		return nil, false, ErrNoToolsAllowed
+	}
+	return nil, false, ErrNotConnected
 }
 
+// answered reports whether a serving process for source can be sent something from here: one connected here answers, or another replica that says it holds one does. A replica that was killed leaves its sessions behind, and they look live until their last heartbeat is old.
+func (h *Hub) answered(ctx context.Context, source string, owner Owner) (bool, error) {
+	if s := h.localSession(source, owner); s != nil && s.answers(ctx, peerDialTimeout) {
+		return true, nil
+	}
+	replicas, err := h.store.remoteReplicas(ctx, source, owner.Type, owner.ID, h.replicaID, sessionFreshness)
+	if err != nil {
+		return false, err
+	}
+	// All at once, so one that is gone does not hold up the one that took over from it.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	up := make(chan bool, len(replicas))
+	for _, r := range replicas {
+		go func() {
+			var answers bool
+			defer func() { up <- answers }()
+			defer fault.Caught(fault.About{"replica": r.address}, "Asking another Marmot for a serving plugin failed")
+			conn, err := h.peerConn(r.address)
+			answers = err == nil && peerAnswers(ctx, conn, source)
+		}()
+	}
+	for range replicas {
+		if <-up {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// peerAnswers asks the replica at the other end of conn whether its serving process for source answers. That the connection is up says nothing when the replica hangs.
+func peerAnswers(ctx context.Context, conn *grpc.ClientConn, source string) bool {
+	ctx, cancel := context.WithTimeout(ctx, peerDialTimeout)
+	defer cancel()
+	if err := reachPeer(ctx, conn); err != nil {
+		return false
+	}
+	resp, err := pb.NewReplicaClient(conn).Answers(ctx, &pb.AnswersRequest{Source: source})
+	// A replica from before it could be asked is there, which is all it can say while an upgrade runs.
+	return resp.GetAnswers() || status.Code(err) == codes.Unimplemented
+}
+
+func (r *replicaService) Answers(ctx context.Context, req *pb.AnswersRequest) (*pb.AnswersResponse, error) {
+	owner, err := r.hub.owners(ctx, req.Source)
+	if err != nil {
+		return nil, err
+	}
+	s := r.hub.localSession(req.Source, owner)
+	return &pb.AnswersResponse{Answers: s != nil && s.answers(ctx, peerDialTimeout)}, nil
+}
+
+// answers reports whether the process at the other end answers within limit. A machine that went away closes nothing, so its connection looks open until its keepalive fails.
+func (s *session) answers(ctx context.Context, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	pong := make(chan bool, 1)
+	go func() {
+		answers := false
+		defer func() { pong <- answers }()
+		defer fault.Caught(nil, "Asking a serving plugin for an answer failed")
+		_, err := s.mux.Ping()
+		answers = err == nil
+	}()
+	select {
+	case ok := <-pong:
+		return ok
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// servedTools is the newest report of the source's owner, from an enrolment with a live session if there is one, and whether it has one. The report is nil when a process with a live session made none.
 func (s *Store) servedTools(ctx context.Context, source string, owner Owner, freshness time.Duration) (*ServedTools, bool, error) {
 	var data []byte
 	var connected bool
@@ -175,8 +282,7 @@ func (s *Store) servedTools(ctx context.Context, source string, owner Owner, fre
 		                 WHERE s.enrolment_id = e.id AND s.heartbeat_at > NOW() - $4::interval) AND e.expires_at > NOW() AS connected
 		   FROM plugin_serve_enrolments e
 		  WHERE $1 = ANY(e.sources) AND e.principal_type = $2 AND e.principal_id = $3
-		    AND e.served_tools ? $1
-		  ORDER BY connected DESC, e.created_at DESC
+		  ORDER BY connected DESC, COALESCE(e.served_tools ? $1, FALSE) DESC, e.created_at DESC
 		  LIMIT 1`,
 		source, owner.Type, owner.ID, freshness.String()).Scan(&data, &connected)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -185,9 +291,16 @@ func (s *Store) servedTools(ctx context.Context, source string, owner Owner, fre
 	if err != nil {
 		return nil, false, fmt.Errorf("reading served tools for %s: %w", source, err)
 	}
+	if len(data) == 0 {
+		return nil, connected, nil
+	}
 	var out ServedTools
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, false, fmt.Errorf("decoding served tools for %s: %w", source, err)
+	}
+	if out.NoQueries && out.ManifestDigest == "" && len(out.Triggers) == 0 && !out.Policy.ToolsAllowed {
+		// Stored for what it says of queries alone
+		return nil, connected, nil
 	}
 	return &out, connected, nil
 }

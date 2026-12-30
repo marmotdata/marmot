@@ -32,7 +32,9 @@ export async function fetchApi(endpoint: string, options: FetchApiOptions = {}) 
 
 	if (response.status === 401 && !skipAuth) {
 		auth.clearToken();
-		goto(resolve('/login'));
+		// Setup and invitation links are for people who cannot sign in yet, and open in browsers that still hold an old token
+		const path = window.location.pathname;
+		if (path !== '/setup' && !path.startsWith('/invite/')) goto(resolve('/login'));
 		throw new Error('Unauthorized');
 	}
 

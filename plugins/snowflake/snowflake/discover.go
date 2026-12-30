@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 // discovery holds what one run has found so far. Every statement is a fixed template with a /* marmot:<name> */ marker; identifiers are always quoted exactly as Snowflake stores them.
@@ -30,6 +31,9 @@ type discovery struct {
 	streamSources    map[string]string
 	pipeFlows        map[string][2]string
 	taskPredecessors map[string][]string
+
+	// keysErr is the first failure to read a schema's foreign keys.
+	keysErr error
 }
 
 // columnInfo is a column as the asset's schema carries it, with the column's tags.
@@ -72,6 +76,9 @@ func (d *discovery) run(ctx context.Context) error {
 		if err := d.database(ctx, db); err != nil {
 			return err
 		}
+	}
+	if d.keysErr != nil {
+		log.Warn().Err(d.keysErr).Msg("Some foreign keys could not be read, so their tables are catalogued without them")
 	}
 	if d.cfg.IncludeWarehouses {
 		if err := d.warehouses(ctx); err != nil {
@@ -227,6 +234,10 @@ func (d *discovery) database(ctx context.Context, db string) error {
 	}
 	for _, schema := range schemas {
 		if err := d.primaryKeys(ctx, db, schema); err != nil {
+			return err
+		}
+		d.foreignKeys(ctx, db, schema)
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 	}

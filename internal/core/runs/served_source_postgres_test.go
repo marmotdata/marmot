@@ -30,6 +30,7 @@ func servedBy(principalType string, id string) *Schedule {
 }
 
 func TestClaimServedSources(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	owner, other := uuid.NewString(), uuid.NewString()
 
@@ -118,6 +119,7 @@ func TestClaimServedSources(t *testing.T) {
 
 // An operator Run must never take over a pipeline someone created in Marmot, or one that serves queries, just by sharing its name.
 func TestUpsertScheduleOnlyUpdatesItsOwnManagersSchedules(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	operator := "operator"
 
@@ -168,6 +170,7 @@ func TestUpsertScheduleOnlyUpdatesItsOwnManagersSchedules(t *testing.T) {
 
 // An enrolment claims all its sources or none: if one name belongs to someone else, the free names it listed stay free.
 func TestClaimServedSourcesIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	taken := servedBy("service_account", uuid.NewString())
 	require.NoError(t, repo.ClaimServedSources(ctx, []*Schedule{taken}))
@@ -188,6 +191,7 @@ func TestClaimServedSourcesIsAllOrNothing(t *testing.T) {
 
 // A serving plugin ingests through the CLI before it claims its source, so the claim is what links the source to the tables that run catalogued; deleted ones stay out and runs of other pipelines are ignored.
 func TestClaimServedSources_LinksTheLastRunsAssets(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	owner := uuid.NewString()
 	s := servedBy("service_account", owner)
@@ -238,6 +242,7 @@ func TestClaimServedSources_LinksTheLastRunsAssets(t *testing.T) {
 
 // A served source shows whether its plugin is connected now and when it last ingested, which happens through the CLI rather than as a job Marmot runs.
 func TestServedSourceReportsConnectionAndLastRun(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	owner := uuid.NewString()
 	s := servedBy("service_account", owner)

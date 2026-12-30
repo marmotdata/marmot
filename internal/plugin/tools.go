@@ -45,7 +45,8 @@ func (a *ToolHost) ToolManifest(ctx context.Context, pluginID string) ([]plugins
 
 // PlanTool asks the plugin what a tool would change, once gate has passed the request against the process's own manifest.
 func (a *ToolHost) PlanTool(ctx context.Context, pluginID string, config map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolPlan, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := a.gated(ctx, pluginID, config, req, gate)
@@ -58,7 +59,8 @@ func (a *ToolHost) PlanTool(ctx context.Context, pluginID string, config map[str
 
 // ExecuteTool runs a tool, once gate has passed the request against the process's own manifest.
 func (a *ToolHost) ExecuteTool(ctx context.Context, pluginID string, config map[string]any, req pluginsdk.ToolRequest, gate func([]pluginsdk.ToolSpec) error) (*pluginsdk.ToolResult, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, err := a.gated(ctx, pluginID, config, req, gate)
@@ -75,6 +77,12 @@ func (a *ToolHost) gated(ctx context.Context, pluginID string, config map[string
 	if err != nil {
 		return nil, "", err
 	}
+	passed := false
+	defer func() {
+		if !passed {
+			a.m.release(key, process)
+		}
+	}()
 	if _, community := source.(*CommunitySource); community && req.Identity == "" {
 		err = fmt.Errorf("%w: a tool of community plugin %s runs only on behalf of a named principal", ErrCapabilityNotApproved, pluginID)
 	}
@@ -86,9 +94,9 @@ func (a *ToolHost) gated(ctx context.Context, pluginID string, config map[string
 		err = gate(specs)
 	}
 	if err != nil {
-		a.m.release(key, process)
 		return nil, "", err
 	}
+	passed = true
 	return process, key, nil
 }
 
@@ -167,13 +175,20 @@ func (a *ToolHost) TriggerManifest(ctx context.Context, pluginID string) ([]plug
 
 // WatchTrigger starts a watch once gate has passed the trigger and its parameters against the process's own trigger manifest. The process is held until the stream is closed, so it is not reaped as idle while it watches.
 func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map[string]any, trigger string, params map[string]any, gate func([]pluginsdk.TriggerSpec) error) (pluginsdk.TriggerStream, error) {
-	if err := checkPluginFiles(pluginID, config); err != nil {
+	config, err := settleFor(pluginID, config)
+	if err != nil {
 		return nil, err
 	}
 	process, key, _, err := a.acquire(pluginID, config, pluginsdk.CapabilityTriggers)
 	if err != nil {
 		return nil, err
 	}
+	watching := false
+	defer func() {
+		if !watching {
+			a.m.release(key, process)
+		}
+	}()
 	specs, err := a.triggerManifest(ctx, process)
 	if err == nil {
 		err = gate(specs)
@@ -183,9 +198,9 @@ func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map
 		stream, err = process.Source.WatchTrigger(ctx, pluginsdk.RawConfig(config), trigger, params)
 	}
 	if err != nil {
-		a.m.release(key, process)
 		return nil, err
 	}
+	watching = true
 	return &heldStream{TriggerStream: stream, release: func() { a.m.release(key, process) }}, nil
 }
 
@@ -218,7 +233,6 @@ type heldStream struct {
 }
 
 func (s *heldStream) Close() error {
-	err := s.TriggerStream.Close()
-	s.once.Do(s.release)
-	return err
+	defer s.once.Do(s.release)
+	return s.TriggerStream.Close()
 }
