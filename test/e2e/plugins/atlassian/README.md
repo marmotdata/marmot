@@ -12,6 +12,8 @@ gateway path (`api.atlassian.com`, for connected pipelines) is not exercised.
 | `GET /wiki/api/v2/spaces?limit=250&status=current&description-format=plain` | DOCS (global) and ~ada (personal, skipped) |
 | `GET /wiki/api/v2/spaces/98301/pages?status=current&limit=50&body-format=atlas_doc_format`, two pages by `cursor` | homepage, a child page, a page only some may view that is left out, and a page inside a folder |
 | `GET /wiki/api/v2/pages/<id>/restriction-state`, `GET /wiki/api/v2/folders/300` and its `restriction-state` | `OPEN`, and `VIEW_RESTRICTED` for the page that is left out |
+| `GET /rest/api/3/project/ENG/permissionscheme` | one group may browse ENG, so its issues' texts are closed |
+| `GET /wiki/api/v2/spaces/98301/permissions`, `GET /wiki/rest/api/group/by-id` | the site's group of every Confluence user may view DOCS, so its pages' texts are open |
 | `POST /wiki/api/v2/users-bulk` | names for the owner and author account ids; an unknown id gets none |
 
 `fixture/tools` is loaded only by the `Tools` subtest, which builds the plugin and drives it over the plugin protocol

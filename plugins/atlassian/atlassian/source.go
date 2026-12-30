@@ -27,10 +27,12 @@ import (
 )
 
 const (
-	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A page or issue that only some may view, or of which nothing is known, is left out before. Who may open a whole space or project isn't looked at, so only the texts of those that the pipeline names get it.
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A page or issue that only some may view, or of which nothing is known, is left out before. Of the rest it gets it in a space or project that Atlassian says everybody may see, or anywhere when the pipeline says include_limited.
 	openStatistic = "marmot.text.open"
 	// closedReason is the metadata field that says why a text isn't marked.
-	closedReason = "text_closed_reason"
+	closedReason  = "text_closed_reason"
+	closedSpace   = "Confluence does not say that everyone may see the space. Use an account that sees only what everyone may and turn on include_limited."
+	closedProject = "Jira does not say that everyone may see the project, which it tells only the project's administrators. Use an account that sees only what everyone may and turn on include_limited."
 )
 
 const (
@@ -69,13 +71,14 @@ type Config struct {
 	Connection string `json:"connection,omitempty" label:"Atlassian connection" description:"Set by Marmot when the pipeline is connected to Atlassian." hidden:"true" sensitive:"true"`
 
 	IncludeJira         bool     `json:"include_jira" group:"What to include" label:"Jira projects and issues" description:"Catalogue Jira projects and their issues." default:"true"`
-	Projects            []string `json:"projects,omitempty" group:"What to include" label:"Jira projects" description:"Only catalogue these projects, by key such as ENG. Leave empty for every project you can browse. Search and models read the issues of the projects named here." show_when:"include_jira:true"`
+	Projects            []string `json:"projects,omitempty" group:"What to include" label:"Jira projects" description:"Only catalogue these projects, by key such as ENG. Leave empty for every project you can browse." show_when:"include_jira:true"`
 	IncludeIssues       bool     `json:"include_issues" group:"What to include" label:"Issues" description:"Catalogue open issues: those not in a done status." default:"true" show_when:"include_jira:true"`
 	IncludeClosedIssues bool     `json:"include_closed_issues" group:"What to include" label:"Done issues" description:"Catalogue issues in a done status as well." default:"false" show_when:"include_issues:true"`
 	IncludeConfluence   bool     `json:"include_confluence" group:"What to include" label:"Confluence spaces and pages" description:"Catalogue Confluence spaces and their pages." default:"true"`
-	Spaces              []string `json:"spaces,omitempty" group:"What to include" label:"Confluence spaces" description:"Only catalogue these spaces, by key such as ENG. Leave empty for every space you can view. Search and models read the pages of the spaces named here." show_when:"include_confluence:true"`
+	Spaces              []string `json:"spaces,omitempty" group:"What to include" label:"Confluence spaces" description:"Only catalogue these spaces, by key such as ENG. Leave empty for every space you can view." show_when:"include_confluence:true"`
 	IncludePersonal     bool     `json:"include_personal_spaces" group:"What to include" label:"Personal spaces" description:"Catalogue people's personal spaces as well." default:"false" show_when:"include_confluence:true"`
 	IncludeContent      bool     `json:"include_content" group:"What to include" label:"Content as documentation" description:"Attach issue descriptions and page content to them as documentation." default:"true"`
+	IncludeLimited      bool     `json:"include_limited" group:"What to include" label:"Texts of unknown access" description:"Open the texts to search and assistants although Atlassian does not say who may see them. Turn it on when the account sees only what everyone may." default:"false" show_when:"include_content:true"`
 
 	MaxIssues int `json:"max_issues_per_project,omitempty" group:"Advanced" label:"Most issues per project" description:"Stop reading a project's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=100000"`
 	MaxPages  int `json:"max_pages_per_space,omitempty" group:"Advanced" label:"Most pages per space" description:"Stop reading a space's pages after this many." default:"2000" validate:"omitempty,min=1,max=100000"`
@@ -215,7 +218,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{config: config, client: c, host: hostOf(c.site), result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}}
+	b := &builder{config: config, client: c, host: hostOf(c.site), result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, groups: map[string]bool{}}
 
 	if config.IncludeJira {
 		if err := b.jira(ctx); err != nil {
@@ -257,6 +260,9 @@ type builder struct {
 	seen                 map[string]bool
 	// left holds what only some people may see.
 	left []leftOut
+	// groups says which of the Confluence groups asked about holds every user, by their IDs, and groupsRefused that the login may not read groups.
+	groups        map[string]bool
+	groupsRefused bool
 }
 
 func (b *builder) add(provider, assetType, name, mrn, description, link string, metadata map[string]any, labels []string) bool {
@@ -300,22 +306,22 @@ func (b *builder) contains(parent, child string) {
 	}
 }
 
-// document attaches a text to an asset, whose metadata say so when the text stays closed. named says that the pipeline names the space or project it is in.
-func (b *builder) document(provider, mrn, markdown string, metadata map[string]any, named bool) {
+// document attaches a text to an asset, whose metadata say so when the text stays closed. open says that everybody may see the space or project it is in.
+func (b *builder) document(provider, mrn, markdown string, metadata map[string]any, open bool) {
 	if !b.config.IncludeContent || strings.TrimSpace(markdown) == "" {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(markdown, maxDocBytes), Source: provider,
 	})
-	if named {
+	if open {
 		b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 		return
 	}
 	if provider == jiraProvider {
-		metadata[closedReason] = "The plugin can't tell who may open a whole project. The texts of the projects that the pipeline names under Jira projects are read."
+		metadata[closedReason] = closedProject
 	} else {
-		metadata[closedReason] = "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read."
+		metadata[closedReason] = closedSpace
 	}
 }
 

@@ -120,6 +120,7 @@ func (b *builder) jira(ctx context.Context) error {
 		project *jiraProject
 		mrn     string
 		issues  []jiraIssue
+		open    bool
 	}
 	var read []readProject
 	private, limitedIssues := map[string]bool{}, map[string]bool{}
@@ -152,7 +153,13 @@ func (b *builder) jira(ctx context.Context) error {
 				b.left = append(b.left, leftOut{b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key), issueType, jiraProvider})
 			}
 		}
-		read = append(read, readProject{p, mrn, issues})
+		open := false
+		if b.config.IncludeContent && len(issues) > 0 {
+			if open, err = b.projectOpen(ctx, p); err != nil {
+				return fmt.Errorf("reading who can browse Jira project %s: %w", p.Key, err)
+			}
+		}
+		read = append(read, readProject{p, mrn, issues, open})
 	}
 	for _, r := range read {
 		for i := range r.issues {
@@ -163,7 +170,7 @@ func (b *builder) jira(ctx context.Context) error {
 			if parent := is.Fields.Parent; parent != nil && (limitedIssues[parent.Key] || private[projectOf(parent.Key)]) {
 				is.Fields.Parent = nil
 			}
-			b.addIssue(r.project, r.mrn, is)
+			b.addIssue(r.project, r.mrn, is, r.open)
 		}
 	}
 	if limited > 0 {
@@ -271,7 +278,7 @@ func (b *builder) addProject(p *jiraProject) string {
 	return mrn
 }
 
-func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue) {
+func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue, open bool) {
 	f := &is.Fields
 	mrn := b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, is.Key)
 	link := b.client.site + "/browse/" + url.PathEscape(is.Key)
@@ -315,6 +322,6 @@ func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue) {
 	}
 	if b.add(jiraProvider, issueType, is.Key, mrn, oneLine(f.Summary), link, metadata, labels) {
 		b.contains(projectMRN, mrn)
-		b.document(jiraProvider, mrn, adfToMarkdown(f.Description), metadata, slices.Contains(b.config.Projects, p.Key))
+		b.document(jiraProvider, mrn, adfToMarkdown(f.Description), metadata, open)
 	}
 }

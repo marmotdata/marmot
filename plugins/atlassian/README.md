@@ -10,9 +10,16 @@ Everyone who can view assets in Marmot sees what the plugin catalogues, so what 
 - a Jira issue with a security level or restricted to some roles.
 - a private Jira project, unless `projects` names it.
 
-Something given such a limit later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. An open issue still shows the key of a limited parent that the run did not read, because it is closed or past the limit. A page whose limits cannot be told is left out too, as is one under a Smart Link in the page tree, for which Confluence gives none. The permissions of a whole space or a company-managed project are not looked at, so use an account that sees only the spaces and projects everyone may see, or name the ones to catalogue. For the same reason search and models read the texts only of the spaces and projects that `spaces` and `projects` name.
+Something given such a limit later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. An open issue still shows the key of a limited parent that the run did not read, because it is closed or past the limit. A page whose limits cannot be told is left out too, as is one under a Smart Link in the page tree, for which Confluence gives none. A space or company-managed project that only some may see is still catalogued when the account sees it, so use an account that sees only what everyone may, or name the ones to catalogue.
 
-Confluence gives each page's limits separately, so a run makes one more request for each page and for each folder, whiteboard or database that holds pages.
+Search and assistants read the texts only where Atlassian says that everyone may see them. For any other text, `text_closed_reason` says what opens it, and people still see it in Marmot:
+
+- a page is read in a space that anyone may view without signing in, or that the default group of all Confluence users, `confluence-users-<site>`, may view. Naming a group needs an email and API token: a connected pipeline can't read groups.
+- an issue is read in a project whose permission scheme lets anyone, or any logged-in user, browse it. Jira tells that only to those who administer the project.
+
+If your account sees only what everyone may, turn on `include_limited` to open all the texts. Naming a space or project in `spaces` or `projects` only narrows what is read.
+
+Confluence gives each page's limits separately, so a run makes one more request for each page and for each folder, whiteboard or database that holds pages. It makes one more for each space and project too, and one for each group that may view a space.
 
 ## Connected (OAuth)
 

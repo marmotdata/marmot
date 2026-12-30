@@ -7,7 +7,8 @@
     "jira.go addIssue: Issue named key, description summary, metadata site, key, project, summary, url, created_at, updated_at (as Jira writes them), status, status_category, issue_type, priority, assignee/owner/owners, reporter, parent, labels de-duplicated; tags add labels; CONTAINS from the project (a subtask too)",
     "confluence.go confluence: GET /wiki/api/v2/spaces limit=250 status=current description-format=plain; personal spaces skipped without include_personal_spaces; pages per space with status=current, body-format=atlas_doc_format and limit=50 (include_content defaults to true), following the cursor in _links.next; restrictions.go reads GET /wiki/api/v2/pages/<id>/restriction-state for each page, and the folder with its own restriction-state, and leaves out Board notes, which is VIEW_RESTRICTED, before owners are looked up; POST /wiki/api/v2/users-bulk with the sorted owner or author account ids; displayName, else publicName",
     "confluence.go addSpace/addPage: Space named name with site, space_id, key, space_type, url <site>/wiki<webui>, created_at, owner/owners, description the plain description; Page named title with site, page_id, space, created_at, url, parent_id/parent_type, version, updated_at, owner/owners, homepage; CONTAINS from the parent page when it is a page, otherwise from the space (a page in a folder hangs under the space)",
-    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "open.go: GET /rest/api/3/project/ENG/permissionscheme lets only the group engineering browse ENG, so ENG-1's text is sent closed with text_closed_reason (ENG-2 has none, and OPS has no issues to ask for); GET /wiki/api/v2/spaces/98301/permissions lets one group view DOCS, which GET /wiki/rest/api/group/by-id names confluence-users-e2e-test, the site's group of every Confluence user, so the pages carry no reason"
   ],
   "assets": [
     {
@@ -72,7 +73,6 @@
         "backend"
       ],
       "metadata": {
-        "text_closed_reason": "The plugin can't tell who may open a whole project. The texts of the projects that the pipeline names under Jira projects are read.",
         "site": "https://e2e-test.atlassian.net",
         "key": "ENG-1",
         "project": "ENG",
@@ -93,7 +93,8 @@
         "labels": [
           "data",
           "backend"
-        ]
+        ],
+        "text_closed_reason": "Jira does not say that everyone may see the project, which it tells only the project's administrators. Use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -158,7 +159,6 @@
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "100",
         "space": "DOCS",
@@ -185,7 +185,6 @@
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "101",
         "space": "DOCS",
@@ -213,7 +212,6 @@
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "102",
         "space": "DOCS",

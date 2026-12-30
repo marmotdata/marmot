@@ -34,6 +34,8 @@ type fakeAtlassian struct {
 	extraSites []map[string]any
 	noUsers    bool
 	limited    int
+	// answers holds what is answered on the paths that tell who may see a space or project, which are not found otherwise: a status, or a body.
+	answers map[string]any
 	// states holds the restriction states other than OPEN, by kind and id, such as pages/p-run.
 	states map[string]string
 }
@@ -94,6 +96,19 @@ func (f *fakeAtlassian) serve(w http.ResponseWriter, r *http.Request) {
 			state = "OPEN"
 		}
 		write(map[string]any{"state": state})
+		return
+	}
+
+	key := path
+	if id := q.Get("id"); id != "" {
+		key += "?" + id
+	}
+	if a, ok := f.answers[key]; ok {
+		if status, ok := a.(int); ok {
+			w.WriteHeader(status)
+			a = map[string]any{}
+		}
+		write(a)
 		return
 	}
 

@@ -200,6 +200,12 @@ func (b *builder) confluence(ctx context.Context) error {
 	names := b.userNames(ctx, accounts)
 
 	for _, s := range kept {
+		open := false
+		if b.config.IncludeContent && len(pages[s.ID]) > 0 {
+			if open, err = b.spaceOpen(ctx, s); err != nil {
+				return fmt.Errorf("reading who can view Confluence space %s: %w", s.Key, err)
+			}
+		}
 		spaceMRN := b.addSpace(s, names)
 		if n, ok := unread[s.ID]; ok {
 			n.Under = spaceMRN
@@ -220,7 +226,7 @@ func (b *builder) confluence(ctx context.Context) error {
 					parent = m
 				}
 			}
-			b.addPage(s, p, pageMRN[p.ID], parent, names)
+			b.addPage(s, p, pageMRN[p.ID], parent, names, open)
 		}
 	}
 	return nil
@@ -298,7 +304,7 @@ func (b *builder) addSpace(s confluenceSpace, names map[string]string) string {
 	return mrn
 }
 
-func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent string, names map[string]string) {
+func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent string, names map[string]string, open bool) {
 	link := b.webLink(p.Links.WebUI)
 	metadata := map[string]any{
 		"site":       b.client.site,
@@ -330,6 +336,6 @@ func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent stri
 	}
 	b.contains(parent, mrn)
 	if p.Body != nil && p.Body.AtlasDocFormat != nil {
-		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value), metadata, slices.Contains(b.config.Spaces, s.Key))
+		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value), metadata, open)
 	}
 }
