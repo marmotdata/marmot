@@ -200,6 +200,123 @@ test('a client that signs in meanwhile ends the setup by itself, and the command
 	await expect(steps(page)).toHaveCount(0);
 });
 
+// The client step, on a Marmot that allows these hosted clients
+async function clientStep(page: Page, hosts: string[] = []) {
+	const state = await fake(page);
+	state.pipelines = [shop];
+	await page.route('**/api/v1/ui/config', async (route) => {
+		const res = await route.fetch();
+		await route.fulfill({ response: res, json: { ...(await res.json()), sign_in_hosts: hosts } });
+	});
+	await page.goto('/');
+	await skip(page).click();
+	await expect(open(page).getByRole('heading', { name: 'Connect an AI client' })).toBeVisible();
+}
+const pick = (page: Page, name: string) => open(page).getByRole('radio', { name, exact: true }).check({ force: true });
+const link = (page: Page, name: string) => open(page).getByRole('link', { name: new RegExp(`^Add to ${name}( |$)`) });
+const base64 = (text: string) => encodeURIComponent(Buffer.from(text).toString('base64'));
+
+test('a client is added with one button, and what to paste stays beside it', async ({ page, baseURL }) => {
+	await clientStep(page);
+	const mcp = `${new URL(baseURL!).origin}/api/v1/mcp`;
+	await expect(open(page).getByRole('link', { name: /^Add to/ })).toHaveCount(0);
+
+	await pick(page, 'Cursor');
+	await expect(link(page, 'Cursor')).toHaveAttribute('href', `cursor://anysphere.cursor-deeplink/mcp/install?name=marmot&config=${base64(`{"url":"${mcp}"}`)}`);
+	await expect(open(page).getByText('.cursor/mcp.json')).toBeVisible();
+	await expect(open(page).getByText(/an admin needs to allow www\.cursor\.com/)).toBeVisible();
+	await checkA11y(page, '/ adding Marmot to Cursor');
+
+	await pick(page, 'VS Code');
+	await expect(link(page, 'VS Code')).toHaveAttribute('href', `vscode:mcp/install?${encodeURIComponent(`{"name":"marmot","type":"http","url":"${mcp}"}`)}`);
+	await expect(open(page).getByText('.vscode/mcp.json')).toBeVisible();
+
+	await open(page).getByRole('button', { name: 'Other clients' }).click();
+	await expect(link(page, 'VS Code Insiders')).toHaveAttribute('href', /^vscode-insiders:mcp\/install\?/);
+	await expect(link(page, 'goose')).toHaveAttribute('href', /^goose:\/\/extension\?url=/);
+	await expect(link(page, 'LM Studio')).toHaveAttribute('href', /^lmstudio:\/\/add_mcp\?name=marmot&config=/);
+	await checkA11y(page, '/ adding Marmot to other clients');
+});
+
+test('the button works by keyboard and hands the address to the app', async ({ page }) => {
+	await clientStep(page, ['www.cursor.com']);
+	const followed = page.evaluate(
+		() =>
+			new Promise<string>((done) =>
+				window.addEventListener('click', (e) => {
+					const a = e.composedPath().find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement);
+					if (!a) return;
+					e.preventDefault();
+					done(a.href);
+				})
+			)
+	);
+	await open(page).getByRole('radio', { name: 'Claude Code', exact: true }).focus();
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowRight');
+	await expect(link(page, 'Cursor')).toBeVisible();
+	await expect(open(page).getByText(/an admin needs to allow/)).toHaveCount(0);
+	await page.keyboard.press('Tab');
+	await expect(link(page, 'Cursor')).toBeFocused();
+	await page.keyboard.press('Enter');
+	expect(await followed).toMatch(/^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=marmot&config=/);
+});
+
+test('Claude gets its button only where its sign-in can work', async ({ page, baseURL }) => {
+	await clientStep(page, ['claude.ai']);
+	await pick(page, 'Claude');
+	await expect(open(page).getByText('Claude connects over the internet')).toBeVisible();
+	await expect(link(page, 'Claude')).toHaveCount(0);
+
+	// The same Marmot at a public address
+	const away = 'https://marmot.example.com';
+	const signedIn = await page.evaluate(() => ({ ...localStorage }));
+	await page.addInitScript((kept) => {
+		if (location.hostname === 'marmot.example.com') for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);
+	}, signedIn);
+	await page.context().route(`${away}/**`, async (route) => {
+		const res = await route.fetch({ url: route.request().url().replace(away, new URL(baseURL!).origin) });
+		await route.fulfill({ response: res });
+	});
+	for (const [hosts, buttons] of [[['claude.ai'], 1], [[], 0]] as const) {
+		await page.unroute('**/api/v1/ui/config');
+		await page.route('**/api/v1/ui/config', (route) => route.fulfill({ json: { banner: {}, default_language: 'en', encryption_configured: true, sign_in_hosts: hosts } }));
+		await page.goto(`${away}/`);
+		await page.getByRole('radio', { name: 'Claude', exact: true }).check({ force: true });
+		await expect(link(page, 'Claude')).toHaveCount(buttons);
+		await expect(open(page).getByText(/An admin needs to allow claude\.ai/)).toHaveCount(1 - buttons);
+		if (buttons)
+			await expect(link(page, 'Claude')).toHaveAttribute(
+				'href',
+				'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Marmot&connectorUrl=https%3A%2F%2Fmarmot.example.com%2Fapi%2Fv1%2Fmcp'
+			);
+	}
+	await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('the dialog offers the same buttons, also on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await clientStep(page);
+	// The panel cuts off what is too wide for it, which the page's own width does not show. Measured before one is picked, which would scroll it into sight.
+	const step = (await steps(page).boundingBox())!;
+	for (const name of ['Claude Code', 'Claude', 'Cursor', 'VS Code']) {
+		const at = (await open(page).getByRole('radio', { name, exact: true }).boundingBox())!;
+		expect(at.x + at.width, name).toBeLessThan(step.x + step.width);
+	}
+	for (const name of ['Claude', 'Cursor', 'VS Code']) {
+		await pick(page, name);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(390);
+	}
+	await skip(page).click();
+	await page.getByRole('button', { name: 'Connect to Marmot' }).click();
+	const dialog = page.locator('mm-drawer');
+	await dialog.getByRole('radio', { name: 'Cursor', exact: true }).click();
+	await expect(dialog.getByRole('link', { name: 'Add to Cursor' })).toBeInViewport({ ratio: 1 });
+	await dialog.getByRole('button', { name: 'Other clients' }).click();
+	await expect(dialog.getByRole('link', { name: 'Add to goose' })).toBeVisible();
+	await checkA11y(page, '/ connecting from the dialog');
+});
+
 test('a Marmot that has its source and model asks nothing, then or later', async ({ page }) => {
 	const state = await fake(page);
 	state.pipelines = [{ id: 'c', name: 'shop', plugin_id: 'kelp', managed_by: 'config' }];

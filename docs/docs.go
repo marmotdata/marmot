@@ -43939,6 +43939,16 @@ const docTemplate = `{
                 "setup_required": {
                     "description": "SetupRequired is true when nobody at all can get in before the setup link is used.",
                     "type": "boolean"
+                },
+                "sign_in_hosts": {
+                    "description": "SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "claude.ai"
+                    ]
                 }
             }
         },

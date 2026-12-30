@@ -20,6 +20,7 @@
 	import { theme } from '#lib/stores/theme.ts';
 	import { notifications, unreadCount } from '#lib/stores/notifications.ts';
 	import { encryptionConfigured, allowUnencrypted } from '#lib/stores/encryption.ts';
+	import { signInHosts } from '#lib/stores/signInHosts.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import { recordView, viewedItem } from '#lib/home/api.ts';
 	import { toasts } from '#lib/stores/toast.ts';
@@ -137,6 +138,7 @@
 				bannerConfig = data.banner;
 				encryptionConfigured.set(data.encryption_configured ?? true);
 				allowUnencrypted.set(data.allow_unencrypted ?? false);
+				signInHosts.set(data.sign_in_hosts ?? []);
 				// Nobody can sign in yet, and a token kept from an earlier Marmot at this address is no use here
 				const setUpFirst = data.setup_required || (data.setup_page === 'open' && !$auth);
 				// Sign-in at an identity provider that failed comes back to /login?error, which the setup page says too

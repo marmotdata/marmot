@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 
@@ -53,6 +54,8 @@ type UIConfigResponse struct {
 	SetupPage string `json:"setup_page,omitempty" enums:"open,expired,address"`
 	// AdminMissing is true while the first administrator has no password and nobody else is an active administrator.
 	AdminMissing bool `json:"admin_missing,omitempty"`
+	// SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.
+	SignInHosts []string `json:"sign_in_hosts" example:"claude.ai"`
 } // @name UIConfigResponse
 
 type BannerResponse struct {
@@ -83,6 +86,13 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 		// allow_unencrypted only means plaintext storage when no key is set, since a configured key always encrypts
 		AllowUnencrypted: h.config.Server.AllowUnencrypted && h.config.Server.EncryptionKey == "",
 		DefaultLanguage:  h.config.UI.DefaultLanguage,
+		SignInHosts:      []string{},
+	}
+	for _, host := range []string{"claude.ai", "www.cursor.com"} {
+		allowed := h.config.Auth.DCR.AllowedRedirectHosts
+		if slices.Contains(allowed, host) || slices.Contains(allowed, host+":443") {
+			response.SignInHosts = append(response.SignInHosts, host)
+		}
 	}
 
 	if h.setup != nil {

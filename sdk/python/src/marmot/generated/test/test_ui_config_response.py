@@ -45,7 +45,8 @@ class TestUIConfigResponse(unittest.TestCase):
                 encryption_configured = True,
                 setup_command = '',
                 setup_page = 'open',
-                setup_required = True
+                setup_required = True,
+                sign_in_hosts = ["claude.ai"]
             )
         else:
             return UIConfigResponse(

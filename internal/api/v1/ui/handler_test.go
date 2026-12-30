@@ -50,3 +50,20 @@ func TestTheConfigurationSaysWhetherTheSetupPageIsOpen(t *testing.T) {
 	assert.Equal(t, "expired", late.SetupPage)
 	assert.True(t, late.AdminMissing)
 }
+
+func TestTheConfigurationNamesOnlyTheHostedClientsThatMaySignIn(t *testing.T) {
+	for _, c := range []struct{ allowed, told []string }{
+		{nil, []string{}},
+		{[]string{"claude.ai"}, []string{"claude.ai"}},
+		{[]string{"chat.corp.example.com", "www.cursor.com:443"}, []string{"www.cursor.com"}},
+		{[]string{"claude.ai:8443", "cursor.com", "claude.ai.example.com"}, []string{}},
+	} {
+		cfg := &config.Config{}
+		cfg.Auth.DCR.AllowedRedirectHosts = c.allowed
+		rec := httptest.NewRecorder()
+		NewHandler(cfg, true).getUIConfig(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/ui/config", nil))
+		var answer UIConfigResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))
+		assert.Equal(t, c.told, answer.SignInHosts, "allowed: %v", c.allowed)
+	}
+}

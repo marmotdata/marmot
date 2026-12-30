@@ -43,6 +43,10 @@ type UIConfigResponse struct {
 
 	// SetupRequired is true when nobody at all can get in before the setup link is used.
 	SetupRequired bool `json:"setup_required,omitempty"`
+
+	// SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.
+	// Example: ["claude.ai"]
+	SignInHosts []string `json:"sign_in_hosts"`
 }
 
 // Validate validates this UI config response

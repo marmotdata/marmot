@@ -48,6 +48,11 @@ class UIConfigResponse(BaseModel):
         default=None,
         description="SetupRequired is true when nobody at all can get in before the setup link is used.",
     )
+    sign_in_hosts: list[StrictStr] | None = Field(
+        default=None,
+        description="SignInHosts has which of the hosted AI clients the console offers may be signed in from, so that it says when an admin has to allow one first. Other allowed hosts are not told.",
+        json_schema_extra={"examples": [["claude.ai"]]},
+    )
     __properties: ClassVar[list[str]] = [
         "admin_missing",
         "allow_unencrypted",
@@ -57,6 +62,7 @@ class UIConfigResponse(BaseModel):
         "setup_command",
         "setup_page",
         "setup_required",
+        "sign_in_hosts",
     ]
 
     @field_validator("setup_page")
@@ -132,5 +138,6 @@ class UIConfigResponse(BaseModel):
                 "setup_command": obj.get("setup_command"),
                 "setup_page": obj.get("setup_page"),
                 "setup_required": obj.get("setup_required"),
+                "sign_in_hosts": obj.get("sign_in_hosts"),
             }
         )
