@@ -2,15 +2,27 @@ package sharepoint
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 )
 
-// errBlind is returned when Graph tells the account nothing about who may see a site's libraries.
-var errBlind = errors.New("Microsoft Graph does not tell this account who may see the libraries of a site. Give the app registration Sites.FullControl.All or Sites.Selected with full control of the site, or connect as an owner of the site; or use an account that sees only what everyone may and turn on include_limited")
+// closedReason says what opens a text of which Graph does not tell who may see it.
+const closedReason = "Microsoft Graph does not say who may see it. Connect as an owner of the site, grant the app registration full control of this site alone with Sites.Selected, or use an account that sees only what everyone may and turn on include_limited."
+
+// openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
+const openMark = "marmot.text.open"
+
+// sight is who may see something.
+type sight int
+
+const (
+	// unknown is what Graph does not tell. It is catalogued with its text closed.
+	unknown sight = iota
+	open
+	limited
+)
 
 // permission is a grant on a drive item or a list, those inherited included.
 type permission struct {
@@ -55,8 +67,6 @@ type limits struct {
 	sites map[string]*siteLimits
 	// drives holds the libraries by drive.
 	drives map[string]*libraryLimits
-	// unsure counts what is taken for limited because Graph did not tell.
-	unsure int
 }
 
 type siteLimits struct {
@@ -70,10 +80,10 @@ type siteLimits struct {
 }
 
 type libraryLimits struct {
-	drive   string
-	site    *siteLimits
-	grants  grants
-	limited bool
+	drive  string
+	site   *siteLimits
+	grants grants
+	sight  sight
 	// personal is a OneDrive, which is its owner's alone.
 	personal bool
 
@@ -82,7 +92,7 @@ type libraryLimits struct {
 	own     map[string]bool
 	parents map[string]string
 	paths   map[string]string
-	answers map[string]bool
+	answers map[string]sight
 }
 
 func newLimits(c *client, whole bool) *limits {
@@ -127,8 +137,11 @@ func (l *limits) grants(ctx context.Context, path string) (grants, error) {
 	return g, nil
 }
 
-// open reports whether everyone who sees most of the site's libraries is among the grants.
-func (s *siteLimits) open(g grants) bool {
+// sight tells from its grants who may see something of the site. It is open when everyone who sees most of the site's libraries is among them.
+func (s *siteLimits) sight(g grants) sight {
+	if len(s.voters) == 0 {
+		return unknown
+	}
 	n := 0
 	for _, v := range s.voters {
 		all := true
@@ -139,7 +152,13 @@ func (s *siteLimits) open(g grants) bool {
 			n++
 		}
 	}
-	return 2*n > len(s.voters)
+	switch {
+	case 2*n > len(s.voters):
+		return open
+	case g.told:
+		return limited
+	}
+	return unknown
 }
 
 func (l *limits) site(ctx context.Context, id string) (*siteLimits, error) {
@@ -160,7 +179,7 @@ func (l *limits) site(ctx context.Context, id string) (*siteLimits, error) {
 		if err != nil {
 			return err
 		}
-		libraries = append(libraries, &libraryLimits{drive: drive, site: s, grants: g, answers: map[string]bool{}})
+		libraries = append(libraries, &libraryLimits{drive: drive, site: s, grants: g, answers: map[string]sight{}})
 		if g.told {
 			s.voters = append(s.voters, g)
 		}
@@ -184,11 +203,8 @@ func (l *limits) site(ctx context.Context, id string) (*siteLimits, error) {
 		}
 		s.pages = libraries[len(libraries)-1]
 	}
-	if len(s.voters) == 0 && (len(libraries) > 0 || err != nil) {
-		return nil, errBlind
-	}
 	for _, lib := range libraries {
-		lib.limited = !lib.grants.told || !s.open(lib.grants)
+		lib.sight = s.sight(lib.grants)
 		l.drives[lib.drive] = lib
 	}
 	l.sites[id] = s
@@ -239,7 +255,7 @@ func (l *limits) library(ctx context.Context, driveID, siteID string) (*libraryL
 			return nil, fmt.Errorf("reading drive %s: %w", driveID, err)
 		}
 		if drv.DriveType != "documentLibrary" {
-			lib := &libraryLimits{drive: driveID, personal: true, limited: true}
+			lib := &libraryLimits{drive: driveID, personal: true, sight: limited}
 			l.drives[driveID] = lib
 			return lib, nil
 		}
@@ -247,7 +263,9 @@ func (l *limits) library(ctx context.Context, driveID, siteID string) (*libraryL
 			siteID = strings.ToLower(u.Hostname()) + "," + drv.SharepointIDs.SiteID + "," + drv.SharepointIDs.WebID
 		}
 		if !siteIDPattern.MatchString(siteID) {
-			return nil, fmt.Errorf("drive %s: %w", driveID, errBlind)
+			lib := &libraryLimits{drive: driveID, site: &siteLimits{}, answers: map[string]sight{}}
+			l.drives[driveID] = lib
+			return lib, nil
 		}
 	}
 	s, err := l.site(ctx, siteID)
@@ -262,21 +280,27 @@ func (l *limits) library(ctx context.Context, driveID, siteID string) (*libraryL
 	if err != nil {
 		return nil, err
 	}
-	lib := &libraryLimits{drive: driveID, site: s, grants: g, limited: !g.told || !s.open(g), answers: map[string]bool{}}
+	lib := &libraryLimits{drive: driveID, site: s, grants: g, sight: s.sight(g), answers: map[string]sight{}}
 	l.drives[driveID] = lib
 	return lib, nil
 }
 
-// item reports whether only some may see a folder or file: what holds for the nearest thing above it with permissions of its own, itself included.
-func (l *limits) item(ctx context.Context, lib *libraryLimits, id string) (bool, error) {
+// item tells who may see a folder or file: what holds for the nearest thing above it with permissions of its own, itself included.
+func (l *limits) item(ctx context.Context, lib *libraryLimits, id string) (sight, error) {
 	if lib.personal {
-		return true, nil
+		return limited, nil
 	}
-	if l.whole {
+	if l.whole && len(lib.site.voters) > 0 {
 		if err := l.listItems(ctx, lib); err != nil {
-			return true, err
+			return unknown, err
 		}
-		for at, steps := id, 0; lib.own != nil && steps <= len(lib.parents); steps++ {
+		// Without the marks each item would take a request of its own, in every run.
+		if lib.own == nil && lib.sight == limited {
+			return limited, nil
+		} else if lib.own == nil {
+			return unknown, nil
+		}
+		for at, steps := id, 0; steps <= len(lib.parents); steps++ {
 			if lib.own[at] {
 				return l.ask(ctx, lib, at)
 			}
@@ -285,7 +309,7 @@ func (l *limits) item(ctx context.Context, lib *libraryLimits, id string) (bool,
 				break
 			}
 			if parent == "" {
-				return lib.limited, nil
+				return lib.sight, nil
 			}
 			at = parent
 		}
@@ -293,22 +317,22 @@ func (l *limits) item(ctx context.Context, lib *libraryLimits, id string) (bool,
 	return l.ask(ctx, lib, id)
 }
 
-func (l *limits) ask(ctx context.Context, lib *libraryLimits, id string) (bool, error) {
-	if limited, ok := lib.answers[id]; ok {
-		return limited, nil
+func (l *limits) ask(ctx context.Context, lib *libraryLimits, id string) (sight, error) {
+	if known, ok := lib.answers[id]; ok {
+		return known, nil
+	}
+	if len(lib.site.voters) == 0 {
+		return unknown, nil
 	}
 	g, err := l.grants(ctx, "/drives/"+lib.drive+"/items/"+id+"/permissions")
 	if err != nil {
-		return true, err
+		return unknown, err
 	}
-	if len(g.who) == 0 {
-		l.unsure++
-	}
-	lib.answers[id] = !lib.site.open(g)
+	lib.answers[id] = lib.site.sight(g)
 	return lib.answers[id], nil
 }
 
-// listItems reads which of a library's items have permissions of their own. Asked for the hierarchy, Graph marks those and always the root, so without a mark on the root it does not tell, and every item is asked for.
+// listItems reads which of a library's items have permissions of their own. Asked for the hierarchy, Graph marks those and always the root, so without a mark on the root it does not tell.
 func (l *limits) listItems(ctx context.Context, lib *libraryLimits) error {
 	if lib.listed {
 		return nil
@@ -354,21 +378,20 @@ func (l *limits) listItems(ctx context.Context, lib *libraryLimits) error {
 	return nil
 }
 
-// page reports whether only some may see a site page, which is a file in the site's library of pages.
-func (l *limits) page(ctx context.Context, siteID string, p *sitePage) (bool, error) {
+// page tells who may see a site page, which is a file in the site's library of pages.
+func (l *limits) page(ctx context.Context, siteID string, p *sitePage) (sight, error) {
 	s, err := l.site(ctx, siteID)
-	if err != nil {
-		return true, err
+	if err != nil || len(s.voters) == 0 {
+		return unknown, err
 	}
 	u, err := url.Parse(p.WebURL)
 	if err != nil || s.pages == nil || len(u.Path) <= len(s.pagesPath) || !strings.EqualFold(u.Path[:len(s.pagesPath)], s.pagesPath) {
-		l.unsure++
-		return true, nil
+		return unknown, nil
 	}
 	path := u.Path[len(s.pagesPath):]
 	if l.whole {
 		if err := l.listItems(ctx, s.pages); err != nil {
-			return true, err
+			return unknown, err
 		}
 		if id := s.pages.paths[strings.ToLower(path)]; id != "" {
 			return l.item(ctx, s.pages, id)
@@ -376,46 +399,40 @@ func (l *limits) page(ctx context.Context, siteID string, p *sitePage) (bool, er
 	}
 	escaped, err := markdownPath(path)
 	if err != nil {
-		l.unsure++
-		return true, nil
+		return unknown, nil
 	}
 	var file driveItem
 	_, err = l.c.do(ctx, http.MethodGet, "/drives/"+s.pages.drive+"/root:/"+escaped, nil, &file)
 	if refused(err) || err == nil && !itemIDPattern.MatchString(file.ID) {
-		l.unsure++
-		return true, nil
+		return unknown, nil
 	}
 	if err != nil {
-		return true, fmt.Errorf("looking up who may see a page: %w", err)
+		return unknown, fmt.Errorf("looking up who may see a page: %w", err)
 	}
 	return l.ask(ctx, s.pages, file.ID)
 }
 
-// listLimited reports whether only some may see a list.
-func (l *limits) listLimited(ctx context.Context, siteID, listID string) (bool, error) {
+// list tells who may see a list.
+func (l *limits) list(ctx context.Context, siteID, listID string) (sight, error) {
 	s, err := l.site(ctx, siteID)
-	if err != nil {
-		return true, err
+	if err != nil || len(s.voters) == 0 {
+		return unknown, err
 	}
 	if s.pages != nil && strings.EqualFold(s.pagesList, listID) {
-		return s.pages.limited, nil
+		return s.pages.sight, nil
 	}
 	g, err := l.grants(ctx, "/sites/"+siteID+"/lists/"+listID+"/permissions")
 	if err != nil {
-		return true, err
+		return unknown, err
 	}
-	if !g.told {
-		l.unsure++
-		return true, nil
-	}
-	return !s.open(g), nil
+	return s.sight(g), nil
 }
 
-// file reports whether only some may see a file, for a tool or trigger, which knows its drive alone.
-func (l *limits) file(ctx context.Context, driveID, id string) (bool, error) {
+// file tells who may see a file, for a tool or trigger, which knows its drive alone.
+func (l *limits) file(ctx context.Context, driveID, id string) (sight, error) {
 	lib, err := l.library(ctx, driveID, "")
 	if err != nil {
-		return true, err
+		return unknown, err
 	}
 	return l.item(ctx, lib, id)
 }

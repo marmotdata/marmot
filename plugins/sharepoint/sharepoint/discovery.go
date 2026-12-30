@@ -32,7 +32,10 @@ type discovery struct {
 	// left are the assets that only some of a team or site may see.
 	left []leftOut
 	// limits is nil when the pipeline takes in what only some may see.
-	limits    *limits
+	limits *limits
+	// untold counts what Graph does not say who may see.
+	untold    int
+	stats     []pluginsdk.Statistic
 	truncated bool
 }
 
@@ -45,7 +48,7 @@ func newDiscovery(config *Config, c *client) *discovery {
 }
 
 func (d *discovery) result() *pluginsdk.DiscoveryResult {
-	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs}
+	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, Documentation: d.docs, Statistics: d.stats}
 }
 
 func (d *discovery) run(ctx context.Context) error {
@@ -80,11 +83,10 @@ func (d *discovery) run(ctx context.Context) error {
 		log.Warn().Int("max_files", d.config.MaxFiles).Msg("Stopped listing folders and files at max_files; raise it to catalog the rest")
 	}
 	if len(d.left) > 0 {
-		unsure := 0
-		if d.limits != nil {
-			unsure = d.limits.unsure
-		}
-		log.Info().Int("items", len(d.left)).Int("not_told", unsure).Msg("Left out what only some people may see, private and shared channels and pages that are not published")
+		log.Info().Int("items", len(d.left)).Msg("Left out what only some people may see, private and shared channels and pages that are not published")
+	}
+	if d.untold > 0 {
+		log.Warn().Int("items", d.untold).Msg("Microsoft Graph does not say who may see some libraries, folders, files, lists and pages. Search and assistants leave the texts of those pages closed, and the metadata of each says what opens it")
 	}
 	return nil
 }
@@ -196,7 +198,10 @@ func (d *discovery) addDrive(ctx context.Context, drv *drive, s *site, siteMRN s
 		}
 	}
 	top := folder{id: "root", mrn: mrn}
-	if lib != nil && lib.limited {
+	if lib != nil && lib.sight == unknown {
+		d.untold++
+	}
+	if lib != nil && lib.sight == limited {
 		d.leaveOut(mrn, libraryType, provider)
 		top.mrn, top.hidden = siteMRN, true
 	} else {
@@ -248,13 +253,16 @@ func (d *discovery) walk(ctx context.Context, driveID, provider string, top fold
 			if f.path != "" {
 				path = f.path + "/" + name
 			}
-			limited := false
+			seen := open
 			if lib != nil {
-				if limited, err = d.limits.item(ctx, lib, item.ID); err != nil {
+				if seen, err = d.limits.item(ctx, lib, item.ID); err != nil {
 					return err
 				}
 			}
-			if limited {
+			if seen == unknown {
+				d.untold++
+			}
+			if seen == limited {
 				if item.Folder != nil {
 					d.leaveOut(d.config.AssetMRN(folderType, provider, driveID, item.ID), folderType, provider)
 					queue = append(queue, folder{id: item.ID, path: path, mrn: f.mrn, hidden: true})
@@ -334,11 +342,14 @@ func (d *discovery) addLists(ctx context.Context, s *site, siteMRN string) error
 			return fmt.Errorf("Graph returned the list id %q, which is not one", l.ID)
 		}
 		if d.limits != nil {
-			limited, err := d.limits.listLimited(ctx, s.ID, l.ID)
+			seen, err := d.limits.list(ctx, s.ID, l.ID)
 			if err != nil {
 				return err
 			}
-			if limited {
+			if seen == unknown {
+				d.untold++
+			}
+			if seen == limited {
 				d.leaveOut(d.config.AssetMRN(listType, providerSharePoint, strings.ToLower(l.ID)), listType, providerSharePoint)
 				continue
 			}
@@ -405,13 +416,16 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 			return fmt.Errorf("Graph returned the page id %q, which is not one", p.ID)
 		}
 		mrn := d.config.AssetMRN(pageType, providerSharePoint, strings.ToLower(p.ID))
-		limited := false
+		seen := open
 		if p.published() && d.limits != nil {
-			if limited, err = d.limits.page(ctx, s.ID, p); err != nil {
+			if seen, err = d.limits.page(ctx, s.ID, p); err != nil {
 				return err
 			}
 		}
-		if limited || !p.published() {
+		if seen == unknown {
+			d.untold++
+		}
+		if seen == limited || !p.published() {
 			d.leaveOut(mrn, pageType, providerSharePoint)
 			continue
 		}
@@ -444,6 +458,11 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 		}
 		if text := strings.TrimSpace(full.text()); text != "" {
 			d.docs = append(d.docs, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: providerSharePoint})
+			if seen == open {
+				d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+			} else {
+				metadata["text_closed_reason"] = closedReason
+			}
 		}
 	}
 	return nil

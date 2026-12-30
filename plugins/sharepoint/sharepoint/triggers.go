@@ -138,7 +138,7 @@ type watch struct {
 
 func fatal(err error) bool {
 	s := statusOf(err)
-	return errors.Is(err, errBlind) || s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	return s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // delta follows a delta query from start to its delta link, sending the headers with each request, and returns the elements and that link.
@@ -177,15 +177,6 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 	for _, drive := range libraries {
 		link, ok := w.links[drive]
 		if !ok {
-			if !w.includeLimited {
-				if _, err := limits.library(ctx, drive, ""); err != nil {
-					if fatal(err) {
-						return err
-					}
-					log.Warn().Err(err).Str("drive", drive).Msg("Could not start watching a library; trying again at the next poll")
-					continue
-				}
-			}
 			_, deltaLink, err := delta[driveItem](ctx, w.client, "/drives/"+drive+"/root/delta?token=latest", nil)
 			if err != nil {
 				if fatal(err) {
@@ -221,7 +212,7 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 				continue
 			}
 			if !w.includeLimited {
-				limited, err := limits.file(ctx, drive, item.ID)
+				seen, err := limits.file(ctx, drive, item.ID)
 				if err != nil {
 					if fatal(err) {
 						return err
@@ -230,7 +221,7 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 					unread = true
 					continue
 				}
-				if limited {
+				if seen == limited {
 					continue
 				}
 			}

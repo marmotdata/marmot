@@ -14,13 +14,13 @@ A library, folder, file, list or page that only some of a site's people may see 
 
 The people of a site are those who may see most of its libraries. Graph says who may see each library but not whether it keeps the site's permissions, so the plugin compares them: something is open when everyone who may see more than half of the site's libraries, its page library among them, may see it too. If most libraries of a site are limited to the same people, what those people see counts as open. If the libraries have little in common, all of them count as limited. A sharing link doesn't open a file, and a OneDrive is its owner's alone, so it is catalogued only with `include_limited`.
 
-What Graph doesn't tell counts as limited, and the run's line gives the number as `not_told`. Graph lists every grant only to an owner of a site. A run fails when Graph names no owner of any library of a site, since it then can't know what is limited. Graph may list only the apps that have access to a list, and the list is then left out.
+Graph lists every grant only to an owner of a site. Where it doesn't tell the login who may see something, the login goes on working with the rights it has: everything is catalogued and the text of each page stored. Search and assistants don't read those texts, and `text_closed_reason` in the metadata of each page says what opens them. The run's log says how many items there are. The tools and the `new_file` trigger work with them too.
 
 This takes a few more requests:
 
 - For each site, three requests and one for each library and list.
 - For each library, one request for about every 200 items.
-- For each folder, file or page with permissions of its own, one request. An app without `Sites.FullControl.All` may not be told which those are, and then it is one request for each folder, file and page. Microsoft counts five resource units for each and allows an app 1,250 a minute in a tenant of up to 1,000 licences, so 10,000 files take about 40 minutes.
+- For each folder, file or page with permissions of its own, one request. Microsoft counts five resource units for each and allows an app 1,250 a minute in a tenant of up to 1,000 licences.
 - For each file or page a tool reads, about five requests and one for each library of its site.
 
 ## Required permissions
@@ -28,11 +28,12 @@ This takes a few more requests:
 Create an app registration in Microsoft Entra ID and give it these Microsoft Graph application permissions, with an administrator's consent:
 
 - `Sites.Read.All` for sites, libraries, folders, files, lists and pages. `Sites.Selected` works too, once the app is granted read access to each site.
-- `Sites.FullControl.All`, or `Sites.Selected` with full control of each site, for Graph to tell who may see what. Without it a run may fail or take longer; see [Content only some may see](#content-only-some-may-see). `include_limited` needs neither.
 - `Team.ReadBasic.All` for teams and `Channel.ReadBasic.All` for channels, and for the tools that read or post messages.
 - `GroupMember.Read.All` for owners.
 - `ChannelMessage.Read.All` for the message read tool and the `channel_keyword` trigger.
 - `Sites.ReadWrite.All`, or `Sites.Selected` with write access to the library, for the Markdown file tools.
+
+None of these opens the texts of pages for certain, as Microsoft doesn't say what Graph tells an app that only reads. If the metadata says that a text is closed, there are three ways, from the least power to the most: an account that sees only what everyone may, with `include_limited`; a pipeline connected as an owner of the sites; or `Sites.Selected` with full control of the sites to catalog alone. `Sites.FullControl.All` isn't needed.
 
 To sign in with Marmot's identity, add a federated credential to the app registration that trusts Marmot's issuer; the form shows it with your pipeline's values filled in. A pipeline connected to Microsoft 365 sees what the person who connected can see. Graph lets only a signed-in person post to a channel and offers no way for an app to delete a channel message, so the posting tools need a connected pipeline or a delegated access token, and they cannot be undone.
 

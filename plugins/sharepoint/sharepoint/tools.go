@@ -393,12 +393,13 @@ func (e *engine) itemByID(ctx context.Context, drive, id string) (*driveItem, er
 	return &item, nil
 }
 
-// hidden reports whether only some may see an item, which the tools then answer for as if it were not there.
+// hidden reports whether only some may see an item, which the tools then answer for as if it were not there. What Graph does not tell stays open to them.
 func (e *engine) hidden(ctx context.Context, drive string, item *driveItem) (bool, error) {
 	if e.config.IncludeLimited || item == nil {
 		return false, nil
 	}
-	return e.limits.file(ctx, drive, item.ID)
+	seen, err := e.limits.file(ctx, drive, item.ID)
+	return seen == limited, err
 }
 
 // notFoundOr is err, or that there is no such thing.
@@ -868,7 +869,7 @@ func (e *engine) readPage(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 		return nil, fmt.Errorf("page %s: %w", pageID, ErrNotFound)
 	}
 	if !e.config.IncludeLimited {
-		if limited, err := e.limits.page(ctx, siteID, page); err != nil || limited {
+		if seen, err := e.limits.page(ctx, siteID, page); err != nil || seen == limited {
 			return nil, notFoundOr(err, "page "+pageID)
 		}
 	}
@@ -934,7 +935,7 @@ func wireError(err error) error {
 		return err
 	}
 	switch {
-	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged), errors.Is(err, errBlind):
+	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())

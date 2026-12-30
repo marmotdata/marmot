@@ -3,6 +3,7 @@ package sharepoint
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,8 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 		own  []string
 		set  func(f *fake)
 		gone []string
+		// unmarked is what goes when Graph does not mark what has permissions of its own.
+		unmarked []string
 	}{
 		"nothing": {},
 		"a folder and what is in it": {own: []string{reports}, set: func(f *fake) { f.grant(testDrive, reports, ownersGrant, membersGrant) },
@@ -74,21 +77,20 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 			gone: []string{readmeMRN}},
 		"a file others need a link for": {own: []string{readmeID}, set: func(f *fake) { f.grant(testDrive, readmeID, ownersGrant, membersGrant, orgLink) },
 			gone: []string{readmeMRN}},
-		"a file with an app's grant alone": {own: []string{readmeID}, set: func(f *fake) { f.grant(testDrive, readmeID, appGrant) },
-			gone: []string{readmeMRN}},
+		"a file with an app's grant alone": {own: []string{readmeID}, set: func(f *fake) { f.grant(testDrive, readmeID, appGrant) }},
 		"a file Graph does not tell of": {own: []string{readmeID}, set: func(f *fake) {
 			f.on("GET /drives/"+testDrive+"/items/"+readmeID+itemPerms, 403, `{"error":{"code":"accessDenied"}}`)
-		}, gone: []string{readmeMRN}},
+		}},
 		"a library": {set: func(f *fake) { f.grant(testDrive, "root", ownersGrant, membersGrant) },
-			gone: []string{libraryMRN, folderMRN, readmeMRN, docxMRN}},
-		"the pages": {set: func(f *fake) { f.grant(pagesDrive, "root", ownersGrant) }, gone: []string{pageMRN}},
+			gone: []string{libraryMRN, folderMRN, readmeMRN, docxMRN}, unmarked: []string{libraryMRN, folderMRN, readmeMRN, docxMRN}},
+		"the pages": {set: func(f *fake) { f.grant(pagesDrive, "root", ownersGrant) }, gone: []string{pageMRN}, unmarked: []string{pageMRN}},
 		"a page":    {own: []string{pageFile}, set: func(f *fake) { f.grant(pagesDrive, pageFile, ownersGrant, paulaGrant) }, gone: []string{pageMRN}},
 		"a list": {set: func(f *fake) {
 			f.on("GET /sites/"+testSite+"/lists/"+testList+itemPerms, 200, value(ownersGrant, paulaGrant))
-		}, gone: []string{listMRN}},
+		}, gone: []string{listMRN}, unmarked: []string{listMRN}},
 		"a list Graph tells only the apps of": {set: func(f *fake) {
 			f.on("GET /sites/"+testSite+"/lists/"+testList+itemPerms, 200, value(appGrant))
-		}, gone: []string{listMRN}},
+		}},
 		"a file shared with one more person": {own: []string{readmeID}, set: func(f *fake) {
 			f.grant(testDrive, readmeID, append([]string{paulaGrant, orgLink}, everyone...)...)
 		}},
@@ -99,19 +101,17 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 		"a file open in a library that is not": {own: []string{readmeID}, set: func(f *fake) {
 			f.grant(testDrive, "root", ownersGrant)
 			f.grant(testDrive, readmeID, everyone...)
-		}, gone: []string{libraryMRN, folderMRN, docxMRN}},
+		}, gone: []string{libraryMRN, folderMRN, docxMRN}, unmarked: []string{libraryMRN, folderMRN, readmeMRN, docxMRN}},
 		"a library open to more than the site": {set: func(f *fake) {
 			f.grant(testDrive, "root", append([]string{paulaGrant}, everyone...)...)
 			f.on("GET /sites/"+testSite+"/drives", 200, value(`{"id":"`+testDrive+`","name":"Documents","driveType":"documentLibrary"}`, `{"id":"b!Other","name":"Other","driveType":"documentLibrary"}`))
 			f.on("GET /drives/b!Other/items/root/children?$top=200", 200, value())
 		}},
 	} {
-		// Graph marks what has permissions of its own, or it does not and every item is asked for.
 		for _, marked := range []bool{true, false} {
 			t.Run(name+map[bool]string{true: ", marked", false: ", not marked"}[marked], func(t *testing.T) {
 				f := financeSite(t)
 				f.tree(tc.own...)
-				inherits := map[string]string{reports: "root", readmeID: "root", summary: reports}
 				if tc.set != nil {
 					tc.set(f)
 				}
@@ -119,19 +119,7 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 					for _, d := range []string{testDrive, pagesDrive} {
 						f.on("GET /drives/"+d+deltaQuery, 200, strings.ReplaceAll(f.routes["GET /drives/"+d+deltaQuery].body, `,"shared":{}`, ""))
 					}
-					perms := func(drive, id string) route { return f.routes["GET /drives/"+drive+"/items/"+id+itemPerms] }
-					for _, id := range []string{reports, readmeID, summary} {
-						at := id
-						for perms(testDrive, at).status == 0 && inherits[at] != "" {
-							at = inherits[at]
-						}
-						if r := perms(testDrive, at); r.status != 0 {
-							f.on("GET /drives/"+testDrive+"/items/"+id+itemPerms, r.status, r.body)
-						}
-					}
-					if r := perms(pagesDrive, "root"); r.status != 0 {
-						f.on("GET /drives/"+pagesDrive+"/items/"+pageFile+itemPerms, r.status, r.body)
-					}
+					tc.gone = tc.unmarked
 				}
 				result, err := f.source().Discover(t.Context(), financeConfig(nil))
 				require.NoError(t, err)
@@ -149,6 +137,12 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 				}
 				for _, d := range result.Documentation {
 					assert.Contains(t, got, d.MRN)
+				}
+				closed := !marked && got[pageMRN].MRN != nil
+				assert.Equal(t, closed, got[pageMRN].Metadata["text_closed_reason"] != nil)
+				assert.Equal(t, got[pageMRN].MRN != nil && !closed, slices.Contains(result.Statistics, pluginsdk.Statistic{AssetMRN: pageMRN, MetricName: "marmot.text.open", Value: 1}))
+				for _, r := range f.requests {
+					assert.False(t, !marked && strings.HasSuffix(r, itemPerms) && strings.Contains(r, "/items/01"), "%s: an item is only asked for when it has permissions of its own", r)
 				}
 				if marked {
 					assert.Equal(t, "hierarchicalsharing", f.headers["GET /drives/"+testDrive+deltaQuery].Get("Prefer"))
@@ -198,7 +192,7 @@ func TestOnlyWhatHasPermissionsOfItsOwnIsAskedFor(t *testing.T) {
 	assert.ElementsMatch(t, []string{"GET /drives/" + testDrive + "/items/root/permissions", "GET /drives/" + pagesDrive + "/items/root/permissions", "GET /drives/" + testDrive + "/items/" + reports + "/permissions"}, asked)
 }
 
-func TestARunFailsWhereGraphDoesNotTell(t *testing.T) {
+func TestWhereGraphDoesNotTellARunGoesOnWithTextsClosed(t *testing.T) {
 	for name, set := range map[string]func(f *fake, path string){
 		"refused":  func(f *fake, path string) { f.on(path, 403, `{"error":{"code":"accessDenied"}}`) },
 		"no owner": func(f *fake, path string) { f.on(path, 200, value(membersGrant)) },
@@ -209,11 +203,23 @@ func TestARunFailsWhereGraphDoesNotTell(t *testing.T) {
 			for _, d := range []string{testDrive, pagesDrive} {
 				set(f, "GET /drives/"+d+"/items/root/permissions")
 			}
-			_, err := f.source().Discover(t.Context(), financeConfig(nil))
-			require.ErrorIs(t, err, errBlind)
-			assert.ErrorContains(t, err, "include_limited")
+			result, err := f.source().Discover(t.Context(), financeConfig(nil))
+			require.NoError(t, err)
+			got := byMRN(result)
+			for _, mrn := range []string{siteMRN, libraryMRN, folderMRN, readmeMRN, docxMRN, listMRN, pageMRN} {
+				assert.Contains(t, got, mrn)
+			}
+			assert.Contains(t, got[pageMRN].Metadata["text_closed_reason"], "include_limited")
+			assert.Empty(t, result.Statistics)
+			assert.Len(t, result.Documentation, 1)
 			_, err = f.source().ExecuteTool(t.Context(), namedConfig(), toolReq(toolReadPage, map[string]any{"site_id": testSite, "page_id": testPage}))
-			assert.Equal(t, codes.FailedPrecondition, code(err))
+			require.NoError(t, err, "a login that can't tell goes on reading as it did")
+
+			// One that sees only what everyone may says so.
+			result, err = f.source().Discover(t.Context(), financeConfig(map[string]any{"include_limited": true}))
+			require.NoError(t, err)
+			assert.Len(t, result.Statistics, 1)
+			assert.NotContains(t, byMRN(result)[pageMRN].Metadata, "text_closed_reason")
 		})
 	}
 }
@@ -329,10 +335,4 @@ func TestNewFileLeavesOutWhatOnlySomeMaySee(t *testing.T) {
 	events := watchUntil(t, f.source(), triggerNewFile, map[string]any{"libraries": []string{testDrive}}, 2)
 	require.Len(t, events, 1)
 	assert.Equal(t, "01OPEN", events[0].Target.Name)
-
-	for _, d := range []string{testDrive, pagesDrive} {
-		f.grant(d, "root", membersGrant)
-	}
-	err := f.source().Watch(t.Context(), secretConfig(nil), triggerNewFile, map[string]any{"libraries": []string{testDrive}}, func(pluginsdk.TriggerEvent) error { return nil })
-	assert.ErrorIs(t, err, errBlind)
 }
