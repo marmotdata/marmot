@@ -60,12 +60,13 @@ func (r *Refresher) Start(ctx context.Context) {
 		defer close(r.done)
 		for {
 			began := time.Now()
-			if err := r.safely(ctx); err != nil && ctx.Err() == nil {
+			isGrowing, err := r.safely(ctx)
+			if err != nil && ctx.Err() == nil {
 				log.Warn().Err(err).Msg("Marmot could not place what changed in the catalog")
 			}
 			took := time.Since(began)
 			// So little to place is done at once, so if it took long that was for a busy database, and somebody may be waiting for their first import
-			if r.growing(ctx) {
+			if isGrowing {
 				took = 0
 			}
 			free := began.Add(max(r.every, rest*took))
@@ -87,8 +88,13 @@ func (r *Refresher) Start(ctx context.Context) {
 	}()
 }
 
-func (r *Refresher) safely(ctx context.Context) error {
-	return fault.Try(nil, "Placing what changed in the catalog failed", func() error { return r.refresh(ctx) })
+func (r *Refresher) safely(ctx context.Context) (isGrowing bool, err error) {
+	err = fault.Try(nil, "Placing what changed in the catalog failed", func() error {
+		err := r.refresh(ctx)
+		isGrowing = r.growing(ctx)
+		return err
+	})
+	return isGrowing, err
 }
 
 // Stop ends what is under way and waits for it.

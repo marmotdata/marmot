@@ -15,10 +15,11 @@ import (
 func TestTheRefresherWorksWhenARunEndsAndLeavesRestBetween(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var passes atomic.Int32
-		took, small := time.Duration(0), false
-		r := &Refresher{every: time.Minute, growing: func(context.Context) bool { return small }, wake: make(chan struct{}, 1), refresh: func(context.Context) error {
+		var took atomic.Int64
+		var small atomic.Bool
+		r := &Refresher{every: time.Minute, growing: func(context.Context) bool { return small.Load() }, wake: make(chan struct{}, 1), refresh: func(context.Context) error {
 			passes.Add(1)
-			time.Sleep(took)
+			time.Sleep(time.Duration(took.Load()))
 			if passes.Load() == 1 {
 				panic("the first pass breaks")
 			}
@@ -34,7 +35,7 @@ func TestTheRefresherWorksWhenARunEndsAndLeavesRestBetween(t *testing.T) {
 		time.Sleep(61 * time.Second)
 		synctest.Wait()
 		assert.EqualValues(t, 2, passes.Load(), "two runs that end together make one pass")
-		took = time.Minute
+		took.Store(int64(time.Minute))
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
 		assert.EqualValues(t, 3, passes.Load())
@@ -44,7 +45,7 @@ func TestTheRefresherWorksWhenARunEndsAndLeavesRestBetween(t *testing.T) {
 		time.Sleep(3 * time.Minute)
 		synctest.Wait()
 		assert.EqualValues(t, 4, passes.Load())
-		small = true
+		small.Store(true)
 		time.Sleep(12 * time.Minute)
 		synctest.Wait()
 		before := passes.Load()

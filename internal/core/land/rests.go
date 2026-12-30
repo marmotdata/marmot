@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 const (
@@ -190,18 +192,24 @@ func follow[T any](w *web, all []T, walk func(k *walker, some []T)) {
 	lots := slices.Collect(slices.Chunk(all, together))
 	var next atomic.Int64
 	var done sync.WaitGroup
+	var broke atomic.Bool
 	for i := range min(walkers, len(lots), runtime.GOMAXPROCS(0)) {
 		if i == len(w.walkers) {
 			w.walkers = append(w.walkers, newWalker(w))
 		}
 		k := w.walkers[i]
 		done.Go(func() {
+			defer fault.Caught(nil, "Counting what stops with a part of the catalog failed", func() { broke.Store(true) })
 			for i := next.Add(1) - 1; int(i) < len(lots); i = next.Add(1) - 1 {
 				walk(k, lots[i])
 			}
 		})
 	}
 	done.Wait()
+	// Counts with a part missing would be wrong, so the caller gets none
+	if broke.Load() {
+		panic("not all of the catalog could be counted")
+	}
 }
 
 // rests counts what stops with the things of each of the given places.
