@@ -64,6 +64,6 @@ Files are read again only after a push. To know what it has read, the plugin kee
 
 ## Limits
 
-Up to 1000 branches, pull requests and issues are read per repository. A rate-limited read is retried after the wait GitHub asks for, up to a minute.
+Up to 1000 branches, pull requests and issues are read per repository. During a run, a rate-limited read is retried after the wait GitHub asks for, up to a minute. A read somebody asked for says when to try again instead.
 
 A tool runs only once it is switched on, and a change happens only in the repositories listed under **Repositories** in the pipeline's **Tools** settings (`tools.repos`), which is empty unless you set it. Workflow runs are rerun, cancelled or started only for the workflow files `tools.workflows` lists, and a run has the repository's secrets, so list only workflows an agent may run. The plugin edits existing files only, pushes only to its own branches, never force-pushes and never touches repository settings. GitHub counts an approval from the plugin towards required reviews like a person's, so if branch protection requires review, require it from code owners or a team the token is not in. Without branch protection GitHub reports every pull request cleanly mergeable, so that check proves little there. Nothing the plugin reads is redacted: a secret committed to a repository is returned like any other text.

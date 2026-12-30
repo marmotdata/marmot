@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -321,8 +323,9 @@ func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, re
 	if err != nil {
 		return nil, err
 	}
+	engine.client.patience = answerBackoff
 	plan, err := engine.Plan(ctx, req)
-	return plan, wireError(err)
+	return plan, wireError(unanswered(err))
 }
 
 // ExecuteTool runs a read, or a write against the state its plan saw.
@@ -331,8 +334,44 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 	if err != nil {
 		return nil, err
 	}
+	// A write under way waits a limit out rather than stop half done, and
+	// says all there is to say about how it ended.
+	write := slices.ContainsFunc(writeSpecs(), func(s pluginsdk.ToolSpec) bool { return s.Name == req.Tool })
+	if !write {
+		engine.client.patience = answerBackoff
+	}
 	result, err := engine.Execute(ctx, req)
+	if !write {
+		err = unanswered(err)
+	}
 	return result, wireError(err)
+}
+
+// unanswered is err in words for whoever asked when GitHub is down or takes
+// no more requests, with when to ask again.
+func unanswered(err error) error {
+	var answer *apiError
+	var network net.Error
+	switch {
+	case errors.As(err, &answer) && answer.Limited:
+		return status.Error(codes.ResourceExhausted, "GitHub takes no more requests for now. "+later(answer.RetryAfter))
+	case answer != nil && answer.Status >= http.StatusInternalServerError,
+		answer == nil && errors.As(err, &network):
+		return status.Error(codes.Unavailable, "GitHub did not answer. Try again in a moment.")
+	}
+	return err
+}
+
+func later(wait time.Duration) string {
+	switch minutes := int(math.Ceil(wait.Minutes())); {
+	case wait <= 0:
+		return "Try again in a few minutes."
+	case minutes == 1:
+		return "Try again in a minute."
+	case minutes < 55:
+		return fmt.Sprintf("Try again in %d minutes.", minutes)
+	}
+	return "Try again in an hour."
 }
 
 var (

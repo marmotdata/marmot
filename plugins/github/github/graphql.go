@@ -216,11 +216,13 @@ func (c *client) graphql(ctx context.Context, query string, variables map[string
 			return json.Unmarshal(resp.Data, out)
 		}
 		var wait time.Duration
+		answer := &apiError{Status: http.StatusOK, Method: http.MethodPost, Path: "/graphql", Message: capText(stripControl(resp.Errors[0].Message), maxErrorMessage)}
 		if slices.ContainsFunc(resp.Errors, func(e gqlError) bool { return e.Type == "RATE_LIMITED" }) {
 			wait = headerWait(header, true)
+			answer.Limited, answer.RetryAfter = true, askedWait(header)
 		}
-		if wait <= 0 || attempt == maxRetries {
-			return &apiError{Status: http.StatusOK, Method: http.MethodPost, Path: "/graphql", Message: capText(stripControl(resp.Errors[0].Message), maxErrorMessage)}
+		if wait <= 0 || wait > c.patience || attempt == maxRetries {
+			return answer
 		}
 		log.Warn().Str("path", "/graphql").Dur("wait", wait).Msg("GitHub GraphQL rate limit, waiting before retrying")
 		select {

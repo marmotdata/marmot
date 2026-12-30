@@ -472,8 +472,8 @@ type pullRequestDetail struct {
 	Files          []pullRequestFile `json:"files"`
 	FilesTruncated bool              `json:"files_truncated,omitempty"`
 	Checks         *checkSummary     `json:"checks"`
-	// ChecksError says why the checks could not be read, such as a token
-	// without Checks: read, rather than failing the whole read.
+	// ChecksError says which checks could not be read and why, such as a
+	// token without Checks: read, rather than failing the whole read.
 	ChecksError string `json:"checks_error,omitempty"`
 	Untrusted   bool   `json:"untrusted"`
 }
@@ -517,9 +517,7 @@ func (e *engine) readPullRequest(ctx context.Context, r *repository, req plugins
 		}
 		d.Files = append(d.Files, pf)
 	}
-	if d.Checks, err = e.checksOf(ctx, r, pr.Head.SHA); err != nil {
-		d.Checks, d.ChecksError = &checkSummary{State: "unknown", Checks: []checkResult{}}, err.Error()
-	}
+	d.Checks, d.ChecksError = e.readableChecks(ctx, r, pr.Head.SHA)
 	// Patches go first, from the last file back, until the whole read fits
 	// the SDK's cap; the files stay listed.
 	for i := len(d.Files) - 1; ; {
