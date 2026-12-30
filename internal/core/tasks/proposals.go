@@ -36,8 +36,6 @@ func (s *Service) offeredTools(ctx context.Context, t *Task, because string) (*a
 	} else if err != nil {
 		return nil, err
 	}
-	// Tools that are still starting are waited for, since a run without them would only fail
-	ctx = pipelinetools.Await(ctx, pipelinetools.StartWait, nil)
 	var unknown error
 	cfg := &agent.ActionsConfig{MaxProposals: s.cfg.Actions.MaxProposalsPerRun}
 	for _, b := range t.Actions {
