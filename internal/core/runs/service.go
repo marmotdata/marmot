@@ -793,11 +793,13 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// current holds the checkpoint keys of the edges and documents this run sent.
 	current := make(map[string]bool, len(lineage)+len(docs))
-	for links := range slices.Chunk(lineage, linksAtOnce) {
+	links := &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets, full: new([]*link)}
+	for some := range slices.Chunk(lineage, linksAtOnce) {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
 		}
-		results, err := s.writeLinks(ctx, &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets}, links)
+		links.at = len(response.Lineage)
+		results, err := s.writeLinks(ctx, links, some)
 		if err != nil {
 			return nil, err
 		}
@@ -861,6 +863,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
+	s.writeFull(ctx, links, response.Lineage)
 	response.Warnings = append(response.Warnings, leftOut(response.Lineage)...)
 	if !inheritedBaseline && len(notRead) == 0 && !emptied {
 		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.

@@ -199,7 +199,7 @@ func (p *settledPairs) settle(ctx context.Context, key string) error {
 	return err
 }
 
-// settleLeft settles the links that bear this pipeline's name, lie between assets it sent links between and say what it didn't send. An earlier release kept one link for two assets, with the type of the first who sent it and the name of the last, so the first may have stopped long ago.
+// settleLeft settles the links that bear this pipeline's name, lie between assets it sent links between and say what it didn't send. An earlier release kept one link for two assets, with the type of the first who sent it and the name of the last, so the first may have stopped long ago. That needs a run that still sends something between the two: a link that somebody stopped sending through v0.16.3 stays when no later run does, and one sender doing so is enough.
 func (p *settledPairs) settleLeft(ctx context.Context) {
 	if p.service.lineageService == nil {
 		return

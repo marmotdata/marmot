@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,13 +28,19 @@ type linkWriter struct {
 	// current collects the checkpoint keys of every link the run sent.
 	current map[string]bool
 	assets  []AssetResult
+	// full collects the links whose two assets have too many of unknown types so far. They are tried again once those that the run no longer sends are gone.
+	full *[]*link
+	// at is how many links of the run came before those being written.
+	at int
 }
 
 // link is one link of a run on its way into the catalog.
 type link struct {
 	LineageInput
 	source, target, key, hash string
-	result                    LineageResult
+	// at is the link's place among the run's results.
+	at     int
+	result LineageResult
 }
 
 // writeLinks writes some of a run's links together, and each that this leaves over by itself. A run that is cut stops between two writes.
@@ -82,10 +89,8 @@ func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []Lineag
 		var err error
 		written, err = s.lineageService.DeclareLineages(ctx, edges, w.pipeline, func(b *pgx.Batch, done []lineage.Declaration) {
 			for i, l := range sent {
-				if done[i].Written || done[i].Refused {
-					if l.result.Status = w.status(l, done[i].DeclareOutcome); done[i].Refused {
-						l.result.Status, l.result.Error = StatusFailed, lineage.ErrManyRelations.Error()
-					}
+				if done[i].Written {
+					l.result.Status = w.status(l, done[i].DeclareOutcome)
 					entity, checkpoint := w.record(l)
 					s.repo.QueueRecord(b, w.run.ID, entity, checkpoint)
 				}
@@ -96,7 +101,9 @@ func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []Lineag
 		}
 	}
 	for i, l := range sent {
-		if written == nil || !written[i].Written && !written[i].Refused {
+		if written != nil && written[i].Refused {
+			*w.full = append(*w.full, l)
+		} else if written == nil || !written[i].Written {
 			if err := cut.Err(); err != nil {
 				return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
 			}
@@ -106,6 +113,7 @@ func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []Lineag
 
 	results := make([]LineageResult, len(links))
 	for i, l := range links {
+		l.at = w.at + i
 		results[i] = l.result
 	}
 	return results, nil
@@ -119,6 +127,10 @@ func (s *service) writeLink(ctx context.Context, w *linkWriter, l *link) {
 		log.Debug().Str("source", l.source).Str("target", l.target).Str("type", l.Type).Msg("Lineage waits for an asset the catalog does not hold yet")
 		l.result.Status = StatusWaiting
 	case errors.Is(err, lineage.ErrManyRelations):
+		if w.full != nil {
+			*w.full = append(*w.full, l)
+			return
+		}
 		l.result.Status, l.result.Error = StatusFailed, err.Error()
 	case err != nil:
 		log.Error().Err(err).Str("source", l.source).Str("target", l.target).Str("type", l.Type).Msg("Failed to create lineage")
@@ -157,23 +169,45 @@ func (w *linkWriter) record(l *link) (*RunEntity, *plugin.RunCheckpoint) {
 	}
 	return &RunEntity{
 		ID: uuid.New().String(), RunID: w.runID, EntityType: "lineage", EntityMRN: l.key,
-		EntityName: fmt.Sprintf("%s -> %s", l.source, l.target), Status: l.result.Status, CreatedAt: now,
+		EntityName: fmt.Sprintf("%s -> %s", l.source, l.target), Status: l.result.Status, ErrorMessage: l.result.Error, CreatedAt: now,
 	}, &plugin.RunCheckpoint{
 		ID: uuid.New().String(), RunID: w.run.RunID, EntityType: "lineage", EntityMRN: l.key,
 		Operation: operation, SourceFields: []string{l.hash}, CreatedAt: now,
 	}
 }
 
-// leftOut says how many links weren't kept because their two assets have too many of types that Marmot doesn't know.
+// writeFull tries once more to write the links that were too many before, now that those the run no longer sends are gone.
+func (s *service) writeFull(ctx context.Context, w *linkWriter, results []LineageResult) {
+	ctx = lineage.WithSender(context.WithoutCancel(ctx), w.run.Owner)
+	links := *w.full
+	w.full = nil
+	for _, l := range links {
+		s.writeLink(ctx, w, l)
+		results[l.at] = l.result
+	}
+}
+
+// leftOut says how many links weren't kept because their two assets have too many of types that Marmot doesn't know, and of which assets.
 func leftOut(results []LineageResult) []string {
 	n := 0
+	var pairs []string
+	seen := map[string]bool{}
 	for _, l := range results {
-		if l.Error == lineage.ErrManyRelations.Error() {
-			n++
+		if l.Error != lineage.ErrManyRelations.Error() {
+			continue
+		}
+		n++
+		if pair := l.Source + " and " + l.Target; !seen[pair] {
+			seen[pair] = true
+			pairs = append(pairs, pair)
 		}
 	}
 	if n == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("%s of lineage left out: %s. Send a type that Marmot knows, such as FEEDS, DEPENDS_ON or REFERENCES", countItems(n), lineage.ErrManyRelations)}
+	between := strings.Join(pairs[:min(len(pairs), 3)], ", ")
+	if more := len(pairs) - 3; more > 0 {
+		between += fmt.Sprintf(" and %d more pairs", more)
+	}
+	return []string{fmt.Sprintf("%s of lineage left out, between %s: %s. Send a type that Marmot knows, such as FEEDS, DEPENDS_ON or REFERENCES", countItems(n), between, lineage.ErrManyRelations)}
 }
