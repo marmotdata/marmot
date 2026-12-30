@@ -92,6 +92,46 @@ func TestForAReaderNamesNoAccountAndNoAddress(t *testing.T) {
 	}
 }
 
+func TestForAReaderKeepsWhatIsAboutTheirStatement(t *testing.T) {
+	for _, said := range []string{
+		`iterating rows: ERROR: invalid input syntax for type integer: "10.0.0.1" (SQLSTATE 22P02)`,
+		`planning statement: ERROR: invalid input value for enum role: "owner" (SQLSTATE 22P02)`,
+		`planning statement: ERROR: malformed array literal: "[1:3]={1}" (SQLSTATE 22P02)`,
+		`planning statement: Error 1064 (42000): You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'y FROM orders WHERE user='bob' ORDER BY account DESC' at line 1`,
+		"planning statement: Error 1292 (22007): Incorrect DATE value: '10.0.0.1'",
+		"planning statement: code: 47, message: Unknown expression identifier `nosuch`. In scope SELECT nosuch, count() AS account FROM orders WHERE host = '10.0.0.1:80' ORDER BY account DESC",
+		"iterating rows: code: 6, message: Cannot parse string 'https://shop.example/a' as Int32: syntax error at begin of string",
+		"iterating rows: mssql: Conversion failed when converting the varchar value '10.0.0.1' to data type int.",
+		"planning statement: googleapi: Error 400: Unrecognized name: nosuch at [1:8], invalidQuery",
+		`iterating rows: {Location: "query"; Message: "Bad int64 value: 10.0.0.1"; Reason: "invalidQuery"}`,
+		"something else at [12:30]",
+		`iterating rows: trino: query failed (200 OK): "USER_ERROR: Cannot cast '10.0.0.1' to INT"`,
+		"iterating rows: Snowflake answered 422: Numeric value '10.0.0.1' is not recognized (code 100038)",
+		`statement failed (BAD_REQUEST): [CAST_INVALID_INPUT] The value '10.0.0.1' of the type "STRING" cannot be cast to "INT" because it is malformed. SQLSTATE: 22018`,
+	} {
+		assert.Equal(t, said, ForAReader(errors.New(said)))
+	}
+	for said, want := range map[string]string{
+		"Error 1142 (42000): SELECT command denied to user 'reader'@'10.0.0.1' for table 'x (SQLSTATE 22000)'":               "Error 1142 (42000): SELECT command denied to user … for table 'x (SQLSTATE 22000)'",
+		"googleapi: Error 403: User reader@corp.example does not have x, invalidQuery, accessDenied":                         "googleapi: Error 403: User … does not have x, invalidQuery, accessDenied",
+		"code: 47, message: Received from shard-2.internal:9000. DB::Exception: Unknown expression identifier `nosuch`":      "code: 47, message: Received from …. DB::Exception: Unknown expression identifier `nosuch`",
+		"Error 1064 (HY000): Backend node not found. backend: [10.0.0.5:9060]":                                               "Error 1064 (HY000): Backend node not found. backend: […]",
+		`trino: query failed (200 OK): "USER_ERROR: Access Denied: User reader cannot access catalog secret"`:                `trino: query failed (200 OK): "USER_ERROR: Access Denied: User … cannot access catalog secret"`,
+		"Error 1203 (42000): User reader already has more than 'max_user_connections' active connections":                    "Error 1203 (42000): User … already has more than 'max_user_connections' active connections",
+		"Error 1449 (HY000): The user specified as a definer ('admin'@'%') does not exist":                                   "Error 1449 (HY000): The user specified as a definer (…) does not exist",
+		"starting transaction: ORA-01045: user READER lacks CREATE SESSION privilege; logon denied":                          "starting transaction: ORA-01045: user … lacks CREATE SESSION privilege; logon denied",
+		"starting transaction: ORA-12541: Cannot connect. No listener at host db.internal port 1521.":                        "Marmot could not connect to the source",
+		"opening a session: unable to open tcp connection with host 'db.internal:1433': dial tcp 10.0.0.5:1433: i/o timeout": "Marmot could not connect to the source",
+		`ERROR: connection to server at "db.internal" (10.0.0.5), port 5432 failed (SQLSTATE 08001)`:                         `ERROR: connection to server at … (…), port 5432 failed (SQLSTATE 08001)`,
+		"User [reader] not authorized to query table [hr.pay]":                                                               "User … not authorized to query table [hr.pay]",
+		"Permission denied: Principal [name=reader, type=USER] does not have following privileges":                           "Permission denied: Principal … does not have following privileges",
+		"unauthorized for user [reader] with effective roles [viewer] on indices [pay]":                                      "unauthorized for user … with effective roles … on indices [pay]",
+		"read tcp [2001:db8::2]:41000->[2001:db8::1]:5432: i/o timeout":                                                      "read tcp …->…: i/o timeout",
+	} {
+		assert.Equal(t, want, ForAReader(errors.New(said)), said)
+	}
+}
+
 func TestHideSignInLeavesEveryOtherFailure(t *testing.T) {
 	const other, instead = "relation \"shop\" does not exist", "The source did not accept the pipeline's sign-in."
 	const quoted = "iterating rows: ERROR: invalid input syntax for type integer: \"login failed\" (SQLSTATE 22P02)"

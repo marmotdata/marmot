@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"regexp"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -17,7 +18,7 @@ const phases = "^(?:[a-z][^:\"'`0-9]*: )*"
 
 var (
 	// connecting begins an error from before a session was there.
-	connecting = regexp.MustCompile(phases + `(?:connecting to |failed to connect to |pinging |dial tcp|mssql: login error:)`)
+	connecting = regexp.MustCompile(phases + `(?:connecting to |failed to connect to |pinging |dial tcp|unable to open tcp connection |mssql: login error:|ORA-12[1-6]\d\d:)`)
 	// refusedWords mean a refused sign-in in an error from connecting. A number after a colon or point is a port or part of an address.
 	refusedWords = regexp.MustCompile(`(?i)\b(?:unauthori[sz]ed|unauthenticated|invalid_grant|authentication (?:failed|failure)|access denied for user|login failed|(?:invalid|incorrect|wrong|bad) (?:credentials|password|api[ _-]?key|username or password|user(?:name)?/password))\b|SQLSTATE 28|(?:^|[^:.\w])401\b`)
 
@@ -33,6 +34,18 @@ var (
 	aside     = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
 	openQuote = regexp.MustCompile("[\"`\n]|(?:^|\\W)'")
 )
+
+// ofTheStatement is an answer about what was asked or what a value holds, known by its code or by how the system begins it. It quotes the statement and the value, which whoever asked needs to put it right.
+var ofTheStatement = regexp.MustCompile(`(?s)\(SQLSTATE (?:22\w{3}|42601)\)\s*$|` + phases + `(?:Error (?:\d+ \(22\w{3}\)|1064 \(42000\)):` +
+	`|code: (?:6|27|38|41|43|44|46|47|53|60|62|72|115|179|184|215|386|675|676),` +
+	`|mssql: (?:Conversion failed|Error converting|Incorrect syntax) ` +
+	`|googleapi: Error 400: .*, invalidQuery\s*$|\{Location: .*; Reason: "invalidQuery"\}\s*$` +
+	`|trino: query failed \(200 OK\): "USER_ERROR: (?:line \d+:\d+: |Cannot cast )` +
+	`|Snowflake answered \d+: .*\(code 100\d{3}\)\s*$` +
+	`|\[(?:CAST|PARSE)_[\w.]+\] )`)
+
+// fromAnother is where ClickHouse names the server of a cluster that gave the answer.
+const fromAnother = "Received from "
 
 // SignInRefused reports whether err is a system that did not accept the account or secret it was sent, as opposed to one that knows them and does not let them. It is false when that is not sure.
 func SignInRefused(err error) bool {
@@ -75,17 +88,21 @@ var named = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(\b(?:user(?:name)?|account|login|principal)(?:: ?|=| ))[\w.+-]+@[\w-]+(?:\.[\w-]+)+`),
 	regexp.MustCompile(`(https?://)[^\s"'/]+`),
 	regexp.MustCompile(`()\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d+)?`),
-	regexp.MustCompile(`()\[[0-9a-fA-F:.%]*:[0-9a-fA-F:.%]*\](?::\d+)?`),
-	regexp.MustCompile(`()\b[\w-]+(?:\.[\w-]+)+:\d{2,5}\b`),
+	regexp.MustCompile(`()\[[0-9a-fA-F.%]*:[0-9a-fA-F.%]*:[0-9a-fA-F:.%]*\](?::\d+)?`),
+	regexp.MustCompile(`()\b[\w-]+(?:\.[\w-]+)*\.[a-zA-Z][\w-]*:\d{2,5}\b`),
+	regexp.MustCompile(`(\b` + fromAnother + `)[^\s…]+`),
 	regexp.MustCompile(`(?i)(\b(?:lookup|dial tcp) )[^\s:…]+`),
-	regexp.MustCompile(`(?i)(\b(?:user(?:name)?|account|login|role|principal|host|server)(?:: ?|=| ))` + quoted),
+	regexp.MustCompile(`(?i)(\b(?:user(?:name)?|account|login|role|principal|host|server)(?:: ?|=| | at ))` + quoted),
+	regexp.MustCompile(`()'[^']*'@'[^']*'`),
+	regexp.MustCompile(`(?i)(\b(?:user|account|principal|role(?:s|\(s\))?)(?:: ?| ))\[[^\]]*\]`),
 	regexp.MustCompile(`(?i)(\b(?:user(?:name)?|account|login|role|principal|host|server)=)[^\s,;)…]+`),
-	regexp.MustCompile(`(?i)(\b(?:for|to|by|as) (?:user|account|login|role) )[^\s"'` + "`" + `,;:)…]+`),
-	regexp.MustCompile(`(\bUser:? )[^\s"'…]+( (?:is|does|has|cannot|can|was)\b)`),
+	regexp.MustCompile(`(\b(?:for|to|by|as) (?:user|account|login|role) )[^\s"'` + "`" + `,;:)…]+`),
+	regexp.MustCompile(`(\bUser:? )[^\s"'…]+( (?:is|does|has|cannot|can|was|already)\b)`),
+	regexp.MustCompile(`(\buser )[^\s"'…]+( lacks\b)`),
 	regexp.MustCompile(`()[^\s"'…]+(: (?:Not enough privileges|Authentication failed)\b)`),
 }
 
-// ForAReader is what a system said in err, for someone who may not manage pipelines: they are not to learn the account or address a pipeline uses. What is known to be about the sign-in or the connection is said in Marmot's words, and anything else has names of accounts and addresses taken out.
+// ForAReader is what a system said in err, for someone who may not manage pipelines: they are not to learn the account or address a pipeline uses. What is known to be about the sign-in or the connection is said in Marmot's words, what is about their statement stays as it is, and anything else has names of accounts and addresses taken out.
 func ForAReader(err error) string { return forAReader(pluginMessage(err), SignInRefused(err)) }
 
 func forAReader(said string, refused bool) string {
@@ -94,6 +111,8 @@ func forAReader(said string, refused bool) string {
 		return "the source did not accept the pipeline's sign-in"
 	case connecting.MatchString(said):
 		return "Marmot could not connect to the source"
+	case ofTheStatement.MatchString(said) && !strings.Contains(said, fromAnother):
+		return said
 	}
 	return WithoutNames(said)
 }
