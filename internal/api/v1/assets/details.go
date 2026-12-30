@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
@@ -38,6 +39,7 @@ func (h *Handler) detailRoutes() []common.Route {
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodDelete, Handler: h.deleteFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodDelete, Handler: h.turnOffFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodPut, Handler: h.turnOnFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
+		{Path: "/api/v1/assets/table-facts/{id}/{line}/right", Method: http.MethodPut, Handler: h.confirmFact, Middleware: h.byPerson(withAuth, view, manage)},
 	}...)
 }
 
@@ -247,7 +249,7 @@ func (h *Handler) turnOffFact(w http.ResponseWriter, r *http.Request) {
 	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
 		by = principal.DisplayName()
 	}
-	h.changedFacts(w, r, a, h.measured.TurnOff(r.Context(), a, h.sees(r), r.PathValue("line"), by))
+	h.changedFacts(w, r, a, h.factsFor(r).TurnOff(r.Context(), a, h.sees(r), r.PathValue("line"), by))
 }
 
 // @Summary Turn on again what Marmot counted
@@ -270,7 +272,7 @@ func (h *Handler) turnOnFact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.changedFacts(w, r, a, h.measured.TurnOn(r.Context(), a, h.sees(r), r.PathValue("line")))
+	h.changedFacts(w, r, a, h.factsFor(r).TurnOn(r.Context(), a, h.sees(r), r.PathValue("line")))
 }
 
 func (h *Handler) sees(r *http.Request) tablefacts.Sees {
@@ -282,13 +284,48 @@ func (h *Handler) sees(r *http.Request) tablefacts.Sees {
 	return tablefacts.SeesAll(common.IsVisitor(p) || common.HasPermission(r.Context(), "assets", "view"))
 }
 
+// @Summary Say that a guess is right
+// @Description Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now.
+// @Tags assets
+// @Produce json
+// @Param id path string true "Asset ID"
+// @Param line path string true "The id of the line"
+// @Security BearerAuth
+// @Success 200 {object} TableFactsResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID putAssetsTableFactsIDLineRight
+// @Router /api/v1/assets/table-facts/{id}/{line}/right [put]
+func (h *Handler) confirmFact(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.assetOr404(w, r)
+	if !ok {
+		return
+	}
+	by := ""
+	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+		by = principal.DisplayName()
+	}
+	h.changedFacts(w, r, a, h.measured.Confirm(r.Context(), a, r.PathValue("line"), by))
+}
+
+// factsFor is the reader for whoever asks: with guesses for a person who is signed in themselves, and without for keys, apps and Ask Marmot, whose answers a model reads.
+func (h *Handler) factsFor(r *http.Request) *tablefacts.Reader {
+	cred, ok := common.CredentialFromContext(r.Context())
+	if !ok || cred.Type != auth.CredentialSession || origin.IsAssistant(r.Context()) || h.authService == nil || apiauth.IssuedToApp(r, h.authService) {
+		return h.measured
+	}
+	return h.measured.ForPerson()
+}
+
 // tableFacts is what whoever asks is told of a table, with whatever could be read of it beside an error.
 func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsResponse, error) {
 	var out TableFactsResponse
 	var counted, joined, tested, known, pointed error
 	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
 	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
-	reader, of, visitor := h.measured, a, false
+	reader, of, visitor := h.factsFor(r), a, false
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account
 	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
 		reader, visitor, out.Joins = nil, true, nil

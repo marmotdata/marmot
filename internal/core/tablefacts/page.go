@@ -161,9 +161,11 @@ type refusal struct {
 	// Types are those of the columns, and of the ones they are joined to.
 	Types [][2]string `json:"types"`
 	// Join is set when the path is a list of columns, as that of a tested key is too.
-	Join bool   `json:"join,omitempty"`
-	By   string `json:"by"`
-	at   time.Time
+	Join bool `json:"join,omitempty"`
+	// Right is set when they said that a guess is right, which turns nothing off.
+	Right bool   `json:"right,omitempty"`
+	By    string `json:"by"`
+	at    time.Time
 }
 
 func (f refusal) columns() []string {
@@ -179,7 +181,7 @@ type refusals []refusal
 
 // has reports whether a line about columns of these types is turned off.
 func (list refusals) has(id string, types ...[2]string) bool {
-	return slices.ContainsFunc(list, func(f refusal) bool { return f.id == id && slices.Equal(f.Types, types) })
+	return slices.ContainsFunc(list, func(f refusal) bool { return !f.Right && f.id == id && slices.Equal(f.Types, types) })
 }
 
 func (s store) refused(ctx context.Context, assetID string) (refusals, error) {
@@ -263,6 +265,9 @@ func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by 
 	f, err := r.line(ctx, a, sees, id)
 	if err == nil {
 		f.By, f.at = by, r.now()
+		if err := r.store.unsay(ctx, a.ID, rightID(id)); err != nil {
+			return err
+		}
 		return r.store.refuse(ctx, a.ID, f)
 	}
 	if !errors.Is(err, ErrNoLine) {
@@ -305,6 +310,9 @@ func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset) ([]TurnedOff, er
 	var out []TurnedOff
 	keys, foreign := testedOf(a.Schema, a.Metadata), foreignTests(a)
 	for _, f := range list {
+		if f.Right {
+			continue
+		}
 		// Nobody is told what was counted, so what was turned off of it is no news either
 		if r.countsOff && !slices.ContainsFunc(keys, func(k Tested) bool { return k.ID == f.id }) && !slices.ContainsFunc(foreign, func(o refusal) bool { return o.id == f.id }) {
 			continue

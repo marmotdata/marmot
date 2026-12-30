@@ -258,16 +258,16 @@ func TestWhatIsNoRepeat(t *testing.T) {
 func TestRepeatsByMonthAndBelowNothing(t *testing.T) {
 	t.Parallel()
 	b := newBench(t)
-	a := b.table("entries", "side text", "status text", "booked_at timestamptz", "amount numeric(12,2)")
+	a := b.table("entries", "side text", "status text", "booked_at timestamptz", "amount_eur numeric(12,2)")
 	// Every hour of 14 months, so also those that are in another month elsewhere
 	b.exec(`INSERT INTO shop.entries SELECT s, 'open', at, CASE s WHEN 'back' THEN -1 ELSE 1 END * (extract(epoch FROM at)::bigint / 3600 * 7919 % 100003 - 60000) / 100.0
 		FROM generate_series(timestamptz '2025-06-20 03:00+05', '2026-08-11 21:00-08', '1 hour') at, unnest(ARRAY['back', 'again']) s`)
-	b.exec(`UPDATE shop.entries SET amount = -amount WHERE side = 'back'`)
+	b.exec(`UPDATE shop.entries SET amount_eur = -amount_eur WHERE side = 'back'`)
 	b.exec(`UPDATE shop.entries SET status = side`)
 	b.check()
 	found := b.repeats(a, "status")
 	require.Len(t, found, 1)
-	assert.Equal(t, Agreement{Column: "amount", Periods: 13, Of: 13}, found[0].Same[0], "July 2025 to July 2026")
+	assert.Equal(t, Agreement{Column: "amount_eur", Periods: 13, Of: 13}, found[0].Same[0], "July 2025 to July 2026")
 	assert.Equal(t, "month", found[0].Grain)
 	assert.Equal(t, "booked_at", found[0].Period)
 }
@@ -483,8 +483,8 @@ func TestRatesProveNoRepeat(t *testing.T) {
 	require.Len(t, found, 1)
 	assert.Equal(t, []Agreement{{Column: "qty", Periods: 13, Of: 13}}, found[0].Same)
 
-	require.Len(t, b.repeats(said, "kind"), 1)
-	for i, comment := range []string{"Homes that are let", "Share of homes that are let"} {
+	assert.Empty(t, b.repeats(said, "kind"), "nothing says what it is")
+	for i, comment := range []string{"Number of homes that are let", "Share of homes that are let"} {
 		b.exec(`UPDATE assets SET schema = jsonb_set(schema, '{columns}', to_jsonb(regexp_replace(schema->>'columns', '("comment":"[^"]*",)?"column_name":"value"', '"comment":"' || $2::text || '","column_name":"value"'))) WHERE id = $1`, said.ID, comment)
 		assert.Len(t, b.repeats(said, "kind"), 1-i, comment)
 	}

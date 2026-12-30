@@ -199,6 +199,10 @@
 	const changeFact = (method: 'DELETE' | 'PUT', line: string) =>
 		changeFacts(method, 'table-facts', line);
 
+	// Says that a guess is right
+	const confirmFact = (line: string) =>
+		changeFacts('PUT', 'table-facts', line, undefined, '/right');
+
 	// Lifts what Marmot thinks of the table by its name and columns, or takes that back
 	const setNotPeople = (is: boolean) =>
 		changeFacts(
@@ -211,14 +215,20 @@
 	// Only what this page showed is accepted: a column that came since has the server refuse
 	const shownSigns = () => (people?.signs ?? []).filter((c) => isShown(asset.schema, c));
 
-	async function changeFacts(method: 'DELETE' | 'PUT', what: string, line = '', body?: object) {
+	async function changeFacts(
+		method: 'DELETE' | 'PUT',
+		what: string,
+		line = '',
+		body?: object,
+		then = ''
+	) {
 		// The page may be on another table by the time of the answer
 		const of = asset;
 		const turn = ++asked;
 		changingFact = true;
 		try {
 			const response = await fetchApi(
-				`/assets/${what}/${encodeURIComponent(of.id)}${line && `/${encodeURIComponent(line)}`}`,
+				`/assets/${what}/${encodeURIComponent(of.id)}${line && `/${encodeURIComponent(line)}`}${then}`,
 				{ method, body: body && JSON.stringify(body) }
 			);
 			const data = await response.json().catch(() => ({}));
@@ -684,6 +694,7 @@
 									busy={changingFact}
 									onturnoff={(id) => changeFact('DELETE', id)}
 									onundo={(id) => changeFact('PUT', id)}
+									onright={confirmFact}
 								/>
 							{/key}
 						</div>

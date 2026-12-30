@@ -236,7 +236,9 @@ type Reader struct {
 	reach  Reach
 	// countsOff is set where data queries are off, when nothing that was found by one is told.
 	countsOff bool
-	now       func() time.Time
+	// guesses is set by ForPerson.
+	guesses bool
+	now     func() time.Time
 }
 
 func NewReader(db *pgxpool.Pool, assets Assets, marks Marks, judge sensitivity.Classifier) *Reader {
@@ -287,6 +289,23 @@ func (r *Reader) tell(ctx context.Context, a *asset.Asset, about *table, facts [
 		}
 	}
 	repeating := map[string]Measured{}
+	var units map[string]bool
+	addsUp := func(column string) bool {
+		if i := slices.IndexFunc(all, func(c asset.SchemaColumn) bool { return c.Name == column }); i >= 0 && about.addsUp(all[i]) {
+			return true
+		}
+		if units == nil {
+			units = about.byUnit(all, func(column string) []Value {
+				for _, f := range facts {
+					if _, ok := columns[column]; ok && f.column == column && f.kind == kindValues && f.source == newest.source && f.counted.OtherValues == 0 {
+						return f.counted.Values
+					}
+				}
+				return nil
+			})
+		}
+		return units[column]
+	}
 	for _, f := range facts {
 		if f.column == "" {
 			continue
@@ -304,6 +323,15 @@ func (r *Reader) tell(ctx context.Context, a *asset.Asset, about *table, facts [
 			found = slices.DeleteFunc(found, func(p Repeat) bool {
 				return off.has(p.ID, [2]string{c.Type}) || r.judge.Classify(ctx, p.origin(f.column, *a.MRN)).Class != sensitivity.Clean
 			})
+			for i, p := range found {
+				if !slices.ContainsFunc(p.Same, func(s Agreement) bool { return addsUp(s.Column) }) {
+					found[i].Confirmed = off.confirmed(p, f.column, all)
+					found[i].Guess = found[i].Confirmed == nil
+				}
+			}
+			if !r.guesses {
+				found = slices.DeleteFunc(found, func(p Repeat) bool { return p.Guess })
+			}
 			if len(found) > 0 {
 				repeating[f.column] = Measured{ID: countID(f.column), columnType: c.Type, Column: f.column, Repeats: found, CheckedAt: f.at, Source: f.source, Statement: f.statement}
 			}

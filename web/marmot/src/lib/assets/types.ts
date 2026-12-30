@@ -106,6 +106,9 @@ export interface RepeatedRows {
 	grain: string;
 	/** Only the last periods were read. */
 	latest?: boolean;
+	/** Nothing says that the numbers add up, so only a person is shown it. */
+	guess?: boolean;
+	confirmed?: { by: string; at: string };
 	checked_at: string;
 	source: string;
 }

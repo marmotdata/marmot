@@ -73,8 +73,12 @@ type Repeat struct {
 	Period string `json:"period"`
 	Grain  string `json:"grain" enums:"year,quarter,month"`
 	// Latest is set when only the last periods were read, since the table is too large.
-	Latest    bool      `json:"latest,omitempty"`
-	CheckedAt time.Time `json:"checked_at"`
+	Latest bool `json:"latest,omitempty"`
+	// Guess is set when nothing says that the numbers add up, so that the rows need not be there twice. Only a person is shown one.
+	Guess bool `json:"guess,omitempty"`
+	// Confirmed is who said that it is right where nothing else does.
+	Confirmed *Confirmed `json:"confirmed,omitempty"`
+	CheckedAt time.Time  `json:"checked_at"`
 	// Source and Statement say what was run where.
 	Source    string `json:"source"`
 	Statement string `json:"statement"`
@@ -120,7 +124,10 @@ func isRate(name string, descriptions ...string) bool {
 }
 
 // rated is isRate with what the source and people say of a column of the table.
-func (t *table) rated(c asset.SchemaColumn) bool {
+func (t *table) rated(c asset.SchemaColumn) bool { return isRate(c.Name, t.said(c)...) }
+
+// said is what the source and people say of a column.
+func (t *table) said(c asset.SchemaColumn) []string {
 	said := []string{c.Comment}
 	if t != nil && t.Asset != nil {
 		for _, m := range t.Marked {
@@ -129,7 +136,7 @@ func (t *table) rated(c asset.SchemaColumn) bool {
 			}
 		}
 	}
-	return isRate(c.Name, said...)
+	return said
 }
 
 // numbers are the columns of a table that can be summed, but for its keys and what points elsewhere.

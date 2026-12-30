@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -282,6 +283,16 @@ func TestTheSpanOfAPeriodIsInSearchAndBesideAResultWithNothing(t *testing.T) {
 	assert.NotContains(t, ask("SELECT qty FROM order_lines WHERE report_year = 2015"), "tables that reach")
 	assert.Contains(t, ask("SELECT sum(qty) FROM order_lines"), "This query adds up both.")
 	assert.NotContains(t, ask("SELECT order_id, sum(qty) FROM order_lines GROUP BY 1"), "adds up both")
+
+	// Of a figure that nothing says adds up it is a guess, which only a person is shown
+	a.Schema["columns"] = strings.ReplaceAll(a.Schema["columns"], `"qty"`, `"value"`)
+	_, err = db.Exec(context.Background(), `UPDATE asset_facts SET fact = replace(fact::text, '"qty"', '"value"')::jsonb WHERE kind = 'repeats'`)
+	require.NoError(t, err)
+	page, err := tc.measured.ForPerson().Of(context.Background(), a)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(page, func(m tablefacts.Measured) bool { return len(m.Repeats) == 1 && m.Repeats[0].Guess }))
+	assert.NotContains(t, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "add up")
+	assert.NotContains(t, ask("SELECT sum(value) FROM order_lines"), "adds up")
 
 	tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
 	hits[0].Span = ""

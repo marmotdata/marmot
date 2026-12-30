@@ -138,7 +138,11 @@ func (m Measured) origin(mrn string) sensitivity.Origin {
 
 // WithMeasured is the table with what was measured of its columns, as Reader gives it.
 func (t Table) WithMeasured(measured []Measured) Table {
-	t.Measured = measured
+	t.Measured = slices.Clone(measured)
+	for i, m := range t.Measured {
+		// Models are told what is known of a table by what this gives, and of no guess
+		t.Measured[i].Repeats = slices.DeleteFunc(slices.Clone(m.Repeats), func(p Repeat) bool { return p.Guess })
+	}
 	return t
 }
 

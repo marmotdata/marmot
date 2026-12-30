@@ -26,7 +26,8 @@
 		canEdit,
 		busy,
 		onturnoff,
-		onundo
+		onundo,
+		onright
 	}: {
 		known: ColumnKnown;
 		/** The tables that the keys of this one lead to. */
@@ -38,6 +39,8 @@
 		busy: boolean;
 		onturnoff: (id: string) => void;
 		onundo: (id: string) => void;
+		/** Says that a guess is right. */
+		onright: (id: string) => void;
 	} = $props();
 
 	const href = (mrn: string | undefined) => {
@@ -190,6 +193,26 @@
 				<p class="from">
 					{m.schema_known_counted_in({ day: formatDate(r.checked_at), source: r.source })}
 				</p>
+				{#if r.guess}
+					<p class="from">
+						{m.schema_known_guess({ columns: columnList(r.same.map((s) => s.column)) })}
+					</p>
+					{#if canEdit}
+						<mm-button
+							size="sm"
+							variant="ghost"
+							icon="check"
+							disabled={busy}
+							onclick={() => onright(r.id)}
+						>
+							{m.schema_known_right()}
+						</mm-button>
+					{/if}
+				{:else if r.confirmed}
+					<p class="from">
+						{m.schema_known_confirmed({ name: r.confirmed.by, day: formatDate(r.confirmed.at) })}
+					</p>
+				{/if}
 				{@render notRight(r.id)}
 			</div>
 		{/each}

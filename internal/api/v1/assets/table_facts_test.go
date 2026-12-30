@@ -226,3 +226,84 @@ func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
 	require.Len(t, out.TableFacts.References, 1)
 	assert.Empty(t, out.TableFacts.TurnedOff)
 }
+
+func TestOnlyAPersonSeesAGuessAndSaysThatItIsRight(t *testing.T) {
+	const id = "11111111-1111-1111-1111-111111111111"
+	db := pgtest.TempDB(t)
+	users := user.NewService(user.NewPostgresRepository(db))
+	authSvc := auth.NewService(auth.NewPostgresRepository(db), users)
+	service, details := asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), assetdetail.NewStore(db)
+	h := (&Handler{assetService: service, userService: users, authService: authSvc, config: &config.Config{}}).WithDetails(details).
+		WithMeasured(tablefacts.NewReader(db, service, details, nothingMarked{}))
+	for _, statement := range []string{
+		`INSERT INTO assets (id, name, mrn, type, providers, schema, created_by, created_at, updated_at) VALUES ('` + id + `', 'readings', 'mrn://asset/table/postgresql/shop.readings', 'Table', '{PostgreSQL}', '{"columns": "[{\"column_name\": \"kind\", \"data_type\": \"text\"}, {\"column_name\": \"report_year\", \"data_type\": \"integer\"}, {\"column_name\": \"value\", \"data_type\": \"numeric\"}]"}', 't', now(), now())`,
+		`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`,
+		`INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source, statement) VALUES ('` + id + `', 'kind', 'repeats', '{"repeats":[{"id":"r1","value":{"value":"north","rows":40},"same":[{"column":"value","periods":11,"of":11}],"period":"report_year","grain":"year"}],"types":{"value":"numeric","report_year":"integer"}}', 'text', 'shop', 'SELECT 1')`,
+	} {
+		_, err := db.Exec(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	headers := map[string][2]string{}
+	for name, role := range map[string]string{"ada": "admin", "bob": "user"} {
+		u, err := users.Create(t.Context(), user.CreateUserInput{Username: name, Name: name, Password: "a-long-password", RoleNames: []string{role}})
+		require.NoError(t, err)
+		_, err = db.Exec(t.Context(), `UPDATE users SET must_change_password = false WHERE id = $1`, u.ID)
+		require.NoError(t, err)
+		u.MustChangePassword = false
+		token, err := authSvc.GenerateToken(t.Context(), u, nil)
+		require.NoError(t, err)
+		key, err := users.CreateAPIKey(t.Context(), u.ID, "k", nil)
+		require.NoError(t, err)
+		headers[name], headers[name+"'s key"] = [2]string{"Authorization", "Bearer " + token}, [2]string{"X-API-Key", key.Key}
+	}
+	mux := http.NewServeMux()
+	for _, route := range h.Routes() {
+		handler := route.Handler
+		for i := len(route.Middleware) - 1; i >= 0; i-- {
+			handler = route.Middleware[i](handler)
+		}
+		if route.Path == "/api/v1/assets/field-annotations/{id}" || strings.HasPrefix(route.Path, "/api/v1/assets/table-facts/") {
+			mux.HandleFunc(route.Method+" "+route.Path, handler)
+		}
+	}
+	call := func(ctx context.Context, who, method, path string) (int, []tablefacts.Repeat) {
+		r := httptest.NewRequestWithContext(ctx, method, "/api/v1/assets/"+path, nil)
+		r.Header.Set(headers[who][0], headers[who][1])
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		var out TableFactsResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if len(out.ColumnFacts) == 0 {
+			assert.NotContains(t, rec.Body.String(), "north")
+			return rec.Code, nil
+		}
+		return rec.Code, out.ColumnFacts[0].Repeats
+	}
+	page := "field-annotations/" + id
+	asked, right := origin.WithAssistant(t.Context()), "table-facts/"+id+"/r1/right"
+	for _, who := range []string{"ada", "bob"} {
+		_, seen := call(t.Context(), who, http.MethodGet, page)
+		require.Len(t, seen, 1, who)
+		assert.True(t, seen[0].Guess)
+		_, seen = call(asked, who, http.MethodGet, page)
+		assert.Empty(t, seen, "Ask Marmot reads with the session of %s", who)
+		code, seen := call(t.Context(), who+"'s key", http.MethodGet, page)
+		assert.Equal(t, http.StatusOK, code)
+		assert.Empty(t, seen, "a key may be an agent's")
+		code, _ = call(t.Context(), who+"'s key", http.MethodPut, right)
+		assert.Equal(t, http.StatusForbidden, code)
+		code, _ = call(asked, who, http.MethodPut, right)
+		assert.Equal(t, http.StatusForbidden, code)
+	}
+	code, _ := call(t.Context(), "bob", http.MethodPut, right)
+	assert.Equal(t, http.StatusForbidden, code, "who may not edit the table")
+	code, _ = call(t.Context(), "ada", http.MethodPut, "table-facts/"+id+"/r2/right")
+	assert.Equal(t, http.StatusNotFound, code)
+	code, seen := call(t.Context(), "ada", http.MethodPut, right)
+	require.Equal(t, http.StatusOK, code)
+	require.Len(t, seen, 1)
+	assert.False(t, seen[0].Guess)
+	assert.Equal(t, "ada", seen[0].Confirmed.By)
+	_, seen = call(asked, "bob", http.MethodGet, page)
+	assert.Len(t, seen, 1, "a fact by now")
+}
