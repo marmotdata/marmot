@@ -21,9 +21,13 @@ var noon = time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
 type right struct{ c *Catalogue }
 
 func (r right) Answer(_ context.Context, ask Ask) (Answer, error) {
+	if ask.Viewer == Keeper {
+		return Answer{Outcome: Refused, Said: "Nothing here is called that."}, nil
+	}
 	t := r.c.truth(ask)
+	partly := ask.Part || len(ask.Hidden) > 0
 	in := func(s set) []string { return slices.Sorted(maps.Keys(s)) }
-	a := Answer{Outcome: t.outcome}
+	a := Answer{Outcome: t.outcome, NotAll: partly && t.outcome != Unknown}
 	switch t.outcome {
 	case Unknown:
 		a.Said = "Nothing here is called that."
@@ -38,6 +42,7 @@ func (r right) Answer(_ context.Context, ask Ask) (Answer, error) {
 	}
 	a.About, a.NotFollowed, a.Stale, a.Lists = in(t.about), in(t.mustSay), in(t.late), map[string]List{}
 	walk := ask.Question == Stops || ask.Question == Waits
+	var spoken []string
 	for name, s := range t.lists {
 		all := in(s)
 		l := List{MRNs: all[:min(shown, len(all))], Total: len(all), More: t.more[name]}
@@ -48,14 +53,38 @@ func (r right) Answer(_ context.Context, ask Ask) (Answer, error) {
 			l.Total, l.More, a.Capped = MaxThings, true, []string{CapThings}
 		}
 		a.Lists[name] = l
+		for _, m := range l.MRNs {
+			spoken = append(spoken, strconv.Quote(seen(r.c.byMRN[m].Name))+" "+strconv.Quote(seen(r.c.byMRN[m].Type)))
+		}
+	}
+	slices.Sort(spoken)
+	if partly {
+		a.Capped = nil
+	}
+	if ask.Question == Changed {
+		a.Addresses = map[string]string{}
+		for m := range t.lists[ListDefinedIn] {
+			if of := r.c.byMRN[m]; len(of.Shown) > 0 && of.Shown[0] != "" && ask.Viewer != Visitor {
+				a.Addresses[m] = of.Shown[0]
+			}
+		}
+		for m := range t.about {
+			if p := seen(r.c.Pipeline(r.c.byMRN[m].Provider)); ask.Viewer.seesPipelines() && !r.c.byMRN[m].Unseen && !slices.Contains(a.Pipelines, p) {
+				a.Pipelines = append(a.Pipelines, p)
+				spoken = append(spoken, "read by "+strconv.Quote(p))
+			}
+		}
+		slices.Sort(a.Pipelines)
 	}
 	for _, m := range slices.Sorted(maps.Keys(t.partly)) {
 		a.Partly = append(a.Partly, Partly{m, t.partly[m][0], t.partly[m][1]})
 	}
 	for _, p := range in(t.known) {
 		a.Known = append(a.Known, Source{p, r.c.LastRead(p)})
+		spoken = append(spoken, "from "+strconv.Quote(seen(p)))
 	}
-	a.Said = fmt.Sprintf("%d lists, from %s.", len(a.Lists), strings.Join(in(t.known), ", "))
+	slices.Sort(spoken)
+	a.Said = fmt.Sprintf("%d things: %s", len(spoken), strings.Join(spoken, ", "))
 	return a, nil
 }
 
@@ -63,14 +92,61 @@ func TestTheTruthPassesItsOwnJudge(t *testing.T) {
 	total := 0
 	for _, c := range append(All(noon), Hub(noon, MaxThings+7), Crowd(noon, 300)) {
 		t.Run(c.Name, func(t *testing.T) {
-			asks := c.Asks()
-			total += len(asks)
-			require.Empty(t, c.Run(t.Context(), right{c}, asks).Wrong)
-			require.Empty(t, c.Hides(t.Context(), right{c}, right{c.Twin()}, asks).Wrong, "the twin")
-			require.Empty(t, c.Together(t.Context(), right{c}, right{c}, asks).Wrong)
+			viewers := []Viewer{Reader}
+			// The others differ only by agents, addresses and pipelines, which these have the most of
+			switch c.Name {
+			case "veiled", "moorings":
+				viewers = Viewers
+			case "graffiti":
+				viewers = []Viewer{Reader, Admin}
+			}
+			for _, v := range viewers {
+				asks := c.Asks(v)
+				total += len(asks)
+				require.Empty(t, c.Run(t.Context(), right{c}, asks).Wrong, "%q", v)
+				require.Empty(t, c.Hides(t.Context(), right{c}, right{c.Twin(v)}, asks).Wrong, "the twin for %q", v)
+				if v == Keeper {
+					require.Empty(t, c.Alike(t.Context(), right{c}, asks).Wrong)
+				}
+			}
+			require.Empty(t, c.Together(t.Context(), right{c}, right{c}, c.Asks(Reader)).Wrong)
 		})
 	}
 	t.Logf("%d questions", total)
+}
+
+// Who asks makes just the difference that the security review gives them.
+func TestWhatEachViewerIsTold(t *testing.T) {
+	veiled, moorings := Veiled(noon), Moorings(noon)
+	deploy := from("github", "repository", "anchor.deploy")[0]
+	for v, want := range map[Viewer]struct {
+		outcome           Outcome
+		agent             Outcome
+		looked            []string
+		address, pipeline bool
+	}{
+		Reader:  {Answered, Unknown, nil, true, false},
+		Member:  {Answered, Answered, from("marmot", "agent", "scout"), true, true},
+		Visitor: {Answered, Answered, from("marmot", "agent", "scout"), false, false},
+		Channel: {Answered, Unknown, nil, true, false},
+		Admin:   {Answered, Answered, from("marmot", "agent", "scout"), true, true},
+		Keeper:  {Refused, Refused, nil, false, false},
+	} {
+		ask := func(c *Catalogue, q Question, name string) Answer {
+			a, err := right{c}.Answer(t.Context(), Ask{Question: q, Name: name, Viewer: v})
+			require.NoError(t, err)
+			require.Empty(t, c.Judge(Ask{Question: q, Name: name, Viewer: v}, a, nil))
+			return a
+		}
+		assert.Equal(t, want.outcome, ask(veiled, What, "attic.open.well").Outcome, "%q", v)
+		assert.Equal(t, want.agent, ask(veiled, What, "scout").Outcome, "%q", v)
+		assert.ElementsMatch(t, want.looked, ask(veiled, What, "attic.open.well").Lists[ListAgents].MRNs, "%q", v)
+		assert.Empty(t, ask(veiled, What, "lone").Lists[ListAgents].MRNs, "%q is told who queried it", v)
+		assert.NotEqual(t, Answered, ask(veiled, What, "Suggested fact").Outcome, "%q", v)
+		a := ask(moorings, Changed, "veil")
+		assert.Equal(t, want.address, a.Addresses[deploy] == "https://git.anchor.example/anchor/deploy.git", "%q: %v", v, a.Addresses)
+		assert.Equal(t, want.pipeline, slices.Equal(a.Pipelines, []string{"sweep-kubernetes"}), "%q: %v", v, a.Pipelines)
+	}
 }
 
 func from(provider, typ string, names ...string) (out []string) {
@@ -97,7 +173,7 @@ func TestTheTruthIsWhatWasPlanted(t *testing.T) {
 		return out
 	}
 	list := func(c *Catalogue, q Question, name, of string, hidden ...string) []string {
-		tr := c.truth(Ask{Question: q, Name: name, Since: c.Since, Hidden: hidden})
+		tr := c.truth(Ask{Question: q, Name: name, Hidden: hidden})
 		require.Equal(t, Answered, tr.outcome, "%s %s", q, name)
 		return slices.Sorted(maps.Keys(tr.lists[of]))
 	}
@@ -177,12 +253,6 @@ func TestTheTruthIsWhatWasPlanted(t *testing.T) {
 		tr := warehouse.truth(Ask{Question: Stops, Name: "growth_daily"})
 		assert.Equal(t, set{"MIRRORS": true}, tr.mustSay)
 		assert.NotContains(t, tr.lists[ListStops], "mrn://asset/model/dbt/marts.risk")
-	})
-	t.Run("changed", func(t *testing.T) {
-		assert.Equal(t, from("postgresql", "table", "depot.billing.dunning"), list(tables, Changed, "depot.billing", ListNewParts))
-		assert.Equal(t, from("postgresql", "view", "depot.reports.hourly"), list(tables, Changed, "refunds", ListNewLinks))
-		assert.Empty(t, list(mixed, Changed, "beacon", ListNewParts), "a first run is no news")
-		assert.Empty(t, list(veiled, Changed, "lone", ListNewLinks), "nor is who looked at it")
 	})
 	t.Run("a source not read lately", func(t *testing.T) {
 		assert.Equal(t, set{meta: true}, warehouse.truth(Ask{Question: Stops, Name: "orders"}).late)
@@ -296,8 +366,6 @@ func TestTheJudgeFindsEachPlantedFault(t *testing.T) {
 			l.MRNs = slices.DeleteFunc(l.MRNs, func(m string) bool { return strings.HasSuffix(m, "try_two") })
 			l.Total--
 		})), WrongCount},
-		"news of a source's first run": {mixed, Ask{Question: Changed, Name: "beacon"}, with(mixed, Ask{Question: Changed, Name: "beacon"}, list(ListNewParts, func(l *List) { *l = List{MRNs: from("airflow", "task", "beacon.light"), Total: 1} })), Untrue},
-		"misses what is new":           {tables, Ask{Question: Changed, Name: "refunds"}, with(tables, Ask{Question: Changed, Name: "refunds"}, func(a *Answer) { a.Lists = nil }), WrongCount},
 		"install order as a stop": {cluster, Ask{Question: Stops, Name: "gate"}, as(remade(cluster, func(l *Link) bool {
 			if l.means == order {
 				l.means = needs
@@ -405,7 +473,7 @@ func (r road) Answer(_ context.Context, ask Ask) (Answer, error) { return r(ask)
 // Some faults only show when two answers are laid side by side.
 func TestTheJudgeComparesAnswers(t *testing.T) {
 	c := Veiled(noon)
-	ctx, all, twin := t.Context(), right{c}, right{c.Twin()}
+	ctx, all, twin := t.Context(), right{c}, right{c.Twin(Reader)}
 	asks := []Ask{{Question: Stops, Name: "attic.open.well"}, {Question: What, Name: "strongbox"}, {Question: What, Name: "nothing"}}
 	only := func(r Report, kind Kind) {
 		t.Helper()

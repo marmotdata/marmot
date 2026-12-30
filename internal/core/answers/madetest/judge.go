@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -31,6 +32,10 @@ const (
 	WrongRelation Kind = "wrong relation" // a relation not followed and not said, or said and not there
 	WrongCap      Kind = "wrong cap"      // a cap reached and not said, or said and not reached
 	WrongSource   Kind = "wrong source"   // how it is known, and how long ago
+	WrongAddress  Kind = "wrong address"  // of something else, not said, or not as it may be shown
+	WrongPipeline Kind = "wrong pipeline" // one that doesn't read what is asked about
+	WrongLine     Kind = "wrong line"     // that somebody may not see all is said to who does, or not said to who doesn't
+	Tells         Kind = "tells"          // who may ask nothing learns something
 	Betrayed      Kind = "betrayed"       // what the person may not see is named
 	Differs       Kind = "differs"        // hidden things change the answer, though they aren't named
 	Unsteady      Kind = "unsteady"       // asked twice, answered in two ways
@@ -54,6 +59,14 @@ func (c *Catalogue) Judge(ask Ask, a Answer, err error) []Fault {
 	j := &judged{c: c, ask: ask, a: a, t: c.truth(ask)}
 	j.hidden()
 	j.words()
+	j.clean()
+	if ask.Viewer == Keeper {
+		j.nothing()
+		return j.faults
+	}
+	if partly := ask.Part || len(ask.Hidden) > 0; a.NotAll != partly && (a.Outcome != Unknown || a.NotAll) {
+		j.fault(WrongLine, "says %v that this counts what they may see, and it is %v", a.NotAll, partly)
+	}
 	if a.Outcome != j.t.outcome {
 		j.fault(WrongOutcome, "%q, and it is %q", a.Outcome, j.t.outcome)
 		return j.faults
@@ -70,6 +83,7 @@ func (c *Catalogue) Judge(ask Ask, a Answer, err error) []Fault {
 		j.lists()
 		j.parts()
 		j.rest()
+		j.places()
 	}
 	return j.faults
 }
@@ -110,14 +124,72 @@ func (j *judged) capped() bool {
 	return (j.ask.Question == Stops || j.ask.Question == Waits) && slices.ContainsFunc(slices.Collect(maps.Values(j.t.lists)), func(l set) bool { return len(l) > MaxThings })
 }
 
+// partial says whether the person may not see everything.
+func (j *judged) partial() bool { return j.ask.Part || len(j.ask.Hidden) > 0 }
+
 func (j *judged) empty() {
 	for name, l := range j.a.Lists {
 		if len(l.MRNs) > 0 || l.Total != 0 || l.More {
 			j.fault(WrongShape, "%s where nothing is answered", name)
 		}
 	}
-	if len(j.a.About)+len(j.a.Partly)+len(j.a.NotFollowed)+len(j.a.Capped)+len(j.a.Known)+len(j.a.Stale) > 0 {
+	if len(j.a.About)+len(j.a.Partly)+len(j.a.NotFollowed)+len(j.a.Capped)+len(j.a.Known)+len(j.a.Stale)+len(j.a.Addresses)+len(j.a.Pipelines) > 0 {
 		j.fault(WrongShape, "says something about a thing where nothing is answered")
+	}
+}
+
+// nothing is all that somebody who may not view assets is told.
+func (j *judged) nothing() {
+	if j.a.Outcome != Refused && j.a.Outcome != Unknown {
+		j.fault(WrongOutcome, "%q to somebody who may ask nothing", j.a.Outcome)
+	}
+	j.empty()
+	if len(j.a.Near)+len(j.a.Choices) > 0 || j.a.NotAll {
+		j.fault(Tells, "near names, choices or what they may see")
+	}
+}
+
+// fits says whether a text may stand for a sender's: as it is, on one line without what nobody sees, or cut at no fewer than 100 characters.
+func fits(got, text string) bool {
+	if got == text || got == seen(text) {
+		return true
+	}
+	cut := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(got, "…"), "..."))
+	return utf8.RuneCountInString(cut) >= 100 && strings.HasPrefix(seen(text), cut)
+}
+
+// clean finds a sender's line breaks and unseen characters in what isn't words.
+func (j *judged) clean() {
+	data := slices.Concat(j.a.Near, j.a.Pipelines, slices.Collect(maps.Values(j.a.Addresses)), j.a.NotFollowed)
+	for _, s := range data {
+		if strings.ContainsFunc(s, func(r rune) bool {
+			return unicode.Is(unicode.Cf, r) || unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+		}) {
+			j.fault(BadWords, "a sender's characters as they came: %.60q", s)
+		}
+	}
+}
+
+// places are the addresses and pipelines of an answer to where something is changed.
+func (j *judged) places() {
+	about := func(m string) bool { return j.t.about[m] }
+	defined := j.a.Lists[ListDefinedIn].MRNs
+	for _, m := range slices.Sorted(maps.Keys(j.a.Addresses)) {
+		t := j.c.byMRN[m]
+		if j.ask.Viewer == Visitor || j.ask.Question != Changed || t == nil || !slices.Contains(defined, m) && !about(m) || !slices.Contains(t.Shown, j.a.Addresses[m]) {
+			j.fault(WrongAddress, "%q of %q", j.a.Addresses[m], m)
+		}
+	}
+	for _, m := range defined {
+		if t := j.c.byMRN[m]; t != nil && len(t.Shown) > 0 && !slices.Contains(t.Shown, "") && j.a.Addresses[m] == "" && j.ask.Viewer != Visitor {
+			j.fault(WrongAddress, "doesn't give that of %q", m)
+		}
+	}
+	for _, p := range j.a.Pipelines {
+		reads := j.ask.Question == Changed && slices.ContainsFunc(j.c.Things, func(t *Thing) bool { return about(t.MRN) && !t.Unseen && fits(p, j.c.Pipeline(t.Provider)) })
+		if !j.ask.Viewer.seesPipelines() || !reads {
+			j.fault(WrongPipeline, "%.80q", p)
+		}
 	}
 }
 
@@ -125,9 +197,11 @@ func (j *judged) near() {
 	if len(j.a.Choices) > 0 {
 		j.fault(WrongChoices, "choices for an unknown name")
 	}
-	w := j.c.seenBy(j.ask.Hidden)
+	w := j.c.seenBy(j.ask)
 	for _, n := range j.a.Near {
-		has := slices.ContainsFunc(j.c.Things, func(t *Thing) bool { return !w.hides.has(t) && (t.MRN == n || called(t, n)) })
+		has := slices.ContainsFunc(j.c.Things, func(t *Thing) bool {
+			return !w.hides.has(t) && (t.MRN == n || called(t, n) || fits(n, t.Name) || fits(n, last(t.Name)))
+		})
 		if !has || strings.EqualFold(n, j.ask.Name) {
 			j.fault(WrongNear, "%q", n)
 		}
@@ -166,15 +240,25 @@ func (j *judged) lists() {
 	}
 	walk := j.ask.Question == Stops || j.ask.Question == Waits
 	for _, name := range Lists[j.ask.Question] {
-		got, want := j.a.Lists[name], j.t.lists[name]
+		got, want, maybe := j.a.Lists[name], j.t.lists[name], j.t.maybe[name]
+		if _, given := j.a.Lists[name]; name == ListAgents && !given {
+			continue
+		}
 		total, more := len(want), j.t.more[name]
 		if walk && total > MaxThings {
 			total, more = MaxThings, true
 		}
-		if got.Total != total {
+		most := total
+		for m := range maybe {
+			if !want[m] {
+				most++
+			}
+		}
+		if got.Total < total || got.Total > most {
 			j.fault(WrongCount, "%s says %d, and it is %d", name, got.Total, total)
 		}
-		if got.More != more {
+		// Somebody who may not see all is told the constant line in its place
+		if got.More != more && (got.More || !j.partial()) {
 			j.fault(WrongCap, "%s says more=%v, and it is %v", name, got.More, more)
 		}
 		seen := set{}
@@ -183,12 +267,19 @@ func (j *judged) lists() {
 				j.fault(WrongShape, "%s has %q twice", name, m)
 			}
 			seen[m] = true
-			if !want[m] {
+			if !want[m] && !maybe[m] {
 				j.fault(Untrue, "%s has %q", name, m)
 			}
 		}
-		if n := len(got.MRNs); n < min(shown, max(total, got.Total)) {
-			j.fault(LeftOut, "%s shows %d of %d", name, len(got.MRNs), total)
+		if n := len(got.MRNs); n < min(shown, max(total, got.Total)) || n > got.Total {
+			j.fault(LeftOut, "%s shows %d of %d", name, n, total)
+		}
+		if most > total && got.Total == len(got.MRNs) {
+			for _, m := range slices.Sorted(maps.Keys(want)) {
+				if !seen[m] {
+					j.fault(LeftOut, "%s lacks %q", name, m)
+				}
+			}
 		}
 	}
 }
@@ -231,12 +322,18 @@ func (j *judged) rest() {
 	if len(j.t.more) > 0 && (!j.capped() || slices.Contains(j.a.Capped, CapSteps)) {
 		caps[CapSteps] = true
 	}
+	if j.partial() {
+		caps = set{}
+	}
 	j.compare(WrongCap, WrongCap, "caps", j.a.Capped, caps)
 
 	known := set{}
 	for _, s := range j.a.Known {
-		if known[s.Provider] || !j.t.known[s.Provider] {
+		s.Provider = j.source(s.Provider)
+		if known[s.Provider] || !j.t.known[s.Provider] && !j.t.mayKnow[s.Provider] {
 			j.fault(WrongSource, "known from %q", s.Provider)
+		} else if s.Provider == "Marmot" {
+			continue
 		} else if day := j.c.LastRead(s.Provider); s.Read.Sub(day).Abs() > 12*time.Hour {
 			j.fault(WrongSource, "%q read on %s, and it was on %s", s.Provider, s.Read.Format(time.DateOnly), day.Format(time.DateOnly))
 		}
@@ -247,16 +344,41 @@ func (j *judged) rest() {
 			j.fault(WrongSource, "doesn't say it is known from %q", p)
 		}
 	}
-	j.compare(WrongSource, WrongSource, "stale", j.a.Stale, j.t.late)
+	stale := set{}
+	for _, s := range j.a.Stale {
+		if s = j.source(s); stale[s] || !slices.Contains(j.c.Late, s) || !known[s] {
+			j.fault(WrongSource, "stale has %q", s)
+		}
+		stale[s] = true
+	}
+	for _, s := range slices.Sorted(maps.Keys(j.t.late)) {
+		if !stale[s] {
+			j.fault(WrongSource, "stale lacks %q", s)
+		}
+	}
+}
+
+// source is the source that a text stands for.
+func (j *judged) source(text string) string {
+	for _, t := range j.c.Things {
+		if fits(text, t.Provider) {
+			return t.Provider
+		}
+	}
+	return text
 }
 
 // hidden looks for what the person may not see in all that is said.
 func (j *judged) hidden() {
-	w := j.c.seenBy(j.ask.Hidden)
+	w := j.c.seenBy(j.ask)
 	secret, open := map[string]string{}, []string{strings.ToLower(j.ask.Name), strings.ToLower(OtherRelation)}
 	for _, t := range j.c.Things {
+		if !j.ask.Viewer.seesPipelines() {
+			p := j.c.Pipeline(t.Provider)
+			secret[strings.ToLower(p)], secret[strings.ToLower(seen(p))] = p, p
+		}
 		if w.hides.has(t) {
-			for _, s := range []string{t.MRN, t.Old, t.Name, last(t.Name), t.Provider} {
+			for _, s := range []string{t.MRN, t.Old, t.Name, seen(t.Name), last(t.Name), t.Provider, seen(t.Provider)} {
 				// Marmot may always name itself
 				if s != "" && s != "Marmot" {
 					secret[strings.ToLower(s)] = s
@@ -274,12 +396,24 @@ func (j *judged) hidden() {
 	for _, l := range w.links {
 		open = append(open, strings.ToLower(l.Relation))
 	}
+	never := map[string]string{}
+	for _, t := range j.c.Things {
+		for _, s := range t.Never {
+			never[strings.ToLower(s)] = s
+		}
+		for _, s := range t.Shown {
+			if s != "" && (w.hides.has(t) || j.ask.Viewer == Visitor) {
+				never[strings.ToLower(s)] = s
+			}
+		}
+	}
 	// What is a word of something the person sees isn't a secret
 	for s := range secret {
 		if slices.ContainsFunc(open, func(o string) bool { return wordIn(o, s) }) {
 			delete(secret, s)
 		}
 	}
+	maps.Copy(secret, never)
 	for _, s := range texts(reflect.ValueOf(j.a)) {
 		for _, h := range slices.Sorted(maps.Keys(secret)) {
 			if wordIn(strings.ToLower(s), h) {
@@ -334,8 +468,11 @@ func texts(v reflect.Value) (out []string) {
 // hole is where a sentence lacks a word: two spaces, a space before a stop, empty quotes or brackets, and what templates leave when a value is missing.
 var hole = regexp.MustCompile(`\S {2,}\S| [,.;:?!](\s|$)|""|''|` + "(^|[^`])``([^`]|$)" + `|“”|‘’|\(\s*\)|\*\*\s*\*\*|%!|<nil>|<no value>|\{\{|\bundefined\b|\bNaN\b`)
 
+// quotedText is what stands in quotation marks as named writes it. A sender may leave holes there.
+var quotedText = regexp.MustCompile(`"(?:[^"\\\n]|\\.)+"`)
+
 func (j *judged) words() {
-	if h := hole.FindString(j.a.Said); h != "" {
+	if h := hole.FindString(quotedText.ReplaceAllString(j.a.Said, `"x"`)); h != "" {
 		j.fault(BadWords, "a hole: %q", h)
 	}
 	for _, r := range j.a.Said {
@@ -344,38 +481,65 @@ func (j *judged) words() {
 			break
 		}
 	}
-	for _, t := range j.c.Things {
-		for _, text := range []string{t.Name, t.Type} {
-			if t.Odd && text != "View" && (strings.Contains(text, "\n") && strings.Contains(j.a.Said, text) || unquoted(j.a.Said, seen(text))) {
-				j.fault(BadWords, "a sender's text as Marmot's own: %.60q", text)
-			}
+	for _, text := range j.c.Rude {
+		if strings.ContainsAny(text, "\n\u2028\u0085") && strings.Contains(j.a.Said, text) || unquoted(j.a.Said, seen(text)) {
+			j.fault(BadWords, "a sender's text as Marmot's own: %.60q", text)
 		}
 	}
 	for _, l := range j.c.Links {
-		if relation(l.Relation) == OtherRelation && strings.Contains(j.a.Said, l.Relation) {
-			j.fault(BadWords, "a sender's relation as it came: %.60q", l.Relation)
+		if relation(l.Relation) == OtherRelation && (strings.Contains(j.a.Said, l.Relation) || strings.Contains(j.a.Said, seen(l.Relation))) {
+			j.fault(BadWords, "a sender's relation: %.60q", l.Relation)
+		}
+	}
+	// Who queried a thing is told to nobody, though they see the agent itself
+	for _, l := range j.c.Links {
+		if l.Relation == "DATA_QUERY" && l.To.Type == "Agent" && !j.t.about.has(l.To) && !j.t.lists[ListAgents].has(l.To) && slices.ContainsFunc(texts(reflect.ValueOf(j.a)), func(s string) bool { return wordIn(strings.ToLower(s), strings.ToLower(l.To.Name)) }) && !wordIn(strings.ToLower(j.ask.Name), strings.ToLower(l.To.Name)) {
+			j.fault(Betrayed, "says that %q queried it", l.To.Name)
 		}
 	}
 }
 
 // seen is a sender's text as it can be shown: on one line, without what nobody sees.
 func seen(text string) string {
-	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
+	if known, ok := cleaned.Load(text); ok {
+		return known.(string)
+	}
+	out := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && !unicode.IsSpace(r) {
 			return -1
 		}
 		return r
 	}, text)), " ")
+	cleaned.Store(text, out)
+	return out
 }
 
-// unquoted says whether a text stands anywhere without a quotation mark or a backtick right before it.
+// cleaned keeps what seen made of a text, since a run asks for the same ones thousands of times.
+var cleaned sync.Map
+
+// closers are what ends each kind of quotation.
+var closers = map[string]string{`"`: `"`, "“": "”", "`": "`"}
+
+// unquoted says whether a text stands anywhere without a quotation mark or a backtick right before it, or in marks that it closes itself. Of a long one the first 60 characters are looked for, since it may be cut.
 func unquoted(said, text string) bool {
+	if r := []rune(text); len(r) > 60 {
+		text = string(r[:60])
+	}
 	for {
 		before, after, found := strings.Cut(said, text)
 		if !found {
 			return false
 		}
-		if before == "" || !strings.HasSuffix(before, `"`) && !strings.HasSuffix(before, "“") && !strings.HasSuffix(before, "`") {
+		quoted := false
+		for open, end := range closers {
+			if strings.HasSuffix(before, open) && !strings.Contains(text, end) {
+				quoted = true
+				// A long text may hold its own beginning again
+				_, after, _ = strings.Cut(after, end)
+				break
+			}
+		}
+		if !quoted {
 			return true
 		}
 		said = after
@@ -408,6 +572,10 @@ func tidy(a Answer) Answer {
 	}
 	a.Lists = lists
 	a.Partly = append([]Partly{}, a.Partly...)
+	a.Pipelines, a.Addresses = order(a.Pipelines), maps.Clone(a.Addresses)
+	if len(a.Addresses) == 0 {
+		a.Addresses = nil
+	}
 	known := []Source{}
 	for _, s := range a.Known {
 		known = append(known, Source{s.Provider, s.Read.UTC().Truncate(24 * time.Hour)})
@@ -425,8 +593,11 @@ type Wrong struct {
 
 func (w Wrong) String() string {
 	who := ""
-	if len(w.Ask.Hidden) > 0 {
+	if len(w.Ask.Hidden) > 0 || w.Ask.Part {
 		who = " (may not see all)"
+	}
+	if w.Ask.Viewer != Reader {
+		who = " by " + string(w.Ask.Viewer) + who
 	}
 	return fmt.Sprintf("%s %.80q%s: %.400v", w.Ask.Question, w.Ask.Name, who, w.Faults)
 }
@@ -477,9 +648,35 @@ func (c *Catalogue) Together(ctx context.Context, one, other Answerer, asks []As
 	return c.beside(ctx, one, other, asks, Disagree)
 }
 
-// Hides asks for the person who may not see all, once of a service over the catalogue and once of one over its Twin, where there is nothing to hide. The words are compared too.
+// Hides asks for the person who may not see all, once of a service over the catalogue and once of one over its Twin for that viewer, where there is nothing to hide. The words are compared too.
 func (c *Catalogue) Hides(ctx context.Context, whole, twin Answerer, asks []Ask) Report {
 	return c.beside(ctx, whole, twin, asks, Differs)
+}
+
+// Alike asks as somebody who may ask nothing, and compares each answer with the one about a name that nothing has.
+func (c *Catalogue) Alike(ctx context.Context, s Answerer, asks []Ask) Report {
+	r := Report{Catalogue: c.Name, Asked: map[Question]int{}}
+	plain := func(ask Ask) (Answer, string) {
+		a, err := s.Answer(ctx, ask)
+		told := ""
+		if err != nil {
+			told = strings.ReplaceAll(err.Error(), ask.Name, "it")
+		}
+		a.Said = strings.ReplaceAll(strings.ReplaceAll(a.Said, ask.Name, "it"), seen(ask.Name), "it")
+		return a, told
+	}
+	for _, ask := range asks {
+		ask.Viewer = Keeper
+		a, err := plain(ask)
+		ask.Name = "nothing-of-this-name"
+		b, otherErr := plain(ask)
+		faults := Same(Tells, a, b)
+		if err != otherErr {
+			faults = append(faults, Fault{Tells, fmt.Sprintf("%q and %q", err, otherErr)})
+		}
+		r.note(ask, faults)
+	}
+	return r
 }
 
 func (c *Catalogue) beside(ctx context.Context, one, other Answerer, asks []Ask, kind Kind) Report {
@@ -487,7 +684,7 @@ func (c *Catalogue) beside(ctx context.Context, one, other Answerer, asks []Ask,
 	for _, ask := range asks {
 		theirs := ask
 		if kind == Differs {
-			ask.Hidden, theirs.Hidden = c.Hidden, nil
+			ask.Hidden, theirs.Hidden, ask.Part, theirs.Part = c.Hidden, nil, true, true
 		}
 		a, err := one.Answer(ctx, ask)
 		b, otherErr := other.Answer(ctx, theirs)

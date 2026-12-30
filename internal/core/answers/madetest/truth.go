@@ -1,6 +1,7 @@
 package madetest
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -11,12 +12,15 @@ type truth struct {
 	about    set
 	families []set
 	lists    map[string]set
-	partly   map[string][2]int
-	mustSay  set
-	maySay   set
+	// maybe are what a list may hold too
+	maybe   map[string]set
+	partly  map[string][2]int
+	mustSay set
+	maySay  set
 	// more are the lists cut by the steps of a walk
 	more        set
 	known, late set
+	mayKnow     set
 }
 
 type set map[string]bool
@@ -26,19 +30,19 @@ func (s set) has(t *Thing) bool { return s[t.MRN] }
 // walker works the truth out in the plainest way there is: it goes through all links again and again until nothing changes. It takes nothing from the service, and goes by what each link was made to mean.
 type walker struct {
 	c     *Catalogue
-	hides set // also what nobody sees
+	hides set // also agents and suggested facts, for whom they are hidden
 	links []Link
 	// holds are the parts directly in each thing
 	holds map[string][]string
 }
 
-func (c *Catalogue) seenBy(hidden []string) *walker {
+func (c *Catalogue) seenBy(ask Ask) *walker {
 	w := &walker{c: c, hides: set{}, holds: map[string][]string{}}
-	for _, h := range hidden {
+	for _, h := range ask.Hidden {
 		w.hides[h] = true
 	}
 	for _, t := range c.Things {
-		if t.Unseen {
+		if ask.Viewer == Keeper || t.unseenBy(ask.Viewer) {
 			w.hides[t.MRN] = true
 		}
 	}
@@ -238,8 +242,8 @@ func relation(name string) string {
 
 // truth is what is true of a question.
 func (c *Catalogue) truth(ask Ask) truth {
-	w := c.seenBy(ask.Hidden)
-	t := truth{lists: map[string]set{}, partly: map[string][2]int{}, more: set{}, mustSay: set{}, maySay: set{}, known: set{}, late: set{}, families: w.families(ask.Name)}
+	w := c.seenBy(ask)
+	t := truth{lists: map[string]set{}, maybe: map[string]set{}, mayKnow: set{}, partly: map[string][2]int{}, more: set{}, mustSay: set{}, maySay: set{}, known: set{}, late: set{}, families: w.families(ask.Name)}
 	switch len(t.families) {
 	case 0:
 		t.outcome = Unknown
@@ -252,7 +256,7 @@ func (c *Catalogue) truth(ask Ask) truth {
 	}
 	things, above := w.inside(t.about), w.around(t.about)
 	for _, l := range Lists[ask.Question] {
-		t.lists[l] = set{}
+		t.lists[l], t.maybe[l] = set{}, set{}
 	}
 	put := func(list string, x *Thing) {
 		if !things.has(x) && (list == ListPartOf || !above.has(x)) {
@@ -285,23 +289,13 @@ func (c *Catalogue) truth(ask Ask) truth {
 				put(ListNeeds, from)
 			}
 		}
+		for _, l := range c.Links {
+			if l.Relation == "AGENT_LOOKUP" && things.has(l.From) && l.To.Type == "Agent" && !w.hides.has(l.From) && !w.hides.has(l.To) {
+				put(ListAgents, l.To)
+			}
+		}
 	case Changed:
-		news := func(x *Thing) bool { return x.New && !slices.Contains(c.Fresh, x.Provider) }
-		for _, x := range c.Things {
-			if things.has(x) && !t.about.has(x) && news(x) {
-				t.lists[ListNewParts][x.MRN] = true
-			}
-		}
-		for _, l := range w.links {
-			if !l.New || l.means == part || l.means == unheard || slices.Contains(c.Fresh, l.From.Provider) || slices.Contains(c.Fresh, l.To.Provider) {
-				continue
-			}
-			if things.has(l.From) {
-				put(ListNewLinks, l.To)
-			} else if things.has(l.To) {
-				put(ListNewLinks, l.From)
-			}
-		}
+		w.changed(&t, things, above)
 	}
 
 	// What an answer speaks of
@@ -317,11 +311,17 @@ func (c *Catalogue) truth(ask Ask) truth {
 	for m := range t.partly {
 		spoken[m] = true
 	}
+	mayTell := maps.Clone(spoken)
+	for _, l := range t.maybe {
+		maps.Copy(mayTell, l)
+	}
 	for _, l := range w.links {
+		if mayTell.has(l.From) || mayTell.has(l.To) {
+			t.maySay[relation(l.Relation)] = true
+		}
 		if !spoken.has(l.From) && !spoken.has(l.To) {
 			continue
 		}
-		t.maySay[relation(l.Relation)] = true
 		if l.means == unheard && (ask.Question == Stops || ask.Question == What) {
 			t.mustSay[relation(l.Relation)] = true
 		}
@@ -329,9 +329,113 @@ func (c *Catalogue) truth(ask Ask) truth {
 	for m := range spoken {
 		p := c.byMRN[m].Provider
 		t.known[p] = true
-		if slices.ContainsFunc(c.Late, func(l string) bool { return strings.EqualFold(l, p) }) {
+		if slices.Contains(c.Late, p) {
 			t.late[p] = true
 		}
 	}
+	for m := range mayTell {
+		t.mayKnow[c.byMRN[m].Provider] = true
+	}
+	// No pipeline read an agent
+	if t.known["Marmot"] {
+		delete(t.known, "Marmot")
+		t.mayKnow["Marmot"] = true
+	}
 	return t
+}
+
+// from are the sources of a relation's links into a set.
+func (w *walker) from(into set, relations ...string) set {
+	out := set{}
+	for _, l := range w.links {
+		if into.has(l.To) && slices.Contains(relations, l.Relation) {
+			out[l.From.MRN] = true
+		}
+	}
+	return out
+}
+
+func (w *walker) kind(m string) string { return w.c.byMRN[m].Type }
+
+// installed are what installs a set, level by level, until nothing new comes.
+func (w *walker) installed(of set) (levels []set) {
+	met := set{}
+	for {
+		next := w.from(of, "DEPLOYS")
+		// A pod that nothing installs by itself is installed with what holds it
+		for m := range of {
+			if w.kind(m) == "Pod" && len(w.from(set{m: true}, "DEPLOYS")) == 0 {
+				for whole := range w.from(set{m: true}, "CONTAINS") {
+					if w.kind(whole) != "Namespace" {
+						for by := range w.from(set{whole: true}, "DEPLOYS") {
+							next[by] = true
+						}
+					}
+				}
+			}
+		}
+		for m := range next {
+			if met[m] {
+				delete(next, m)
+			}
+			met[m] = true
+		}
+		if len(next) == 0 {
+			return levels
+		}
+		levels, of = append(levels, next), next
+	}
+}
+
+// repositories are those of code that feed a set.
+func (w *walker) repositories(of set) set {
+	out := w.from(of, "FEEDS")
+	for m := range out {
+		if k := w.kind(m); k != "Repository" && k != "GitRepository" {
+			delete(out, m)
+		}
+	}
+	return out
+}
+
+// doers are the types of what does something, where the others hold data or say how something is to be.
+var doers = []string{"Deployment", "Pod", "Job", "Task", "DAG"}
+
+func (w *walker) changed(t *truth, things, above set) {
+	put := func(in map[string]set, list string, of set) {
+		for m := range of {
+			if !things[m] && !above[m] {
+				in[list][m] = true
+			}
+		}
+	}
+	levels := w.installed(t.about)
+	defined := false
+	for i, level := range levels {
+		if i == 0 {
+			put(t.lists, ListInstalledBy, level)
+		}
+		put(t.maybe, ListInstalledBy, level)
+		if repos := w.repositories(level); len(repos) > 0 && !defined {
+			put(t.lists, ListDefinedIn, repos)
+			defined = true
+		}
+		put(t.maybe, ListDefinedIn, w.repositories(level))
+	}
+	put(t.maybe, ListDefinedIn, w.repositories(t.about))
+	for _, level := range w.installed(things) {
+		put(t.maybe, ListInstalledBy, level)
+		put(t.maybe, ListDefinedIn, w.repositories(level))
+	}
+	written := t.lists
+	if len(levels) > 0 {
+		written = t.maybe
+	}
+	put(written, ListWrittenBy, w.from(t.about, "PRODUCES", "CREATES"))
+	put(t.maybe, ListWrittenBy, w.from(things, "PRODUCES", "CREATES"))
+	for m := range w.from(things, "FEEDS") {
+		if slices.Contains(doers, w.kind(m)) {
+			put(t.maybe, ListWrittenBy, set{m: true})
+		}
+	}
 }

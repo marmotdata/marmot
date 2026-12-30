@@ -139,7 +139,7 @@ func TestHowFarTheLineageToolGets(t *testing.T) {
 			s := madetest.Open(pgtest.TempDB(t))
 			require.NoError(t, s.Load(t.Context(), c))
 			// It has no order of installs and no day a link was made, and in this edition nobody can be kept from an asset
-			asks := slices.DeleteFunc(c.Asks(), func(a madetest.Ask) bool {
+			asks := slices.DeleteFunc(c.Asks(madetest.Reader), func(a madetest.Ask) bool {
 				return a.Question == madetest.Waits || a.Question == madetest.Changed || len(a.Hidden) > 0
 			})
 			r := c.Run(t.Context(), newLineageTool(t, s, c), asks)

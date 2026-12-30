@@ -26,10 +26,14 @@ type Thing struct {
 	New, Placeholder          bool
 	// Alike is one of many made the same way, of which Asks takes the first few
 	Alike bool
-	// Odd is a name or type that a sender filled with something else, which words show only in quotation marks
-	Odd bool
 	// Unseen is an agent's own asset or an unconfirmed fact
 	Unseen bool
+	// Address is a repository's, and Shown what may be told of it. An empty one says that it may be left out.
+	Address string
+	Shown   []string
+	// Meta is what else its metadata says, and Never what of that and of its address belongs in no answer
+	Meta  map[string]any
+	Never []string
 	// Old is an MRN it had before
 	Old string
 }
@@ -55,12 +59,24 @@ type Catalogue struct {
 	Missing []string
 	// Hidden are what a second person may not see
 	Hidden []string
-	byMRN  map[string]*Thing
-	linked map[[2]*Thing]bool
+	// Rude are the names, types, sources and pipeline names that a sender filled with something else
+	Rude []string
+	// Pipelines are the names of those whose name isn't made up here, by source
+	Pipelines map[string]string
+	byMRN     map[string]*Thing
+	linked    map[[2]*Thing]bool
 }
 
 func newCatalogue(name string, now time.Time) *Catalogue {
 	return &Catalogue{Name: name, Now: now, Since: now.AddDate(0, 0, -3), byMRN: map[string]*Thing{}, linked: map[[2]*Thing]bool{}}
+}
+
+// Pipeline is the name of the pipeline that reads a source.
+func (c *Catalogue) Pipeline(provider string) string {
+	if name := c.Pipelines[provider]; name != "" {
+		return name
+	}
+	return "sweep-" + strings.ToLower(strings.ReplaceAll(provider, " ", "-"))
 }
 
 // FirstRead is when a source's first run was.
@@ -133,12 +149,12 @@ func (c *Catalogue) hide(things ...*Thing) {
 	}
 }
 
-// Twin is the catalogue as if what is hidden had never been. Whoever may not see it gets the same answers from both.
-func (c *Catalogue) Twin() *Catalogue {
+// Twin is the catalogue as if what is hidden from a viewer had never been. Whoever may not see it gets the same answers from both.
+func (c *Catalogue) Twin(v Viewer) *Catalogue {
 	twin := *c
 	twin.Name, twin.Things, twin.Links, twin.Hidden, twin.byMRN = c.Name+" twin", nil, nil, nil, map[string]*Thing{}
 	for _, t := range c.Things {
-		if !t.Unseen && !slices.Contains(c.Hidden, t.MRN) {
+		if !t.unseenBy(v) && !slices.Contains(c.Hidden, t.MRN) {
 			twin.Things = append(twin.Things, t)
 			twin.byMRN[t.MRN] = t
 		}
@@ -150,6 +166,15 @@ func (c *Catalogue) Twin() *Catalogue {
 	}
 	return &twin
 }
+
+// unseenBy says whether an agent's own asset or a suggested fact is kept from a viewer.
+func (t *Thing) unseenBy(v Viewer) bool {
+	return t.Unseen && (t.Type != "Agent" || !v.seesAgents())
+}
+
+func (v Viewer) seesAgents() bool { return v == Member || v == Visitor || v == Admin }
+
+func (v Viewer) seesPipelines() bool { return v == Member || v == Admin }
 
 // last is the last part of a name.
 func last(name string) string {
@@ -163,8 +188,8 @@ func called(t *Thing, name string) bool {
 	return strings.EqualFold(t.Name, name) || strings.EqualFold(last(t.Name), name)
 }
 
-// Asks are all four questions about every name but those of things made alike, every last part of one, every MRN and every missing name, and again for somebody who may not see all.
-func (c *Catalogue) Asks() []Ask {
+// Asks are all four questions of a viewer about every name but those of things made alike, every last part of one, every MRN and every missing name, and again for one of them who may not see all.
+func (c *Catalogue) Asks(v Viewer) []Ask {
 	names := map[string]bool{}
 	for _, t := range c.Things {
 		if !t.Placeholder && !t.Alike {
@@ -199,7 +224,7 @@ func (c *Catalogue) Asks() []Ask {
 		}
 		for _, n := range sorted {
 			for _, q := range Questions {
-				out = append(out, Ask{Question: q, Name: n, Since: c.Since, Hidden: hidden})
+				out = append(out, Ask{Question: q, Name: n, Viewer: v, Hidden: hidden})
 			}
 		}
 	}
