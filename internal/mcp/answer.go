@@ -11,7 +11,6 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/answers"
-	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
@@ -224,7 +223,7 @@ func kindWords(t answers.Thing) string {
 
 // gapWords says what an answer doesn't know, which goes with its numbers.
 func gapWords(gaps []answers.NotLooked) string {
-	said, unrecorded := []string{}, []string{}
+	said, left := []string{}, []string{}
 	for _, g := range gaps {
 		switch g.Code {
 		case answers.NotOnlyRead:
@@ -244,39 +243,14 @@ func gapWords(gaps []answers.NotLooked) string {
 		case answers.NotAcross:
 			said = append(said, "Something here is linked to another source, which was not followed.")
 		case answers.NotRecorded:
-			unrecorded = append(unrecorded, g.What)
+			left = append(left, g.What)
 		}
 	}
 	text := "\n\nNot known: " + strings.Join(said, " ")
-	if line := unrecordedWords(unrecorded); line != "" {
+	if line := unrecordedWords(left); line != "" {
 		text += "\n" + line
 	}
 	return text
-}
-
-var unrecordedNames = map[string]string{
-	answers.WatchedBy:  "dashboards and alerts that watch it",
-	answers.ReachedAt:  "hostnames and routes that lead to it",
-	answers.CalledBy:   "apps that call it",
-	answers.UsedBy:     "jobs, apps and dashboards that use it, unless another source names them",
-	answers.DeployedTo: "what is built or deployed from it",
-}
-
-// unrecordedWords says what the source of a thing doesn't tell Marmot, since a model that finds nothing about it says that there is none.
-func unrecordedWords(what []string) string {
-	if len(what) == 0 {
-		return ""
-	}
-	names := make([]string, len(what))
-	for i, w := range what {
-		names[i] = unrecordedNames[w]
-	}
-	return "Marmot doesn't record these, so say unknown and not none: " + strings.Join(names, "; ") + "."
-}
-
-// unrecordedOf is the same line for a card and for lineage.
-func unrecordedOf(a *asset.Asset) string {
-	return unrecordedWords(answers.Unrecorded(a.Providers, a.Type))
 }
 
 func knownWords(known []answers.Known) string {

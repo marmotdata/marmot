@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
+	"github.com/marmotdata/marmot/internal/core/unrecorded"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -124,7 +125,7 @@ func TestAnswersInWords(t *testing.T) {
 	assert.Contains(t, text, `- "Dashboard" in "Grafana": "Sales"`)
 	assert.Contains(t, text, "\n"+`- "mart" ("Schema" in "PostgreSQL"): loses 1 of its 2 parts`)
 	assert.NotContains(t, text, "public", "what it is in is no news")
-	assert.Contains(t, text, "\n"+unrecordedWords([]string{answers.UsedBy}), "what its source doesn't tell")
+	assert.Contains(t, text, "\n"+unrecordedWords([]string{unrecorded.UsedBy}), "what its source doesn't tell")
 	assert.Contains(t, text, `Links called "SPROUTS", which Marmot doesn't know, were not followed.`)
 	assert.Contains(t, text, "Marmot knows only what it has read.")
 
@@ -254,7 +255,7 @@ func TestEveryPartOfAnAnswerHasWords(t *testing.T) {
 	for _, code := range []string{answers.NotOnlyRead, answers.NotAllSeen, answers.NotFurther, answers.NotFollowed, answers.NotLately, answers.NotAcross} {
 		assert.NotEqual(t, gapWords(nil), gapWords([]answers.NotLooked{{Code: code}}), code)
 	}
-	for _, what := range []string{answers.WatchedBy, answers.ReachedAt, answers.CalledBy, answers.UsedBy, answers.DeployedTo} {
+	for _, what := range []string{unrecorded.WatchedBy, unrecorded.ReachedAt, unrecorded.CalledBy, unrecorded.UsedBy, unrecorded.DeployedTo} {
 		assert.NotEmpty(t, unrecordedNames[what], what)
 	}
 	text := answerText(&answers.Answer{About: []answers.Thing{x}, Says: answers.Sentence{Code: answers.SaysStops, Counts: map[string]answers.Count{answers.ListStops: {N: 5000, More: true}, answers.ListPartly: {More: true}}}, NotLooked: []answers.NotLooked{{Code: answers.NotFurther, At: "time"}}})

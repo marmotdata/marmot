@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
+	"github.com/marmotdata/marmot/internal/core/unrecorded"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
@@ -642,7 +643,7 @@ func (a *answering) gaps() {
 	if a.Question == Stops || a.Question == What {
 		told := map[string]bool{}
 		for _, n := range a.about {
-			for _, what := range Unrecorded(n.providers, n.kind) {
+			for _, what := range unrecorded.Of(n.providers, n.kind) {
 				if !told[what] {
 					told[what] = true
 					a.NotLooked = append(a.NotLooked, NotLooked{Code: NotRecorded, What: what})
