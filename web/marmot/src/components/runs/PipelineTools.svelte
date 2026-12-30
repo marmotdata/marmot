@@ -283,6 +283,16 @@
 							{/if}
 							<span slot="secondary" class="about">
 								<span>{visible(tool.description)}</span>
+								{#if tool.empty_list}
+									<span>
+										{m.changes_tools_reads_nothing({ list: visible(tool.empty_list) })}
+										{#if data.can_switch_on.allowed}
+											<mm-link href={resolve('/pipelines/[id]/edit', { id: pipelineId })}>
+												{m.changes_tools_reads_nothing_add()}
+											</mm-link>
+										{/if}
+									</span>
+								{/if}
 								{#if more}<span class="risk">{more}</span>{/if}
 								{#if reverse}
 									<span class="risk">

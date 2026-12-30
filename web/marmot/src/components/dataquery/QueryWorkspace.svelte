@@ -97,6 +97,8 @@
 	let result = $state<QueryResult | null>(null);
 	let denied = $state('');
 	let refusal = $state<QueryRefusal | null>(null);
+	// Lacking the permission itself is put right by a role, not by changing the query
+	let needsAnalyst = $derived(refusal?.rule === 'permission');
 	let accessRequested = $state(false);
 	let requestingAccess = $state(false);
 	let cancelled = $state(false);
@@ -107,6 +109,8 @@
 	let progressTimer: ReturnType<typeof setInterval> | undefined;
 	let failure = $state('');
 	let unreachable = $state('');
+	// Why the source answers no queries and who can change that, in the server's words
+	let unavailable = $state('');
 	// Marmot answered 503 because it is still loading plugins after a restart, which clears on its own
 	let starting = $state(false);
 	let sqlError = $state<SqlError | null>(null);
@@ -355,6 +359,7 @@
 		cancelled = false;
 		failure = '';
 		unreachable = '';
+		unavailable = '';
 		starting = false;
 		sqlError = null;
 		recordId = '';
@@ -419,7 +424,8 @@
 				refusal = e.refusal;
 				denied = readableReason(e.refusal.reason || message);
 				recordId = e.refusal.query_id ?? '';
-			} else if (controller.signal.aborted || (e instanceof ApiError && e.status === 409))
+			} else if (e instanceof ApiError && e.code === 'source_unavailable') unavailable = message;
+			else if (controller.signal.aborted || (e instanceof ApiError && e.status === 409))
 				cancelled = true;
 			else if (e instanceof ApiError && e.status === 403) denied = readableReason(message);
 			else if (e instanceof ApiError && e.status === 400) {
@@ -613,10 +619,14 @@
 					? m.dataquery_workspace_denied_permission_heading()
 					: m.dataquery_workspace_denied_heading()}
 			>
-				<span class="reason">{denied}</span>
-				{refusal.needed
-					? m.dataquery_workspace_denied_ask({ needed: refusal.needed })
-					: m.dataquery_workspace_denied_next()}
+				{#if needsAnalyst}
+					{m.dataquery_workspace_denied_analyst()}
+				{:else}
+					<span class="reason">{denied}</span>
+					{refusal.needed
+						? m.dataquery_workspace_denied_ask({ needed: refusal.needed })
+						: m.dataquery_workspace_denied_next()}
+				{/if}
 				<mm-button
 					slot="actions"
 					size="sm"
@@ -692,6 +702,14 @@
 			m.dataquery_workspace_denied_next(),
 			false,
 			true
+		)}
+	{:else if unavailable}
+		{@render callout(
+			m.dataquery_workspace_unavailable_heading({ source }),
+			unavailable,
+			'',
+			false,
+			false
 		)}
 	{:else if failure}
 		{@render callout(

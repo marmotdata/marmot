@@ -239,6 +239,8 @@ export interface PipelineTool {
 	on: boolean;
 	serving: boolean;
 	approvals?: number;
+	/** The label of the list in the pipeline's settings that needs an entry before this reads anything. */
+	empty_list?: string;
 }
 
 export interface TriggerSettings {
