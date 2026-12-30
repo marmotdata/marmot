@@ -177,7 +177,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
-	if refusesToAllow(w, r, in) {
+	if refusesAssistant(w, r) {
 		return
 	}
 	c, err := h.service.Create(r.Context(), in, by(r))
@@ -188,12 +188,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	h.respondConnection(w, r, http.StatusCreated, c)
 }
 
-// refusesToAllow answers a change in which the assistant would let a model be sent private data. It is held to that choice, so only the person makes it.
-func refusesToAllow(w http.ResponseWriter, r *http.Request, in modelconn.Input) bool {
-	if in.PrivateData == nil || !origin.IsAssistant(r.Context()) {
+// refusesAssistant answers a change the assistant asks for. It is held to what a connection says of where its model runs and what it may be sent, so only a person makes one.
+func refusesAssistant(w http.ResponseWriter, r *http.Request) bool {
+	if !origin.IsAssistant(r.Context()) {
 		return false
 	}
-	common.RespondError(w, http.StatusForbidden, "The assistant cannot choose whether a model is sent private data")
+	common.RespondError(w, http.StatusForbidden, "The assistant cannot connect or change a model")
 	return true
 }
 
@@ -222,7 +222,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
-	if refusesToAllow(w, r, in) {
+	if refusesAssistant(w, r) {
 		return
 	}
 	c, err := h.service.Update(r.Context(), r.PathValue("id"), in)

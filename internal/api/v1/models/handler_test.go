@@ -428,8 +428,8 @@ func TestWhereSensitiveDataMayGoIsNotTheAssistantsToChange(t *testing.T) {
 func TestTheAssistantCannotChooseWhatAModelMayHave(t *testing.T) {
 	f := newFixture(t)
 	c := f.connect(t, nil)
-	for _, may := range []string{`"allowed"`, `"withheld"`, `""`} {
-		body := `{"name":"Other","private_data":` + may + `}`
+	for _, may := range []string{`"private_data":"allowed"`, `"private_data":"withheld"`, `"private_data":""`, `"location":"local"`} {
+		body := `{"name":"Other","protocol":"openai","base_url":"http://localhost:1/v1","model":"kelp","context_tokens":65536,` + may + `}`
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/models", strings.NewReader(body))
 		f.h.create(rec, req.WithContext(origin.WithAssistant(req.Context())))
