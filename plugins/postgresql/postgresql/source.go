@@ -684,27 +684,23 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
                   SELECT 1 FROM part JOIN pg_catalog.pg_class f ON f.oid = part.inhrelid WHERE f.relkind = 'f'))
               ORDER BY con.conname) AS checks
     FROM
-        pg_catalog.pg_attribute a
-        JOIN pg_catalog.pg_class c ON a.attrelid = c.oid
-        JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
+        -- Two arrays and not a list of pairs, which PostgreSQL compares with every column one by one and which may hold no more than 65,535 values
+        ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[])) AS k(schema_name, table_name)
+        JOIN pg_catalog.pg_namespace n ON n.nspname = k.schema_name::name
+        JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = k.table_name::name
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
         LEFT JOIN pg_catalog.pg_attrdef d ON a.attrelid = d.adrelid AND a.attnum = d.adnum
     WHERE
         a.attnum > 0
         AND NOT a.attisdropped
-        AND (n.nspname, c.relname) IN (
-    `
+    ORDER BY n.nspname, c.relname, a.attnum`
 
-	placeholders := make([]string, 0, len(schemaTables))
-	params := make([]interface{}, 0, len(schemaTables)*2)
-
+	schemas, tables := make([]string, len(schemaTables)), make([]string, len(schemaTables))
 	for i, st := range schemaTables {
-		placeholders = append(placeholders, fmt.Sprintf("($%d, $%d)", i*2+1, i*2+2))
-		params = append(params, st.schema, st.table)
+		schemas[i], tables[i] = st.schema, st.table
 	}
 
-	query += strings.Join(placeholders, ", ") + ") ORDER BY n.nspname, c.relname, a.attnum"
-
-	rows, err := readCatalog(queryCtx, s.pool, query, params...)
+	rows, err := readCatalog(queryCtx, s.pool, query, schemas, tables)
 	if err != nil {
 		return nil, fmt.Errorf("querying bulk column information: %w", err)
 	}

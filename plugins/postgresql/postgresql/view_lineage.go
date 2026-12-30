@@ -45,6 +45,7 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		return nil, nil
 	}
 
+	known := newViewSources(sources)
 	var extractor sqllineage.Extractor
 	var edges []pluginsdk.LineageEdge
 
@@ -58,7 +59,7 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 			Dialect:         "postgres",
 			DefaultDatabase: dbName,
 			DefaultSchema:   st.schema,
-			Sources:         sources,
+			Sources:         known.of(sql, st.schema),
 		})
 		if err != nil {
 			log.Info().Err(err).Str("view", st.String()).Msg("view lineage extract failed; falling back to table-only")
