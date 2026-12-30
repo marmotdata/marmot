@@ -65,11 +65,13 @@ export const pointedBesideKey = (k: ColumnKnown): PointedFrom[] =>
 
 /** How it is known that a table points to another, in a few words. */
 export function howPointed(t: PointedFrom['tables'][number], provider: string): string {
-	if (t.confirmed)
-		return m.schema_known_confirmed_short({
+	if (t.confirmed) {
+		const said = m.schema_known_confirmed_short({
 			name: t.confirmed.by,
 			day: formatDate(t.confirmed.at)
 		});
+		return t.against ? `${said}, ${m.schema_known_unsure_since()}` : said;
+	}
 	if (t.counted_at) return m.schema_known_counted({ day: formatDate(t.counted_at) });
 	if (!t.tested_by) return m.schema_known_declared({ provider: t.declared_in ?? provider });
 	return t.tested

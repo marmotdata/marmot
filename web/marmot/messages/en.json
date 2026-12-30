@@ -6039,7 +6039,7 @@
 	"schema_known_tested": "Tested by {source}, {day}",
 	"schema_known_tested_short": "tested by {source}, {day}",
 	"schema_known_unsure": "a guess",
-	"schema_known_unsure_since": "but the last count doesn't fit",
+	"schema_known_unsure_since": "but what was found since doesn't fit",
 	"schema_known_turned_off": "1 line turned off, {day}.",
 	"schema_known_turned_off_by": "1 line turned off by {name}, {day}.",
 	"schema_max_constraint": "max: {value}",

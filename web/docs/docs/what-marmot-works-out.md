@@ -60,7 +60,7 @@ A link goes by itself once the source no longer names the address. The rest you 
 
 What you turned off stays off when the table is counted again.
 
-A join that someone confirmed is told as theirs, and people see who said it and when. Later counts don't overturn it. If they prove the join, it's a fact with the name still beside it. If they speak against it, the join is still told, with a warning that the last count doesn't fit. **Not right** takes the confirmation back.
+A join that someone confirmed is told as theirs, and people see who said it and when. Later counts don't overturn it. If they prove the join, it's a fact with the name still beside it. If they speak against it, the join is still told, with a warning that what was found since doesn't fit. **Not right** takes the confirmation back.
 
 Counts are dropped after 60 days unless a run renews them.
 

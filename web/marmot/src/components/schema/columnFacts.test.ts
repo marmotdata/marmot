@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Asset } from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import {
+	howPointed,
 	hasPersonalColumns,
 	inRow,
 	isPlaced,
@@ -88,6 +89,21 @@ test('how tables are known to point somewhere is said once for all it holds of',
 		[['a', 'b'], ['c']]
 	);
 	assert.match(runs[0].how, /PostgreSQL/);
+});
+
+test('a table that somebody said points here says so, and what speaks against it', () => {
+	const said = {
+		table: 'shop.orders',
+		mrn: 'mrn://asset/table/postgresql/shop.orders',
+		columns: ['shop_id'],
+		counted_at: '2026-12-02T09:00:00Z',
+		confirmed: { by: 'Ada', at: '2026-12-01T09:00:00Z' }
+	};
+	assert.match(howPointed(said, 'PostgreSQL'), /^confirmed by Ada, [^,]*$/);
+	assert.match(
+		howPointed({ ...said, against: true }, 'PostgreSQL'),
+		/^confirmed by Ada, .*, but what was found since doesn't fit$/
+	);
 });
 
 test('names that differ in case alone stay apart', () => {
