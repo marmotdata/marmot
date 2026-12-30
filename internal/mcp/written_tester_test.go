@@ -62,8 +62,8 @@ func (s testerTeams) AddAssetOwner(ctx context.Context, a, kind, id string) erro
 	return s.real.AddAssetOwner(ctx, a, kind, id)
 }
 
-// Written by a tester who did not write the change: what a person has an assistant write through the MCP tools outlives the pipeline.
-func TestTester_WhatTheWriteToolsStoreOutlivesThePipeline(t *testing.T) {
+// Written by a tester who did not write the change: what a person has an assistant write through the MCP tools goes with the asset and comes back with it.
+func TestTester_WhatTheWriteToolsStoreComesBackWithTheAsset(t *testing.T) {
 	const ana = "00000000-0000-0000-0000-000000000001"
 	preview := regexp.MustCompile(`"preview_id": "([^"]+)"`)
 	for word, write := range map[string]func(t *testing.T, tc *ToolContext, m string) *mcpsdk.CallToolResult{
@@ -129,12 +129,26 @@ func TestTester_WhatTheWriteToolsStoreOutlivesThePipeline(t *testing.T) {
 				require.NoError(t, pipelines.CompleteRun(t.Context(), r.RunID, plugin.StatusCompleted, nil, ""))
 			}
 			const old = "mrn://asset/table/postgresql/wh.raw.old"
+			written := func() string {
+				var rows string
+				require.NoError(t, db.QueryRow(t.Context(), `SELECT concat_ws('|', a.id, a.user_description,
+						(SELECT string_agg(team_id::text, ',') FROM asset_owners WHERE asset_id = a.id),
+						(SELECT string_agg(glossary_term_id::text || source, ',') FROM asset_terms WHERE asset_id = a.id),
+						(SELECT string_agg(entry_id || relation, ',') FROM knowledge_links WHERE target_id = a.id))
+					FROM assets a WHERE a.mrn = $1`, old).Scan(&rows))
+				return rows
+			}
 			run("old", "new")
+			bare := written()
 			res := write(t, tc, old)
 			require.False(t, res.IsError, resultText(t, res))
+			before := written()
+			require.NotEqual(t, bare, before)
 			run("new")
 			_, err = assets.GetByMRN(t.Context(), old)
-			assert.NoError(t, err, resultText(t, res))
+			require.ErrorIs(t, err, asset.ErrAssetNotFound, resultText(t, res))
+			run("old", "new")
+			assert.Equal(t, before, written(), resultText(t, res))
 		})
 	}
 }
