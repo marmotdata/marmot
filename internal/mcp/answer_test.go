@@ -172,7 +172,7 @@ func TestAnswersInWords(t *testing.T) {
 
 // A model that finds no dashboard says that there is none, so a card and lineage say what the source of a thing never tells.
 func TestWhatIsNotRecordedIsSaidOnACardAndWithLineage(t *testing.T) {
-	const line = "Marmot doesn't record these, so say unknown and not none: dashboards and alerts that watch it; hostnames and routes that lead to it; apps that call it."
+	const line = "Marmot doesn't record these, so say unknown and not none: dashboards and alerts that watch it, unless another source names it; hostnames and routes that lead to it; apps that call it."
 	for provider, want := range map[string]bool{"Kubernetes": true, "Metabase": false} {
 		tc := readContext(&readAssets{assets: []*asset.Asset{tableAsset(a1, "api", "Deployment", provider)}})
 		tc.lineageService = readLineage{}

@@ -126,6 +126,7 @@ func (d *discovery) alertRule(folder, group string, rule rulerRule) {
 	}
 	metadata = cleanMetadata(metadata)
 
+	at := len(d.assets)
 	d.assets = append(d.assets, pluginsdk.Asset{
 		Name:          &name,
 		MRN:           &ruleMRN,
@@ -140,6 +141,7 @@ func (d *discovery) alertRule(folder, group string, rule rulerRule) {
 	if !d.config.DiscoverLineage {
 		return
 	}
+	var queries []panelQuery
 	for _, q := range ga.Data {
 		if isExpression(q.DatasourceUID) {
 			continue
@@ -149,6 +151,7 @@ func (d *discovery) alertRule(folder, group string, rule rulerRule) {
 			ref.Type = q.Model.Datasource.Type
 		}
 		pq := panelQuery{target: q.Model, ref: ref, ds: d.index.resolve(ref)}
+		queries = append(queries, pq)
 		tables := readTables(pq.datasourceType(), pq.ds, pq.target, pq.sql())
 		for _, tableMRN := range tables {
 			d.link(tableMRN, ruleMRN, "FEEDS")
@@ -157,6 +160,7 @@ func (d *discovery) alertRule(folder, group string, rule rulerRule) {
 			d.linkDatasource(pq.ds, ruleMRN)
 		}
 	}
+	d.assets[at].PointsAt = d.ruleWatches(rule, queries)
 }
 
 func firstNonEmpty(values ...string) string {

@@ -8,7 +8,7 @@ import (
 
 // What people ask of a thing that its source doesn't tell Marmot. Nothing found is then not known, and not none.
 const (
-	// WatchedBy are the dashboards and alerts that watch a thing.
+	// WatchedBy are the dashboards and alerts that watch a thing. Marmot knows those whose queries name it exactly, and not those that find it by a pattern or a variable.
 	WatchedBy = "watched_by"
 	// ReachedAt are the hostnames and routes that lead to it.
 	ReachedAt = "reached_at"

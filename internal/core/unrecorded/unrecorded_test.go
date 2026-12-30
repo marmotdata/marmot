@@ -38,13 +38,13 @@ func TestWhatPluginsLeaveOut(t *testing.T) {
 		names   = regexp.MustCompile(`(?:[pP]rovider(?:Name)?\s*=\s*|Providers:\s*\[\]string\{)"([^"]+)"`)
 		uses    = regexp.MustCompile(`"(FEEDS|PRODUCES|CONSUMES)"`)
 		holds   = regexp.MustCompile(`"(Table|Topic|Queue|Bucket|Collection|Stream)"`)
-		pointer = regexp.MustCompile(`pluginsdk\.Relation(Watches|ReachedAt|DeployedFrom|BuiltFrom)\b`)
+		pointer = regexp.MustCompile(`pluginsdk\.Relation(ReachedAt|DeployedFrom|BuiltFrom)\b`)
 		found   = map[string]bool{}
 	)
 	for _, mod := range plugins {
 		plugin := filepath.Dir(mod)
 		text := code(t, plugin)
-		assert.NotRegexp(t, pointer, text, "%s says what watches, leads to or is deployed from something, which the table has as left out", filepath.Base(plugin))
+		assert.NotRegexp(t, pointer, text, "%s says what leads to or is deployed from something, which the table has as left out", filepath.Base(plugin))
 		for _, m := range names.FindAllStringSubmatch(text, -1) {
 			if !slices.Contains(Of([]string{m[1]}, "Table"), UsedBy) {
 				continue

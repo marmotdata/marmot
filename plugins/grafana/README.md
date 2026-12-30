@@ -4,6 +4,14 @@ Its read tools let a task diagnosing an alert query the metrics, logs and alerts
 
 When another plugin catalogs the server a data source reads from, such as a Kubernetes Service, Marmot links the two by the data source's address. An address that only means something inside a cluster is linked when the pipeline reached Grafana by the name of a Service there, such as `http://grafana.monitoring.svc:3000`. Otherwise the data source's page asks people who manage pipelines which cluster Grafana is in. Data sources in browser mode are not linked.
 
+A dashboard or alert rule is linked to the Kubernetes namespaces, Deployments, StatefulSets and CronJobs that its Prometheus and Loki queries name, such as `{namespace="media", deployment="jellyfin"}`. A rule's own labels count too when all its queries ask one data source. Marmot looks in the cluster that serves the data source, so that server has to be cataloged there. An alert that fires is then shown on what its rule watches. No link is made from:
+
+- a variable, a regular expression or a negative matcher
+- a workload without its namespace, or a pod, service or job
+- a query that uses `unless`, or that writes a namespace, cluster or workload label with `label_replace`
+- a query that is switched off or a rule that is paused
+- a data source that is a variable, is in browser mode or shares its server with another tenant (`X-Scope-OrgID`)
+
 ## Required permissions
 
 Create a service account under **Administration > Service accounts** with the **Viewer** role, and add a token to it (`glsa_...`). Viewer reads dashboards, library panels, alert rules and the data source list. A pipeline whose tools silence alerts or annotate dashboards needs a token of an **Editor** service account instead, since a Viewer may do neither. If the token cannot list data sources, the run still completes, but no data source assets are created and the tools cannot find their data sources. A token that cannot read alert rules fails the run, so that no rule reads as removed; leave alert rules out of discovery if Grafana restricts them.

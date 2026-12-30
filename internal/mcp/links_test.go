@@ -139,7 +139,7 @@ func TestLineageTellsTheLinksACardTells(t *testing.T) {
 	assert.Contains(t, part(t, text, "DOWNSTREAM: loki feeds these (1):"), "; loki serves Logs")
 	assert.Contains(t, part(t, text, "LINKED WITHOUT DATA FLOW"), "; loki is deployed from charts")
 	assert.Contains(t, text, "\n- Not linked: \"one\" and \"two\" answer to \"h:1\"")
-	assert.Contains(t, text, "\n\nMarmot doesn't record these, so say unknown and not none: dashboards and alerts that watch it; ")
+	assert.Contains(t, text, "\n\nMarmot doesn't record these, so say unknown and not none: dashboards and alerts that watch it, unless another source names it; ")
 
 	card := tc.assetCard(context.Background(), loki, 0)
 	assert.Contains(t, card, "; loki serves Logs")

@@ -378,10 +378,12 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 		ExternalLinks: []pluginsdk.AssetExternalLink{{Name: "Open in Grafana", URL: dashURL}},
 		Sources:       d.sources(metadata),
 	})
+	board := len(d.assets) - 1
 
 	log.Debug().Str("dashboard", name).Int("panels", len(panels)).Msg("Discovered dashboard")
 
 	taken := make(map[string]bool)
+	var watches watching
 	for _, p := range panels {
 		queries := queriesOf(p, d.index)
 
@@ -402,6 +404,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 		if !d.config.DiscoverLineage {
 			continue
 		}
+		d.panelWatches(&watches, queries)
 		for _, q := range queries {
 			tables := readTables(q.datasourceType(), q.ds, q.target, q.sql())
 			for _, tableMRN := range tables {
@@ -417,6 +420,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 			}
 		}
 	}
+	d.assets[board].PointsAt = watches
 }
 
 // linkDatasource records that target reads a catalogued data source.

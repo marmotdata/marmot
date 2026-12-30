@@ -1,0 +1,231 @@
+package grafana
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestWhatAQueryNames(t *testing.T) {
+	media, jellyfin := "namespace/media", "deployment/media/jellyfin"
+	for name, tc := range map[string]struct {
+		expr string
+		want []string
+	}{
+		"a namespace":                        {`up{namespace="media"}`, []string{media}},
+		"a namespace and a deployment in it": {`kube_deployment_status_replicas_available{namespace="media",deployment="jellyfin"} == 0`, []string{media, jellyfin}},
+		"written with room and a comma more": {"up{\n  job = \"x\" , # its job\n  namespace = 'media',\n}", []string{media}},
+		"a string in backticks":              {"up{namespace=`media`}", []string{media}},
+		"a stateful set, a cron job":         {`a{namespace="media",statefulset="db"} or b{namespace="media",cronjob="nightly"}`, []string{media, "statefulset/media/db", "cronjob/media/nightly"}},
+		"labels of OpenTelemetry":            {`{k8s_namespace_name="media", k8s_deployment_name="jellyfin"}`, []string{media, jellyfin}},
+		"logs":                               {`sum(count_over_time({namespace="media"} |= "level=error" | json | line_format "{{.msg}}" [5m]))`, []string{media}},
+		"two namespaces":                     {`sum(up{namespace="media"}) / sum(up{namespace="games"})`, []string{media, "namespace/games"}},
+		"a metric's name in quotes":          {`{"my.metric", namespace="media"}`, []string{media}},
+		"a cluster that is named":            {`up{cluster="home",namespace="media"}`, []string{"cluster/home/namespace/media"}},
+		"series that name no cluster":        {`up{cluster="",namespace="media"}`, []string{media}},
+		"a variable elsewhere in the query":  {`rate(x{namespace="media",pod=~"$pod"}[$__rate_interval]) > ${limit}`, []string{media}},
+		"a workload that is a variable":      {`x{namespace="media",deployment="$app"}`, []string{media}},
+		"the exporter's own namespace":       {`x{namespace="monitoring",exported_namespace="media",deployment="jellyfin"}`, []string{media, jellyfin}},
+
+		"nothing":                                    {`up`, nil},
+		"a variable":                                 {`up{namespace="$namespace"}`, nil},
+		"a variable in braces":                       {`up{namespace="${namespace}"}`, nil},
+		"an old variable":                            {`up{namespace="[[namespace]]"}`, nil},
+		"a part that is a variable":                  {`up{namespace="media-$env"}`, nil},
+		"a pattern of many":                          {`up{namespace=~"media|games"}`, nil},
+		"a pattern of all":                           {`up{namespace=~".+"}`, nil},
+		"all but one":                                {`up{namespace!="media"}`, nil},
+		"all but a pattern":                          {`up{namespace!~"media"}`, nil},
+		"no namespace":                               {`up{namespace=""}`, nil},
+		"another case":                               {`up{namespace="Media"}`, nil},
+		"a name that is too long":                    {`up{namespace="` + strings.Repeat("a", 64) + `"}`, nil},
+		"an escape":                                  {`up{namespace="med\u0069a"}`, nil},
+		"two values that can't both be":              {`up{namespace="media",namespace="games"}`, nil},
+		"a workload without its namespace":           {`x{deployment="jellyfin"}`, nil},
+		"a workload in a namespace that is any":      {`x{namespace=~".*",deployment="jellyfin"}`, nil},
+		"a cluster that is a variable":               {`up{cluster="$cluster",namespace="media"}`, nil},
+		"a cluster that is a pattern":                {`up{cluster=~"home|lab",namespace="media"}`, nil},
+		"all clusters but one":                       {`up{cluster!="lab",namespace="media"}`, nil},
+		"an exported namespace that is a pattern":    {`x{namespace="monitoring",exported_namespace=~".+"}`, nil},
+		"a comment":                                  {"up > 2 # was {namespace=\"media\"} once", nil},
+		"a text that is looked for":                  {`{app="x"} |= "{namespace=\"media\"}"`, nil},
+		"a label the query writes":                   {`absent(label_replace(up{job="node"}, "namespace", "media", "", ""))`, nil},
+		"a label the query writes over":              {`label_replace(up{namespace="monitoring"}, "namespace", "$1", "ns", "(.*)")`, nil},
+		"what is left out":                           {`up unless up{namespace="media"}`, nil},
+		"another label that ends the same":           {`up{target_namespace="media"}`, nil},
+		"either of two":                              {`{namespace="media" or namespace="games"}`, nil},
+		"filters that are a variable":                {`up{namespace="media",$filters}`, nil},
+		"a selector that doesn't end":                {`up{namespace="media"`, nil},
+		"a string that doesn't end":                  {`up{namespace="media`, nil},
+		"grouping by a namespace":                    {`sum by (namespace) (up)`, nil},
+		"a filter behind the selector is not looked": {`{app="x"} | json | namespace="media"`, nil},
+		"longer than is read":                        {`up{namespace="media"}` + strings.Repeat(" ", maxExpr), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, s := range selectorsOf(tc.expr) {
+				for _, id := range s.objects() {
+					if !assert.Equal(t, pluginsdk.IdentifierObject, id.Kind) {
+						continue
+					}
+					got = append(got, id.Value)
+				}
+			}
+			slicesUnique(&got)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func slicesUnique(list *[]string) {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range *list {
+		if !seen[s] {
+			seen[s], out = true, append(out, s)
+		}
+	}
+	*list = out
+}
+
+func FuzzSelectorsOf(f *testing.F) {
+	f.Add(`up{namespace="media",x=~"a"} # b`)
+	f.Fuzz(func(_ *testing.T, expr string) {
+		for _, s := range selectorsOf(expr) {
+			s.objects()
+		}
+	})
+}
+
+const inside = "http://prometheus.monitoring.svc:9090"
+
+func stores(f *fakeGrafana) *fakeGrafana {
+	for uid, more := range map[string]map[string]any{
+		"prom":    {"type": "prometheus", "url": inside},
+		"loki":    {"type": "loki", "url": "http://loki.monitoring.svc:3100"},
+		"browser": {"type": "prometheus", "url": inside, "access": "direct"},
+		"here":    {"type": "prometheus", "url": "http://localhost:9090"},
+		"tenant1": {"type": "prometheus", "url": "http://mimir.monitoring.svc/prometheus", "jsonData": map[string]any{"httpHeaderName1": "X-Scope-OrgID"}},
+		"tenant2": {"type": "prometheus", "url": "http://mimir.monitoring.svc:80/prometheus", "jsonData": map[string]any{"httpHeaderName2": "x-scope-orgid"}},
+		"alone":   {"type": "loki", "url": "http://logs.monitoring.svc", "jsonData": map[string]any{"httpHeaderName1": "X-Scope-OrgID"}},
+	} {
+		ds := map[string]any{"id": 9, "uid": uid, "name": uid, "access": "proxy"}
+		for k, v := range more {
+			ds[k] = v
+		}
+		f.withDatasource(ds)
+	}
+	return f
+}
+
+func query(uid, expr string) map[string]any {
+	return map[string]any{"refId": "A", "expr": expr, "datasource": map[string]any{"type": "prometheus", "uid": uid}}
+}
+
+func graph(id int, targets ...map[string]any) map[string]any {
+	return map[string]any{"id": id, "type": "timeseries", "title": fmt.Sprint("p", id), "targets": targets}
+}
+
+// said is what an asset points at, as "scope value evidence".
+func said(t *testing.T, a *pluginsdk.Asset) []string {
+	t.Helper()
+	require.NotNil(t, a)
+	got := []string{}
+	for _, p := range a.PointsAt {
+		clean, ok := p.Clean()
+		require.True(t, ok, "%v doesn't leave the plugin", p)
+		assert.Equal(t, p, clean)
+		assert.Equal(t, pluginsdk.RelationWatches, p.Relation)
+		got = append(got, fmt.Sprint(p.Scope, " ", p.Value, " ", p.Evidence))
+	}
+	return got
+}
+
+func TestDiscover_ADashboardPointsAtWhatItsQueriesName(t *testing.T) {
+	const prom = "host:prometheus.monitoring.svc/9090 "
+	media := `up{namespace="media"}`
+	hidden := query("prom", media)
+	hidden["hide"] = true
+	sum := map[string]any{"refId": "B", "type": "math", "expression": "$A * 2", "datasource": map[string]any{"type": "__expr__", "uid": "__expr__"}}
+	for name, tc := range map[string]struct {
+		panels []map[string]any
+		want   []string
+	}{
+		"each thing once": {[]map[string]any{graph(1, query("prom", media), query("prom", `x{namespace="media",deployment="jellyfin"}`)), graph(2, query("prom", media))},
+			[]string{prom + "namespace/media query", prom + "deployment/media/jellyfin query"}},
+		"in each store it asks": {[]map[string]any{graph(1, query("prom", media)), graph(2, query("loki", `{namespace="media"}`))},
+			[]string{prom + "namespace/media query", "host:loki.monitoring.svc/3100 namespace/media query"}},
+		"in a row that is folded":              {[]map[string]any{{"id": 1, "type": "row", "panels": []map[string]any{graph(2, query("prom", media))}}}, []string{prom + "namespace/media query"}},
+		"a store that is a variable":           {[]map[string]any{graph(1, query("${datasource}", media))}, []string{}},
+		"a store that people's browsers reach": {[]map[string]any{graph(1, query("browser", media))}, []string{}},
+		"a store on Grafana's own machine":     {[]map[string]any{graph(1, query("here", media))}, []string{}},
+		"a server with several tenants":        {[]map[string]any{graph(1, query("tenant1", media), query("tenant2", media))}, []string{}},
+		"a server with one tenant":             {[]map[string]any{graph(1, query("alone", media))}, []string{"host:logs.monitoring.svc/80 namespace/media query"}},
+		"a store of tables":                    {[]map[string]any{graph(1, query(shopUID, media))}, []string{}},
+		"a query that is switched off":         {[]map[string]any{graph(1, hidden)}, []string{}},
+		"one that an expression reads":         {[]map[string]any{graph(1, hidden, sum)}, []string{prom + "namespace/media query"}},
+		"an example in a text":                 {[]map[string]any{{"id": 1, "type": "text", "options": map[string]any{"content": media}}}, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := stores(seeded()).withDashboard(dashboardDoc("w", "Watch", tc.panels...))
+			assert.ElementsMatch(t, tc.want, said(t, findAsset(discover(t, f, nil), "Dashboard", "Watch")))
+			assert.Empty(t, said(t, findAsset(discover(t, f, pluginsdk.RawConfig{"discover_lineage": false}), "Dashboard", "Watch")))
+		})
+	}
+}
+
+func TestDiscover_AnAlertRulePointsAtWhatItNames(t *testing.T) {
+	const prom = "host:prometheus.monitoring.svc/9090 "
+	media := `up{namespace="media"} == 0`
+	ask := func(uid, expr string) map[string]any {
+		return map[string]any{"refId": "A", "datasourceUid": uid, "model": map[string]any{"refId": "A", "expr": expr}}
+	}
+	threshold := map[string]any{"refId": "C", "datasourceUid": "__expr__", "model": map[string]any{"type": "threshold", "expression": "A"}}
+	for name, tc := range map[string]struct {
+		data   []map[string]any
+		labels map[string]string
+		paused bool
+		want   []string
+	}{
+		"its query":                       {data: []map[string]any{ask("prom", media), threshold}, want: []string{prom + "namespace/media query"}},
+		"its labels":                      {data: []map[string]any{ask("prom", "up"), threshold}, labels: map[string]string{"namespace": "media", "deployment": "jellyfin", "team": "tv"}, want: []string{prom + "namespace/media label", prom + "deployment/media/jellyfin label"}},
+		"a label filled in when it fires": {data: []map[string]any{ask("prom", "up")}, labels: map[string]string{"namespace": "{{ $labels.namespace }}"}, want: []string{}},
+		"labels over two stores":          {data: []map[string]any{ask("prom", "up"), ask("loki", `{app="x"}`)}, labels: map[string]string{"namespace": "media"}, want: []string{}},
+		"a rule that is paused":           {data: []map[string]any{ask("prom", media)}, labels: map[string]string{"namespace": "media"}, paused: true, want: []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := stores(seeded())
+			f.rules = map[string]any{"Apps": []map[string]any{{"name": "g", "rules": []map[string]any{{"labels": tc.labels, "grafana_alert": map[string]any{"uid": "r", "title": "Rule", "is_paused": tc.paused, "data": tc.data}}}}}}
+			assert.ElementsMatch(t, tc.want, said(t, findAsset(discover(t, f, nil), "AlertRule", "Apps/Rule")))
+		})
+	}
+}
+
+// BenchmarkWatches is what reading the queries of 2,000 dashboards adds to a run: 30,000 panels of two queries each, over 20 data sources.
+func BenchmarkWatches(b *testing.B) {
+	var list []datasource
+	for i := range 20 {
+		list = append(list, datasource{UID: fmt.Sprint("d", i), Name: fmt.Sprint("d", i), Type: "prometheus", URL: fmt.Sprintf("http://prometheus-%d.monitoring.svc:9090", i), Access: "proxy"})
+	}
+	const expr = `histogram_quantile(0.99, sum by (le, pod) (rate(http_request_duration_seconds_bucket{cluster="",namespace="ns-%d",deployment="app-%d",code=~"5.."}[$__rate_interval]))) / ignoring(le) group_left sum(rate(http_requests_total{namespace="ns-%d"}[5m]))`
+	for b.Loop() {
+		d := discovery{index: indexDatasources(list)}
+		pointers := 0
+		for board := range 2000 {
+			var w watching
+			for p := range 15 {
+				var queries []panelQuery
+				for q := range 2 {
+					queries = append(queries, panelQuery{target: target{Expr: flexString(fmt.Sprintf(expr, board%300, p, board%300+q))}, ref: &datasourceRef{UID: "d1"}, ds: d.index.byUID[fmt.Sprint("d", board%20)]})
+				}
+				d.panelWatches(&w, queries)
+			}
+			pointers += len(w)
+		}
+		b.ReportMetric(float64(pointers), "pointers")
+	}
+}

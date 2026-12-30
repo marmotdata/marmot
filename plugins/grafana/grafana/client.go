@@ -439,6 +439,8 @@ type target struct {
 	Project flexString `json:"project"`
 	Dataset flexString `json:"dataset"`
 	Table   flexString `json:"table"`
+	// Hide is true on a query that is switched off. It is left as it came, since a dashboard is no place to be strict.
+	Hide any `json:"hide"`
 }
 
 // datasourceRef is how a panel or target names its data source. Grafana
@@ -538,6 +540,11 @@ type datasource struct {
 		DefaultProject string `json:"defaultProject"`
 		// Index is the Elasticsearch or OpenSearch index or pattern.
 		Index string `json:"index"`
+		// Header1 and the others are the names of headers sent with every query.
+		Header1 string `json:"httpHeaderName1"`
+		Header2 string `json:"httpHeaderName2"`
+		Header3 string `json:"httpHeaderName3"`
+		Header4 string `json:"httpHeaderName4"`
 	} `json:"jsonData"`
 }
 

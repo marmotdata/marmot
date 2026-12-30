@@ -8,7 +8,7 @@ import (
 )
 
 var unrecordedNames = map[string]string{
-	unrecorded.WatchedBy:  "dashboards and alerts that watch it",
+	unrecorded.WatchedBy:  "dashboards and alerts that watch it, unless another source names it",
 	unrecorded.ReachedAt:  "hostnames and routes that lead to it",
 	unrecorded.CalledBy:   "apps that call it",
 	unrecorded.UsedBy:     "jobs, apps and dashboards that use it, unless another source names them",
