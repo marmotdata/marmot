@@ -147,6 +147,7 @@
 	let total = $state<number | undefined>(0);
 	/** Whether the counts beside the list are still on their way. */
 	let counting = $state(false);
+	let uncounted = $state(false);
 	/** Whether a document with the words searched for may be missing, as not all were looked at. */
 	let unread = $state<SearchResponse['documents_searched']>();
 	let facets = $state<Facets>({
@@ -277,15 +278,34 @@
 		countedFor = of;
 	}
 
-	/** Counts what the filters match, after the page is asked for. Without an answer the page stands and its counts stay out. */
+	// Lets go of the height that the filters above the list are kept at, once the list is below what can be seen
+	$effect(() => {
+		if (!held || !list) return;
+		const seen = new IntersectionObserver(([entry]) => {
+			if (!entry.isIntersecting && entry.boundingClientRect.top > 0) held = 0;
+		});
+		seen.observe(list);
+		return () => seen.disconnect();
+	});
+
+	/** Counts what the filters match, after the page is asked for. Without an answer the page and the lists of filters stand, without counts. */
 	async function fetchCounts(id: number, of: string) {
+		counting = true;
+		uncounted = false;
 		const params = searchParams(filters, 0, 1);
 		params.append('part', 'counts');
 		try {
 			const response = await fetchApi(`/search?${params}`);
-			if (response.ok && id === request) showCounts(await response.json(), of);
+			if (id !== request) return;
+			if (!response.ok) throw new Error(`search: ${response.status}`);
+			const data: SearchResponse = await response.json();
+			if (id !== request) return;
+			// Fewer filters than before would pull up a list that stands below them
+			held = stacked ? (filterColumn?.offsetHeight ?? 0) : 0;
+			showCounts(data, of);
 		} catch (e) {
 			console.error('Error counting results:', e);
+			if (id === request) uncounted = true;
 		} finally {
 			if (id === request) counting = false;
 		}
@@ -306,8 +326,8 @@
 				filters.owners.length >
 				0;
 		if (countsApart) params.append('part', 'results');
-		counting = countsApart && of !== countedFor;
-		if (counting) {
+		counting = uncounted = false;
+		if (countsApart && of !== countedFor) {
 			total = undefined;
 			countedFor = '';
 			fetchCounts(id, of);
@@ -543,6 +563,9 @@
 	const narrow = new MediaQuery('max-width: 960px', false);
 	let room = $state(0);
 	let stacked = $derived(narrow.current || (room > 0 && room <= 640));
+	let filterColumn = $state<HTMLElement>();
+	let list = $state<HTMLElement>();
+	let held = $state(0);
 	let filterCount = $derived(
 		(narrowed(filters.kinds) ? filters.kinds.length : 0) +
 			filters.types.length +
@@ -635,49 +658,55 @@
 </script>
 
 {#snippet facetGroups()}
-	<mm-facet-sidebar
-		heading={m.discover_filters_heading()}
-		hide-applied
-		onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
-			onFacets(e.detail.facets)}
+	<div
+		class="filters"
+		bind:this={filterColumn}
+		style:min-block-size={held && stacked ? `${held}px` : undefined}
 	>
-		<mm-facet
-			name="kind"
-			label={m.discover_kind_heading()}
-			options={kindOptions}
-			value={narrowed(filters.kinds) ? filters.kinds : []}
-		></mm-facet>
-		{#if showAssetFacets}
+		<mm-facet-sidebar
+			heading={m.discover_filters_heading()}
+			hide-applied
+			onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
+				onFacets(e.detail.facets)}
+		>
 			<mm-facet
-				name="type"
-				label={m.common_type()}
-				options={typeOptions}
-				value={filters.types}
-				collapsed={loaded && !counting && typeOptions.length === 0}
+				name="kind"
+				label={m.discover_kind_heading()}
+				options={kindOptions}
+				value={narrowed(filters.kinds) ? filters.kinds : []}
 			></mm-facet>
+			{#if showAssetFacets}
+				<mm-facet
+					name="type"
+					label={m.common_type()}
+					options={typeOptions}
+					value={filters.types}
+					collapsed={loaded && !counting && typeOptions.length === 0}
+				></mm-facet>
+				<mm-facet
+					name="provider"
+					label={m.discover_field_provider()}
+					options={providerOptions}
+					value={filters.providers}
+					collapsed={loaded && !counting && providerOptions.length === 0}
+				></mm-facet>
+				<mm-facet
+					name="tags"
+					label={m.common_tags()}
+					options={tagOptions}
+					value={filters.tags}
+					collapsed={loaded && !counting && tagOptions.length === 0}
+				></mm-facet>
+			{/if}
 			<mm-facet
-				name="provider"
-				label={m.discover_field_provider()}
-				options={providerOptions}
-				value={filters.providers}
-				collapsed={loaded && !counting && providerOptions.length === 0}
+				name="owner"
+				label={m.discover_facet_owner()}
+				options={ownerOptions}
+				value={filters.owners}
+				collapsed={filters.owners.length === 0}
 			></mm-facet>
-			<mm-facet
-				name="tags"
-				label={m.common_tags()}
-				options={tagOptions}
-				value={filters.tags}
-				collapsed={loaded && !counting && tagOptions.length === 0}
-			></mm-facet>
-		{/if}
-		<mm-facet
-			name="owner"
-			label={m.discover_facet_owner()}
-			options={ownerOptions}
-			value={filters.owners}
-			collapsed={filters.owners.length === 0}
-		></mm-facet>
-	</mm-facet-sidebar>
+		</mm-facet-sidebar>
+	</div>
 {/snippet}
 
 <svelte:head>
@@ -782,6 +811,7 @@
 			{/if}
 
 			<section
+				bind:this={list}
 				aria-label={m.discover_results_label()}
 				class="mm-stack"
 				style="--mm-gap: var(--space-4); min-width: 0"
@@ -827,10 +857,19 @@
 						{/if}
 					</mm-empty-state>
 				{:else}
-					<div class="mm-cluster mm-cluster--between">
+					<div class="mm-cluster mm-cluster--between counted">
 						<mm-text variant="dense" tone="secondary" role="status">
 							{#if loaded && counting}
 								<mm-skeleton loading shape="text" count={1} style="width: 6rem"></mm-skeleton>
+							{:else if uncounted}
+								{m.discover_uncounted()}
+								<mm-button
+									size="sm"
+									variant="text"
+									onclick={() => fetchCounts(request, JSON.stringify(filters))}
+								>
+									{m.discover_try_again()}
+								</mm-button>
 							{:else}
 								{loaded && total !== undefined ? m.discover_results_count({ count: total }) : ''}
 							{/if}
@@ -839,7 +878,7 @@
 							label={m.discover_sort_label()}
 							hide-label
 							value={sort}
-							style="inline-size: 12rem"
+							style="flex: 0 1 12rem; min-inline-size: 0"
 							onmm-change={(e: CustomEvent<{ value: string }>) => onSort(e.detail.value)}
 						>
 							<mm-option value="relevance">{m.discover_sort_relevance()}</mm-option>
@@ -918,6 +957,18 @@
 <style>
 	.results {
 		border-block: 1px solid var(--mm-rule);
+	}
+	/* The browser keeps in place what the reader looks at, which is to be the list and not a filter that moves when others are left out */
+	.filters {
+		overflow-anchor: none;
+		min-width: 0;
+	}
+	/* On one line whatever it says, as a second one would move the list */
+	.counted {
+		flex-wrap: nowrap;
+	}
+	.counted mm-text {
+		white-space: nowrap;
 	}
 	.stacked {
 		grid-template-columns: minmax(0, 1fr);
