@@ -80,6 +80,8 @@ type Discoverer struct {
 	custom               *CustomResources
 	// catalogue is what the current run has catalogued, for lineage.
 	catalogue *catalogue
+	// scope is the cluster by its own id, or empty when that could not be read.
+	scope string
 	// listed is whether the current run could list anything, and unread and unreadNamespaces are what it could not read.
 	listed           bool
 	unread           []*unreadGroup
@@ -137,6 +139,10 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 	namespaces, err := d.listNamespaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing namespaces: %w", err)
+	}
+
+	if d.scope, err = d.clusterScope(ctx); err != nil {
+		return nil, err
 	}
 
 	var assets []pluginsdk.Asset

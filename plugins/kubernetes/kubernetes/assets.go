@@ -121,7 +121,9 @@ func (d *Discoverer) createServiceAsset(svc corev1.Service) pluginsdk.Asset {
 	}
 	d.addObjectMeta(metadata, svc.ObjectMeta)
 
-	return d.newAsset("Service", d.assetName(svc.Namespace, svc.Name), metadata)
+	asset := d.newAsset("Service", d.assetName(svc.Namespace, svc.Name), metadata)
+	asset.AnswersTo = d.serviceAnswers(svc)
+	return asset
 }
 
 func (d *Discoverer) createDeploymentAsset(dep appsv1.Deployment) pluginsdk.Asset {

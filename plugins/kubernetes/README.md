@@ -93,6 +93,12 @@ Pass it to the API server with `--authentication-config`, which cannot be combin
 
 The API server caps a service account token's lifetime whatever `kubectl create token --duration` asks for, so a scheduled pipeline fails once it expires. For unattended discovery, prefer in-cluster sign-in or Marmot's identity, or rotate the token on a schedule.
 
+## Links from other systems
+
+Marmot links whatever names a Service by its address to that Service, such as a Grafana data source with the address `loki.monitoring.svc:3100`. A Service is known by its names and IP addresses in the cluster and by the address its load balancer was given. External names, external IPs, annotations, ingress hosts and UDP ports are not used.
+
+Clusters are told apart by the ID of the namespace `kube-system`, so the role above needs `get` on namespaces. Without it, only public load balancer addresses are linked.
+
 ## Who manages a workload
 
 Each workload lists what defines it in `managed_by`: Flux, Argo CD, Helm, Terraform, Pulumi, kapp, the custom resource that owns it, or whatever its `app.kubernetes.io/managed-by` label names. A pod takes the list of the workload it belongs to. The list comes from labels, annotations, field managers and owner references on the object, so it has limits:
