@@ -6,7 +6,17 @@ Marmot's plugin interface does not yet carry a knowledge entry's status, details
 
 - **Local folder:** read access for whoever runs the plugin.
 - **Git:** a URL the runner can clone. For a private repository, a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) with Contents: read, or an SSH key.
-- **S3:** `s3:GetObject` and `s3:ListBucket` on the prefix.
+- **S3:** `s3:GetObject` and `s3:ListBucket` on the prefix. End the prefix with a slash, as without one the path names a single file. When the configuration has `s3_source`, set `source_type: s3` as well:
+
+  ```yaml
+  path: "s3://acme-handbook/docs/"
+  source_type: s3
+  s3_source:
+    credentials:
+      id: "AKIA..."
+      secret: "..."
+      region: "eu-west-1"
+  ```
 
 ## Frontmatter
 

@@ -66,7 +66,7 @@ type Config struct {
 	pluginsdk.BaseConfig         `json:",inline"`
 	*filesource.FileSourceConfig `json:",inline"`
 
-	Path       string `json:"path,omitempty" description:"Folder or file to read: a local path, s3://bucket/prefix or git::https://host/repo.git//docs?ref=main" validate:"required"`
+	Path       string `json:"path,omitempty" description:"Folder or file to read: a local path, s3://bucket/prefix/ or git::https://host/repo.git//docs?ref=main" validate:"required"`
 	Collection string `json:"collection,omitempty" description:"Keeps these entries' MRNs apart from another folder's with the same paths. Defaults to the repository, bucket or folder name"`
 
 	Include                   []string   `json:"include,omitempty" group:"Discovery" description:"Glob patterns of files to read, relative to the folder. * stays within a folder and ** crosses folders" default:"[\"**/*.md\"]"`
