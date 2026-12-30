@@ -279,6 +279,17 @@ func (s *artifactSource) discoverModels(ctx context.Context) ([]pluginsdk.Asset,
 		lineages = append(lineages, modelLineages...)
 	}
 
+	// Without its sources a run still catalogues the ones that name a table the project builds.
+	if !s.config.DiscoverSources {
+		catalogued := map[string]bool{}
+		for _, a := range slices.Concat(assets, s.discoverSeeds()) {
+			catalogued[*a.MRN] = true
+		}
+		lineages = slices.DeleteFunc(lineages, func(e pluginsdk.LineageEdge) bool {
+			return e.Type == "DEPENDS_ON" && !catalogued[e.Source]
+		})
+	}
+
 	return assets, lineages
 }
 
@@ -629,19 +640,14 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	return lineages
 }
 
-// dependsOn are the edges to a model or snapshot from the tables it reads and this run catalogues, with their columns where the SQL tells them.
+// dependsOn are the edges to a model or snapshot from the tables it reads, with their columns where the SQL tells them.
 func (s *artifactSource) dependsOn(ctx context.Context, node ManifestNode, nodeID, target string) []pluginsdk.LineageEdge {
 	var edges []pluginsdk.LineageEdge
 	upstream := map[string]string{}
 	linked := map[string]bool{target: true}
 	for _, dep := range s.tablesRead(nodeID, node) {
 		mrnValue := s.warehouseMRN(s.getAdapter(), s.relationType(dep), dep.Database, dep.Schema, relationTable(dep))
-		// The SQL can't be followed without every table in it, one that gets no edge included.
 		upstream[dep.UniqueID] = mrnValue
-		if dep.ResourceType == "source" && !s.config.DiscoverSources {
-			log.Debug().Str("node", dep.UniqueID).Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
-			continue
-		}
 		// Two sources may name one table.
 		if linked[mrnValue] {
 			continue

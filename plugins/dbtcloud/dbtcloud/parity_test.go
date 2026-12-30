@@ -72,6 +72,8 @@ func TestParityWithDBTPlugin(t *testing.T) {
 		{name: "without sources", dir: "testdata/shop", runResults: true},
 		// What dbt itself wrote for a project built in PostgreSQL.
 		{name: "dbt's own project", dir: "../../dbt/dbt/testdata/facts", runResults: true, sources: true},
+		{name: "a project with history", dir: "../../dbt/dbt/testdata/history", runResults: true, sources: true},
+		{name: "a project with history, without sources", dir: "../../dbt/dbt/testdata/history", runResults: true},
 		{name: "relations without a catalog", dir: "testdata/relations", sources: true, noCatalog: true},
 		{name: "relations without sources", dir: "testdata/relations"},
 		{name: "relations of an unknown warehouse", dir: "testdata/relations", adapter: "nobodys", sources: true},
