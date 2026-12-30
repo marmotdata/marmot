@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -27,6 +27,10 @@ class QuerySourceTable(BaseModel):
     """
 
     asset_id: StrictStr | None = None
+    bare: StrictBool | None = Field(
+        default=None,
+        description="Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
+    )
     description: StrictStr | None = None
     mrn: StrictStr | None = None
     name: StrictStr | None = None
@@ -41,6 +45,7 @@ class QuerySourceTable(BaseModel):
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "asset_id",
+        "bare",
         "description",
         "mrn",
         "name",
@@ -102,6 +107,7 @@ class QuerySourceTable(BaseModel):
         return cls.model_validate(
             {
                 "asset_id": obj.get("asset_id"),
+                "bare": obj.get("bare"),
                 "description": obj.get("description"),
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),

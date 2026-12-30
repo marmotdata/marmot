@@ -35975,6 +35975,10 @@ const docTemplate = `{
                 "asset_id": {
                     "type": "string"
                 },
+                "bare": {
+                    "description": "Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },

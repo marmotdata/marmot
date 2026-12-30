@@ -34,6 +34,7 @@ class TestQuerySourceTable(unittest.TestCase):
         if include_optional:
             return QuerySourceTable(
                 asset_id = '',
+                bare = True,
                 description = '',
                 mrn = '',
                 name = '',

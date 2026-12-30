@@ -199,6 +199,17 @@ func TestAnAgentsFailedQueryIsAnsweredWithTheColumnsOfItsTables(t *testing.T) {
 	assert.Empty(t, seen(false, "SELECT 1 FROM order_line"), "nor the name of a table it may not see")
 	assert.Empty(t, seen(false, statement))
 
+	const salesMRN = "mrn://table/postgresql/sales.order_lines"
+	other := orderLinesAsset()
+	other.ID, other.MRN, other.Schema = "sales", new(salesMRN), map[string]string{"columns": `[{"column_name":"region","data_type":"text"}]`}
+	a.catalog.assets[salesMRN] = other
+	a.queries.tables = []dataquery.SourceTable{{MRN: salesMRN, Schema: "sales", Name: "order_lines"}, {MRN: orderLinesMRN, Schema: "shop", Name: "order_lines"}}
+	both := g.failedNote(t.Context(), identityWith(asUser(person("alice")), "assets:view"), "warehouse", "SELECT totl FROM order_lines")
+	assert.Contains(t, both, "- The columns of sales.order_lines: region text")
+	assert.Contains(t, both, "- The columns of shop.order_lines: order_id integer")
+	assert.NotContains(t, seen(true, "SELECT totl FROM order_lines"), "sales", "one they may not see is not named beside the other")
+	a.queries.tables = a.queries.tables[1:]
+
 	// The run tells the model, whole and inside the data tag
 	a.queries.err = &dataquery.FailedError{Message: strings.Repeat("no such column ", 200), ReferencedMRNs: []string{orderLinesMRN}}
 	a.model.replies = []func(llm.Turn) *llm.Reply{

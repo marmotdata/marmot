@@ -41,7 +41,7 @@ The server gives an assistant these tools:
 | `get_task_overview`, `list_tasks`, `list_task_runs`, `list_task_proposals` | What the [agents Marmot runs](../create-an-agent.md) are doing: which there are, how their runs went, and the changes they asked for with a link to approve each. Listed for identities with `tasks:view`, and what a run found is shown only to [those who may read it](../agent-access.md#who-can-see-it-and-change-it) |
 | `discover_link` | A link to Discover with filters or a query, and how many things it lists |
 
-Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query. When a query fails, the answer lists the columns of the tables it names, or tables with a similar name.
+Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query. When a query fails, the answer lists the columns of the tables it names, or tables with a similar name. A name that several tables share is answered with all of them.
 
 Where a source declares a table's keys, the asset and a `query_data` answer that reads it say what one row is and what its columns point to. Where it declares every value a column may hold, in an enum or a constraint, they list those. They also carry the descriptions and glossary terms people gave its columns and, for a source whose [tables Marmot checks](../data-queries.md#tables-marmot-checks-by-itself), which values a category column had and how much of a column was empty, with the day that was counted.
 

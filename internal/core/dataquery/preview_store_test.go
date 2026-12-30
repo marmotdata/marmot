@@ -93,3 +93,64 @@ func TestSourceTablesFollowTheOnlyDatabase(t *testing.T) {
 	require.Len(t, checked, 1)
 	assert.Equal(t, "public.jobs", checked[0].From, "Marmot's own statements don't depend on the login's search path")
 }
+
+// The table a query reads by a name alone goes first and is marked, however many others have that name, and a name with a wrong letter finds those spelt like it.
+func TestSourceTablesByName(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	sources := &fakeSources{sources: map[string]*Source{}}
+	svc := NewService(NewPostgresRepository(db), sources, nil, nil, nil, nil, Options{})
+	source := func(plugin string, config map[string]any, tables ...[2]string) {
+		var id string
+		require.NoError(t, db.QueryRow(ctx, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable) VALUES ($1::text, $1::text, '{}', '', true, true) RETURNING id`, plugin).Scan(&id))
+		sources.sources[plugin] = &Source{ID: id, Name: plugin, PluginID: plugin, Config: config}
+		for _, at := range tables {
+			assetID := plugin + "." + at[0] + "." + at[1]
+			_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by) VALUES ($1, $2, $3, 'Table', '{x}', jsonb_build_object('database', CASE WHEN $4 = 'clickhouse' THEN $5::text ELSE 'shop' END, 'schema', CASE WHEN $4 <> 'clickhouse' THEN $5::text END, 'table_name', $2::text, 'catalog', 'c'), 'test')`,
+				assetID, at[1], "mrn://asset/table/"+plugin+"/"+at[0]+"."+at[1], plugin, at[0])
+			require.NoError(t, err)
+			_, err = db.Exec(ctx, `INSERT INTO asset_schedules (asset_id, schedule_id) VALUES ($1, $2)`, assetID, id)
+			require.NoError(t, err)
+		}
+	}
+	find := func(source, name string) (ids []string, bare string) {
+		tables, err := svc.ListSourceTables(ctx, nil, source, name, 10)
+		require.NoError(t, err)
+		for _, table := range tables {
+			ids = append(ids, table.AssetID)
+			if table.Bare {
+				bare += table.AssetID
+			}
+		}
+		return ids, bare
+	}
+	var many [][2]string
+	for _, tenant := range "abcdefghijklm" {
+		many = append(many, [2]string{"a_" + string(tenant), "orders"}, [2]string{"a_" + string(tenant), "all_orders"})
+	}
+	source("postgresql", map[string]any{"query_database": "shop", "user": "reader"}, append(many, [2]string{"public", "orders"})...)
+	ids, bare := find("postgresql", "Orders")
+	assert.Equal(t, "postgresql.public.orders", ids[0])
+	assert.Equal(t, "postgresql.public.orders", bare)
+	assert.NotContains(t, ids, "postgresql.a_a.all_orders", "one of that very name goes first")
+	ids, _ = find("postgresql", "orderz")
+	assert.Contains(t, ids, "postgresql.a_a.orders")
+	ids, _ = find("postgresql", "invoices")
+	assert.Empty(t, ids)
+
+	source("timescale", map[string]any{"database": "shop", "user": "sales"}, [2]string{"public", "orders"}, [2]string{"sales", "orders"}, [2]string{"public", "customers"})
+	_, bare = find("timescale", "orders")
+	assert.Equal(t, "timescale.sales.orders", bare, "the login's own schema goes before public")
+	_, bare = find("timescale", "customers")
+	assert.Equal(t, "timescale.public.customers", bare)
+	sources.sources["timescale"].Config = nil
+	_, bare = find("timescale", "orders")
+	assert.Empty(t, bare, "a source that runs elsewhere does not say")
+
+	source("clickhouse", map[string]any{"database": "west"}, [2]string{"east", "events"}, [2]string{"west", "events"})
+	_, bare = find("clickhouse", "events")
+	assert.Equal(t, "clickhouse.west.events", bare)
+	source("trino", map[string]any{"host": "x"}, [2]string{"east", "events"}, [2]string{"west", "events"})
+	_, bare = find("trino", "events")
+	assert.Empty(t, bare)
+}

@@ -402,12 +402,11 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 
 // failedNote is what the catalogue says of the tables a failed statement names, for those the principal may see, as in Ask Marmot and over MCP.
 func (g *governed) failedNote(ctx context.Context, id Identity, source, statement string) string {
-	return sensitivity.NoAddress(tablefacts.Failed(statement, func(ident string) (*tablefacts.Described, []string) {
-		_, name := tablefacts.NameIn(ident)
-		tables, err := g.svc.queries.ListSourceTables(ctx, id.Principal(), source, name, 10)
-		if err != nil {
+	var tables []dataquery.SourceTable
+	return sensitivity.NoAddress(tablefacts.Failed(statement, func(name string) []tablefacts.Named {
+		var err error
+		if tables, err = g.svc.queries.ListSourceTables(ctx, id.Principal(), source, name, 10); err != nil {
 			log.Warn().Err(err).Msg("Could not look up a table that a failed query names")
-			return nil, nil
 		}
 		if !id.SeesEveryAsset("view") {
 			tables = slices.DeleteFunc(tables, func(t dataquery.SourceTable) bool {
@@ -415,20 +414,14 @@ func (g *governed) failedNote(ctx context.Context, id Identity, source, statemen
 				return err != nil || !ok
 			})
 		}
-		listed := make([]tablefacts.Named, len(tables))
-		for i, t := range tables {
-			listed[i] = tablefacts.Named{Schema: t.Schema, Name: t.Name}
-		}
-		i, near := tablefacts.Match(ident, listed)
-		if i < 0 {
-			return nil, near
-		}
+		return tablefacts.NamesOf(tables)
+	}, func(i int) *tablefacts.Described {
 		a, err := g.svc.catalog.GetByMRN(ctx, tables[i].MRN)
 		if err != nil {
 			log.Warn().Err(err).Str("mrn", tables[i].MRN).Msg("Could not read a table that a failed query names")
-			return nil, nil
+			return nil
 		}
-		return g.described(ctx, a), nil
+		return g.described(ctx, a)
 	}))
 }
 

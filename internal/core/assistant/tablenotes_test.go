@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -187,6 +188,35 @@ func TestAFailedQueryCarriesWhatTheCatalogueSaysOfTheTablesItNamed(t *testing.T)
 	}
 	if strings.Contains(result.Content, "- hidden") {
 		t.Errorf("a table the person may not query is described:\n%s", result.Content)
+	}
+}
+
+// Of two tables with one name the one the source reads is told, and both where nobody knows which that is.
+func TestAFailedQueryIsNotToldOfOneTableAtRandom(t *testing.T) {
+	for _, bare := range []bool{true, false} {
+		var result llm.ToolResult
+		h := newHarness(t, PlanLimits{},
+			calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT totl FROM orders"})),
+			func(turn llm.Turn) *llm.Reply {
+				result = turn.Results[0]
+				return answer("The column is total.")
+			},
+		)
+		h.api.mcp = queryServer("error:Query failed: column totl does not exist")
+		h.api.get = map[string]string{
+			"/api/v1/query/sources/shop/tables": fmt.Sprintf(`[{"asset_id":"sales","name":"orders","schema":"sales"},{"asset_id":"public","name":"orders","schema":"public","bare":%t}]`, bare),
+			"/api/v1/assets/sales":              `{"id":"sales","mrn":"mrn://asset/table/postgresql/shop.sales.orders","name":"orders","schema":{"columns":"[{\"column_name\":\"region\",\"data_type\":\"text\"}]"}}`,
+			"/api/v1/assets/public":             `{"id":"public","mrn":"mrn://asset/table/postgresql/shop.public.orders","name":"orders","schema":{"columns":"[{\"column_name\":\"total\",\"data_type\":\"text\"}]"}}`,
+		}
+		if err := h.svc.Send(t.Context(), h.alice, "", "What did we sell?", nil, &events{}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Content, "- The columns of shop.public.orders: total text") || !strings.Contains(result.Content, "called orders: sales.orders, public.orders.") {
+			t.Errorf("bare %v: %s", bare, result.Content)
+		}
+		if strings.Contains(result.Content, "- The columns of shop.sales.orders: region text") == bare {
+			t.Errorf("bare %v: %s", bare, result.Content)
+		}
 	}
 }
 

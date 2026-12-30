@@ -11,6 +11,7 @@ import (
 	"github.com/marmotdata/plugin-sdk/mrn"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 )
 
 // Bounds on what is said of one table beside a query, in characters.
@@ -30,7 +31,11 @@ const NoteHeading = "\n\n## About these tables\nWhat the catalogue says each tab
 var StatementTable = regexp.MustCompile("(?i)\\b(?:from|join)\\s+((?:[\"`\\[]?[\\w$-]+[\"`\\]]?\\.){0,2}[\"`\\[]?[\\w$-]+[\"`\\]]?)")
 
 // Named is a table as its source lists it.
-type Named struct{ Schema, Name string }
+type Named struct {
+	MRN, Schema, Name string
+	// Bare is set for the table that the source reads when a statement gives the name alone, where that is known.
+	Bare bool
+}
 
 // NameIn is the schema, when it gives one, and the name of a table as a statement writes it, without their quotes.
 func NameIn(ident string) (schema, name string) {
@@ -44,18 +49,76 @@ func NameIn(ident string) (schema, name string) {
 	return schema, parts[len(parts)-1]
 }
 
-// Match finds the table a statement names among some of its source: the one whose name matches, and whose schema matches when the statement gives one. When there is none it is -1 and near lists them all as tables with a like name.
-func Match(ident string, tables []Named) (i int, near []string) {
-	schema, name := NameIn(ident)
-	i = slices.IndexFunc(tables, func(t Named) bool {
-		return strings.EqualFold(t.Name, name) && (schema == "" || t.Schema == "" || strings.EqualFold(t.Schema, schema))
-	})
-	if i < 0 {
-		for _, t := range tables {
-			near = append(near, strings.TrimPrefix(catalogueLine(t.Schema)+"."+catalogueLine(t.Name), "."))
+// Match finds the tables that a statement may mean by ident among some of its source, by their index: the ones with that name, and in the schema or database that ident gives. When several have it, the one read by the name alone is the only one, if that is known. others are then all that have the name, and when none has it they are the tables given, as ones with a like name.
+func Match(ident string, tables []Named) (found []int, others []string) {
+	for i, t := range tables {
+		if t.called(ident) {
+			found = append(found, i)
 		}
 	}
-	return i, near
+	switch len(found) {
+	case 0:
+		for i := range tables {
+			others = append(others, label(tables, i))
+		}
+	case 1:
+	default:
+		for _, i := range found {
+			others = append(others, label(tables, i))
+		}
+		if i := slices.IndexFunc(found, func(i int) bool { return tables[i].Bare }); i >= 0 {
+			found = found[i : i+1]
+		}
+	}
+	return found, others
+}
+
+// NamesOf is the tables of a source as a statement may name them.
+func NamesOf(tables []dataquery.SourceTable) []Named {
+	out := make([]Named, len(tables))
+	for i, t := range tables {
+		out[i] = Named{MRN: t.MRN, Schema: t.Schema, Name: t.Name, Bare: t.Bare}
+	}
+	return out
+}
+
+// path is the table's name in its MRN by its parts, which often has the database too.
+func (t Named) path() []string {
+	m, err := mrn.ParseMRN(t.MRN)
+	if err != nil || m.Name == "" {
+		return nil
+	}
+	return strings.Split(m.Name, ".")
+}
+
+// called reports whether a statement that writes ident may mean the table.
+func (t Named) called(ident string) bool {
+	parts, path := strings.Split(ident, "."), t.path()
+	for i, p := range parts {
+		parts[i] = strings.Trim(p, "\"`[]")
+	}
+	if len(path) >= len(parts) && slices.EqualFunc(path[len(path)-len(parts):], parts, strings.EqualFold) {
+		return true
+	}
+	if t.Schema == "" && len(path) >= len(parts) && len(parts) > 1 {
+		// Its MRN says which database it is in, and it is another
+		return false
+	}
+	schema, name := NameIn(ident)
+	return strings.EqualFold(t.Name, name) && (schema == "" || t.Schema == "" || strings.EqualFold(t.Schema, schema))
+}
+
+// label is what table i is called among tables: its schema and name, or its name in its MRN where those do not tell it from another.
+func label(tables []Named, i int) string {
+	t := tables[i]
+	short := strings.TrimPrefix(catalogueLine(t.Schema)+"."+catalogueLine(t.Name), ".")
+	same := func(o Named) bool {
+		return o.MRN != t.MRN && strings.EqualFold(o.Schema, t.Schema) && strings.EqualFold(o.Name, t.Name)
+	}
+	if path := t.path(); len(path) > 0 && slices.ContainsFunc(tables, same) {
+		return catalogueLine(strings.Join(path, "."))
+	}
+	return short
 }
 
 // Described is what is said of a table beside a query, as the catalogue holds it.
@@ -73,18 +136,39 @@ type Described struct {
 	Held func(column string) bool
 }
 
-// Failed is what a statement that failed is answered with beside its error, in Ask Marmot, over MCP and in an agent's run: the columns and the key of each table it names, what the catalogue says of it, and the tables with a like name for one there is none of. find looks a name up as whoever asked and gives the table, or nil when there is none or they may not read it, and then what Match called near.
-func Failed(statement string, find func(ident string) (table *Described, near []string)) string {
+// Failed is what a statement that failed is answered with beside its error, in Ask Marmot, over MCP and in an agent's run: the columns and the key of each table it names, what the catalogue says of it, and the tables with a like name for one there is none of. list gives the tables of the source with a name like one, as whoever asked may see them, and read one of the last it gave, or nil when they may not read it. Where a name is that of several tables and nobody knows which the source reads, each is told, and never one of them as if it were the one.
+func Failed(statement string, list func(name string) []Named, read func(i int) *Described) string {
 	var tables []*Described
 	var lines, missing []string
 	names := StatementTable.FindAllStringSubmatch(statement, -1)
+	seen := map[string]bool{}
 	for _, m := range names[:min(len(names), maxNamed)] {
-		t, near := find(m[1])
-		if t != nil && len(tables) < MaxTables && !slices.ContainsFunc(tables, func(o *Described) bool { return o.MRN == t.MRN && o.Name == t.Name }) {
-			tables = append(tables, t)
+		if seen[strings.ToLower(m[1])] {
+			continue
 		}
-		if t == nil && len(near) > 0 {
-			missing = append(missing, fmt.Sprintf("- There is no %s in this source. Tables with a like name: %s", catalogueLine(m[1]), strings.Join(near, ", ")))
+		seen[strings.ToLower(m[1])] = true
+		_, name := NameIn(m[1])
+		found, others := Match(m[1], list(name))
+		told := 0
+		for _, i := range found[:min(len(found), MaxTables)] {
+			t := read(i)
+			if t == nil {
+				continue
+			}
+			if len(others) > 0 {
+				t = t.InFull()
+			}
+			told++
+			if len(tables) < MaxTables && !slices.ContainsFunc(tables, func(o *Described) bool { return o.MRN == t.MRN && o.Name == t.Name }) {
+				tables = append(tables, t)
+			}
+		}
+		switch {
+		case len(others) == 0:
+		case len(found) == 0:
+			missing = append(missing, fmt.Sprintf("- There is no %s in this source. Tables with a like name: %s", catalogueLine(m[1]), strings.Join(others, ", ")))
+		case told > 0:
+			missing = append(missing, fmt.Sprintf("- %d tables in this source are called %s: %s. Name the schema or database of the one you mean.", len(others), catalogueLine(m[1]), strings.Join(others, ", ")))
 		}
 	}
 	for _, t := range tables {

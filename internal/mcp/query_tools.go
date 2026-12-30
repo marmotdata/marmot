@@ -193,27 +193,20 @@ func (tc *ToolContext) failedNote(ctx context.Context, source, statement string)
 	if origin.IsAssistant(ctx) || tc.assetService == nil || !tc.may(ctx, "assets", "view") {
 		return ""
 	}
-	return sensitivity.NoAddress(tablefacts.Failed(statement, func(ident string) (*tablefacts.Described, []string) {
-		_, name := tablefacts.NameIn(ident)
-		tables, err := tc.queryService.ListSourceTables(ctx, tc.principal, source, name, 10)
-		if err != nil {
+	var tables []dataquery.SourceTable
+	return sensitivity.NoAddress(tablefacts.Failed(statement, func(name string) []tablefacts.Named {
+		var err error
+		if tables, err = tc.queryService.ListSourceTables(ctx, tc.principal, source, name, 10); err != nil {
 			log.Warn().Err(err).Msg("Could not look up a table that a failed query names")
-			return nil, nil
 		}
-		listed := make([]tablefacts.Named, len(tables))
-		for i, t := range tables {
-			listed[i] = tablefacts.Named{Schema: t.Schema, Name: t.Name}
-		}
-		i, near := tablefacts.Match(ident, listed)
-		if i < 0 {
-			return nil, near
-		}
+		return tablefacts.NamesOf(tables)
+	}, func(i int) *tablefacts.Described {
 		a, err := tc.assetService.Get(ctx, tables[i].AssetID)
 		if err != nil {
 			log.Warn().Err(err).Str("asset", tables[i].AssetID).Msg("Could not read a table that a failed query names")
-			return nil, nil
+			return nil
 		}
-		return tc.described(ctx, tc.told(ctx, a)), nil
+		return tc.described(ctx, tc.told(ctx, a))
 	}))
 }
 

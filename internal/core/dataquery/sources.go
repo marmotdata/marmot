@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,6 +34,8 @@ type SourceTable struct {
 	RowCount *int64 `json:"row_count,omitempty"`
 	// place is its schema and its name there.
 	place [2]string
+	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
+	Bare bool `json:"bare,omitempty"`
 } // @name QuerySourceTable
 
 // SourceTablesFilter narrows the tables listed for a source. Metadata pins
@@ -49,6 +52,10 @@ type SourceTablesFilter struct {
 	Metadata    map[string]string
 	Required    []string
 	Limit       int
+	// First is what the metadata of the tables read by a name alone has, the first that holds one of the name before the next. With a Search they go before others of the same name.
+	First []map[string]string
+	// Alike lists the tables with a name spelt like Search, closest first, in place of those that contain it.
+	Alike bool
 	// ByWorth lists tables alone and no partitions, and after those that were queried the ones most depends on.
 	ByWorth bool
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
@@ -62,6 +69,8 @@ type sourceTableLocator struct {
 	required  []string
 	metadata  func(config map[string]any) map[string]string
 	statement func(meta map[string]any, name string) string
+	// bare, when set, is where the engine looks for a table named without a schema or database, first to last, as metadata. It is nil where the config cannot tell.
+	bare func(config map[string]any) []map[string]string
 	// database, when set, is how the plugin picks the database its queries run in from the databases the source has tables in, for a config that names none. It replaces metadata's pin.
 	database *databaseChoice
 }
@@ -138,6 +147,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("postgres", false),
 		database:  &databaseChoice{fallback: "postgres"},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// TimescaleDB discovers under the PostgreSQL label, but falls back to the
 	// discovered database rather than "postgres" when no query database is set.
@@ -147,6 +157,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("postgres", true),
 		database:  &databaseChoice{fallback: "postgres", scoped: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// CockroachDB names assets db.schema.table, so the statement is built
 	// from the metadata, never the name.
@@ -156,6 +167,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("defaultdb", true),
 		database:  &databaseChoice{fallback: "defaultdb", scoped: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// Redshift queries run through the Data API on one database: query_database, else the database the plugin connects to, else dev.
 	"redshift": {
@@ -163,6 +175,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		required:  []string{"database", "schema", "table_name"},
 		metadata:  queryDatabase("dev", true),
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	// RisingWave names assets db.schema.object like CockroachDB and queries one database: query_database, else dev while it holds anything, else the database the plugin connects to.
 	"risingwave": {
@@ -171,6 +184,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("dev", false),
 		database:  &databaseChoice{fallback: "dev", connects: true},
 		statement: postgresPreview,
+		bare:      postgresPath,
 	},
 	"trino": {
 		label:    "Trino",
@@ -205,7 +219,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	// ClickHouse reads across databases, so names are always database-qualified.
 	"clickhouse": {
-		label:    "ClickHouse",
+		label: "ClickHouse",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"database": cmp.Or(configString(config, "database"), "default")}}
+		},
 		required: []string{"database", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return previewStatement(quoteIdent(metaString(meta, "database")) + "." + quoteIdent(metaString(meta, "table_name")))
@@ -214,7 +231,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// Oracle folds unquoted names to upper case and stores them that way, so
 	// names are always quoted exactly as catalogued, and it has no LIMIT.
 	"oracle": {
-		label:    "Oracle",
+		label: "Oracle",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"schema": configString(config, "user")}}
+		},
 		required: []string{"schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return "SELECT *\nFROM " + alwaysQuoteIdent(metaString(meta, "schema")) + "." +
@@ -223,7 +243,10 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	// SQL Server queries reach every database the login can open, so names are database.schema.table, each in brackets, and it has no LIMIT.
 	"mssql": {
-		label:    "SQL Server",
+		label: "SQL Server",
+		bare: func(config map[string]any) []map[string]string {
+			return []map[string]string{{"database": cmp.Or(configString(config, "query_database"), configString(config, "database"), "master"), "schema": "dbo"}}
+		},
 		required: []string{"database", "schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return "SELECT TOP 10 *\nFROM " + bracketIdent(metaString(meta, "database")) + "." +
@@ -241,6 +264,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	"duckdb": {
 		label:    "DuckDB",
+		bare:     bareIn("schema", "main"),
 		required: []string{"schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			schema, table := metaString(meta, "schema"), metaString(meta, "table_name")
@@ -312,6 +336,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// Spanner queries run against one database, query_instance and query_database, else the only configured instance and database, so only that database's tables are listed. GoogleSQL quotes names in backticks and the PostgreSQL dialect in double quotes.
 	"spanner": {
 		label:    "Spanner",
+		bare:     bareIn("schema", ""),
 		required: []string{"instance_id", "database_id", "table_name"},
 		metadata: func(config map[string]any) map[string]string {
 			return map[string]string{
@@ -362,6 +387,38 @@ func postgresPreview(meta map[string]any, name string) string {
 		return previewStatement(quoteIdent(table))
 	}
 	return previewStatement(quoteIdent(schema) + "." + quoteIdent(table))
+}
+
+// bareIn looks in one schema or database, whose metadata key is key.
+func bareIn(key, name string) func(map[string]any) []map[string]string {
+	return func(map[string]any) []map[string]string { return []map[string]string{{key: name}} }
+}
+
+// postgresPath is PostgreSQL's own search path, "$user", public. A role or database with another one is not known here, which is why a note that goes by it names the other tables too.
+func postgresPath(config map[string]any) []map[string]string {
+	var out []map[string]string
+	if user := cmp.Or(configString(config, "db_user"), configString(config, "user")); user != "" {
+		out = append(out, map[string]string{"schema": user})
+	}
+	return append(out, map[string]string{"schema": "public"})
+}
+
+// markBare sets Bare on the one table of each name that is found first in places.
+func markBare(tables []SourceTable, meta map[string]map[string]any, places []map[string]string) {
+	marked := map[string]bool{}
+	for _, place := range places {
+		for i := range tables {
+			m := meta[tables[i].MRN]
+			name := strings.ToLower(cmp.Or(metaString(m, "table_name"), tables[i].Name))
+			in := !marked[name]
+			for key, value := range place {
+				in = in && strings.EqualFold(metaString(m, key), value)
+			}
+			if in {
+				tables[i].Bare, marked[name] = true, true
+			}
+		}
+	}
 }
 
 func mysqlPreview(meta map[string]any, _ string) string {
@@ -470,8 +527,29 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		args = append(args, condArgs...)
 		where += " AND " + cond
 	}
+	queries, order := "COALESCE(u.queries, 0)", "COALESCE(u.queries, 0) DESC, a.name, a.mrn"
+	match := "a.name ILIKE $2"
+	switch {
+	case f.Search == "" || f.ByWorth:
+	case f.Alike:
+		args = append(args, f.Search)
+		match = fmt.Sprintf("$2::text IS NOT NULL AND word_similarity($%d, a.name) >= 0.3", len(args))
+		order = fmt.Sprintf("word_similarity($%[1]d, a.name) DESC, similarity($%[1]d, a.name) DESC, ", len(args)) + order
+	default:
+		// The one of that very name goes first, and of several the one a query reads by it, so that a limit never cuts them
+		args = append(args, f.Search)
+		first := fmt.Sprintf("(lower(COALESCE(p.props->>'table_name', a.metadata->>'table_name', a.name)) = lower($%d)) DESC, ", len(args))
+		for _, place := range f.First {
+			in := "true"
+			for _, key := range slices.Sorted(maps.Keys(place)) {
+				args = append(args, key, place[key])
+				in += fmt.Sprintf(" AND lower(COALESCE(%s, '')) = lower($%d)", prop(len(args)-1), len(args))
+			}
+			first += "(" + in + ") DESC, "
+		}
+		order = first + order
+	}
 	args = append(args, f.Limit)
-	queries, order := "COALESCE(u.queries, 0)", "COALESCE(u.queries, 0) DESC, a.name"
 	if f.ByWorth {
 		// A partition is left out, since its rows are those of the table people mean
 		where += ` AND a.type = 'Table' AND NOT EXISTS (
@@ -515,7 +593,7 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		) u ON true
 		WHERE link.schedule_id = $1
 		  AND a.type IN ('Table', 'View')
-		  AND a.name ILIKE $2
+		  AND `+match+`
 		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+`
 		ORDER BY `+order+fmt.Sprintf(`
 		LIMIT $%d`, len(args)), args...)
@@ -795,10 +873,22 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		}
 	}
 
+	if known && locator.bare != nil && len(source.Config) > 0 {
+		filter.First = locator.bare(source.Config)
+	}
+
 	tables, meta, err := s.repo.ListSourceTables(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
+	if len(tables) == 0 && filter.Search != "" {
+		// Nothing contains what was asked for, which a letter that is wrong is enough for
+		filter.Alike = true
+		if tables, meta, err = s.repo.ListSourceTables(ctx, filter); err != nil {
+			return nil, err
+		}
+	}
+	markBare(tables, meta, filter.First)
 	for i := range tables {
 		tables[i].RowCount = rowCountOf(meta[tables[i].MRN])
 		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
@@ -42,12 +43,12 @@ type noteTables struct {
 	// assets is each asset as the person may read it, or nil when they may not; the note is written afresh for each statement, whose columns come first
 	assets  map[string]*noteAsset
 	lookups int
-	// near is the source's tables with a name like one a statement gave that is none of them
-	near map[string][]string
+	// like is a source's tables with a name like one a statement gave
+	like map[string][]dataquery.SourceTable
 }
 
 func newNoteTables() *noteTables {
-	return &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, near: map[string][]string{}}
+	return &noteTables{ids: map[string]string{}, assets: map[string]*noteAsset{}, like: map[string][]dataquery.SourceTable{}}
 }
 
 // tableNote is what the catalogue says about the tables a query_data call read, read as the person, or empty, and the origin of the result with it. result is the call's answer and from its origin: on success it lists the tables read by MRN; on failure the statement's own table names are looked up in the source.
@@ -57,18 +58,19 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 	}
 	nt := t.tables
 	if failed {
-		note := tablefacts.Failed(statement, func(ident string) (*tablefacts.Described, []string) {
-			if strings.TrimSpace(source) == "" {
-				return nil, nil
+		var listed []dataquery.SourceTable
+		note := tablefacts.Failed(statement, func(name string) []tablefacts.Named {
+			listed = nil
+			if strings.TrimSpace(source) != "" {
+				listed = nt.listed(ctx, tr, source, name)
 			}
-			id := nt.assetByName(ctx, tr, source, ident)
-			if id == "" {
-				return nil, nt.near[source+"\x00"+ident]
-			}
+			return tablefacts.NamesOf(listed)
+		}, func(i int) *tablefacts.Described {
+			id := listed[i].AssetID
 			if _, ok := nt.assets[id]; !ok {
 				nt.assets[id] = readNoteAsset(ctx, tr, id)
 			}
-			return nt.assets[id].described(), nil
+			return nt.assets[id].described()
 		})
 		return note, from
 	}
@@ -179,33 +181,35 @@ func (nt *noteTables) assetByMRN(ctx context.Context, tr *transport, mrn string)
 	return id
 }
 
-// assetByName is the id of the table a statement names, among the source's tables the person may query: the one whose name matches, and whose schema matches when the statement gives one.
+// listed is the source's tables with a name like one, among those the person may query.
+func (nt *noteTables) listed(ctx context.Context, tr *transport, source, name string) []dataquery.SourceTable {
+	key := source + "\x00" + strings.ToLower(name)
+	if tables, ok := nt.like[key]; ok {
+		return tables
+	}
+	if nt.lookups >= maxNoteLookups {
+		return nil
+	}
+	nt.lookups++
+	var tables []dataquery.SourceTable
+	if !getJSON(ctx, tr, "/api/v1/query/sources/"+url.PathEscape(source)+"/tables?"+url.Values{"q": {name}, "limit": {"10"}}.Encode(), &tables) {
+		tables = nil
+	}
+	nt.like[key] = tables
+	return tables
+}
+
+// assetByName is the id of the table a statement names, among the source's tables the person may query, or empty when there is none or when nobody can tell which of several it is.
 func (nt *noteTables) assetByName(ctx context.Context, tr *transport, source, ident string) string {
 	schema, name := tablefacts.NameIn(ident)
 	key := "name " + source + "\x00" + schema + "\x00" + name
 	if id, ok := nt.ids[key]; ok {
 		return id
 	}
-	if nt.lookups >= maxNoteLookups {
-		return ""
-	}
-	nt.lookups++
-	var tables []struct {
-		AssetID string `json:"asset_id"`
-		Name    string `json:"name"`
-		Schema  string `json:"schema"`
-	}
+	tables := nt.listed(ctx, tr, source, name)
 	id := ""
-	if getJSON(ctx, tr, "/api/v1/query/sources/"+url.PathEscape(source)+"/tables?"+url.Values{"q": {name}, "limit": {"10"}}.Encode(), &tables) {
-		named := make([]tablefacts.Named, len(tables))
-		for i, tb := range tables {
-			named[i] = tablefacts.Named{Schema: tb.Schema, Name: tb.Name}
-		}
-		if i, near := tablefacts.Match(ident, named); i >= 0 {
-			id = tables[i].AssetID
-		} else {
-			nt.near[source+"\x00"+ident] = near
-		}
+	if found, _ := tablefacts.Match(ident, tablefacts.NamesOf(tables)); len(found) == 1 {
+		id = tables[found[0]].AssetID
 	}
 	nt.ids[key] = id
 	return id
