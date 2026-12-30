@@ -463,7 +463,7 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		}
 		if cfg.IncludeContent && text != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
-			if r.limits.tells(cc.coll) {
+			if r.limits.everybody(cc.coll) {
 				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 			} else {
 				metadata["text_closed_reason"] = closedReason

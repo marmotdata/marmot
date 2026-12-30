@@ -131,7 +131,11 @@ func item(kind string, v map[string]any) map[string]any {
 }
 
 func groupJSON(id string, members int) map[string]any {
-	return map[string]any{"id": id, "name": "E2E-GROUP " + id, "numberOfMembers": members, "members": []any{map[string]any{"user": user("Alan", "Turing", trapGroupEmail)}}}
+	name := "E2E-GROUP " + id
+	if id == "g-all" {
+		name = "All Members"
+	}
+	return map[string]any{"id": id, "name": name, "modifiable": id != "g-all", "numberOfMembers": members, "members": []any{map[string]any{"user": user("Alan", "Turing", trapGroupEmail)}}}
 }
 
 func accessJSON(id string, members int) map[string]any {

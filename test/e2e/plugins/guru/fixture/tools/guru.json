@@ -630,11 +630,12 @@
         "jsonBody": [
           {
             "groupId": "e2e06001-0000-4000-8000-000000000001",
-            "groupName": "E2E-TRAP-GROUP e2e06001-0000-4000-8000-000000000001",
+            "groupName": "All Members",
             "role": "MEMBER",
             "group": {
               "id": "e2e06001-0000-4000-8000-000000000001",
-              "name": "E2E-TRAP-GROUP e2e06001-0000-4000-8000-000000000001",
+              "name": "All Members",
+              "modifiable": false,
               "numberOfMembers": 40,
               "members": [
                 {

@@ -7,7 +7,7 @@ The plugin has no endpoint setting, so it reaches the fake through `HTTPS_PROXY`
 | Request | Fixture |
 |---|---|
 | `GET /collections` | Engineering (internal, manual) with a collection token and a default verifier's email, and `E2E-TRAP-LIMITED board papers`, which must be left out |
-| `GET /groups`, `GET /collections/{id}/groups` | a group of 40 people and one of 20 of them; both may see Engineering, only the smaller one the board papers |
+| `GET /groups`, `GET /collections/{id}/groups` | **All Members** with 40 people and a group of 20 of them; both may see Engineering, only the smaller one the board papers |
 | `GET /folders?collection=…` | two pages through a `Link: <…&token=e2e-page-2>; rel="next-page"` header: the home folder and Runbooks, then Onboarding |
 | `GET /folders/{id}/items?cardDetail=FULL` | home: Runbooks and Team charter; Runbooks: Databases (not in the folder list) and Restore a database; Onboarding: Restore a database again and Deploy; Databases: an archived card |
 | `GET /search/query?q=boardCount = 0&showArchived=false` | Escalation checklist (needs verification, expired) and a card of the People collection, which the token's collection list does not hold |

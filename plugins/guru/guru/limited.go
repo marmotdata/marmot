@@ -8,8 +8,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// closedReason says what opens a text when Guru does not tell the token who may see its collection.
-const closedReason = "Guru does not tell this token who may see the collection. Use a user token of someone who may list the workspace's groups and the collection's access, or one that sees only what everyone may and turn on include_limited."
+// closedReason says what opens a text when Guru does not say that everybody may see its collection.
+const closedReason = "Guru does not tell this token that the collection is shared with All Members. Share it with that group, use a user token of someone who may list the workspace's groups and the collection's access, or use an account that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -21,6 +21,9 @@ type limits struct {
 	off    bool
 	most   map[string]bool
 	hidden map[string]bool
+	// members holds Guru's own group of everybody, and open the collections shared with it.
+	members map[string]bool
+	open    map[string]bool
 	// blind is set when Guru does not tell the token the size of its groups, and untold holds the collections it does not tell the access of.
 	blind  bool
 	untold map[string]bool
@@ -33,8 +36,10 @@ func (l *limits) groups(ctx context.Context) error {
 	}
 	// The members of a group are not decoded.
 	groups, err := list[struct {
-		ID      string `json:"id"`
-		Members int    `json:"numberOfMembers"`
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Modifiable *bool  `json:"modifiable"`
+		Members    int    `json:"numberOfMembers"`
 	}](ctx, l.client, "/groups", nil)
 	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
 		l.blind = true
@@ -52,8 +57,11 @@ func (l *limits) groups(ctx context.Context) error {
 		return nil
 	}
 	l.most, l.hidden, l.untold = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	l.members, l.open = map[string]bool{}, map[string]bool{}
 	for _, g := range groups {
 		l.most[g.ID] = g.Members*2 > everyone
+		// Guru lets nobody change that group, so another one of the same name can be changed.
+		l.members[g.ID] = g.Name == "All Members" && g.Modifiable != nil && !*g.Modifiable
 	}
 	return nil
 }
@@ -89,6 +97,9 @@ func (l *limits) limited(ctx context.Context, collection string) (bool, error) {
 			if l.most[a.GroupID] || l.most[a.Group.ID] {
 				hidden = false
 			}
+			if l.members[a.GroupID] || l.members[a.Group.ID] {
+				hidden, l.open[collection] = false, true
+			}
 		}
 	}
 	l.hidden[collection] = hidden
@@ -97,6 +108,9 @@ func (l *limits) limited(ctx context.Context, collection string) (bool, error) {
 
 // tells reports whether Guru said who may see a collection that limited was asked about.
 func (l *limits) tells(collection string) bool { return l.off || !l.blind && !l.untold[collection] }
+
+// everybody reports whether Guru says that everybody may see a collection that limited was asked about.
+func (l *limits) everybody(collection string) bool { return l.off || l.open[collection] }
 
 // letGo names the collections left out. Marmot keeps what a run finds none of, unless the run names it: an attach-only asset that no other source describes is withdrawn with what it held. It carries the MRN alone.
 func letGo(ctx context.Context, result *pluginsdk.DiscoveryResult, config *Config, left []string) {

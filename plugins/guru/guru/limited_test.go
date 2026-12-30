@@ -92,6 +92,27 @@ func TestCollectionsOnlySomeMaySeeAreLeftOut(t *testing.T) {
 	}
 }
 
+func TestOnlyACollectionSharedWithAllMembersHasOpenTexts(t *testing.T) {
+	for name, tc := range map[string]struct {
+		access []any
+		open   bool
+	}{
+		"All Members":                     {[]any{accessJSON("g-half", 10), accessJSON("g-all", 20)}, true},
+		"most of the workspace":           {[]any{accessJSON("g-staff", 11)}, false},
+		"a group that took over its name": {[]any{map[string]any{"groupId": "g-staff", "groupName": "All Members"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.access = map[string][]any{col1: tc.access}
+			for limited, want := range map[bool]bool{false: tc.open, true: true} {
+				r, err := f.source().Discover(t.Context(), f.config(map[string]any{"include_limited": limited}))
+				require.NoError(t, err)
+				assert.Equal(t, want, texts(t, r)["mrn://asset/card/guru/"+c1])
+			}
+		})
+	}
+}
+
 func TestTheTextsOfACollectionGuruDoesNotTellAboutStayClosed(t *testing.T) {
 	path := func(id string) string { return "/api/v1/collections/" + id + "/groups" }
 	run := func(set map[string][]int, extra map[string]any) (*pluginsdk.DiscoveryResult, error) {
