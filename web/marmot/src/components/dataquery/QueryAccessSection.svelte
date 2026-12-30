@@ -3,6 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Option } from '#lib/changes/api.ts';
 	import ToolResultsNotice from '#components/assistant/ToolResultsNotice.svelte';
+	import PrivateRepositories from '#components/runs/PrivateRepositories.svelte';
 
 	interface Props {
 		queryEnabled: boolean;
@@ -22,6 +23,9 @@
 		readLive?: boolean;
 		/** Whether reading can be switched on, and why not, once the server has said. */
 		canRead?: Option | null;
+		/** The GitHub connection it signs in through, whose private repositories are chosen here. */
+		connection?: string;
+		privateRepositories?: number[];
 	}
 
 	let {
@@ -34,12 +38,16 @@
 		joins = false,
 		reads = false,
 		readLive = $bindable(false),
-		canRead = null
+		canRead = null,
+		connection = '',
+		privateRepositories = $bindable([])
 	}: Props = $props();
 
 	const canManage = $derived(auth.hasPermission('access', 'manage'));
 	let readSwitch = $state<HTMLElement>();
 	let reading = $derived(readLive && !!canRead?.allowed);
+	/** What the connection itself allows, which only GitHub and the server can say. */
+	let connected = $state<Option | null>(null);
 </script>
 
 <!-- Querying is what people connect sources for, so it leads the pipeline's setup -->
@@ -97,6 +105,16 @@
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (readLive = e.detail.checked)}
 				></mm-switch>
 			{/key}
+			{#if reading && connection}
+				<PrivateRepositories
+					{connection}
+					bind:chosen={privateRepositories}
+					bind:canRead={connected}
+				/>
+				{#if connected && !connected.allowed}
+					<mm-callout tone="warning" compact>{connected.reason}</mm-callout>
+				{/if}
+			{/if}
 			{#if reading}<ToolResultsNotice source returnTo={readSwitch} />{/if}
 		{/if}
 	</div>

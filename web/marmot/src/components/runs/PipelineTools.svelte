@@ -7,6 +7,7 @@
 		ChangeError,
 		getPipelineTools,
 		setPipelineTools,
+		type Option,
 		type PipelineTool,
 		type PipelineTools,
 		type PipelineTrigger,
@@ -26,6 +27,7 @@
 	import { formatStamp } from './pipeline.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TriggerDialog from './TriggerDialog.svelte';
+	import PrivateRepositories from './PrivateRepositories.svelte';
 	import ToolResultsNotice from '#components/assistant/ToolResultsNotice.svelte';
 
 	// What a pipeline's plugin can read, change and watch for, and which of it is switched on. Everyone who may see the pipeline sees the whole list; the switches answer only to those the API says may use them.
@@ -48,6 +50,9 @@
 	let dialogError = $state('');
 
 	let readSwitch = $state<HTMLElement>();
+	let privateRepositories = $state<number[]>([]);
+	let connected = $state<Option | null>(null);
+	let unsaved = $state(0);
 	let groups = $derived(
 		data
 			? [
@@ -117,6 +122,21 @@
 		const reads = data?.tools.filter((t) => t.read_only) ?? [];
 		const keys = ['reads', ...reads.map((t) => `tool:${t.name}`)];
 		void flip(keys, on, (s) => withReads(s, reads, on), true);
+	}
+
+	/** Lets tools read these private repositories and no other. */
+	async function chooseRepositories(ids: number[]) {
+		const run = async () => {
+			const now = selectionOf(await getPipelineTools(pipelineId));
+			data = await setPipelineTools(pipelineId, now.tools, now.triggers, true, ids);
+		};
+		const done = queue.then(run);
+		queue = done.catch(() => {});
+		await done.catch((e) => {
+			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
+			// Read again what is chosen
+			unsaved++;
+		});
 	}
 
 	function switchTool(t: PipelineTool, on: boolean) {
@@ -252,7 +272,12 @@
 		{/if}
 
 		{#each groups as group (group.heading)}
-			<mm-section level={2} heading={group.heading}>
+			<!-- What is in the way of changes is the pipeline's, so it is said once and not on each tool -->
+			<mm-section
+				level={2}
+				heading={group.heading}
+				description={visible(group.tools[0].problem ?? '')}
+			>
 				{#if group.reads}
 					{@const reading = group.tools.some((t) => t.on)}
 					{@const off = barred(reading)}
@@ -268,6 +293,29 @@
 									switchReads(e.detail.checked)}
 							></mm-switch>
 						{/key}
+						{#if reading && data.connection && data.can_switch_on.allowed}
+							{#key unsaved}
+								<PrivateRepositories
+									{pipelineId}
+									bind:chosen={privateRepositories}
+									bind:canRead={connected}
+									onchoose={chooseRepositories}
+								/>
+							{/key}
+							{#if connected && !connected.allowed}
+								<mm-callout tone="warning" compact>
+									{visible(connected.reason ?? '')}
+									{#if connected.code === 'connect_again'}
+										<mm-link
+											slot="actions"
+											href={resolve('/pipelines/[id]/edit', { id: pipelineId })}
+										>
+											{m.pipelines_github_again()}
+										</mm-link>
+									{/if}
+								</mm-callout>
+							{/if}
+						{/if}
 						{#if reading}<ToolResultsNotice source returnTo={readSwitch} />{/if}
 					</div>
 				{/if}
@@ -318,7 +366,8 @@
 									`tool:${tool.name}`,
 									visible(tool.title || tool.name),
 									tool.on,
-									(on) => switchTool(tool, on)
+									(on) => switchTool(tool, on),
+									!!tool.problem
 								)}
 							</span>
 						</mm-list-item>

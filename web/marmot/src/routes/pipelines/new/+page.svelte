@@ -148,6 +148,18 @@
 	// Whether people and agents may read live data, and whether this source could let them, in the server's words
 	let readLive = $state(false);
 	let canRead = $state<Option | null>(null);
+	let privateRepositories = $state<number[]>([]);
+	// A token of its own wins over a connection, and then nothing is chosen
+	let connection = $derived(
+		selectedPluginId === 'github' && !config.token && typeof config.connection === 'string'
+			? config.connection
+			: ''
+	);
+	// What was chosen belongs to one connection
+	$effect(() => {
+		void connection;
+		privateRepositories = [];
+	});
 	let scheduled = $state(false);
 	let cronExpression = $state('');
 	let cronError = $state('');
@@ -906,7 +918,7 @@
 			const created: { id?: string } = await res.json().catch(() => ({}));
 
 			if (created.id && readLive && mayRead?.allowed)
-				await letRead(created.id).catch((e) =>
+				await letRead(created.id, connection ? privateRepositories : undefined).catch((e) =>
 					toasts.error(m.pipelines_read_failed({ reason: e instanceof Error ? e.message : '' }))
 				);
 
@@ -1243,6 +1255,8 @@
 								{reads}
 								bind:readLive
 								canRead={mayRead}
+								{connection}
+								bind:privateRepositories
 							/>
 						{/if}
 						{@render fromLink()}

@@ -2953,7 +2953,7 @@
 	"github_app_created": "GitHub App created. Install it on the accounts whose repositories Marmot should read, and choose Only select repositories when GitHub asks.",
 	"github_app_existing_client_id": "Client ID",
 	"github_app_existing_client_secret": "Client secret",
-	"github_app_existing_help": "Add {url} as a callback URL on the App. It needs read access to contents, issues, metadata and pull requests.",
+	"github_app_existing_help": "Add {url} as a callback URL on the App. It needs read access to Contents, Issues, Metadata and Pull requests, and to Actions, Checks and Commit statuses for tools to read those.",
 	"github_app_existing_id": "App ID",
 	"github_app_existing_private_key": "Private key",
 	"github_app_existing_private_key_help": "Paste the whole .pem file GitHub gave you.",
@@ -2967,7 +2967,7 @@
 	"github_app_marmot_in_use": "Pipelines connect through the Marmot GitHub App. To use one your organisation owns instead, set it up here.",
 	"github_app_org_help": "Who owns the App. Leave empty to create it on your own GitHub account.",
 	"github_app_org_label": "GitHub organisation",
-	"github_app_permissions_hint": "A GitHub App that Marmot creates has read-only access. To let Marmot open pull requests, an owner of the App gives it read and write access to Contents and Pull requests: choose Edit next to the App, then Permissions & events. Add read and write access to Issues for labelling, assigning and commenting on issues, and to Actions for rerunning, cancelling and starting workflow runs; Actions read-only is enough to look at runs. Marmot uses them only for pipelines whose connection allows changes, so grant only what those pipelines need. GitHub then asks the owner of each account the App is installed on to accept the new permissions.",
+	"github_app_permissions_hint": "A GitHub App that Marmot creates only reads. For an older one, an owner can let tools read checks and workflow runs too: choose Edit next to the App, then Permissions & events, and give Actions, Checks and Commit statuses read access. GitHub then asks the owner of each account the App is installed on to accept.",
 	"github_app_permissions_link": "Open the App settings on GitHub",
 	"github_app_remove": "Remove",
 	"github_app_remove_confirm_body": "Pipelines connected through {name} stop working until they are connected again or given an access token. The App itself stays on GitHub.",
@@ -4483,6 +4483,7 @@
 	"pipelines_first_run_running": "{name} is running for the first time.",
 	"pipelines_first_run_started": "{name} is running for the first time, so it is ready to query shortly.",
 	"pipelines_form_label": "New pipeline, {step}",
+	"pipelines_github_again": "Connect again",
 	"pipelines_github_connect": "Connect to GitHub",
 	"pipelines_github_connect_hint": "Choose which repositories Marmot can read. There is no token to create or rotate.",
 	"pipelines_github_connected": "Connected",
@@ -4546,6 +4547,38 @@
 	"pipelines_plugins_still_loading_list": "Plugins are still loading on the server. This list will refresh automatically.",
 	"pipelines_plugins_still_loading_view": "Plugins are still loading on the server. This view will refresh automatically.",
 	"pipelines_press_enter_hint": "Type a value and press Enter",
+	"pipelines_private_all": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Choose it",
+				"countPlural=other": "Choose all {formatted}"
+			}
+		}
+	],
+	"pipelines_private_error": "The repositories could not be loaded.",
+	"pipelines_private_heading": "Private repositories tools may read",
+	"pipelines_private_hint": "Everyone who uses tools here can read the ones you choose, whatever they may see on GitHub, and the files go to the AI model in use.",
+	"pipelines_private_none": "Choose none",
+	"pipelines_private_public": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} public repository can be read without choosing it.",
+				"countPlural=other": "{formatted} public repositories can be read without choosing them."
+			}
+		}
+	],
 	"pipelines_query_no_permission": "Changing this needs permission to manage data access.",
 	"pipelines_query_role_hint": "People need a role that can query, such as analyst.",
 	"pipelines_query_switch_label": "Let agents and people query this source",

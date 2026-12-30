@@ -243,6 +243,22 @@ export interface PipelineTool {
 	empty_list?: string;
 	/** The label of the setting that has to be on before this reads anything. */
 	off_setting?: string;
+	/** Why this one cannot be switched on for the pipeline while others can. */
+	problem?: string;
+}
+
+/** A repository a GitHub connection covers. Tools read a private one only once it is chosen. */
+export interface ToolRepository {
+	id: number;
+	name: string;
+	private: boolean;
+	chosen: boolean;
+}
+
+export interface ToolRepositories {
+	repositories: ToolRepository[];
+	/** Why tools can read nothing through the connection, when they cannot. */
+	can_read: Option;
 }
 
 export interface TriggerSettings {
@@ -278,6 +294,8 @@ export interface PipelineTools {
 	secret_lists?: string[];
 	/** The settings, as dotted paths, that whoever asks may change without entering the pipeline's secret again. */
 	free_lists?: string[];
+	/** Whether it signs in through a GitHub connection, whose private repositories are chosen for tools one by one. */
+	connection?: boolean;
 	updated_by?: string;
 	updated_at?: string;
 }
@@ -411,11 +429,28 @@ export const setPipelineTools = (
 	id: string,
 	tools: string[],
 	triggers: Record<string, TriggerSettings>,
-	readsOnly = false
+	readsOnly = false,
+	privateRepositories?: number[]
 ) =>
 	send<PipelineTools>(`/pipeline-tools/${encodeURIComponent(id)}`, {
 		method: 'PUT',
-		body: JSON.stringify({ tools, triggers, reads_only: readsOnly || undefined })
+		body: JSON.stringify({
+			tools,
+			triggers,
+			reads_only: readsOnly || undefined,
+			private_repositories: privateRepositories
+		})
+	});
+
+/** The repositories a pipeline's GitHub connection covers. */
+export const getToolRepositories = (id: string) =>
+	send<ToolRepositories>(`/pipeline-tools/${encodeURIComponent(id)}/repositories`);
+
+/** The same for a connection whose pipeline nobody has saved yet. */
+export const getConnectionRepositories = (connection: string) =>
+	send<ToolRepositories>('/pipeline-tools/repositories', {
+		method: 'POST',
+		body: JSON.stringify({ connection })
 	});
 
 /** Whether a pipeline nobody has saved yet could have tools, and why not. Config says of each secret only that it is filled in. */
@@ -430,11 +465,11 @@ export const checkPipelineTools = (
 		signal
 	});
 
-/** Switches on every tool that only reads for a pipeline, and leaves the rest as it is. */
-export async function letRead(id: string): Promise<void> {
+/** Switches on every tool that only reads for a pipeline, with the private repositories they may read, and leaves the rest as it is. */
+export async function letRead(id: string, privateRepositories?: number[]): Promise<void> {
 	const now = await getPipelineTools(id);
 	const next = withReads(selectionOf(now), now.tools, true);
-	await setPipelineTools(id, next.tools, next.triggers, true);
+	await setPipelineTools(id, next.tools, next.triggers, true, privateRepositories);
 }
 
 /** The tools that work on an asset, and what the catalog says manages it. */

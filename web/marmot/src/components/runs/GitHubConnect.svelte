@@ -206,6 +206,11 @@
 					})}
 				</span>
 			{/if}
+			{#if connection === MASK}
+				<mm-button size="sm" variant="secondary" loading={pending} onclick={connect}>
+					{m.pipelines_github_again()}
+				</mm-button>
+			{/if}
 			<mm-button size="sm" variant="ghost" onclick={disconnect}>
 				{m.pipelines_github_disconnect()}
 			</mm-button>
