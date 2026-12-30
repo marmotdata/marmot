@@ -4,6 +4,8 @@ export interface LandFile {
 	at: string;
 	/** The way here, the whole first. */
 	trail: { id: string; name: string }[];
+	/** What makes the place gone into one. A word is Marmot's own guess from the names of things, the others are facts. */
+	rule?: 'product' | 'container' | 'word';
 	/** How many things the whole land holds. */
 	whole: number;
 	count: LandCount;
@@ -50,7 +52,7 @@ export interface LandPart {
 }
 
 export interface LandPlace extends LandPart {
-	/** Who named it. Only a person's name is a title, any other is a quotation. */
+	/** Who named it: a person, or a source by what it calls its things. */
 	named_by?: 'person' | 'source' | 'marmot';
 	/** The type of a single thing, as Marmot has it. Absent for a place that holds several. */
 	type?: string;

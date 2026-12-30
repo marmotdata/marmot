@@ -5,7 +5,7 @@
 	import { inside, type LandFile, type LandPlace } from '#lib/land/file.ts';
 	import { lightOn, type Lying } from '#lib/land/answer.ts';
 	import { Scene, type Lens, type Lit } from '#lib/land/scene.ts';
-	import { nameOf, readPlace, sayLevel, sayPlace, unknownIn } from '#lib/land/words.ts';
+	import { readPlace, sayLevel, sayPlace, unknownIn } from '#lib/land/words.ts';
 	import { theme } from '#lib/stores/theme.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber, truncate } from '#lib/utils/format.ts';
@@ -293,7 +293,7 @@
 						class:on={over === place.id}
 						class:lit={lit?.places.has(place.id)}
 						class:dim={!!lit?.places.size && lit.from !== place.id && !lit.places.has(place.id)}
-						class:quoted={!!place.named_by && place.named_by !== 'person'}
+						class:sourced={!!place.named_by && place.named_by !== 'person'}
 						data-at={place.id}
 						data-rank={over === place.id ? -99 : rank}
 						data-waits={waits && over !== place.id ? '' : undefined}
@@ -305,7 +305,7 @@
 						onkeydown={(e) => arrow(e, place.id)}
 					>
 						{#if place.type}<mm-icon name={typeIcon(place.type)}></mm-icon>{/if}
-						<b>{truncate(nameOf(place), LONGEST)}</b>
+						<b>{truncate(place.name, LONGEST)}</b>
 						{#if twin && place.type}<i>{place.type}</i>{/if}
 						{#if many}<i>{formatNumber(many)}</i>{/if}
 					</a>
@@ -466,7 +466,7 @@
 	.names b {
 		font-weight: 600;
 	}
-	.names .quoted b {
+	.names .sourced b {
 		font-weight: 500;
 	}
 	.names .big {

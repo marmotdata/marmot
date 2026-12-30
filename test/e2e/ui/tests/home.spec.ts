@@ -34,7 +34,7 @@ test('Home draws the places, and a person goes in and back', async ({ page }) =>
 	await place(page, 'Orders').click();
 	await expect(page).toHaveURL(/\/\?land=p0$/);
 	await expect(region(page).getByRole('heading', { name: 'Orders' })).toBeVisible();
-	await expect(place(page, '“Refunds”')).toBeVisible();
+	await expect(place(page, 'Refunds')).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(place(page, 'Orders')).toBeVisible();

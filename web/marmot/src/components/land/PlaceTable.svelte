@@ -3,7 +3,7 @@
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import { UNSORTED } from '#lib/land/body.ts';
 	import type { LandFile, LandPlace } from '#lib/land/file.ts';
-	import { nameOf, unknownIn } from '#lib/land/words.ts';
+	import { unknownIn } from '#lib/land/words.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// The numbers of the land in rows, for whoever would rather read them, and where there are too few places to draw.
@@ -12,7 +12,7 @@
 	const rows = $derived(
 		file.places.map((p) => ({
 			id: p.id,
-			name: nameOf(p),
+			name: p.name,
 			href: hrefOf(p),
 			things: p.count.things,
 			depend: p.count.depend,

@@ -14,13 +14,6 @@ export interface Piece {
 	bad?: boolean;
 }
 
-/** A person's name for a place is its title. Any other is quoted, as it is only what a source or Marmot calls it. */
-export function nameOf(place: Pick<LandPlace, 'name' | 'named_by'>): string {
-	return place.named_by && place.named_by !== 'person'
-		? m.land_quoted({ name: place.name })
-		: place.name;
-}
-
 const counted = (count: number) => ({ count, formatted: formatNumber(count) });
 
 /** How many things of a place Marmot doesn't understand, or undefined where that isn't known. */
@@ -30,7 +23,7 @@ export const unknownIn = ({ count }: Pick<LandPlace, 'count'>): number | undefin
 /** Where what depends on a place lies, most first. */
 export function dependents(file: LandFile, id: string): { name: string; things: number }[] {
 	const sums = new Map<string, number>();
-	const names = new Map(file.places.map((p) => [p.id, nameOf(p)]));
+	const names = new Map(file.places.map((p) => [p.id, p.name]));
 	for (const [at, things] of file.reach[id] ?? []) {
 		const name = names.get(placeOf(at));
 		if (name) sums.set(name, (sums.get(name) ?? 0) + things);
@@ -47,21 +40,30 @@ function pieces(sentence: string, names: string[]): Piece[] {
 	});
 }
 
-/** What is said of the whole level before anything is pointed at. */
+/** What is said of the level before anything is pointed at. Where only a word in their names brought the things of a place together, that is said here, as it may be wrong. */
 export function sayLevel(file: LandFile): Piece[] {
+	const most = sayMost(file);
+	if (file.rule !== 'word') return most;
+	return [{ text: m.land_say_grouped() }, ...(most.length ? [{ text: ' ' }, ...most] : [])];
+}
+
+function sayMost(file: LandFile): Piece[] {
 	if (!file.reads.need) return [];
 	const most = file.places
 		.filter((p) => p.count.depend)
 		.sort((a, b) => (b.count.depend ?? 0) - (a.count.depend ?? 0))
 		.slice(0, 3);
 	if (most.length === 0) return [];
-	return pieces(m.land_say_most({ places: formatList(most.map(() => MARK)) }), most.map(nameOf));
+	return pieces(
+		m.land_say_most({ places: formatList(most.map(() => MARK)) }),
+		most.map((p) => p.name)
+	);
 }
 
 /** What is said of one place: what it holds, what depends on it and what is wrong or not understood. */
 export function sayPlace(file: LandFile, place: LandPlace): Piece[] {
 	const { things, depend, inside, wrong } = place.count;
-	const name = [nameOf(place)];
+	const name = [place.name];
 	const single = things === 1 && !!place.type;
 	const out = pieces(
 		single
@@ -71,7 +73,6 @@ export function sayPlace(file: LandFile, place: LandPlace): Piece[] {
 	);
 	const say = (text: string, bad = false) => out.push({ text: ' ' }, { text, ...(bad && { bad }) });
 
-	if (place.named_by === 'marmot') say(m.land_grouped());
 	if (depend) say(sayDepend(file, place.id, depend));
 	else if (depend === 0) say(m.land_say_depend_none());
 	if (!depend && inside) say(m.land_say_inside(counted(inside)));

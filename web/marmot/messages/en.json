@@ -3656,7 +3656,6 @@
 	"land_col_things": "Things",
 	"land_everything": "Everything",
 	"land_go_in": "Go in",
-	"land_grouped": "Grouped by Marmot.",
 	"land_heading": "What Marmot knows",
 	"land_health_connect": "Connect Grafana",
 	"land_health_nothing": "Nothing reported wrong",
@@ -3684,7 +3683,6 @@
 	],
 	"land_names": "Places",
 	"land_open_thing": "Open",
-	"land_quoted": "“{name}”",
 	"land_more_places": "{formatted} more places",
 	"land_say_depend": [
 		{
@@ -3727,6 +3725,7 @@
 		}
 	],
 	"land_say_depend_none": "Nothing elsewhere is known to depend on it.",
+	"land_say_grouped": "Marmot grouped these by the first word of their names.",
 	"land_say_holds": [
 		{
 			"declarations": [

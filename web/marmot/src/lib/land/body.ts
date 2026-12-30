@@ -8,6 +8,7 @@ export interface LandBody {
 	state?: 'ready' | 'pending' | 'too_many';
 	id?: string;
 	name?: string;
+	rule?: LandFile['rule'];
 	things: number;
 	known?: number;
 	new?: number;
@@ -82,6 +83,7 @@ export function* filing(
 		trail: way
 			? [...way.trail, { id: body.id ?? '', name: body.name ?? '' }]
 			: [{ id: '', name: '' }],
+		rule: body.rule,
 		whole: way?.whole ?? body.things,
 		count: countOf(body),
 		rest: body.places.length === 0 ? restOf(body, pieces) : undefined,
