@@ -178,7 +178,7 @@ func TestDiscover_ADashboardPointsAtWhatItsQueriesName(t *testing.T) {
 	}
 }
 
-// A store that anything names a cluster on holds several, and then only a query that says which one is about something in it.
+// A store that anything asks for one cluster by its fixed name holds several, and then only a query that says which one is about something in it.
 func TestDiscover_AStoreOfSeveralClustersNeedsTheClusterNamed(t *testing.T) {
 	const prom, loki = "host:prometheus.monitoring.svc/9090 ", "host:loki.monitoring.svc/3100 "
 	const media = `up{namespace="media"}`
@@ -204,26 +204,34 @@ func TestDiscover_AStoreOfSeveralClustersNeedsTheClusterNamed(t *testing.T) {
 		// one is set where the store of the query holds one cluster, and elsewhere where it is the other store that holds several
 		one, elsewhere bool
 	}{
-		"a query":                             {asks: query("prom", `up{cluster="lab",namespace="games"}`)},
-		"a query of any cluster":              {asks: query("prom", `up{cluster=~"$cluster"}`)},
-		"a query of all but one":              {asks: query("prom", `up{k8s_cluster_name!="lab"}`)},
-		"a query that groups by it":           {asks: query("prom", `sum by (cluster) (up)`)},
-		"a query that writes it":              {asks: query("prom", `label_replace(up, "cluster", "x", "", "")`)},
-		"a query that can't be read":          {asks: query("prom", `up{$filters, cluster="lab"`)},
-		"a query that is switched off":        {asks: off},
-		"another data source on the server":   {asks: query("twin", `up{cluster="lab"}`)},
-		"a data source that is a variable":    {asks: query("${datasource}", `up{cluster="$cluster"}`)},
-		"a variable that lists clusters":      {in: variable("query", map[string]any{"query": "label_values(up, cluster)"})},
-		"the same in Grafana's newer form":    {in: variable("query", map[string]any{"query": map[string]any{"query": "label_values(up, cluster)", "refId": "A"}})},
-		"a filter that people add to":         {in: variable("adhoc", map[string]any{"filters": []any{map[string]any{"key": "cluster", "operator": "=", "value": "lab"}}})},
-		"a rule":                              {rules: rule(`up{cluster="lab"} == 0`, nil)},
-		"a label of a rule":                   {rules: rule(`up == 0`, map[string]string{"cluster": "lab"})},
-		"nothing":                             {one: true},
-		"a comment":                           {asks: query("prom", "up # by cluster"), one: true},
-		"text that is looked for":             {asks: query("prom", `{app="x"} |= "cluster joined"`), one: true},
-		"a metric with cluster in its name":   {asks: query("prom", `cluster_joins + cluster:up:sum`), one: true},
-		"a query on another server":           {asks: query("loki", `{cluster="lab"}`), elsewhere: true},
-		"a variable that a person writes out": {in: variable("custom", map[string]any{"query": "node,cluster"}), one: true},
+		"a query":                           {asks: query("prom", `up{cluster="lab",namespace="games"}`)},
+		"the label of another collector":    {asks: query("prom", `up{"k8s_cluster_name" = "lab"}`)},
+		"a query that leaves it out":        {asks: query("prom", `up unless up{cluster="lab"}`)},
+		"a query that can't be read":        {asks: query("prom", `up{$filters, cluster="lab"`)},
+		"a query that is switched off":      {asks: off},
+		"another data source on the server": {asks: query("twin", `up{cluster="lab"}`)},
+		"a data source that is a variable":  {asks: query("${datasource}", `up{cluster="lab"}`)},
+		"a variable that asks for one":      {in: variable("query", map[string]any{"query": `label_values(up{cluster="lab"}, namespace)`})},
+		"the same in Grafana's newer form":  {in: variable("query", map[string]any{"query": map[string]any{"query": `label_values(up{cluster="lab"}, namespace)`, "refId": "A"}})},
+		"a filter that people add to":       {in: variable("adhoc", map[string]any{"filters": []any{map[string]any{"key": "cluster", "operator": "=", "value": "lab"}}})},
+		"a variable with two names":         {asks: query("prom", `up{cluster="$x"}`), in: variable("custom", map[string]any{"query": "home,The lab : lab"})},
+		"a pattern of a variable with two":  {asks: query("prom", `up{cluster=~"${x:regex}"}`), in: variable("custom", map[string]any{"query": "home,lab"})},
+		"a rule":                            {rules: rule(`up{cluster="lab"} == 0`, nil)},
+		"a label of a rule":                 {rules: rule(`up == 0`, map[string]string{"cluster": "lab"})},
+
+		"nothing":           {one: true},
+		"a stock dashboard": {asks: query("prom", `up{cluster="$x"}`), in: variable("query", map[string]any{"query": "label_values(up, cluster)", "current": map[string]any{"value": "home"}}), one: true},
+		"a data source and a cluster that are variables": {asks: query("${datasource}", `up{cluster=~"$cluster"}`), one: true},
+		"series that name none":                          {asks: query("prom", `up{cluster=""}`), one: true},
+		"a pattern":                                      {asks: query("prom", `up{cluster=~"home|lab"}`), one: true},
+		"all but one":                                    {asks: query("prom", `up{cluster!="lab"}`), one: true},
+		"a query that groups by it":                      {asks: query("prom", `sum by (cluster) (up)`), one: true},
+		"a query that writes it":                         {asks: query("prom", `label_replace(up, "cluster", "x", "", "")`), one: true},
+		"a label a rule fills in later":                  {rules: rule(`up == 0`, map[string]string{"cluster": "{{ $labels.cluster }}"}), one: true},
+		"a comment":                                      {asks: query("prom", `up # cluster="lab"`), one: true},
+		"text that is looked for":                        {asks: query("prom", `{app="x"} |= "cluster=\"lab\""`), one: true},
+		"a query on another server":                      {asks: query("loki", `{cluster="lab"}`), elsewhere: true},
+		"a variable of other things":                     {in: variable("custom", map[string]any{"query": "node,cluster"}), one: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, first := range []bool{true, false} {
@@ -252,6 +260,39 @@ func TestDiscover_AStoreOfSeveralClustersNeedsTheClusterNamed(t *testing.T) {
 				}
 				assert.ElementsMatch(t, want, said(t, findAsset(discover(t, f, nil), "Dashboard", "Watch")))
 			}
+		})
+	}
+}
+
+// A cluster that is a variable leaves its query without a link, unless the variable can only be one thing, and takes no other query's link away.
+func TestDiscover_AClusterThatIsAVariable(t *testing.T) {
+	const at = "host:prometheus.monitoring.svc/9090 "
+	for name, tc := range map[string]struct {
+		matcher  string
+		variable map[string]any
+		linked   bool
+	}{
+		"asked of the store, as stock dashboards do": {`cluster="$cluster"`, map[string]any{"type": "query", "query": "label_values(up, cluster)", "current": map[string]any{"value": "home"}}, false},
+		"nobody says what it is":                     {`cluster="$cluster"`, nil, false},
+		"a constant":                                 {`cluster="$cluster"`, map[string]any{"type": "constant", "query": "home"}, true},
+		"a constant that is empty":                   {`cluster="${cluster}"`, map[string]any{"type": "constant", "query": ""}, true},
+		"one to choose":                              {`cluster=~"$cluster"`, map[string]any{"type": "custom", "query": "home"}, true},
+		"one to choose, or all":                      {`cluster=~"$cluster"`, map[string]any{"type": "custom", "query": "home", "includeAll": true}, false},
+		"all but the one":                            {`cluster!="$cluster"`, map[string]any{"type": "constant", "query": "home"}, false},
+		"part of a name":                             {`cluster="$cluster-1"`, map[string]any{"type": "constant", "query": "home"}, false},
+		"written by a person":                        {`cluster="$cluster"`, map[string]any{"type": "textbox", "query": "home"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := dashboardDoc("w", "Watch", graph(1, query("prom", `up{`+tc.matcher+`,namespace="media"}`), query("prom", `up{namespace="games"}`)))
+			if tc.variable != nil {
+				tc.variable["name"] = "cluster"
+				dashboardOf(doc)["templating"] = map[string]any{"list": []any{tc.variable}}
+			}
+			want := []string{at + "namespace/games query"}
+			if tc.linked {
+				want = append(want, at+"namespace/media query")
+			}
+			assert.ElementsMatch(t, want, said(t, findAsset(discover(t, stores(seeded()).withDashboard(doc), nil), "Dashboard", "Watch")))
 		})
 	}
 }
@@ -323,7 +364,7 @@ func BenchmarkWatches(b *testing.B) {
 				for q := range 2 {
 					queries = append(queries, panelQuery{target: target{Expr: flexString(fmt.Sprintf(expr, board%300, p, board%300+q))}, ref: &datasourceRef{UID: "d1"}, ds: d.index.byUID[fmt.Sprint("d", board%20)]})
 				}
-				d.panelWatches(&w, queries)
+				d.panelWatches(&w, queries, nil)
 			}
 			pointers += len(w)
 		}

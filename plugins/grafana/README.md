@@ -10,7 +10,8 @@ A dashboard or alert rule is linked to the Kubernetes namespaces, Deployments, S
 - a workload without its namespace, or a pod, service or job
 - a query that uses `unless`, or that writes a namespace, cluster or workload label with `label_replace`
 - a query that is switched off or a rule that is paused
-- a query that names no cluster, where anything else in Grafana names a `cluster` label on the same data source, even as a variable. That data source then counts as holding several clusters, and only a query with the exact name of its cluster is linked
+- a query whose cluster is a pattern or a variable, unless that variable has only one value
+- a query that names no cluster, where anything else in Grafana asks the same data source for one by its fixed name, such as `cluster="prod"`. That data source then counts as holding several clusters, and only a query with the exact name of its cluster is linked
 - a data source that is a variable, is in browser mode or shares its server with another tenant (`X-Scope-OrgID`)
 
 ## Required permissions

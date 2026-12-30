@@ -38,13 +38,25 @@ type selector map[string]exact
 type exact struct {
 	value string
 	is    bool
+	// pattern is set for a value asked for with =~, which is exact only once a variable is filled in.
+	pattern bool
 }
 
-func (s selector) set(label, value string, is bool) {
+func (s selector) set(label, value string, is, pattern bool) {
 	if was, twice := s[label]; twice {
-		is = is && was == exact{value, true}
+		same := was == exact{value, is, pattern}
+		is, pattern = is && same, pattern && same
 	}
-	s[label] = exact{value, is}
+	s[label] = exact{value, is, pattern}
+}
+
+// withoutOnly takes out the clusters that are asked for by a variable with one value, which narrows nothing down.
+func (s selector) withoutOnly(vars variables) {
+	for _, l := range clusterLabels {
+		if e, there := s[l]; there && (e.is || e.pattern) && vars[variableIn(e.value)].only {
+			delete(s, l)
+		}
+	}
 }
 
 // of returns the one value that some labels have, whether any of them is there at all, and whether it is exact and the same in each.
@@ -184,7 +196,7 @@ func selectorAt(expr string, i int) (s selector, end int, ok bool) {
 			if !ok {
 				return nil, 0, false
 			}
-			s.set(label, value, op == "=" && plain)
+			s.set(label, value, op == "=" && plain, op == "=~" && plain)
 			i = blankEnd(expr, next)
 		}
 		// Without an operator it was the name of a metric in quotes.
@@ -304,10 +316,10 @@ func (w *watching) add(s selector, place string, evidence pluginsdk.Evidence) {
 	}
 }
 
-func (d *discovery) addQueries(w *watching, queries []panelQuery) {
+func (d *discovery) addQueries(w *watching, queries []panelQuery, vars variables) {
 	for _, q := range queries {
 		expr := string(q.target.Expr)
-		if namesCluster(expr) {
+		if namesCluster(expr, vars) {
 			d.index.holdsSeveral(q.ref, q.ds)
 		}
 		place := d.index.place(q.ds)
@@ -315,32 +327,33 @@ func (d *discovery) addQueries(w *watching, queries []panelQuery) {
 			continue
 		}
 		for _, s := range selectorsOf(expr) {
+			s.withoutOnly(vars)
 			w.add(s, place, pluginsdk.EvidenceQuery)
 		}
 	}
 }
 
 // panelWatches adds what a panel's queries name. One that is switched off isn't run, unless an expression of the panel reads it, and still says what its data source holds.
-func (d *discovery) panelWatches(w *watching, queries []panelQuery) {
+func (d *discovery) panelWatches(w *watching, queries []panelQuery, vars variables) {
 	computed := slices.ContainsFunc(queries, func(q panelQuery) bool { return q.ref != nil && isExpression(q.ref.UID) && q.ref.UID != "" })
 	for _, q := range queries {
 		into := w
 		if q.target.Hide == true && !computed {
 			into = &watching{}
 		}
-		d.addQueries(into, []panelQuery{q})
+		d.addQueries(into, []panelQuery{q}, vars)
 	}
 }
 
 // ruleWatches is what the queries and the labels of a rule name. Its labels only count where all its queries ask one data source. A rule that is paused watches nothing.
 func (d *discovery) ruleWatches(rule rulerRule, queries []panelQuery) watching {
 	var w watching
-	d.addQueries(&w, queries)
+	d.addQueries(&w, queries, nil)
 	labels := selector{}
 	for name, value := range rule.Labels {
-		labels.set(name, value, true)
+		labels.set(name, value, true, false)
 	}
-	if _, named, _ := labels.of(clusterLabels); named {
+	if slices.ContainsFunc(clusterLabels, func(l string) bool { return isFixed(rule.Labels[l]) }) {
 		for _, q := range queries {
 			d.index.holdsSeveral(q.ref, q.ds)
 		}
@@ -365,7 +378,7 @@ func (d *discovery) pointAt() {
 	}
 }
 
-// holdsSeveral notes that something names a cluster on a data source, which nobody does where there is only one. A reference that is a variable can be any data source of its type.
+// holdsSeveral notes that something asks a data source for one cluster by its fixed name, which few do where there is only one. A reference that is a variable can be any data source of its type.
 func (ix *datasourceIndex) holdsSeveral(ref *datasourceRef, ds *datasource) {
 	note := func(ds *datasource) {
 		if server, ok := pluginsdk.HostIdentifier(ds.URL); ok {
@@ -390,36 +403,102 @@ func scopeBeside(server pluginsdk.Identifier) string {
 	return "host:" + strings.ReplaceAll(server.Value, ":", "/")
 }
 
-// namesCluster reports whether a query, or part of one, has a cluster label anywhere, whatever it asks of it.
-func namesCluster(text string) bool {
+// isFixed reports whether a value is written out, and not a variable or a template that is filled in later.
+func isFixed(value string) bool {
+	return value != "" && !strings.Contains(value, "$") && !strings.Contains(value, "[[") && !strings.Contains(value, "{{")
+}
+
+// namesCluster reports whether a query, or part of one, asks for one cluster by a fixed name, or by a variable that offers several of them. It reads on through what can't be understood as a whole.
+func namesCluster(text string, vars variables) bool {
 	for i := 0; i < len(text); {
+		label, end := "", i+1
 		switch c := text[i]; {
 		case c == '#':
-			i = lineEnd(text, i)
+			end = lineEnd(text, i)
 		case c == '"' || c == '\'' || c == '`':
-			inside, _, end, ok := quoted(text, i)
-			if ok && slices.Contains(clusterLabels, inside) {
-				return true
+			if inside, _, after, ok := quoted(text, i); ok {
+				label, end = inside, after
 			}
-			if !ok {
-				end = i + 1
-			}
-			i = end
 		case isWord(c):
-			end := wordEnd(text, i)
-			if slices.Contains(clusterLabels, text[i:end]) {
-				return true
-			}
-			i = end
-		default:
-			i++
+			end = wordEnd(text, i)
+			label = text[i:end]
 		}
+		i = end
+		if !slices.Contains(clusterLabels, label) {
+			continue
+		}
+		at := blankEnd(text, i)
+		op, found := "=~", strings.HasPrefix(text[at:], "=~")
+		if !found {
+			op, found = "=", strings.HasPrefix(text[at:], "=")
+		}
+		if !found {
+			continue
+		}
+		value, _, after, ok := quoted(text, blankEnd(text, at+len(op)))
+		if !ok {
+			continue
+		}
+		if op == "=" && isFixed(value) || vars[variableIn(value)].several {
+			return true
+		}
+		i = after
 	}
 	return false
 }
 
-// readVariables notes the data sources that a variable or an annotation of a dashboard asks about clusters.
-func (d *discovery) readVariables(dash dashboard) {
+// variables are what is known of the values of a dashboard's variables, by their name.
+type variables map[string]values
+
+// values are only one, or several that are written out.
+type values struct{ only, several bool }
+
+var wholeVariable = regexp.MustCompile(`^(?:\$(\w+)|\$\{(\w+)(?::\w+)?\}|\[\[(\w+)(?::\w+)?\]\])$`)
+
+// variableIn is the name of the variable that a value is, or empty where it is anything else.
+func variableIn(value string) string {
+	m := wholeVariable.FindStringSubmatch(value)
+	if m == nil {
+		return ""
+	}
+	return m[1] + m[2] + m[3]
+}
+
+// valuesOf reads the values that a variable is written with. What a data source is asked for isn't known.
+func valuesOf(v map[string]json.RawMessage) values {
+	var kind, query string
+	var all bool
+	_ = json.Unmarshal(v["type"], &kind)
+	_ = json.Unmarshal(v["includeAll"], &all)
+	if json.Unmarshal(v["query"], &query) != nil {
+		return values{}
+	}
+	switch kind {
+	case "constant":
+		return values{only: !strings.Contains(query, "$")}
+	case "custom":
+		written, distinct, open := map[string]bool{}, map[string]bool{}, false
+		for _, one := range strings.Split(query, ",") {
+			// A value can have a name to show before it
+			if _, after, named := strings.Cut(one, " : "); named {
+				one = after
+			}
+			one = strings.TrimSpace(one)
+			distinct[one] = true
+			if isFixed(one) {
+				written[one] = true
+			} else if one != "" {
+				open = true
+			}
+		}
+		return values{only: len(distinct) == 1 && !open && !all, several: len(written) > 1}
+	}
+	return values{}
+}
+
+// readVariables returns what is known of a dashboard's variables, and notes the data sources that one of them or an annotation asks for a cluster by its name.
+func (d *discovery) readVariables(dash dashboard) variables {
+	vars := variables{}
 	for _, raw := range []json.RawMessage{dash.Templating, dash.Annotations} {
 		var in struct {
 			List []map[string]json.RawMessage `json:"list"`
@@ -428,15 +507,18 @@ func (d *discovery) readVariables(dash dashboard) {
 			continue
 		}
 		for _, v := range in.List {
-			var kind string
-			_ = json.Unmarshal(v["type"], &kind)
+			var kind, name string
+			_, _ = json.Unmarshal(v["type"], &kind), json.Unmarshal(v["name"], &name)
+			if known := valuesOf(v); name != "" && known != (values{}) {
+				vars[name] = known
+			}
 			// The other kinds ask no data source
 			if slices.Contains([]string{"custom", "constant", "datasource", "interval", "textbox", "switch"}, kind) {
 				continue
 			}
 			for _, part := range []string{"query", "definition", "filters", "baseFilters", "expr", "target"} {
 				var asked any
-				if json.Unmarshal(v[part], &asked) != nil || !anyText(asked, namesCluster) {
+				if json.Unmarshal(v[part], &asked) != nil || !asksForCluster(asked) {
 					continue
 				}
 				var ref *datasourceRef
@@ -445,18 +527,24 @@ func (d *discovery) readVariables(dash dashboard) {
 			}
 		}
 	}
+	return vars
 }
 
-// anyText reports whether some text within a JSON value is one that is looked for.
-func anyText(value any, is func(string) bool) bool {
+// asksForCluster reports whether some query within a JSON value, or a filter of its own, names a cluster.
+func asksForCluster(value any) bool {
 	switch v := value.(type) {
 	case string:
-		return is(v)
+		return namesCluster(v, nil)
 	case []any:
-		return slices.ContainsFunc(v, func(one any) bool { return anyText(one, is) })
+		return slices.ContainsFunc(v, asksForCluster)
 	case map[string]any:
+		key, _ := v["key"].(string)
+		fixed, _ := v["value"].(string)
+		if slices.Contains(clusterLabels, key) && v["operator"] == "=" && isFixed(fixed) {
+			return true
+		}
 		for _, one := range v {
-			if anyText(one, is) {
+			if asksForCluster(one) {
 				return true
 			}
 		}

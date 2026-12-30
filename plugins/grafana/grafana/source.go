@@ -394,8 +394,9 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 
 	taken := make(map[string]bool)
 	var watches watching
+	var vars variables
 	if d.config.DiscoverLineage {
-		d.readVariables(dash)
+		vars = d.readVariables(dash)
 	}
 	for _, p := range panels {
 		queries := queriesOf(p, d.index)
@@ -417,7 +418,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 		if !d.config.DiscoverLineage {
 			continue
 		}
-		d.panelWatches(&watches, queries)
+		d.panelWatches(&watches, queries, vars)
 		for _, q := range queries {
 			tables := readTables(q.datasourceType(), q.ds, q.target, q.sql())
 			for _, tableMRN := range tables {
