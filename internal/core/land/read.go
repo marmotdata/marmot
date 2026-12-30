@@ -388,7 +388,7 @@ func (r *reader) id(p *place) string { return r.newID(p) }
 
 func (r *reader) product(id string) (string, int) { return r.productNames[id], r.productSizes[id] }
 
-// sizeProducts counts the things in the data products of the given ones.
+// sizeProducts counts the things in the data products of the given ones, as readProducts does when everything is read.
 func (r *reader) sizeProducts(ctx context.Context, things []*item) error {
 	var ids []string
 	for _, t := range things {
@@ -402,7 +402,11 @@ func (r *reader) sizeProducts(ctx context.Context, things []*item) error {
 	if r.whole || len(ids) == 0 {
 		return nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT m.data_product_id::text, count(*) FROM data_product_memberships m JOIN assets a ON a.id = m.asset_id WHERE m.data_product_id = ANY($1::uuid[]) AND NOT a.is_stub AND a.mrn NOT LIKE 'mrn://asset/%/marmot/%' GROUP BY 1`, ids)
+	rows, err := r.db.Query(ctx, `
+		SELECT m.data_product_id::text, count(*) FROM data_product_memberships m JOIN assets a ON a.id = m.asset_id
+		WHERE m.data_product_id = ANY($1::uuid[]) AND NOT a.is_stub AND split_part(split_part(a.mrn, '/', 5), '@', 1) <> 'marmot'
+			AND NOT EXISTS (SELECT 1 FROM lineage_edges e JOIN assets w ON w.mrn = e.source_mrn WHERE e.target_mrn = a.mrn AND e.type = '`+contains+`' AND e.origin <> 'observed' AND w.id <> a.id AND NOT w.is_stub AND lower(w.type) IN (`+quote(wholes)+`))
+		GROUP BY 1`, ids)
 	if err != nil {
 		return fmt.Errorf("counting data products: %w", err)
 	}
