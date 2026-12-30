@@ -109,3 +109,19 @@ func TestAnAnswerWithoutAListIsAFailedRead(t *testing.T) {
 		t.Errorf("nor does a task hear of an end: %v", got)
 	}
 }
+
+// Read with other settings, a source is still asked by its rules, and what those don't know is forgotten rather than over.
+func TestAnAlertAcrossAChangeOfSettings(t *testing.T) {
+	h, _ := restarted(t, func(*fakeGrafana) {})
+	h.exec(t, `UPDATE ingestion_schedules SET config = '{"host": "elsewhere"}' WHERE plugin_id = 'grafana'`)
+	h.grafana.setRules(firingAlert("on", "StillOn"))
+	h.poll(t)
+	if got := h.states(t); len(got) != 1 || got["StillOn"] != health.StateWrong {
+		t.Errorf("the one whose rule still fires holds, and nobody says that the other is over: %v", got)
+	}
+	h.grafana.setRules()
+	h.poll(t)
+	if got := h.states(t); got["StillOn"] != health.StateEnded {
+		t.Errorf("with the same settings it is over once its rule stops: %v", got)
+	}
+}
