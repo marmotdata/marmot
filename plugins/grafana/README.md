@@ -2,7 +2,7 @@ The Grafana plugin catalogues dashboards, their panels as charts, Grafana-manage
 
 Its read tools let a task diagnosing an alert query the metrics, logs and alerts behind it through the data sources Grafana already has. Every query goes through Grafana's data source proxy and Alertmanager API, so the pipeline holds one Grafana token rather than one per backend. Its alerting tools and trigger act only on the folders listed under **Folders** in the pipeline's **Tools** settings (`tools.folders`), which is empty unless you set it.
 
-When another plugin catalogs the server a data source reads from, such as a Kubernetes Service, Marmot links the two by the data source's address. An address that only means something inside a cluster is linked when the pipeline reached Grafana at a Service of that cluster. Otherwise the data source's page asks people who manage pipelines which cluster Grafana is in. Data sources in browser mode are not linked.
+When another plugin catalogs the server a data source reads from, such as a Kubernetes Service, Marmot links the two by the data source's address. An address that only means something inside a cluster is linked when the pipeline reached Grafana by the name of a Service there, such as `http://grafana.monitoring.svc:3000`. Otherwise the data source's page asks people who manage pipelines which cluster Grafana is in. Data sources in browser mode are not linked.
 
 ## Required permissions
 

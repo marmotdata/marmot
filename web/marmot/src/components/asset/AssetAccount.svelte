@@ -3,6 +3,7 @@
 		neighbours,
 		type AssetLink,
 		type AssetLinks,
+		type LinkPlace,
 		type LinkedAsset,
 		type Neighbour
 	} from '#lib/assets/links.ts';
@@ -108,6 +109,26 @@
 			.join(' · ');
 	}
 
+	function notLinked(d: NonNullable<AssetLinks['doubts']>[number]): string {
+		const identifier = d.identifier;
+		if (d.unnamed?.length) return m.asset_link_unnamed({ identifier, names: d.unnamed.join(', ') });
+		return d.shared_mrn
+			? m.asset_link_shared_mrn({ identifier })
+			: m.asset_link_several_answer({ identifier });
+	}
+
+	function placeName(p: LinkPlace): string {
+		const names = p.pipelines.join(', ');
+		return p.sent ? m.asset_link_place_sent({ names }) : m.asset_link_place({ names });
+	}
+
+	function whoSaid(p: LinkPlace): string {
+		const when = p.said_at ? formatRelativeTime(p.said_at) : '';
+		return p.said_by
+			? m.asset_link_place_said_by({ name: p.said_by, when })
+			: m.asset_link_place_said({ when });
+	}
+
 	async function place(scope: string) {
 		const id = asset.id;
 		saving = scope || 'none';
@@ -164,9 +185,7 @@
 			<mm-description term={m.asset_link_not_linked()}>
 				<div class="ends">
 					<mm-text variant="dense">
-						{d.shared_mrn
-							? m.asset_link_shared_mrn({ identifier: d.identifier })
-							: m.asset_link_several_answer({ identifier: d.identifier })}
+						{notLinked(d)}
 					</mm-text>
 					{#each d.answers as answer (answer.asset.id)}
 						<div>
@@ -182,7 +201,7 @@
 		{#if said}
 			<mm-description term={m.asset_link_source_runs_in()}>
 				<span class="end">
-					{m.asset_link_place({ names: said.pipelines.join(', ') })}
+					{placeName(said)}
 					<mm-button
 						size="sm"
 						variant="ghost"
@@ -192,6 +211,7 @@
 						{m.asset_link_place_take_back()}
 					</mm-button>
 				</span>
+				<mm-text variant="caption" tone="secondary" block>{whoSaid(said)}</mm-text>
 			</mm-description>
 		{:else if places.length > 0}
 			<mm-description term={m.asset_link_source_runs_in()}>
@@ -206,7 +226,7 @@
 								disabled={saving !== ''}
 								onclick={() => place(p.scope)}
 							>
-								{m.asset_link_place({ names: p.pipelines.join(', ') })}
+								{placeName(p)}
 							</mm-button>
 						{/each}
 					</div>

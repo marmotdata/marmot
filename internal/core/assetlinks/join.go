@@ -147,22 +147,35 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 	return taken, err
 }
 
+// twoThings is, in SQL, whether another pipeline reads the same source under the MRN of the asset of identifier r and says nothing the same of it, so that the two mean different things. Two clusters without a name have such MRNs, as have a-b/c and a/b-c. A pipeline of a lower standing says nothing about one of a higher.
+func twoThings(r string) string {
+	return strings.NewReplacer("{r}", r, "{one}", fmt.Sprintf(placeOf, "one", "onep"), "{two}", fmt.Sprintf(placeOf, "two", "twop")).Replace(`EXISTS (
+		SELECT 1 FROM (SELECT DISTINCT o.writer FROM asset_identifiers o WHERE o.asset_id = {r}.asset_id AND o.relation = {r}.relation AND o.kind = {r}.kind AND o.standing <= {r}.standing AND o.writer <> {r}.writer
+			AND split_part(split_part(o.writer, '#', 1), '/', -1) = split_part(split_part({r}.writer, '#', 1), '/', -1)) other
+		WHERE NOT EXISTS (
+			SELECT 1 FROM asset_identifiers one JOIN asset_identifiers two ON two.asset_id = one.asset_id AND two.writer = other.writer AND two.relation = one.relation AND two.kind = one.kind AND two.value = one.value
+			LEFT JOIN source_places onep ON one.unplaced AND onep.writer = one.writer LEFT JOIN source_places twop ON two.unplaced AND twop.writer = two.writer
+			WHERE one.asset_id = {r}.asset_id AND one.writer = {r}.writer AND one.relation = {r}.relation AND one.kind = {r}.kind AND ({one} = {two} OR '' IN ({one}, {two}))))`)
+}
+
 // heads are, for each changed identifier in each scope, the assets of the best standing that answer to it: the first and the last by id, which are the same one when there is only one. An asset that stands for two things counts as two. It is worked out once, since a table that just grew can make the planner do so for every pointer.
-const heads = `
+var heads = `
 	changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),
 	heads AS MATERIALIZED (
-		SELECT kind, value, scope, standing, min(asset_id) AS first, max(asset_id) || CASE WHEN bool_or(shared) THEN '+' ELSE '' END AS last, min(id) AS answer
+		SELECT kind, value, scope, standing, min(asset_id) AS first, max(asset_id) || CASE WHEN bool_or(shared OR ` + twoThings("a") + `) THEN '+' ELSE '' END AS last, min(id) AS answer
 		FROM (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = '') a
 		WHERE standing = best GROUP BY kind, value, scope, standing)`
 
-// placeOf is, in SQL, the scope of a pointer p of a source at place pl, or nothing where that isn't known.
-const placeOf = `COALESCE(NULLIF(p.scope, ''), NULLIF(pl.said_scope, ''), pl.found_scope, '')`
+// placeOf is, in SQL, the scope of a pointer %[1]s of a source at place %[2]s, or nothing where that isn't known. What a cluster read by this server shows goes before what somebody said, and that before what a cluster that was sent here shows.
+const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
+
+var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
 
 // join links every pointer at a changed identifier to the one asset of the best standing that answers to it, everywhere or in the pointer's place, and takes away the links that no longer hold.
-const join = `
+var join = `
 	WITH ` + heads + `,
 	pointers AS MATERIALIZED (
-		SELECT p.id, p.asset_id, p.kind, p.value, p.shared, ` + placeOf + ` AS place
+		SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR ` + twoThings("p") + ` AS shared, ` + placeOfPointer + ` AS place
 		FROM asset_identifiers p JOIN changed USING (kind, value) LEFT JOIN source_places pl ON pl.writer = p.writer WHERE p.relation <> ''),
 	answers AS (
 		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
@@ -185,14 +198,15 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 			hosts = append(hosts, values[i])
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT writer, reached_at, found_scope FROM source_places WHERE reached_at && $1::text[] ORDER BY writer FOR UPDATE`, hosts)
+	rows, err := tx.Query(ctx, `SELECT writer, reached_at, found_scope, found_standing FROM source_places WHERE reached_at && $1::text[] ORDER BY writer FOR UPDATE`, hosts)
 	if err != nil {
 		return err
 	}
 	type source struct {
-		Writer  string
-		Reached []string
-		Scope   string
+		Writer   string
+		Reached  []string
+		Scope    string
+		Standing Standing
 	}
 	sources, err := pgx.CollectRows(rows, pgx.RowToStructByPos[source])
 	if err != nil {
@@ -211,11 +225,11 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 		if err != nil {
 			return err
 		}
-		scope := placeFrom(src.Reached, found)
-		if scope == src.Scope {
+		scope, standing := placeFrom(src.Reached, found)
+		if scope == src.Scope && standing == src.Standing {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE source_places SET found_scope = $2 WHERE writer = $1`, src.Writer, scope); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE source_places SET found_scope = $2, found_standing = $3 WHERE writer = $1`, src.Writer, scope, standing); err != nil {
 			return err
 		}
 		if err := joinAgain(ctx, tx, src.Writer); err != nil {
@@ -238,20 +252,23 @@ type head struct {
 	First, Last  string
 }
 
-// placeFrom says in which scope a source runs that was reached at these addresses: the only one, of the best standing, where one thing answers to every IP address and, for a name that means another thing elsewhere, to that name too. A name alone shows nothing, since the same name can be somebody else's in the cluster that is connected.
-func placeFrom(reached []string, found []head) string {
+// placeFrom says in which scope a source runs that was reached at these addresses, and of which standing that is: the only one, of the best standing, where one thing answers to every IP address and to every name that means another thing elsewhere. It takes one of each: the same name is in every cluster, and the same private address on every other network.
+func placeFrom(reached []string, found []head) (string, Standing) {
 	var needed []string
-	addressed := false
+	addressed, named := false, false
 	for _, value := range reached {
-		if isAddress(value) {
+		switch {
+		case isAddress(value):
 			addressed = true
-		} else if !(pluginsdk.Identifier{Kind: pluginsdk.IdentifierHost, Value: value}).NeedsScope() {
+		case (pluginsdk.Identifier{Kind: pluginsdk.IdentifierHost, Value: value}).NeedsScope():
+			named = true
+		default:
 			continue
 		}
 		needed = append(needed, value)
 	}
-	if !addressed {
-		return ""
+	if !addressed || !named {
+		return "", 0
 	}
 	byScope := map[string]map[string]head{}
 	for _, h := range found {
@@ -279,10 +296,10 @@ func placeFrom(reached []string, found []head) string {
 			place, best, tied = scope, standing, false
 		}
 	}
-	if tied {
-		return ""
+	if tied || place == "" {
+		return "", 0
 	}
-	return place
+	return place, best
 }
 
 func isAddress(value string) bool {

@@ -28,6 +28,7 @@ const (
 var (
 	reader  = auth.NewServiceAccountPrincipal("reader", "reader", nil, []string{"assets:view"})
 	manager = auth.NewServiceAccountPrincipal("manager", "manager", nil, []string{"assets:view", "ingestion:manage"})
+	manages = []user.Permission{{ResourceType: "assets", Action: "view"}, {ResourceType: "ingestion", Action: "manage"}}
 )
 
 type fixture struct {
@@ -123,16 +124,17 @@ func TestAnInternalNameNeedsItsPlace(t *testing.T) {
 		lab    []string
 		linked bool
 	}{
-		"reached at the address of a Service there":              {reached: []string{grafanaIP}, linked: true},
-		"by its name there as well":                              {reached: []string{grafanaIP, grafanaName}, linked: true},
-		"by a public name and the address of a Service":          {reached: []string{grafanaIP, "grafana.example.com:443"}, linked: true},
+		"reached at the address and by the name of a Service":    {reached: []string{grafanaIP, grafanaName}, linked: true},
+		"by a public name as well":                               {reached: []string{grafanaIP, grafanaName, "grafana.example.com:443"}, linked: true},
+		"by its address alone, which other networks have":        {reached: []string{grafanaIP}},
+		"by a public name and the address of a Service":          {reached: []string{grafanaIP, "grafana.example.com:443"}},
 		"outside the cluster, with the only one connected":       {reached: []string{"192.168.1.50:3000"}},
 		"not said where it was reached":                          {},
 		"by name only, which every cluster has":                  {reached: []string{grafanaName}},
 		"by a name there at an address that isn't":               {reached: []string{grafanaName, "10.43.0.99:3000"}},
 		"by a name of another thing than its address":            {reached: []string{"loki.monitoring.svc:3100", grafanaIP}},
-		"with another cluster of the same names":                 {reached: []string{grafanaIP}, lab: []string{grafanaName, "10.96.0.4:3000"}, linked: true},
-		"with another cluster of the same addresses, never sure": {reached: []string{grafanaIP}, lab: []string{grafanaName, grafanaIP}},
+		"with another cluster of the same names":                 {reached: []string{grafanaIP, grafanaName}, lab: []string{grafanaName, "10.96.0.4:3000"}, linked: true},
+		"with another cluster of the same addresses, never sure": {reached: []string{grafanaIP, grafanaName}, lab: []string{grafanaName, grafanaIP}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -159,9 +161,9 @@ func TestAnInternalNameNeedsItsPlace(t *testing.T) {
 func TestASourceIsPlacedWhenItsClusterIsConnected(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	f.record("grafana", RanHere, []string{grafanaIP}, f.asset("ds", "grafana", nil, "", lokiName))
+	f.record("grafana", RanHere, []string{grafanaIP, grafanaName}, f.asset("ds", "grafana", nil, "", lokiName))
 	assert.Empty(t, ends(f.of(reader, "ds")))
-	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("grafana", "home", []string{grafanaIP}, homeCluster))
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("grafana", "home", []string{grafanaIP, grafanaName}, homeCluster))
 	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
 }
 
@@ -169,9 +171,9 @@ func TestASourceIsPlacedWhenItsClusterIsConnected(t *testing.T) {
 func TestALowerStandingPlacesNothingThatIsPlaced(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("grafana", "home", []string{grafanaIP}, homeCluster))
-	f.record("grafana", RanHere, []string{grafanaIP}, f.asset("ds", "grafana", nil, "", lokiName))
-	f.record("fake", Pushed, nil, f.asset("fake-loki", "fake", []string{lokiName}, labCluster), f.asset("fake-grafana", "fake", []string{grafanaIP}, labCluster))
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("grafana", "home", []string{grafanaIP, grafanaName}, homeCluster))
+	f.record("grafana", RanHere, []string{grafanaIP, grafanaName}, f.asset("ds", "grafana", nil, "", lokiName))
+	f.record("fake", Pushed, nil, f.asset("fake-loki", "fake", []string{lokiName}, labCluster), f.asset("fake-grafana", "fake", []string{grafanaIP, grafanaName}, labCluster))
 	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
 }
 
@@ -404,4 +406,160 @@ func TestWhatASchedulesNameAndEndMean(t *testing.T) {
 	var left int
 	require.NoError(t, f.db.QueryRow(ctx, `SELECT (SELECT count(*) FROM source_places) + (SELECT count(*) FROM asset_identifiers WHERE asset_id = 'ds')`).Scan(&left))
 	assert.Zero(t, left)
+}
+
+// The first address of a load balancer is the same at every site.
+func TestAnAddressOfAnotherNetworkPlacesNothing(t *testing.T) {
+	t.Parallel()
+	const balancer = "192.168.1.240:443"
+	for name, standing := range map[string]Standing{"sent from another network": Pushed, "run here": RanHere} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, nil)
+			f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("traefik", "home", []string{balancer}, homeCluster))
+			f.record("office", standing, []string{"grafana.office.example.com:443", balancer}, f.asset("ds", "office", nil, "", lokiName))
+			assert.Empty(t, ends(f.of(reader, "ds")))
+			assert.Len(t, f.of(manager, "ds").Places, 1, "it takes one press")
+		})
+	}
+}
+
+// What was said on one asset's page isn't asked again on another's, where another answer would relink the first.
+func TestAPlaceOnceSaidStaysWhileItsClusterAnswers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.exec(`INSERT INTO users (id, username, name) VALUES ('33333333-3333-3333-3333-333333333333', 'ana', 'Ana')`)
+	ana := auth.NewUserPrincipal(&user.User{ID: "33333333-3333-3333-3333-333333333333", Username: "ana", Roles: []user.Role{{Name: "x", Permissions: manages}}})
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	f.record("lab", RanHere, nil, f.asset("mimir", "lab", []string{"mimir.metrics.svc:80"}, labCluster), f.asset("lab-loki", "lab", []string{lokiName}, labCluster))
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName), f.asset("ds2", "grafana", nil, "", "mimir.metrics.svc:80"), f.asset("ds3", "grafana", nil, "", "nothing.at.svc:1"))
+	require.NoError(t, f.SayPlace(ctx, ana, "ds", homeCluster))
+
+	for _, id := range []string{"ds", "ds2", "ds3"} {
+		of := f.of(manager, id)
+		assert.Empty(t, of.Places, id)
+		require.NotNil(t, of.Said, id)
+		assert.Equal(t, homeCluster, of.Said.Scope)
+		assert.Equal(t, []string{"home"}, of.Said.Pipelines)
+		assert.Equal(t, "Ana", of.Said.SaidBy)
+		assert.WithinDuration(t, time.Now(), *of.Said.SaidAt, time.Minute)
+	}
+	require.ErrorIs(t, f.SayPlace(ctx, manager, "ds2", labCluster), ErrNoSuchPlace)
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+
+	// Taking it back is possible wherever it is told, and the question is there again.
+	require.NoError(t, f.SayPlace(ctx, manager, "ds2", ""))
+	assert.Len(t, f.of(manager, "ds2").Places, 1)
+	require.NoError(t, f.SayPlace(ctx, manager, "ds2", labCluster))
+	assert.Equal(t, []string{"mimir"}, ends(f.of(reader, "ds2")))
+	assert.Equal(t, []string{"lab-loki"}, ends(f.of(reader, "ds")))
+}
+
+// What a cluster shows that this server read goes before what somebody said, and what somebody said before what a cluster shows that was sent.
+func TestWhatIsSeenAndWhatIsSaid(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	reached := []string{grafanaIP, grafanaName}
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster))
+	ds := f.asset("ds", "grafana", nil, "", lokiName)
+	f.record("grafana", RanHere, reached, ds)
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", homeCluster))
+
+	const fake = "kubernetes:55555555-5555-5555-5555-555555555555"
+	f.record("fake", Pushed, nil, f.asset("fake-loki", "fake", []string{lokiName}, fake), f.asset("fake-grafana", "fake", reached, fake))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+	assert.NotNil(t, f.of(manager, "ds").Said)
+
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster), f.asset("lab-grafana", "lab", reached, labCluster))
+	assert.Equal(t, []string{"lab-loki"}, ends(f.of(reader, "ds")))
+	assert.Nil(t, f.of(manager, "ds").Said)
+}
+
+// A cluster somebody sent may call itself what another is called, as often as they like. It is told apart and comes last.
+func TestAClusterThatWasSentIsOfferedLast(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	for i := range maxPlaces + 2 {
+		id := fmt.Sprintf("fake%02d", i)
+		writer := fmt.Sprintf("run:home/test#user:mallory/z%02d", i)
+		f.asset(id, id, nil, "")
+		f.exec(`UPDATE asset_contributions SET writer = $2 WHERE asset_id = $1`, id, writer)
+		_, err := f.Record(context.Background(), Run{Writer: writer, Standing: Pushed, Assets: []Said{{AssetID: id, AnswersTo: []pluginsdk.Identifier{host(t, lokiName).In(fmt.Sprintf("kubernetes:%02d", i))}}}})
+		require.NoError(t, err)
+	}
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
+	places := f.of(manager, "ds").Places
+	require.Len(t, places, maxPlaces)
+	assert.Equal(t, Place{Scope: homeCluster, Pipelines: []string{"home"}}, places[0])
+	for _, p := range places[1:] {
+		assert.True(t, p.Sent)
+	}
+}
+
+// What somebody sent about an asset doesn't stand beside what this server read of it, nor does it come back while that names nothing.
+func TestOnlyTheBestPointersOfARelationCount(t *testing.T) {
+	t.Parallel()
+	const public, claimed = "loki.example.com:443", "fake.example.com:443"
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{public}, ""))
+	f.record("mine", Pushed, nil, f.asset("fake", "mine", []string{claimed}, ""), f.asset("ds", "mine", nil, "", claimed))
+	assert.Equal(t, []string{"fake"}, ends(f.of(reader, "ds")), "where nobody better says anything")
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", public))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+	assert.Empty(t, ends(f.of(reader, "fake")))
+	assert.Equal(t, []string{"ds"}, ends(f.of(reader, "loki")))
+	f.record("home", RanHere, nil, f.asset("loki", "home", nil, ""))
+	assert.Empty(t, ends(f.of(reader, "ds")))
+	assert.Empty(t, f.of(manager, "ds").Doubts)
+}
+
+// Two pipelines that say nothing alike of one asset read two things, whichever was first, and one that goes leaves the other's.
+func TestOneAssetFromTwoPipelinesIsTwoThings(t *testing.T) {
+	t.Parallel()
+	const one, two = "one.example.com:443", "two.example.com:443"
+	f := newFixture(t, nil)
+	f.record("grafana", RanHere, nil, f.asset("ds1", "grafana", nil, "", one), f.asset("ds2", "grafana", nil, "", two))
+	f.record("a", RanHere, nil, f.asset("loki", "a", []string{one}, ""))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds1")))
+	f.record("b", RanHere, nil, f.asset("loki", "b", []string{two}, ""))
+	for _, id := range []string{"ds1", "ds2"} {
+		assert.Empty(t, ends(f.of(reader, id)), id)
+		of := f.of(manager, id)
+		require.Len(t, of.Doubts, 1, id)
+		assert.True(t, of.Doubts[0].SharedMRN)
+		assert.Equal(t, []string{"a", "b"}, of.Doubts[0].Unnamed)
+	}
+	// Both read the same thing once they have one address in common.
+	f.record("b", RanHere, nil, f.asset("loki", "b", []string{one, two}, ""))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds1")))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds2")))
+	f.record("b", RanHere, nil, f.asset("loki", "b", []string{two}, ""))
+	assert.Empty(t, ends(f.of(reader, "ds1")))
+	f.exec(`DELETE FROM asset_contributions WHERE asset_id = 'loki' AND writer = $1`, writerOf("b"))
+	require.NoError(t, f.Join(context.Background()))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds1")))
+
+	// Somebody who sends another thing under its MRN makes nothing doubtful but their own.
+	f.record("b", Pushed, nil, f.asset("loki", "b", []string{two}, ""))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds1")))
+	assert.Empty(t, ends(f.of(reader, "ds2")))
+}
+
+// Two Grafanas without a name of their own have data sources of one MRN, each with the Loki of its own cluster.
+func TestOnePointerFromTwoPlacesIsTwoThings(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster), f.asset("grafana", "home", []string{grafanaIP, grafanaName}, homeCluster))
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster), f.asset("lab-grafana", "lab", []string{"10.96.0.4:3000", grafanaName}, labCluster))
+	f.record("one", RanHere, []string{grafanaIP, grafanaName}, f.asset("ds", "one", nil, "", lokiName))
+	f.record("two", RanHere, nil, f.asset("ds", "two", nil, "", lokiName))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")), "the second may be the same Grafana")
+	f.record("two", RanHere, []string{"10.96.0.4:3000", grafanaName}, f.asset("ds", "two", nil, "", lokiName))
+	assert.Empty(t, ends(f.of(reader, "ds")))
+	require.NoError(t, f.Join(ctx))
 }

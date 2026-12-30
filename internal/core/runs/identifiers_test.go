@@ -463,8 +463,8 @@ func TestTwoThingsWithOneMRNAreLinkedToNothing(t *testing.T) {
 		}
 	}
 
-	// A source reached at the address of such a Service is not placed by it.
-	f.send(t, linkRun{pipeline: "elsewhere", source: "grafana", reached: []string{"10.43.0.8:80"}, assets: []CreateAssetInput{dataSource("Third", "", "git.a.svc:80")}})
+	// A source reached at the address and by the name of such a Service is not placed by it.
+	f.send(t, linkRun{pipeline: "elsewhere", source: "grafana", reached: []string{"10.43.0.8:80", "c.a-b.svc:80"}, assets: []CreateAssetInput{dataSource("Third", "", "git.a.svc:80")}})
 	at := hostID(t, "10.43.0.8:80").In(home)
 	oneAt, inside := one, svcAsset("a/git", hostID(t, "git.a.svc:80").In(home))
 	oneAt.AnswersTo = append([]pluginsdk.Identifier{at}, one.AnswersTo...)
@@ -481,4 +481,33 @@ func TestTwoThingsWithOneMRNAreLinkedToNothing(t *testing.T) {
 	// The same thing sent twice is one thing.
 	f.cluster(t, one, one, git)
 	assert.Equal(t, []string{"a-b/c"}, f.linked(t, first))
+}
+
+// Two pipelines whose services share MRNs, because of the dashes in their names or as neither cluster has a name, are not taken for one.
+func TestServicesOfOneMRNFromTwoPipelinesAreNotLinked(t *testing.T) {
+	t.Parallel()
+	const lab = "kubernetes:22222222-2222-2222-2222-222222222222"
+	for name, tc := range map[string]struct{ one, two CreateAssetInput }{
+		"a-b/c and a/b-c":             {svcAsset("a-b/c", hostID(t, "c.a-b.svc:80").In(home)), svcAsset("a/b-c", hostID(t, "b-c.a.svc:80").In(home))},
+		"two clusters without a name": {svcAsset("monitoring/loki", hostID(t, loki).In(home)), svcAsset("monitoring/loki", hostID(t, loki).In(lab))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newLinksFixture(t)
+			require.Equal(t, *tc.one.MRN, *tc.two.MRN)
+			point := func(name string, at pluginsdk.Identifier) CreateAssetInput {
+				return dataSource(name, at.Scope, at.Value)
+			}
+			first, second := point("First", tc.one.AnswersTo[0]), point("Second", tc.two.AnswersTo[0])
+			f.grafana(t, first, second)
+			f.send(t, linkRun{pipeline: "one", source: "kubernetes", assets: []CreateAssetInput{tc.one}})
+			require.NotEmpty(t, f.linked(t, first))
+			f.send(t, linkRun{pipeline: "two", source: "kubernetes", assets: []CreateAssetInput{tc.two}})
+			assert.Empty(t, f.linked(t, first))
+			assert.Empty(t, f.linked(t, second))
+			// The same cluster read by two pipelines is one.
+			f.send(t, linkRun{pipeline: "two", source: "kubernetes", assets: []CreateAssetInput{tc.one}})
+			assert.NotEmpty(t, f.linked(t, first))
+		})
+	}
 }

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS asset_identifiers (
 );
 CREATE INDEX IF NOT EXISTS idx_asset_identifiers_value ON asset_identifiers (value, kind);
 CREATE INDEX IF NOT EXISTS idx_asset_identifiers_writer ON asset_identifiers (writer);
+CREATE INDEX IF NOT EXISTS idx_asset_identifiers_scope ON asset_identifiers (scope, writer, standing) WHERE relation = '' AND scope <> '';
 
 -- A pointer and the one answer to it. A link goes with either.
 CREATE TABLE IF NOT EXISTS asset_links (
@@ -35,13 +36,15 @@ CREATE TABLE IF NOT EXISTS source_places (
     writer TEXT PRIMARY KEY,
     reached_at TEXT[] NOT NULL DEFAULT '{}',
     found_scope VARCHAR(200) NOT NULL DEFAULT '',
+    -- found_standing is the standing of whoever answers there, or 0
+    found_standing SMALLINT NOT NULL DEFAULT 0,
     said_scope VARCHAR(200) NOT NULL DEFAULT '',
     said_by TEXT NOT NULL DEFAULT '',
     said_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_source_places_reached ON source_places USING gin (reached_at);
 
--- Identifiers that came, went or moved to another asset since links were last made.
+-- Identifiers that came, went or moved to another asset since links were last made, and what other writers say of the same assets, which may now be two things.
 CREATE TABLE IF NOT EXISTS asset_identifier_changes (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind VARCHAR(16) NOT NULL,
@@ -51,7 +54,11 @@ CREATE TABLE IF NOT EXISTS asset_identifier_changes (
 
 CREATE OR REPLACE FUNCTION marmot_note_identifiers() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    INSERT INTO asset_identifier_changes (kind, value) SELECT DISTINCT kind, value FROM changed;
+    INSERT INTO asset_identifier_changes (kind, value)
+    SELECT kind, value FROM changed
+    UNION
+    SELECT i.kind, i.value FROM (SELECT DISTINCT asset_id, writer, relation FROM changed) c JOIN asset_identifiers i ON i.asset_id = c.asset_id AND i.relation = c.relation
+        WHERE i.writer <> c.writer OR EXISTS (SELECT 1 FROM asset_identifiers o WHERE o.asset_id = i.asset_id AND o.relation = i.relation AND o.writer <> i.writer);
     RETURN NULL;
 END
 $$;

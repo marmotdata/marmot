@@ -445,6 +445,13 @@ definitions:
         description: SharedMRN is set when there is no link because the asset or one
           that answers stands for two things a source has under the same MRN.
         type: boolean
+      unnamed:
+        description: Unnamed are the pipelines that read different things under that
+          MRN, when it was not one that found both. Each needs a name of its own for
+          what it reads, such as its cluster's.
+        items:
+          type: string
+        type: array
     type: object
   AssetLinkPlace:
     properties:
@@ -452,8 +459,18 @@ definitions:
         items:
           type: string
         type: array
+      said_at:
+        type: string
+      said_by:
+        description: SaidBy names who said that the source runs here, and SaidAt is
+          when.
+        type: string
       scope:
         type: string
+      sent:
+        description: 'Sent is set when this server read nothing there itself: what
+          it knows of the place was sent to it.'
+        type: boolean
     type: object
   AssetLinks:
     properties:
@@ -470,14 +487,16 @@ definitions:
         type: boolean
       places:
         description: Places are where something answers to what the asset points at,
-          if its source runs there. Nobody has said so yet, and nothing shows it.
+          if its source runs there, those this server reads itself first. Nobody has
+          said so yet, and nothing shows it.
         items:
           $ref: '#/definitions/AssetLinkPlace'
         type: array
       said:
         allOf:
         - $ref: '#/definitions/AssetLinkPlace'
-        description: Said is where somebody said the source runs.
+        description: Said is where somebody said the source runs, for as long as nothing
+          shows better.
       total:
         description: Total counts the links this person may see, and More is set when
           there are more than it says.
