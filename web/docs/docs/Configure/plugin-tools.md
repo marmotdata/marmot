@@ -21,6 +21,8 @@ Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separa
 
 To let people and agents read a source, such as its logs and metrics, switch on **Let people and agents read live data through this source** when you add the pipeline, or later on its **Tools** tab. A source that answers queries has it only on the **Tools** tab. It switches on every tool that only reads. Changes and events keep their own switches.
 
+A reading tool that comes with a later version of a plugin stays off, even where this switch is on. Switch it on in the list below the switch.
+
 Everyone who can use Ask Marmot, agents and people's own agents over MCP then read with the pipeline's sign-in, whatever they could open in the source themselves. Give that sign-in only what they may all see.
 
 ## Which pipelines can have tools

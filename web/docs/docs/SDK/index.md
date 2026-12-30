@@ -586,7 +586,7 @@ await client.assets.removeTag(assetId, "pii");
 
 ### See what is wrong now
 
-If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. If a Kubernetes pipeline has **List what is unhealthy** switched on, Marmot knows which workloads are crash looping, can't pull an image, ran out of memory, have a stuck rollout or a failed job. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
 
 ```python
 from marmot import AssetsApi, AuthenticatedApiClient
@@ -601,14 +601,16 @@ for statement in report.statements or []:
 
 | State | Meaning |
 |---|---|
-| `wrong` | An alert is firing |
-| `nothing_reported` | Every source was read and no alert is firing. Something can still be wrong |
-| `not_known` | A source couldn't be read in the last 3 minutes or had more alerts than one read returns, or an alert rule had no data or failed |
+| `wrong` | An alert is firing, or Kubernetes says that something is wrong |
+| `nothing_reported` | Every source was read and none reports anything. Something can still be wrong |
+| `not_known` | A source couldn't be read in the last 3 minutes or had more to say than one read returns, or an alert rule had no data or failed |
 | `not_read` | No source is read |
 
-An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+`since` is the time the source gives. When `since_known` is false the source gives none, and `since` is when Marmot first read it.
 
-Marmot reads at most 20 Grafana pipelines. If more have the tool switched on, the state is `not_known` unless an alert is firing.
+An alert only counts for an asset if its labels name exactly that asset, and what Kubernetes says only for assets of the same pipeline. Names and texts are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+
+Marmot reads at most 20 Grafana and 20 Kubernetes pipelines. If more have the tool switched on, the state is `not_known` unless something is wrong.
 
 ## Lineage
 
