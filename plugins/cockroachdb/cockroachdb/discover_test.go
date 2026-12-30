@@ -321,7 +321,7 @@ func TestViewLineage_LinksAViewToEveryBaseRelation(t *testing.T) {
 		"public.customer_totals": "SELECT c.id, sum(o.total) FROM shop.public.orders AS o JOIN shop.public.customers AS c ON c.id = o.customer_id GROUP BY c.id",
 	}
 
-	edges := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.customer_totals": {"public.customers", "public.orders"}}, known, nil)
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.customer_totals": {"public.customers", "public.orders"}}, known, nil)
 
 	// Edges run base table -> view, the direction the data flows, and each
 	// carries the columns the view reads from that table.
@@ -356,7 +356,7 @@ func TestViewLineage_ExpandsAStarFromDiscoveredColumns(t *testing.T) {
 		"public.paid_orders": "SELECT * FROM shop.public.orders WHERE status = 'paid'",
 	}
 
-	edges := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.paid_orders": {"public.orders"}}, known, columns)
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.paid_orders": {"public.orders"}}, known, columns)
 
 	require.Len(t, edges, 1)
 	assert.ElementsMatch(t, []pluginsdk.ColumnEdge{
@@ -378,7 +378,7 @@ func TestViewLineage_KeepsTableEdgesWhenTheDefinitionDoesNotParse(t *testing.T) 
 		"public.broken": "SELECT id FROM shop.public.orders WHERE (",
 	}
 
-	edges := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.broken": {"public.orders"}}, known, nil)
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.broken": {"public.orders"}}, known, nil)
 
 	assert.Equal(t, []pluginsdk.LineageEdge{
 		{Source: "mrn://asset/table/cockroachdb/shop.public.orders", Target: "mrn://asset/view/cockroachdb/shop.public.broken", Type: "VIEW_OF"},
@@ -401,7 +401,7 @@ func TestViewLineage_FollowsADerivedTable(t *testing.T) {
 		"public.recent": "SELECT r.id FROM (SELECT id FROM shop.public.orders) AS r",
 	}
 
-	edges := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.recent": {"public.orders"}}, known, columns)
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.recent": {"public.orders"}}, known, columns)
 
 	assert.Equal(t, []pluginsdk.LineageEdge{{
 		Source:        "mrn://asset/table/cockroachdb/shop.public.orders",
@@ -426,7 +426,7 @@ func TestViewLineage_ViewOnAViewSourcesTheViewType(t *testing.T) {
 		"public.paid_totals": "SELECT sum(total) FROM shop.public.paid_orders",
 	}
 
-	edges := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.paid_orders": {"public.orders"}, "public.paid_totals": {"public.paid_orders"}}, known, nil)
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.paid_orders": {"public.orders"}, "public.paid_totals": {"public.paid_orders"}}, known, nil)
 
 	assert.Contains(t, edges, pluginsdk.LineageEdge{
 		Source: "mrn://asset/view/cockroachdb/shop.public.paid_orders",
@@ -440,14 +440,16 @@ func TestViewLineage_SkipsReferencesThatWereNotDiscovered(t *testing.T) {
 	known := map[string]relation{"public.v": relations[0]}
 	definitions := map[string]string{"public.v": "SELECT 1 FROM other.public.t"}
 
-	assert.Empty(t, viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.v": {"other.t"}}, known, nil))
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, definitions, map[string][]string{"public.v": {"other.t"}}, known, nil)
+	assert.Empty(t, edges)
 }
 
 func TestViewLineage_SkipsViewsWithoutADefinition(t *testing.T) {
 	relations := []relation{{Schema: "public", Name: "v", Kind: relkindView}}
 	known := map[string]relation{"public.v": relations[0]}
 
-	assert.Empty(t, viewLineage(context.Background(), newSource().config, "shop", relations, nil, nil, known, nil))
+	edges, _ := viewLineage(context.Background(), newSource().config, "shop", relations, nil, nil, known, nil)
+	assert.Empty(t, edges)
 }
 
 func TestConvertValue_NilStaysNil(t *testing.T) {

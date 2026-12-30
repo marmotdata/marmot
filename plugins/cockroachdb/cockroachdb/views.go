@@ -2,6 +2,7 @@ package cockroachdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -41,29 +42,34 @@ func listViewReads(ctx context.Context, conn *pgx.Conn) (map[string][]string, er
 
 // viewColumnLineage derives a view's column edges from its definition,
 // keyed by source-relation MRN. It returns nil when the definition cannot
-// be parsed, which leaves the view with table-level lineage only.
-func viewColumnLineage(ctx context.Context, dbName string, view relation, definition string, sources []sqllineage.ExtractSource) map[string][]pluginsdk.ColumnEdge {
+// be parsed, which leaves the view with table-level lineage only. The error is only that it took too long.
+func viewColumnLineage(ctx context.Context, dbName string, view relation, definition string, sources []sqllineage.ExtractSource) (map[string][]pluginsdk.ColumnEdge, error) {
 	if len(sources) == 0 {
-		return nil
+		return nil, nil
 	}
 	var extractor sqllineage.Extractor
-	edges, err := extractor.Extract(ctx, sqllineage.ExtractRequest{
-		SQL:             definition,
-		Dialect:         "cockroachdb",
-		DefaultDatabase: dbName,
-		DefaultSchema:   view.Schema,
-		Sources:         sources,
+	edges, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+		return extractor.Extract(ctx, sqllineage.ExtractRequest{
+			SQL:             definition,
+			Dialect:         "cockroachdb",
+			DefaultDatabase: dbName,
+			DefaultSchema:   view.Schema,
+			Sources:         sources,
+		})
 	})
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return nil, err
+	}
 	if err != nil {
 		log.Debug().Err(err).Str("view", view.key()).Msg("View column lineage extract failed; falling back to table-only")
-		return nil
+		return nil, nil
 	}
 	for _, source := range sources {
 		if found := edges[source.MRN]; found != nil {
 			edges[source.MRN] = withKnownColumns(found, source.Columns)
 		}
 	}
-	return edges
+	return edges, nil
 }
 
 // viewExtractSource describes a discovered relation to the extractor, with the columns column discovery found for it.
@@ -122,8 +128,9 @@ func withKnownColumns(edges []pluginsdk.ColumnEdge, known map[string]string) []p
 // same way the MongoDB plugin draws its VIEW_OF edges. Each edge carries the
 // column lineage the SQL extractor derives from the definition; a view whose
 // definition the extractor cannot parse keeps its table-level edges.
-func viewLineage(ctx context.Context, cfg *Config, dbName string, relations []relation, definitions map[string]string, reads map[string][]string, known map[string]relation, columns map[string][]column) []pluginsdk.LineageEdge {
+func viewLineage(ctx context.Context, cfg *Config, dbName string, relations []relation, definitions map[string]string, reads map[string][]string, known map[string]relation, columns map[string][]column) ([]pluginsdk.LineageEdge, []unreadView) {
 	var edges []pluginsdk.LineageEdge
+	var unread []unreadView
 	for _, view := range relations {
 		if !view.isView() {
 			continue
@@ -134,15 +141,19 @@ func viewLineage(ctx context.Context, cfg *Config, dbName string, relations []re
 				sources = append(sources, viewExtractSource(cfg, dbName, r, columns[key]))
 			}
 		}
-		columnEdges := viewColumnLineage(ctx, dbName, view, definitions[view.key()], sources)
+		viewMRN := assetMRN(cfg, view.assetType(), dbName, view.Schema, view.Name)
+		columnEdges, err := viewColumnLineage(ctx, dbName, view, definitions[view.key()], sources)
+		if err != nil {
+			unread = append(unread, unreadView{viewMRN, dbName + "." + view.key()})
+		}
 		for _, source := range sources {
 			edges = append(edges, pluginsdk.LineageEdge{
 				Source:        source.MRN,
-				Target:        assetMRN(cfg, view.assetType(), dbName, view.Schema, view.Name),
+				Target:        viewMRN,
 				Type:          "VIEW_OF",
 				ColumnLineage: columnEdges[source.MRN],
 			})
 		}
 	}
-	return edges
+	return edges, unread
 }

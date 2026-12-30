@@ -159,6 +159,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var statistics []pluginsdk.Statistic
 
 	var unread []string
+	var notRead []pluginsdk.NotRead
 	for _, db := range databases {
 		dbAsset := s.databaseAsset(db, serverVersion)
 		assets = append(assets, dbAsset)
@@ -171,6 +172,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 
 		assets = append(assets, result.assets...)
+		notRead = append(notRead, result.notRead...)
 		for _, a := range result.assets {
 			lineages = append(lineages, pluginsdk.LineageEdge{
 				Source: *dbAsset.MRN,
@@ -201,6 +203,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),

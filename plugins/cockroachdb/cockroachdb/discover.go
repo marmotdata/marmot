@@ -98,6 +98,7 @@ type databaseResult struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 }
 
 // listDatabases connects once to read the cluster's databases and version,
@@ -289,6 +290,7 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName string) (*database
 		edges, keys, err := listForeignKeys(ctx, s.config, conn, dbName, byKey)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign keys")
+			result.notRead = append(result.notRead, linksNotRead(result.assets, "Table", "foreign keys", dbName, err)...)
 		} else {
 			keys.attach(result.assets)
 			result.lineage = append(result.lineage, edges...)
@@ -299,8 +301,11 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName string) (*database
 		reads, err := listViewReads(ctx, conn)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view lineage")
+			result.notRead = append(result.notRead, linksNotRead(result.assets, "View", "views", dbName, err)...)
 		}
-		result.lineage = append(result.lineage, viewLineage(ctx, s.config, dbName, relations, definitions, reads, byKey, columns)...)
+		edges, unread := viewLineage(ctx, s.config, dbName, relations, definitions, reads, byKey, columns)
+		result.lineage = append(result.lineage, edges...)
+		result.notRead = append(result.notRead, viewsNotRead(unread)...)
 	}
 
 	return result, nil
