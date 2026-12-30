@@ -199,10 +199,13 @@ func (r *reader) fetch(ctx context.Context, by string, values []string) ([]*item
 				t.was = w
 				t.seat = seat{in: r.places[w.place], rule: w.rule, through: w.through}
 				t.inner = seat{in: r.places[w.inner], rule: w.innerRule, through: w.innerThrough}
-				if w.place == "" {
-					t.seat.waits = w.waits
-				} else {
-					t.inner.waits = w.waits
+				for _, key := range w.waits {
+					at := &t.inner
+					// In a place of a place a key begins with the id of that
+					if strings.HasPrefix(key, rungContainer+":") || strings.HasPrefix(key, rungWord+":") {
+						at = &t.seat
+					}
+					at.waits = append(at.waits, key)
 				}
 			}
 			r.keep(t)

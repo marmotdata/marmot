@@ -386,7 +386,10 @@ func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 				if t.lies.moved {
 					rule = ruleInstalls
 				}
+				// What lies in a container around its own goes on waiting for its own
+				waits := l.seatOf(t).waits
 				l.sit(t, at, rule)
+				l.seatOf(t).waits = waits
 			}
 		}
 	}

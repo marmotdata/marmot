@@ -625,16 +625,16 @@ func (p *pass) bring(ctx context.Context, ids []string) ([]*item, error) {
 	return things, nil
 }
 
-// waiting returns the things that wait for a place in at which the given ones may make.
+// waiting returns the things that wait for a place in at which the given ones may make. Those that lie in a container around their own meanwhile are taken out of it only when there are enough for their own.
 func (p *pass) waiting(ctx context.Context, at *place, things []*item) ([]*item, error) {
-	keys, held := map[string]bool{}, at.held(things)
+	keys, held := map[string]int{}, at.held(things)
 	for _, t := range things {
 		aims, byWord := at.aims(t, held)
 		for _, key := range aims {
-			keys[waitKey(at, rungContainer, key)] = true
+			keys[waitKey(at, rungContainer, key)]++
 		}
 		if stem := firstWord(t.path().own, at.skip()).stem; byWord && stem != "" {
-			keys[waitKey(at, rungWord, stem)] = true
+			keys[waitKey(at, rungWord, stem)]++
 		}
 	}
 	rows, err := p.tx.Query(ctx, `SELECT asset_id FROM land_members WHERE waits && $1`, slices.Sorted(maps.Keys(keys)))
@@ -650,11 +650,25 @@ func (p *pass) waiting(ctx context.Context, at *place, things []*item) ([]*item,
 		return t != nil && slices.Contains(things, t)
 	})
 	waiting, err := p.bring(ctx, ids)
-	// Some of them have found a place in this pass
-	waiting = slices.DeleteFunc(waiting, func(t *item) bool { return p.ladder.seatOf(t).in != nil || at != p.land && t.seat.in != at })
+	waiting = slices.DeleteFunc(waiting, func(t *item) bool { return at != p.land && t.seat.in != at })
+	for _, t := range waiting {
+		for _, key := range p.ladder.seatOf(t).waits {
+			if keys[key] > 0 {
+				keys[key]++
+			}
+		}
+	}
+	waiting = slices.DeleteFunc(waiting, func(t *item) bool {
+		s := p.ladder.seatOf(t)
+		return s.in != nil && !slices.ContainsFunc(s.waits, func(key string) bool { return keys[key] >= born })
+	})
 	for _, t := range waiting {
 		t.waited = t.was != nil
-		p.ladder.seatOf(t).waits = nil
+		if at == p.land {
+			p.take(t)
+		} else {
+			p.takeInner(t)
+		}
 	}
 	return waiting, err
 }

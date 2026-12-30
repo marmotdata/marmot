@@ -338,7 +338,7 @@ func (s seen) called(name string) answerPlace {
 	return answerPlace{}
 }
 
-// stays checks that every place that was there still is, under its id and name, and that no thing in both lands moved. Only an unsorted thing may find a place, and only if a place was born.
+// stays checks that every place that was there still is, under its id and name, and that no thing in both lands moved. Only an unsorted thing may find a place, and only if a place was born, and one that lay in the container around its own because its own was too small, when that very container is born.
 func (w *world) stays(before, after seen, but ...thing) {
 	w.t.Helper()
 	for id, name := range before.name {
@@ -361,7 +361,12 @@ func (w *world) stays(before, after seen, but ...thing) {
 			continue
 		}
 		if was.Place != now.Place {
-			assert.True(w.t, was.Place == "" && born[now.Place], "%s moved from %q to %q", w.made[id].mrn, before.name[was.Place], after.name[now.Place])
+			own := w.made[id].meta["schema"]
+			if own == nil {
+				own = w.made[id].meta["namespace"]
+			}
+			around := slices.Contains([]string{"shop", "prod"}, before.name[was.Place]) && was.Rule == "container" && after.name[now.Place] == own
+			assert.True(w.t, (was.Place == "" || around) && born[now.Place], "%s moved from %q to %q", w.made[id].mrn, before.name[was.Place], after.name[now.Place])
 		} else if was.Inner != now.Inner {
 			assert.True(w.t, was.Inner == "" && born[now.Inner], "%s moved inside %q from %q to %q", w.made[id].mrn, before.name[was.Place], before.name[was.Inner], after.name[now.Inner])
 		}
@@ -715,7 +720,8 @@ func TestGrowingMovesNothing(t *testing.T) {
 				for id := range was.name {
 					if !strings.Contains(was.name[id], "/") {
 						_, there := now.name[id]
-						assert.True(t, there || now.More.Places > 0, "%q is gone", was.name[id])
+						// The database's own place goes once each schema in it has one
+						assert.True(t, there || now.More.Places > 0 || was.name[id] == "shop", "%q is gone", was.name[id])
 					}
 				}
 				held := map[string]int{}

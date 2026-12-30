@@ -286,3 +286,29 @@ func TestTheSmallerProductIsTheSameHoweverItIsCounted(t *testing.T) {
 	assert.Equal(t, "Few", c.lies()[both].place, "panels are no things")
 	assert.Equal(t, "Three", c.lies()[other].place, "a path that says marmot is not Marmot's")
 }
+
+// TestAContainerIsBornWhileItsThingsLieInTheOneAroundIt has a schema grow table by table beside others so small that all of them lie in their database.
+func TestAContainerIsBornWhileItsThingsLieInTheOneAroundIt(t *testing.T) {
+	c := newCatalog(t)
+	for schema, n := range map[string]int{"sales": 30, "hr": 20, "crm": 15, "web": 12, "x": 1, "y": 1, "z": 1} {
+		c.tables("lab."+schema, numbered(n, "t%s")...)
+	}
+	c.refresh()
+	assert.Equal(t, map[string]int{"sales": 30, "hr": 20, "crm": 15, "web": 12, "lab": 3}, sizes(c.overview().Places))
+	before := c.lies()
+	for i, name := range numbered(5, "t%s") {
+		c.tables("lab.fresh", name)
+		c.refresh()
+		at := "lab"
+		if i >= 2 {
+			at = "fresh"
+		}
+		for _, name := range numbered(i+1, "t%s") {
+			assert.Equal(t, at, c.lies()["table/postgresql/lab.fresh."+name].place, "after %d", i+1)
+		}
+	}
+	after := c.lies()
+	for id, was := range before {
+		assert.Equal(t, was, after[id], id)
+	}
+}
