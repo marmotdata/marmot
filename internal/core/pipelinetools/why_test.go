@@ -63,6 +63,7 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		"queries off elsewhere": {Why{Cause: CauseQueriesOff, Served: true}, `Pipeline "x" is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"a sign-in":             {Why{Cause: CauseSignIn, Err: errors.New("Invalid API key.")}, "Invalid API key. An administrator can check the sign-in in the pipeline's settings.", "Invalid API key. You can check the sign-in in the pipeline's settings.", ""},
 		"a sign-in elsewhere":   {Why{Cause: CauseSignIn, Served: true, Err: errors.New("Invalid API key")}, "Invalid API key. Whoever runs the pipeline's plugin can check the sign-in where it runs.", "", ""},
+		"none served":           {Why{Cause: CauseNoneServed, Err: errors.New("does not allow tools to run")}, `The runner for pipeline "x" does not allow tools to run. Whoever runs it can put that right.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 	} {
 		tc.why.Pipeline, tc.why.ID = "x", "7"
 		if tc.may == "" {
@@ -114,13 +115,14 @@ func TestExplainFindsWhatIsInTheWay(t *testing.T) {
 		return w
 	}
 	assert.Equal(t, CauseMissing, ask("y", "logs").Cause)
-	assert.Equal(t, CauseNoTool, ask("x", "logz").Cause)
+	assert.Equal(t, CauseOff, ask("x", "logz").Cause, "whether there is such a tool would say that the pipeline is there")
 	off := ask("x", "logs")
 	assert.Equal(t, CauseOff, off.Cause)
 	assert.Equal(t, []string{"Read logs"}, off.Reads, "a write is not something it could read")
 	require.ErrorIs(t, off, ErrToolOff)
 	exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{scale}' FROM ingestion_schedules`)
 	assert.Equal(t, CauseToolOff, ask("x", "logs").Cause)
+	assert.Equal(t, CauseNoTool, ask("x", "logz").Cause)
 	assert.Equal(t, CauseNotRunning, ask("x", "").Cause)
 	starting = true
 	assert.Equal(t, CauseStarting, ask("x", "scale").Cause)

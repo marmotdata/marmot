@@ -53,15 +53,19 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
 	}
 	if served.ManifestDigest == "" || len(served.Manifest) == 0 {
-		return nil, false, refused("The runner for pipeline %q reported no tools.", pipeline)
+		return nil, false, noneServed(pipeline, "reported no tools to Marmot")
 	}
 	if pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest {
-		return nil, false, refused("The tools reported for pipeline %q do not match their digest.", pipeline)
+		return nil, false, noneServed(pipeline, "reported tools that do not match their digest")
 	}
 	if !served.Policy.ToolsAllowed {
-		return nil, false, refused("The runner for pipeline %q does not allow tools.", pipeline)
+		return nil, false, noneServed(pipeline, "does not allow tools to run")
 	}
 	return served, connected, nil
+}
+
+func noneServed(pipeline, reason string) error {
+	return &pipelinetools.Why{Cause: pipelinetools.CauseNoneServed, Pipeline: pipeline, Err: errors.New(reason)}
 }
 
 // explain finds why a pipeline's tool, or without one any tool, cannot be used.
@@ -260,10 +264,13 @@ func (s *Service) pipelinesOf(ctx context.Context, assetID string) ([]string, er
 	return names, nil
 }
 
-// WhyNone is why the pipelines of an asset ForAsset has no tools for run none, in words by may hear: the first reason there is, or nil when they run tools and none is made for the asset.
+// WhyNone is why the pipelines of an asset ForAsset has no tools for run none, in words by may hear: the first reason there is, or nil when they run tools and none is made for the asset. It is nil for someone who may not see pipelines, who gave no name that a reason could repeat.
 func (s *Service) WhyNone(ctx context.Context, by auth.Principal, assetID string) error {
 	if err := mayUse(by); err != nil {
 		return err
+	}
+	if !by.HasPermission("ingestion", "view") {
+		return nil
 	}
 	pipelines, err := s.pipelinesOf(ctx, assetID)
 	if err != nil {
@@ -273,10 +280,7 @@ func (s *Service) WhyNone(ctx context.Context, by auth.Principal, assetID string
 		_, _, err := s.report(ctx, name)
 		var why *pipelinetools.Why
 		if errors.As(err, &why) {
-			if why = why.For(by); why.Hidden() {
-				continue
-			}
-			return why
+			return why.For(by)
 		}
 		if err != nil {
 			return err

@@ -78,6 +78,7 @@ func TestTheQueryPageHearsWhyASourceAnswersNothing(t *testing.T) {
 		assert.Equal(t, "query failed: Invalid password. "+asked.want+" check the sign-in in the pipeline's settings.", body.Error)
 		assert.Equal(t, asked.want == "You can", body.PipelineID != "", "only who may change them is led to the settings")
 	}
-	assert.NoError(t, p.WhyNoQueries(t.Context(), person, "on", dataquery.ErrSourceNotFound), "nothing here stands in its way, so the first error stands")
+	require.EqualError(t, p.WhyNoQueries(t.Context(), key, "on", dataquery.ErrSourceNotFound), nothing("on"), "it is there and has nothing for them, which they are not told")
+	assert.NoError(t, p.WhyNoQueries(t.Context(), person, "on", dataquery.ErrQueryFailed), "nothing here stands in its way, so the first error stands")
 	assert.NoError(t, p.WhyNoQueries(context.Background(), person, "off", dataquery.ErrPluginsLoading), "which goes away by itself")
 }

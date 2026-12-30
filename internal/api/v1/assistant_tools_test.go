@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +60,8 @@ type toolRunner struct {
 	away map[string]bool
 	// failing is what the systems of pipelines answer in place of doing anything, by name.
 	failing map[string]string
+	// deny are those whose runner allows no tools.
+	deny map[string]bool
 }
 
 func toolManifest() []pluginsdk.ToolSpec {
@@ -80,7 +83,7 @@ func (f *toolRunner) ServedTools(_ context.Context, pipeline string) (*pluginser
 		m[1].Risk, needs = pluginsdk.RiskBounded, 0
 	}
 	return &pluginserve.ServedTools{Manifest: m, ManifestDigest: pluginsdk.ManifestDigest(m), Policy: pluginserve.PolicySummary{
-		ToolsAllowed: true, SoleAdmin: true, ApprovalTrust: "marmot", ApprovalMaxAge: "15m0s",
+		ToolsAllowed: !f.deny[pipeline], SoleAdmin: true, ApprovalTrust: "marmot", ApprovalMaxAge: "15m0s",
 		Tools: []pluginserve.ToolSummary{{Name: "delete", Approvals: 2}, {Name: "scale", Approvals: needs}, {Name: "status", Read: true}},
 	}}, true, nil
 }
@@ -737,6 +740,43 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 		assert.Contains(t, r.inChat("run_action", args), strings.Trim(string(inJSON), `"`), name)
 		assert.NotContains(t, person+key, "tools.", name)
 	}
+}
+
+// Someone who may not see pipelines hears the same, word for word, of one that is not there and one with nothing for them, whichever tool they name.
+func TestAPipelineWithNothingForSomeoneReadsLikeOneThatIsNotThere(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	registry := plugin.GetRegistry()
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "hasall", Name: "Has all", SupportsTools: true, Tools: toolManifest()}, runnableSource{}))
+	t.Cleanup(func() { registry.RemoveCore("hasall") })
+	hidden, all := []string{"off", "refused", "away", "denies"}, []string{"status", "other"}
+	_, _, community := pipelinetools.Eligible(&runs.Schedule{PluginID: "alice/thing"})
+	r.state = map[string]standing{"none": {off: all}, "off": {off: all}, "refused": {off: all, refused: community}}
+	r.runner.away = map[string]bool{"none": true, "off": true, "refused": true, "away": true, "stopped": true}
+	r.runner.deny = map[string]bool{"denies": true}
+	assets := map[string]string{"off": "10000000-0000-4000-8000-000000000001", "refused": "10000000-0000-4000-8000-000000000002", "away": "10000000-0000-4000-8000-000000000003", "denies": "10000000-0000-4000-8000-000000000004", "stopped": "10000000-0000-4000-8000-000000000005"}
+	for name, id := range assets {
+		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'hasall', '')`, name)
+		r.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, $2::text, 'mrn://asset/deployment/kubernetes/' || $2::text, 'Deployment', '{Kubernetes}', 'x')`, id, name)
+		r.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = $2`, id, name)
+	}
+	r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = 'stopped'`)
+	r.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid() WHERE name IN ('away', 'denies')`)
+	for _, ask := range []struct{ tool, args string }{
+		{"find_actions", `{"pipeline":%q}`}, {"describe_action", `{"pipeline":%q,"tool":"status"}`}, {"describe_action", `{"pipeline":%q,"tool":"other"}`},
+		{"run_action", `{"pipeline":%q,"tool":"status"}`}, {"run_action", `{"pipeline":%q,"tool":"other"}`},
+	} {
+		missing := r.over("agents", ask.tool, fmt.Sprintf(ask.args, "none"))
+		for _, name := range hidden {
+			got := r.over("agents", ask.tool, fmt.Sprintf(ask.args, name))
+			assert.Equal(t, strings.ReplaceAll(missing, `"none"`, `"`+name+`"`), got, "%s %s", ask.tool, ask.args)
+		}
+	}
+	narrow := auth.NewServiceAccountPrincipal("1", "x", nil, []string{"tool:use", "assets:view"})
+	for name, id := range assets {
+		assert.NoError(t, r.broker.WhyNone(t.Context(), narrow, id), "they did not name %s", name)
+	}
+	assert.Contains(t, r.over("alice", "find_actions", `{"pipeline":"denies"}`), `The runner for pipeline "denies" does not allow tools to run.`)
 }
 
 // The button to the Tools tab is Marmot's own, for whoever may switch them on.

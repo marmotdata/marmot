@@ -711,7 +711,7 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 // whyCodes are the codes of what stands in the way of a pipeline's tools and queries.
 var whyCodes = map[pipelinetools.Cause]string{
 	pipelinetools.CauseMissing: codeNotFound, pipelinetools.CauseOff: codePermission, pipelinetools.CauseToolOff: codePermission, pipelinetools.CauseNoTool: codeNotFound,
-	pipelinetools.CauseNotEligible: codeUnavailable, pipelinetools.CauseStarting: codeRefused, pipelinetools.CauseNotRunning: codeRefused, pipelinetools.CauseAway: codeRefused, pipelinetools.CauseEmptyList: codeRefused,
+	pipelinetools.CauseNotEligible: codeUnavailable, pipelinetools.CauseStarting: codeRefused, pipelinetools.CauseNotRunning: codeRefused, pipelinetools.CauseAway: codeRefused, pipelinetools.CauseNoneServed: codeRefused, pipelinetools.CauseEmptyList: codeRefused,
 	pipelinetools.CauseQueriesOff: codePermission, pipelinetools.CauseNoQueries: codeUnavailable, pipelinetools.CauseNoPlugin: codeUnavailable, pipelinetools.CauseSignIn: codeUnavailable,
 }
 

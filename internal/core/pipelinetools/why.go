@@ -41,6 +41,8 @@ const (
 	CauseNotRunning
 	// CauseAway is a pipeline a runner outside Marmot serves, with no such runner there.
 	CauseAway
+	// CauseNoneServed is a runner that is there and runs no tools, for the reason in Err.
+	CauseNoneServed
 	// CauseEmptyList is a read that is on and may see nothing until a list in the pipeline's settings has an entry or a setting is on.
 	CauseEmptyList
 	CauseQueriesOff
@@ -63,7 +65,7 @@ type Why struct {
 	Reads []string
 	// Plugin is the plugin's name.
 	Plugin string
-	// Err is the reason a pipeline cannot have tools, an ErrNotEligible, or what a system said of the sign-in.
+	// Err is the reason a pipeline cannot have tools, an ErrNotEligible, the one its runner runs none, or what a system said of the sign-in.
 	Err error
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
@@ -103,6 +105,8 @@ func (w *Why) Error() string {
 		return "The runner for pipeline " + name + " is not running. " + who + "see what it needs in Settings > Plugins."
 	case CauseAway:
 		return "The runner that serves pipeline " + name + " from outside Marmot is not connected. Whoever runs it can start it."
+	case CauseNoneServed:
+		return "The runner for pipeline " + name + " " + w.Err.Error() + ". Whoever runs it can put that right."
 	case CauseEmptyList:
 		reads := fmt.Sprintf("%q reads nothing yet for pipeline %s", w.Tool, name)
 		switch {
@@ -158,12 +162,12 @@ func (w *Why) For(by auth.Principal) *Why {
 		told.may = manages
 	case CauseSignIn:
 		told.may = manages && !w.Served
-	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoQueries, CauseEmptyList:
+	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoneServed, CauseNoQueries, CauseEmptyList:
 		told.may = manages && by.HasPermission("tool", "manage")
 	}
 	if by == nil || !by.HasPermission("ingestion", "view") {
 		switch w.Cause {
-		case CauseMissing, CauseOff, CauseNotEligible, CauseAway, CauseQueriesOff, CauseNoQueries, CauseNoPlugin:
+		case CauseMissing, CauseOff, CauseNotEligible, CauseAway, CauseNoneServed, CauseQueriesOff, CauseNoQueries, CauseNoPlugin:
 			// Err goes too, since it says why
 			told = Why{Cause: CauseMissing, Pipeline: w.Pipeline, hidden: true}
 		case CauseEmptyList:
@@ -311,10 +315,11 @@ func Explain(ctx context.Context, db Querier, a Asked) (*Why, error) {
 		}
 	}
 	switch {
-	case a.Tool != "" && len(meta.Tools) > 0 && !slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == a.Tool }):
-		w.Cause = CauseNoTool
+	// Before whether there is such a tool, which would tell someone who may not see the pipeline that it is there
 	case len(tools) == 0 && !on:
 		w.Cause, w.Reads = CauseOff, titles(meta)
+	case a.Tool != "" && len(meta.Tools) > 0 && !slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == a.Tool }):
+		w.Cause = CauseNoTool
 	case a.Tool != "" && !slices.Contains(tools, a.Tool):
 		w.Cause = CauseToolOff
 	case starting:

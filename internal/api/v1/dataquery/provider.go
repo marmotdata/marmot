@@ -87,6 +87,10 @@ func (p *scheduleSourceProvider) WhyNoQueries(ctx context.Context, principal aut
 	if why == nil && s != nil && s.Served() && (errors.Is(err, pluginserve.ErrNotConnected) || status.Convert(err).Message() == pluginserve.ErrNotConnected.Error()) {
 		why = &pipelinetools.Why{Cause: pipelinetools.CauseAway, Pipeline: name}
 	}
+	if why == nil && errors.Is(err, dataquery.ErrSourceNotFound) {
+		// It answers queries and has nothing for whoever asks, which reads the same as one that is not there
+		why = &pipelinetools.Why{Cause: pipelinetools.CauseMissing, Pipeline: name}
+	}
 	if why == nil {
 		return nil
 	}
