@@ -443,7 +443,9 @@ func TestAPrivateRepositoryIsReadOnlyWhenChosen(t *testing.T) {
 		call.Chosen = chosen
 		_ = refusedFor(t, s.CheckTool(ctx, grant, call), githubconnect.ReasonNotChosen)
 		_, err := s.ToolToken(ctx, grant, call)
-		_ = refusedFor(t, err, githubconnect.ReasonNotChosen)
+		refused := refusedFor(t, err, githubconnect.ReasonNotChosen)
+		_, err = s.ToolToken(ctx, grant, toolCall("read_file", "missing"))
+		assert.Equal(t, refusedFor(t, err, githubconnect.ReasonNotConnected).Message, refused.Message, "whoever asked is not told that it is there")
 	}
 	public := toolCall("read_file", "b")
 	public.Chosen = nil

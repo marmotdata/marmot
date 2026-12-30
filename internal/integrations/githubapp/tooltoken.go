@@ -243,7 +243,8 @@ func (s *Service) mayRead(ctx context.Context, grant string, call githubconnect.
 	}
 	if r.repo.Private {
 		if !slices.Contains(call.Chosen, r.repo.ID) {
-			return nil, noToken(githubconnect.ReasonNotChosen, "nobody chose this private repository for tools")
+			// In the words for one that is not there, since they reach whoever asked
+			return nil, noToken(githubconnect.ReasonNotChosen, notConnected.Message)
 		}
 		if err := s.personCanRead(ctx, gh, lookup, g, r.repo.ID, call); err != nil {
 			return nil, err
