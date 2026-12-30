@@ -53,10 +53,13 @@ func (s *Store) Failed(ctx context.Context, source string, next time.Time) error
 	return nil
 }
 
-// KeepOnly forgets every source that isn't read any more, with what it said.
+// KeepOnly forgets every source that isn't read any more, with what it said, and what any source said too long ago.
 func (s *Store) KeepOnly(ctx context.Context, sources []string) error {
 	if _, err := s.db.Exec(ctx, `DELETE FROM health_reads WHERE NOT (source = ANY($1))`, sources); err != nil {
 		return fmt.Errorf("forgetting sources that are not read: %w", err)
+	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM health_statements WHERE read_at < $1`, s.now().Add(-keepFor)); err != nil {
+		return fmt.Errorf("forgetting what was said long ago: %w", err)
 	}
 	return nil
 }
@@ -93,9 +96,9 @@ func (s *Store) Record(ctx context.Context, r Read) error {
 		if r.Complete {
 			b.Queue(`UPDATE health_statements SET ended_at = $2, read_at = $2 WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($3))`, r.Source, r.At, held)
 		}
-		b.Queue(`DELETE FROM health_statements WHERE source = $1 AND ended_at < $2`, r.Source, r.At.Add(-keepEnded))
+		// Those that a read cut short didn't have count too, as a source that is never read in full ends none
 		b.Queue(`DELETE FROM health_statements WHERE id IN (
-			SELECT id FROM health_statements WHERE source = $1 AND ended_at IS NOT NULL ORDER BY ended_at DESC, id OFFSET $2)`, r.Source, keepEndedPerSource)
+			SELECT id FROM health_statements WHERE source = $1 AND (ended_at IS NOT NULL OR read_at < $2) ORDER BY read_at DESC, id OFFSET $3)`, r.Source, r.At, keepPerSource)
 		return tx.SendBatch(ctx, b).Close()
 	})
 	if err != nil {

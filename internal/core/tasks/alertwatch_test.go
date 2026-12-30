@@ -22,6 +22,8 @@ type fakeGrafana struct {
 	mu     sync.Mutex
 	alerts []watchedAlert
 	cut    bool
+	// more is how many alerts there are besides those it returns.
+	more   int
 	fail   bool
 	reads  []pluginserve.ToolCall
 	report *pluginserve.ServedTools
@@ -56,7 +58,7 @@ func (g *fakeGrafana) ExecuteTool(ctx context.Context, call pluginserve.ToolCall
 	if g.fail {
 		return nil, nil, errors.New("grafana is down")
 	}
-	out, _ := json.Marshal(watchedAlerts{Alerts: g.alerts, Total: len(g.alerts), Truncated: g.cut})
+	out, _ := json.Marshal(watchedAlerts{Alerts: g.alerts, Total: len(g.alerts) + g.more, Truncated: g.cut})
 	return &pluginsdk.ToolResult{Summary: "alerts", Output: out, Untrusted: true}, &pluginserve.ToolReceipt{Status: "verified"}, nil
 }
 

@@ -16,9 +16,9 @@ import (
 const (
 	// freshFor is how old a read may be for what it said to be told as now: three reads of a source that is read every minute.
 	freshFor = 3 * time.Minute
-	// keepEnded is how long a statement is kept once its source no longer makes it, and keepEndedPerSource how many of them.
-	keepEnded          = 8 * 24 * time.Hour
-	keepEndedPerSource = 1000
+	// keepFor is how long a statement is kept once its source no longer makes it or can't be read, and keepPerSource how many of them.
+	keepFor       = 8 * 24 * time.Hour
+	keepPerSource = 1000
 	// maxWords bounds each text of a source's, in characters.
 	maxWords = 80
 )

@@ -430,6 +430,10 @@ func (s *Service) readSource(ctx context.Context, src watchedSource) (read watch
 	if result == nil || json.Unmarshal(result.Output, &read) != nil {
 		return read, errors.New("the alerts read did not return a list of alerts")
 	}
+	// It also says so when it only shortened a text, with every alert there
+	if read.Total > 0 && read.Total == len(read.Alerts) {
+		read.Truncated = false
+	}
 	return read, nil
 }
 

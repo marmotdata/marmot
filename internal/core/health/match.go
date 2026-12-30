@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -59,34 +60,36 @@ func subjectOf(a Alert) (subject, bool) {
 // match says which asset each alert is about, by its place in alerts. One whose labels fit no asset exactly, or more than one, is left out.
 func match(ctx context.Context, tx pgx.Tx, scheduleID string, alerts []Alert) (map[int]string, error) {
 	var (
-		at                                          []int
-		kinds, namespaces, names, clusters, dashUID []string
+		at                                              []int
+		kinds, namespaces, workloads, clusters, dashUID []string
 	)
 	for i, a := range alerts {
 		s, ok := subjectOf(a)
-		if !ok {
+		// The database takes no text with a zero byte, and would refuse every alert for the one
+		if !ok || strings.ContainsRune(s.namespace+s.name+s.cluster+s.dashboard, 0) {
 			continue
 		}
 		at = append(at, i)
-		kinds, namespaces, names = append(kinds, s.kind), append(namespaces, s.namespace), append(names, s.name)
+		kinds, namespaces, workloads = append(kinds, s.kind), append(namespaces, s.namespace), append(workloads, s.namespace+"/"+s.name)
 		clusters, dashUID = append(clusters, s.cluster), append(dashUID, s.dashboard)
 	}
 	out := map[int]string{}
 	if len(at) == 0 {
 		return out, nil
 	}
-	// The name is put together as the Kubernetes plugin does it, so an asset that only claims the namespace isn't taken for the workload
+	// The name has to be put together as the Kubernetes plugin does it, so an asset that only claims the namespace isn't taken for the workload. ANY($4) has each asset looked up once in what is asked for, where the join alone compares every pod with every alert
 	rows, err := tx.Query(ctx, `
-		WITH asked AS (SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(n, kind, namespace, name, cluster, dashboard)),
+		WITH asked AS (SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(n, kind, namespace, workload, cluster, dashboard)),
 		found AS (
-			SELECT q.n, a.id FROM assets a JOIN asked q ON q.dashboard = '' AND a.type = q.kind AND a.metadata->>'namespace' = q.namespace
-				AND a.name = CASE WHEN COALESCE(a.metadata->>'cluster', '') = '' THEN '' ELSE (a.metadata->>'cluster') || '/' END || q.namespace || '/' || q.name
-				AND (q.cluster = '' OR q.cluster = a.metadata->>'cluster')
-			WHERE a.type IN ('Deployment', 'StatefulSet', 'CronJob', 'Pod', 'Service') AND 'Kubernetes' = ANY(a.providers) AND NOT a.is_stub
+			SELECT q.n, a.id FROM (
+				SELECT id, type, metadata, CASE WHEN COALESCE(metadata->>'cluster', '') = '' THEN name WHEN starts_with(name, (metadata->>'cluster') || '/') THEN substr(name, length(metadata->>'cluster') + 2) END AS workload
+				FROM assets WHERE type IN ('Deployment', 'StatefulSet', 'CronJob', 'Pod', 'Service') AND 'Kubernetes' = ANY(providers) AND NOT is_stub) a
+			JOIN asked q ON q.dashboard = '' AND a.type = q.kind AND a.metadata->>'namespace' = q.namespace AND a.workload = q.workload AND (q.cluster = '' OR q.cluster = a.metadata->>'cluster')
+			WHERE a.workload = ANY($4)
 			UNION
 			SELECT q.n, a.id FROM asset_schedules s JOIN assets a ON a.id = s.asset_id JOIN asked q ON q.dashboard <> '' AND a.metadata->>'uid' = q.dashboard
 			WHERE s.schedule_id = NULLIF($7, '')::uuid AND a.type = 'Dashboard' AND 'Grafana' = ANY(a.providers) AND NOT a.is_stub)
-		SELECT n, MIN(id) FROM found GROUP BY n HAVING COUNT(*) = 1`, at, kinds, namespaces, names, clusters, dashUID, scheduleID)
+		SELECT n, MIN(id) FROM found GROUP BY n HAVING COUNT(*) = 1`, at, kinds, namespaces, workloads, clusters, dashUID, scheduleID)
 	if err != nil {
 		return nil, fmt.Errorf("finding what alerts are about: %w", err)
 	}
