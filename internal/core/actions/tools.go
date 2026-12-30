@@ -53,13 +53,18 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 		err, why  error
 	)
 	pipelinetools.Started(ctx, func() (bool, string) {
-		if served, connected, err = s.deps.Hub.ServedTools(ctx, pipeline); !errors.Is(err, pluginserve.ErrNotConnected) {
-			why = nil
+		why = nil
+		served, connected, err = s.deps.Hub.ServedTools(ctx, pipeline)
+		if connected || err != nil && !errors.Is(err, pluginserve.ErrNotConnected) {
 			return false, ""
 		}
-		why = s.notServed(ctx, pipeline)
+		away := s.notServed(ctx, pipeline)
+		// Without an error this is what the runner before it served, which a call can't use until the new one is connected
+		if err != nil {
+			why = away
+		}
 		var r *Refusal
-		if !errors.As(why, &r) || !r.Starting {
+		if !errors.As(away, &r) || !r.Starting {
 			return false, ""
 		}
 		return true, r.starts

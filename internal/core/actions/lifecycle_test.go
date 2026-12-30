@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -877,6 +879,40 @@ func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 	assert.Equal(t, `The tools of pipeline "`+pipeline+`" are not running. An administrator can see what they need in Settings > Plugins.`, ask())
 	fails = errors.New("no database")
 	assert.NotContains(t, ask(), "switched off", "nobody can say that they are off")
+}
+
+// After a restart the hub still has what the runner before it served, though nothing is connected yet.
+func TestACallWaitsForTheRunnerThatComesAfterTheLastOne(t *testing.T) {
+	h := newHarness(t)
+	h.hub.offline = true
+	var starting atomic.Bool
+	starting.Store(true)
+	h.deps.Starting = func(context.Context, string) (bool, bool, error) { return true, starting.Load(), nil }
+
+	_, connected, err := h.report(t.Context(), pipeline)
+	require.NoError(t, err)
+	assert.False(t, connected, "a call that doesn't wait is told at once")
+
+	var told []string
+	time.AfterFunc(700*time.Millisecond, func() {
+		h.hub.mu.Lock()
+		defer h.hub.mu.Unlock()
+		h.hub.offline = false
+	})
+	_, connected, err = h.report(pipelinetools.Await(t.Context(), 30*time.Second, func(name string) { told = append(told, name) }), pipeline)
+	require.NoError(t, err)
+	assert.True(t, connected)
+	assert.Len(t, told, 1, "whoever asked hears once what it waits for")
+
+	h.hub.mu.Lock()
+	h.hub.offline = true
+	h.hub.mu.Unlock()
+	time.AfterFunc(700*time.Millisecond, func() { starting.Store(false) })
+	began := time.Now()
+	_, connected, err = h.report(pipelinetools.Await(t.Context(), 30*time.Second, nil), pipeline)
+	require.NoError(t, err)
+	assert.False(t, connected)
+	assert.Less(t, time.Since(began), 15*time.Second, "one that no longer starts isn't waited for")
 }
 
 func TestWhatStandsUnderAPlansSentenceSaysOnlyWhoAsked(t *testing.T) {
