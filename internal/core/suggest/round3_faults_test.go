@@ -149,11 +149,11 @@ func TestAnIgnoredSourceIsOfferedAgainOnceRestored(t *testing.T) {
 	offered, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
 	require.Len(t, offered, 1)
-	require.NoError(t, e.suggest.Ignore(t.Context(), offered[0].ID, "user:7"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), offered[0].ID, "user:7", false))
 	require.Empty(t, e.list())
-	require.NoError(t, e.suggest.Restore(t.Context(), offered[0].ID))
+	require.NoError(t, e.suggest.Restore(t.Context(), offered[0].ID, false))
 	assert.Equal(t, []string{"postgresql localhost:5432"}, e.list())
-	assert.ErrorIs(t, e.suggest.Restore(t.Context(), offered[0].ID), ErrNotFound)
+	assert.ErrorIs(t, e.suggest.Restore(t.Context(), offered[0].ID, false), ErrNotFound)
 }
 
 // A source that was connected by its container's own address is connected.

@@ -9,8 +9,10 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/suggest"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -19,8 +21,8 @@ import (
 // Suggester works out what to offer.
 type Suggester interface {
 	List(ctx context.Context) ([]suggest.Suggestion, error)
-	Ignore(ctx context.Context, id, by string) error
-	Restore(ctx context.Context, id string) error
+	Ignore(ctx context.Context, id, by string, told bool) error
+	Restore(ctx context.Context, id string, told bool) error
 }
 
 type Handler struct {
@@ -28,10 +30,26 @@ type Handler struct {
 	userService user.Service
 	authService auth.Service
 	config      *config.Config
+	sight       sight.Sight
 }
 
 func NewHandler(suggester Suggester, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
 	return &Handler{suggester: suggester, userService: userService, authService: authService, config: cfg}
+}
+
+// WithSight lets whoever is told on Home of a source that would help settle it here.
+func (h *Handler) WithSight(s sight.Sight) *Handler {
+	h.sight = s
+	return h
+}
+
+// told reports whether Home tells the caller of a source that would help. The routes ask for the permissions.
+func (h *Handler) told(r *http.Request) (bool, error) {
+	by, _ := common.PrincipalFromContext(r.Context())
+	if h.sight == nil || sight.IsVisitor(by) || !apiauth.IsPerson(r, h.authService) {
+		return false, nil
+	}
+	return h.sight.SeesEverything(r.Context(), by)
 }
 
 func (h *Handler) Routes() []common.Route {
@@ -101,7 +119,10 @@ func (h *Handler) ignore(w http.ResponseWriter, r *http.Request) {
 	if id := common.CreatedBy(r.Context()); id != nil {
 		by = *id
 	}
-	err := h.suggester.Ignore(r.Context(), r.PathValue("id"), by)
+	told, err := h.told(r)
+	if err == nil {
+		err = h.suggester.Ignore(r.Context(), r.PathValue("id"), by, told)
+	}
 	switch {
 	case errors.Is(err, suggest.ErrNotFound):
 		common.RespondError(w, http.StatusNotFound, "Suggestion not found")
@@ -127,7 +148,10 @@ func (h *Handler) ignore(w http.ResponseWriter, r *http.Request) {
 // @ID restoreSourceSuggestion
 // @Router /api/v1/ingestion/suggestions/{id}/restore [post]
 func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
-	err := h.suggester.Restore(r.Context(), r.PathValue("id"))
+	told, err := h.told(r)
+	if err == nil {
+		err = h.suggester.Restore(r.Context(), r.PathValue("id"), told)
+	}
 	switch {
 	case errors.Is(err, suggest.ErrNotFound):
 		common.RespondError(w, http.StatusNotFound, "Suggestion not found")

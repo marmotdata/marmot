@@ -64,11 +64,11 @@ func TestConnectingGitHubOffersWhatItsFilesName(t *testing.T) {
 	all, err = e.suggest.List(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "snowflake", all[1].PluginID)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[1].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[1].ID, "alice", false))
 	e.read("code", github, shop, holds("models", account))
 	time.Sleep(200 * time.Millisecond)
 	assert.Equal(t, []string{"postgresql "}, e.list())
-	require.NoError(t, e.suggest.Restore(t.Context(), all[1].ID))
+	require.NoError(t, e.suggest.Restore(t.Context(), all[1].ID, false))
 	assert.Len(t, e.list(), 2)
 }
 
@@ -156,10 +156,10 @@ func TestAnIgnoredContainerDoesNotComeBackThroughAFile(t *testing.T) {
 	e.eventually("postgresql localhost:5432")
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 	e.read("code", e.connect("code", "github", map[string]any{}), holds("shop", [3]string{"image", "postgres", "compose.yaml"}))
 	e.scan("containers", owner, plugin.StatusCompleted, ran("cache", "redis:8", port("6379:6379/tcp")))
 	e.eventually("redis localhost:6379")
-	require.NoError(t, e.suggest.Restore(t.Context(), all[0].ID))
+	require.NoError(t, e.suggest.Restore(t.Context(), all[0].ID, false))
 	assert.Equal(t, []string{"postgresql ", "redis localhost:6379"}, func() []string { l := e.list(); slices.Sort(l); return l }())
 }

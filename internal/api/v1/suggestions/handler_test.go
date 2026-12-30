@@ -19,9 +19,11 @@ import (
 type fake struct {
 	ignored, restored string
 	err               error
+	told              []bool
 }
 
-func (f *fake) Restore(_ context.Context, id string) error {
+func (f *fake) Restore(_ context.Context, id string, told bool) error {
+	f.told = append(f.told, told)
 	if f.err == nil && id != "one" {
 		return suggest.ErrNotFound
 	}
@@ -33,7 +35,8 @@ func (f *fake) List(context.Context) ([]suggest.Suggestion, error) {
 	return []suggest.Suggestion{{ID: "one", PluginID: "postgresql", Seen: suggest.Seen{Name: "shop-db"}}, {ID: "two", PluginID: "redis"}}, f.err
 }
 
-func (f *fake) Ignore(_ context.Context, id, _ string) error {
+func (f *fake) Ignore(_ context.Context, id, _ string, told bool) error {
+	f.told = append(f.told, told)
 	if f.err == nil && id != "one" {
 		return suggest.ErrNotFound
 	}
@@ -105,5 +108,59 @@ func TestErrorsSayNothingOfTheDatabase(t *testing.T) {
 		rec := call(t, f, []string{"ingestion:manage", "assets:view"}, method, path)
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.NotContains(t, rec.Body.String(), "192.0.2.1")
+	}
+}
+
+type signIns struct{ auth.Service }
+
+func (signIns) ValidateToken(_ context.Context, token string) (*auth.Claims, error) {
+	switch token {
+	case "person":
+		return &auth.Claims{}, nil
+	case "app":
+		return &auth.Claims{ClientID: "a client"}, nil
+	}
+	return nil, errors.New("no such token")
+}
+
+type seeing bool
+
+func (s seeing) Sees(context.Context, auth.Principal, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
+func (s seeing) SeesEverything(context.Context, auth.Principal) (bool, error) { return bool(s), nil }
+
+// Only whom Home tells of a source that would help may settle it.
+func TestOnlyWhoIsToldOnHomeSettlesWhatWouldHelp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token string
+		kind  string
+		sees  bool
+		want  bool
+	}{
+		"a person who sees everything": {"person", auth.CredentialSession, true, true},
+		"a person who does not":        {"person", auth.CredentialSession, false, false},
+		"an app they signed in to":     {"app", auth.CredentialSession, true, false},
+		"a key":                        {"", auth.CredentialUserAPIKey, true, false},
+		"nobody known":                 {"", "", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fake{}
+			h := NewHandler(f, nil, signIns{}, nil).WithSight(seeing(tc.sees))
+			ctx := context.WithValue(t.Context(), common.PrincipalContextKey, auth.NewServiceAccountPrincipal("sa1", "a", nil, nil))
+			if tc.kind != "" {
+				ctx = context.WithValue(ctx, common.ContextKey("credential"), auth.Credential{Type: tc.kind})
+			}
+			for _, call := range []http.HandlerFunc{h.ignore, h.restore} {
+				r := httptest.NewRequest(http.MethodDelete, "/", nil).WithContext(ctx)
+				r.SetPathValue("id", "one")
+				if tc.token != "" {
+					r.Header.Set("Authorization", "Bearer "+tc.token)
+				}
+				call(httptest.NewRecorder(), r)
+			}
+			assert.Equal(t, []bool{tc.want, tc.want}, f.told)
+		})
 	}
 }

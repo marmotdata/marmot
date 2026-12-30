@@ -124,8 +124,8 @@ func TestConnectingDockerOffersItsDatabases(t *testing.T) {
 	// Ignored: not back after three runs, nor when it goes and comes back.
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
-	require.ErrorIs(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"), ErrNotFound)
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
+	require.ErrorIs(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false), ErrNotFound)
 	for range 3 {
 		e.scan("containers", owner, plugin.StatusCompleted, db, cache, app)
 	}

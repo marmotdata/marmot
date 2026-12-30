@@ -55,7 +55,7 @@ func TestTwoMachinesOfOneNameShareNoOffer(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all, 2)
 	assert.NotEqual(t, all[0].ID, all[1].ID)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 	assert.Equal(t, []string{"postgresql " + all[1].Address}, e.list())
 }
 
@@ -88,7 +88,7 @@ func TestOldCluesOfferNothingAndWhatIsIgnoredStays(t *testing.T) {
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
 	require.Len(t, all, 2)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 	age := func(by string) {
 		_, err := e.db.Exec(t.Context(), `UPDATE source_clues SET created_at = created_at - $1::interval`, by)
 		require.NoError(t, err)

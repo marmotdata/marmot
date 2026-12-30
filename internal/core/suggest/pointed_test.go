@@ -226,10 +226,10 @@ func TestARefusalHoldsForGoodAndTheNextComesLater(t *testing.T) {
 	c.things("Wiki", "more", 200, link("https://docs.google.com/document/d/more%[1]d"))
 	assert.Equal(t, "trello", c.count().PluginID, "the one that stands goes on")
 
-	require.ErrorIs(t, c.suggest.Ignore(t.Context(), idOf("plugin:googledrive"), "alice"), ErrNotFound, "only what is offered can be refused")
-	require.NoError(t, c.suggest.Ignore(t.Context(), got.ID, "alice"))
+	require.ErrorIs(t, c.suggest.Ignore(t.Context(), idOf("plugin:googledrive"), "alice", true), ErrNotFound, "only what is offered can be refused")
+	require.NoError(t, c.suggest.Ignore(t.Context(), got.ID, "alice", true))
 	assert.Nil(t, c.asked(), "gone at once")
-	require.ErrorIs(t, c.suggest.Ignore(t.Context(), got.ID, "alice"), ErrNotFound)
+	require.ErrorIs(t, c.suggest.Ignore(t.Context(), got.ID, "alice", true), ErrNotFound)
 	assert.Nil(t, c.count(), "and no other takes its place")
 	c.later("6 days")
 	assert.Nil(t, c.count())
@@ -242,7 +242,24 @@ func TestARefusalHoldsForGoodAndTheNextComesLater(t *testing.T) {
 	c.exec(`DELETE FROM assets WHERE id LIKE 'page-%' OR id LIKE 'more-%'`)
 	c.later("60 days")
 	assert.Nil(t, c.count(), "what was refused stays gone, however much points there")
-	require.NoError(t, c.suggest.Restore(t.Context(), got.ID))
+	require.NoError(t, c.suggest.Restore(t.Context(), got.ID, true))
+	assert.NotNil(t, c.count())
+}
+
+// The ids can be worked out from the names of the plugins, so an answer that tells one from another would tell what the catalog points at.
+func TestWhoIsNotToldLearnsNothingByRefusing(t *testing.T) {
+	t.Parallel()
+	c := newCompany(t)
+	c.things("Wiki", "page", 40, link("https://trello.com/b/%[1]d"))
+	id := c.count().ID
+	for _, guess := range []string{id, idOf("plugin:googledrive")} {
+		require.ErrorIs(t, c.suggest.Ignore(t.Context(), guess, "a key", false), ErrNotFound)
+	}
+	require.NotNil(t, c.asked(), "and it stands")
+	require.NoError(t, c.suggest.Ignore(t.Context(), id, "alice", true))
+	require.ErrorIs(t, c.suggest.Restore(t.Context(), id, false), ErrNotFound)
+	assert.Nil(t, c.count())
+	require.NoError(t, c.suggest.Restore(t.Context(), id, true))
 	assert.NotNil(t, c.count())
 }
 
@@ -256,7 +273,7 @@ func TestANewMarmotMayAskMoreOften(t *testing.T) {
 	for range 5 {
 		got := c.count()
 		require.NotNil(t, got)
-		require.NoError(t, c.suggest.Ignore(t.Context(), got.ID, "alice"))
+		require.NoError(t, c.suggest.Ignore(t.Context(), got.ID, "alice", true))
 	}
 	assert.Nil(t, c.count(), "five in a week and no more")
 }

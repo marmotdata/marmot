@@ -87,7 +87,7 @@ func TestAnIgnoredSwarmServiceStaysIgnored(t *testing.T) {
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
 	require.Len(t, all, 1)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 	require.Empty(t, e.list())
 	runOnce(t, e, docker, []runs.CreateAssetInput{task("m2n4b6v8c0x1z3a5s7d9f1g3h")})
 	assert.Empty(t, e.list(), "the service was updated and is the same one")
@@ -111,7 +111,7 @@ func TestIgnoredStaysThroughRenamesAndASecondPipeline(t *testing.T) {
 	runOnce(t, e, docker, []runs.CreateAssetInput{db})
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 
 	renamed, err := e.schedules.UpdateSchedule(t.Context(), docker.ID, "home", "docker", docker.Config, "", true, false, false)
 	require.NoError(t, err)

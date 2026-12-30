@@ -36,7 +36,7 @@ func TestTwoOfOneImageInAProjectAreTwoSources(t *testing.T) {
 		e := start(t)
 		all, err := e.suggest.List(t.Context())
 		require.NoError(t, err)
-		require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+		require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 		assert.Len(t, e.list(), 1)
 	})
 	t.Run("connecting staging leaves production", func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestAnIgnoredGlobalSwarmServiceStaysIgnored(t *testing.T) {
 	all, err := e.suggest.List(t.Context())
 	require.NoError(t, err)
 	require.Len(t, all, 1)
-	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice"))
+	require.NoError(t, e.suggest.Ignore(t.Context(), all[0].ID, "alice", false))
 	runOnce(t, e, docker, []runs.CreateAssetInput{ran("cache_redis."+node+".m2n4b6v8c0x1z3a5s7d9f1g3h", "redis:7", port("6379:6379/tcp"))})
 	assert.Empty(t, e.list())
 }

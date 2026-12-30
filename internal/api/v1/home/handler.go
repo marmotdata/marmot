@@ -8,7 +8,6 @@ import (
 
 	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
-	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	core "github.com/marmotdata/marmot/internal/core/home"
 	"github.com/marmotdata/marmot/internal/core/learned"
@@ -77,7 +76,7 @@ func (h *Handler) needs(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) whatWasLearned(w http.ResponseWriter, r *http.Request) {
 	by, _ := common.PrincipalFromContext(r.Context())
 	w.Header().Set("Cache-Control", "no-store")
-	known, err := h.learned.Of(r.Context(), by, h.isPerson(r))
+	known, err := h.learned.Of(r.Context(), by, apiauth.IsPerson(r, h.authService))
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Error().Err(err).Msg("Failed to read what was learned")
@@ -86,10 +85,4 @@ func (h *Handler) whatWasLearned(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	common.RespondJSON(w, http.StatusOK, known)
-}
-
-// isPerson reports whether somebody who is signed in themselves asks, and no key, app or Ask Marmot, whose answers a model reads.
-func (h *Handler) isPerson(r *http.Request) bool {
-	cred, ok := common.CredentialFromContext(r.Context())
-	return ok && cred.Type == auth.CredentialSession && !origin.IsAssistant(r.Context()) && h.authService != nil && !apiauth.IssuedToApp(r, h.authService)
 }

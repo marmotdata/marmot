@@ -323,22 +323,25 @@ func (s *Service) pipelines(ctx context.Context) ([]pipeline, error) {
 	return out, nil
 }
 
-// Ignore stops offering a suggestion for good, for everyone. Only what is offered can be ignored.
-func (s *Service) Ignore(ctx context.Context, id, by string) error {
+// Ignore stops offering a suggestion for good, for everyone. Only what is offered can be ignored, and of what would help only by somebody who is told of it: the ids can be guessed, so that anyone else would learn by the answer what the catalog points at.
+func (s *Service) Ignore(ctx context.Context, id, by string, told bool) error {
 	offered, err := s.List(ctx)
 	if err != nil {
 		return err
 	}
-	if help, err := s.WouldHelp(ctx); err != nil {
-		return err
-	} else if help != nil {
-		offered = append(offered, Suggestion{ID: help.ID, PluginID: help.PluginID, key: pluginKey(help.PluginID)})
+	listed := len(offered)
+	if told {
+		if help, err := s.WouldHelp(ctx); err != nil {
+			return err
+		} else if help != nil {
+			offered = append(offered, Suggestion{ID: help.ID, PluginID: help.PluginID, key: pluginKey(help.PluginID)})
+		}
 	}
 	at := slices.IndexFunc(offered, func(o Suggestion) bool { return o.ID == id })
 	if at < 0 {
 		return ErrNotFound
 	}
-	facts, err := json.Marshal(ignoredFacts{By: by, Plugin: offered[at].PluginID})
+	facts, err := json.Marshal(ignoredFacts{By: by, Plugin: offered[at].PluginID, Pointed: at >= listed})
 	if err != nil {
 		return fmt.Errorf("encoding what was ignored: %w", err)
 	}
@@ -352,11 +355,13 @@ func (s *Service) Ignore(ctx context.Context, id, by string) error {
 type ignoredFacts struct {
 	By     string `json:"by"`
 	Plugin string `json:"plugin,omitempty"`
+	// Pointed says that it was offered for what the catalog points at.
+	Pointed bool `json:"pointed,omitempty"`
 }
 
-// Restore offers an ignored thing again.
-func (s *Service) Restore(ctx context.Context, id string) error {
-	rows, err := s.db.Query(ctx, `SELECT thing FROM source_clues WHERE kind = 'ignored'`)
+// Restore offers an ignored thing again, by the rule of Ignore.
+func (s *Service) Restore(ctx context.Context, id string, told bool) error {
+	rows, err := s.db.Query(ctx, `SELECT thing FROM source_clues WHERE kind = 'ignored' AND ($1 OR facts->'pointed' IS NULL)`, told)
 	if err != nil {
 		return fmt.Errorf("reading what is ignored: %w", err)
 	}

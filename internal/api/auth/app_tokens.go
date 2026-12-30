@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	coreauth "github.com/marmotdata/marmot/internal/core/auth"
 )
 
@@ -29,6 +30,12 @@ func IssuedToApp(r *http.Request, svc coreauth.Service) bool {
 		return true
 	}
 	return claims.ClientID != "" || claims.GrantID != ""
+}
+
+// IsPerson reports whether somebody who is signed in themselves asks, and no key, app or Ask Marmot, whose answers a model reads.
+func IsPerson(r *http.Request, svc coreauth.Service) bool {
+	cred, ok := common.CredentialFromContext(r.Context())
+	return ok && cred.Type == coreauth.CredentialSession && !origin.IsAssistant(r.Context()) && svc != nil && !IssuedToApp(r, svc)
 }
 
 // RespondAppCannotCreateCredentials writes the refusal for a credential an app asked to create.

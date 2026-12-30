@@ -1032,7 +1032,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		homeAPI.NewHandler(homeService.NewService(server.actions.service, scheduleSvc, knowledgeSvc, homeService.NewJobRuns(db, assetSight)), userSvc, authSvc, config).WithLearned(workedOut),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		landAPI.NewHandler(places, userSvc, authSvc, config),
-		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),
+		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config).WithSight(assetSight),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 		modelsHandler,
