@@ -1,0 +1,86 @@
+package land
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+const (
+	// every is how often changes that no run made are placed, and the least time between two passes.
+	every = time.Minute
+	// rest is how many times as long as a pass took is left before the next, so that a catalog in which runs end all the time isn't always at it.
+	rest = 10
+)
+
+// Refresher keeps the land up to date with the catalog.
+type Refresher struct {
+	refresh func(context.Context) error
+	every   time.Duration
+	wake    chan struct{}
+	stop    context.CancelFunc
+	done    chan struct{}
+}
+
+func NewRefresher(db *pgxpool.Pool) *Refresher {
+	return &Refresher{refresh: func(ctx context.Context) error { return Refresh(ctx, db) }, every: every, wake: make(chan struct{}, 1)}
+}
+
+// IngestionFinished has what a run changed placed. It returns at once.
+func (r *Refresher) IngestionFinished(_ context.Context, run *plugin.Run) {
+	if run == nil {
+		return
+	}
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Start works until Stop, beginning with what changed while no server ran.
+func (r *Refresher) Start(ctx context.Context) {
+	ctx, r.stop = context.WithCancel(ctx)
+	r.done = make(chan struct{})
+	go func() {
+		defer close(r.done)
+		for {
+			began := time.Now()
+			if err := r.safely(ctx); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Msg("Marmot could not place what changed in the catalog")
+			}
+			free := began.Add(max(r.every, rest*time.Since(began)))
+			tick := time.NewTimer(r.every)
+			select {
+			case <-ctx.Done():
+				tick.Stop()
+				return
+			case <-r.wake:
+			case <-tick.C:
+			}
+			tick.Stop()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Until(free)):
+			}
+		}
+	}()
+}
+
+func (r *Refresher) safely(ctx context.Context) error {
+	return fault.Try(nil, "Placing what changed in the catalog failed", func() error { return r.refresh(ctx) })
+}
+
+// Stop ends what is under way and waits for it.
+func (r *Refresher) Stop() {
+	if r == nil || r.stop == nil {
+		return
+	}
+	r.stop()
+	<-r.done
+}
