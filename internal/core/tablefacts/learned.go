@@ -1,7 +1,9 @@
 package tablefacts
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/joinfinder"
 )
 
 // Doing is what a Checker counts at this moment.
@@ -84,6 +87,9 @@ func (r *Reader) AllJoins(ctx context.Context, sees Sees) ([]LearnedJoin, error)
 			return nil, err
 		}
 		for _, j := range found {
+			if j.Guess {
+				continue
+			}
 			out = append(out, LearnedJoin{From: j.from, KnownJoin: j.KnownJoin, Personal: j.personal})
 		}
 	}
@@ -129,16 +135,75 @@ const guessesOf = 20
 // LearnedGuess is a guess that a person can say is right, with Confirm.
 type LearnedGuess struct {
 	Table *asset.Asset
-	// Line is what Confirm takes, and Column whose values the guess is about.
+	// Line is what Confirm takes, and Column whose values the guess is about where they may repeat.
 	Line, Column string
 	At           time.Time
+	// Join is what it is about otherwise.
+	Join *KnownJoin
 }
 
-// Guesses are up to most of those, about the tables counted last. Nothing it gives may reach a model.
+// Guesses are up to most of those: joins and rows that may be there twice by turns, so that neither keeps the other out. Nothing it gives may reach a model.
 func (r *Reader) Guesses(ctx context.Context, sees Sees, most int) ([]LearnedGuess, error) {
 	if r == nil || r.countsOff {
 		return nil, nil
 	}
+	joins, err := r.guessedJoins(ctx, sees, most)
+	if err != nil {
+		return nil, err
+	}
+	twice, err := r.guessedRepeats(ctx, sees, most)
+	if err != nil {
+		return nil, err
+	}
+	var out []LearnedGuess
+	for i := range max(len(joins), len(twice)) {
+		out = append(append(out, joins[min(i, len(joins)):min(i+1, len(joins))]...), twice[min(i, len(twice)):min(i+1, len(twice))]...)
+	}
+	return out[:min(len(out), most)], nil
+}
+
+// guessedJoins are those worth asking about, of the tables queried most in the last 30 days first and then of those with the most rows, as a join helps most where people query.
+func (r *Reader) guessedJoins(ctx context.Context, sees Sees, most int) ([]LearnedGuess, error) {
+	may, err := json.Marshal([]any{map[string]any{"counted": joinfinder.Guess, "standing": joinfinder.Guess, "doubts": []joinfinder.Doubt{joinfinder.ByChance}}})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.store.db.Query(ctx, `
+		SELECT f.asset_id FROM asset_facts f JOIN assets a ON a.id = f.asset_id
+		LEFT JOIN (SELECT mrn, sum(queries) AS queries FROM data_query_table_stats_hourly WHERE bucket >= $2 GROUP BY mrn) u ON u.mrn = a.mrn
+		WHERE f.kind = '`+kindJoin+`' AND f.field_path <> '' AND f.fact @> $1::jsonb AND f.source IN `+checkedSources("$3")+`
+		GROUP BY f.asset_id, u.queries
+		ORDER BY COALESCE(u.queries, 0) DESC, max((SELECT max((j->'match'->>'rows')::bigint) FROM jsonb_array_elements(f.fact) j)) DESC, f.asset_id`, may, r.now().Add(-usedFor), dataquery.CheckedPlugins())
+	if err != nil {
+		return nil, fmt.Errorf("listing the tables with joins to ask about: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing the tables with joins to ask about: %w", err)
+	}
+	var out []LearnedGuess
+	for some := range slices.Chunk(ids, asset.MaxBatchIDs) {
+		found, err := (JoinReader{r.ForPerson()}).found(ctx, some, "", sees)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(found, func(a, b heldJoin) int {
+			return cmp.Compare(slices.Index(some, a.from.ID), slices.Index(some, b.from.ID))
+		})
+		for _, j := range found {
+			if j.Guess {
+				out = append(out, LearnedGuess{Table: j.from, Line: j.ID, At: j.CheckedAt, Join: &j.KnownJoin})
+			}
+		}
+		if len(out) >= most {
+			break
+		}
+	}
+	return out[:min(len(out), most)], nil
+}
+
+// guessedRepeats are those about the tables counted last.
+func (r *Reader) guessedRepeats(ctx context.Context, sees Sees, most int) ([]LearnedGuess, error) {
 	ids, err := r.store.tablesWith(ctx, kindRepeats, guessesOf)
 	if err != nil || len(ids) == 0 {
 		return nil, err

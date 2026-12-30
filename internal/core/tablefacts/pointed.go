@@ -54,6 +54,9 @@ type Pointing struct {
 	CountedAt *time.Time `json:"counted_at,omitempty"`
 	Seen      bool       `json:"seen,omitempty"`
 	AsText    bool       `json:"as_text,omitempty"`
+	// Confirmed is who said that a join is right, and Against is set where what was found since speaks against it.
+	Confirmed *Confirmed `json:"confirmed,omitempty"`
+	Against   bool       `json:"against,omitempty"`
 
 	from *asset.Asset
 	to   []string
@@ -133,7 +136,10 @@ func (r *Reader) PointedFrom(ctx context.Context, a *asset.Asset, sees Sees, fou
 		}
 		for _, j := range joins {
 			at := j.CheckedAt
-			p := Pointing{Table: tableName(j.from), MRN: *j.from.MRN, Columns: j.Columns, to: j.ToColumns, CountedAt: &at, Seen: j.Seen, AsText: j.AsText, sure: 3, used: place[j.from.ID]}
+			p := Pointing{Table: tableName(j.from), MRN: *j.from.MRN, Columns: j.Columns, to: j.ToColumns, CountedAt: &at, Seen: j.Seen, AsText: j.AsText, sure: 3, used: place[j.from.ID], Confirmed: j.Confirmed, Against: j.Against}
+			if j.Guess {
+				continue
+			}
 			if j.Seen {
 				p.sure = 2
 			}
@@ -382,6 +388,12 @@ func (p Pointing) known() string {
 		return asset.ForeignKey{TestedBy: name(cut(line(p.TestedBy), maxSource)), Tested: p.Tested}.Said()
 	}
 	s := "found by Marmot"
+	if p.Confirmed != nil {
+		s = "a person said so on " + p.Confirmed.At.UTC().Format("2 January 2006")
+		if p.Against {
+			s += ", which the last count speaks against"
+		}
+	}
 	if p.Seen {
 		s += " and in people's SQL"
 	}
@@ -408,6 +420,10 @@ func (s store) pointing(ctx context.Context, a *asset.Asset, since time.Time) ([
 		}
 		lists = append(lists, string(raw))
 	}
+	leads, err := json.Marshal([]any{map[string]any{"to": a.ID}})
+	if err != nil {
+		return nil, err
+	}
 	found, err := json.Marshal([]any{map[string]any{"to": a.ID, "standing": joinfinder.Fact}})
 	if err != nil {
 		return nil, err
@@ -420,7 +436,8 @@ func (s store) pointing(ctx context.Context, a *asset.Asset, since time.Time) ([
 			SELECT h.id, false, false FROM unnest($2::text[]) says JOIN assets h ON h.metadata @> says::jsonb
 			UNION ALL
 			SELECT f.asset_id, false, true FROM asset_facts f
-			WHERE f.kind = '`+kindJoin+`' AND f.field_path <> '' AND f.fact @> $3::jsonb AND f.source IN (
+			WHERE f.kind = '`+kindJoin+`' AND f.field_path <> '' AND f.fact @> $3::jsonb
+				AND (f.fact @> $7::jsonb OR EXISTS (SELECT 1 FROM asset_facts r WHERE r.asset_id = f.asset_id AND r.schema_name = '' AND r.field_path = f.field_path AND r.kind = '`+kindRefused+`' AND r.fact @> '{"right": true}')) AND f.source IN (
 				SELECT s.name FROM asset_schedules link JOIN ingestion_schedules s ON s.id = link.schedule_id WHERE link.asset_id = $4)
 		), each AS (
 			SELECT a.id, a.mrn, a.name, bool_or(n.linked) AS linked, bool_or(n.counted) AS counted FROM near n JOIN assets a ON a.id = n.id GROUP BY a.id
@@ -430,7 +447,7 @@ func (s store) pointing(ctx context.Context, a *asset.Asset, since time.Time) ([
 			WHERE bucket >= $5 AND mrn IN (SELECT mrn FROM each) GROUP BY mrn) u ON u.mrn = a.mrn
 		WHERE a.id <> $4 AND a.mrn IS NOT NULL
 			AND NOT EXISTS (SELECT 1 FROM asset_partitions p WHERE p.asset_id = a.id AND p.tables && ARRAY(SELECT id::text FROM each))
-		ORDER BY a.linked DESC, COALESCE(u.queries, 0) DESC, a.name, a.mrn LIMIT $6`, *a.MRN, lists, found, a.ID, since, maxPointing+1)
+		ORDER BY a.linked DESC, COALESCE(u.queries, 0) DESC, a.name, a.mrn LIMIT $6`, *a.MRN, lists, leads, a.ID, since, maxPointing+1, found)
 	if err != nil {
 		return nil, fmt.Errorf("reading what points to a table: %w", err)
 	}

@@ -130,8 +130,8 @@ func (r *Reader) ForPerson() *Reader {
 	return &to
 }
 
-// Confirm makes a guess a fact, by the word of the person who saw it.
-func (r *Reader) Confirm(ctx context.Context, a *asset.Asset, id, by string) error {
+// Confirm keeps the word of a person that a guess they saw is right. sees is what they may view, since a join names a second table.
+func (r *Reader) Confirm(ctx context.Context, a *asset.Asset, sees Sees, id, by string) error {
 	measured, err := r.ForPerson().Of(ctx, a)
 	if err != nil {
 		return err
@@ -166,7 +166,18 @@ func (r *Reader) Confirm(ctx context.Context, a *asset.Asset, id, by string) err
 		}
 		return r.store.refuse(ctx, a.ID, f)
 	}
-	return ErrNoLine
+	joins, err := r.ForPerson().Joins(ctx, a, sees)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(joins, func(j KnownJoin) bool { return j.ID == id })
+	if i < 0 {
+		return ErrNoLine
+	}
+	if j := joins[i]; j.Guess {
+		return r.store.refuse(ctx, a.ID, refusal{id: rightID(id), path: joinRow{columns: j.Columns}.path(), Types: j.types, Join: true, Right: true, To: j.To.ID, By: by, at: r.now()})
+	}
+	return nil
 }
 
 // unsay deletes what a person said of a line.

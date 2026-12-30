@@ -80,6 +80,8 @@ type Learned struct {
 type Joins struct {
 	// Proved is how many were found by comparing the values of two tables, or by that and by SQL that people wrote.
 	Proved int `json:"proved"`
+	// Confirmed is how many more a person said are right, which a count alone leaves open.
+	Confirmed int `json:"confirmed,omitempty"`
 } // @name LearnedJoins
 
 // Doing is one thing Marmot does at this moment.
@@ -116,8 +118,12 @@ type Item struct {
 	// Said is a span in a few words.
 	Said string `json:"said,omitempty"`
 	// Line is what PUT /assets/table-facts/{id}/{line}/right takes, and MayConfirm whether whoever asks may do that.
-	Line       string `json:"line,omitempty"`
-	MayConfirm *bool  `json:"may_confirm,omitempty"`
+	Line string `json:"line,omitempty"`
+	// Doubt is what leaves a join open: its values only count up, or are few.
+	Doubt string `json:"doubt,omitempty" enums:"counts_up,few"`
+	// Confirmed is who said that a join is right, where that is what it rests on.
+	Confirmed  *tablefacts.Confirmed `json:"confirmed,omitempty"`
+	MayConfirm *bool                 `json:"may_confirm,omitempty"`
 } // @name LearnedItem
 
 // Facts is what was measured of tables.
@@ -240,13 +246,28 @@ func (s *Service) measured(ctx context.Context, viewer auth.Principal, person bo
 	if err != nil {
 		return err
 	}
-	out.Joins.Proved = len(joins)
-	slices.SortStableFunc(joins, func(a, b tablefacts.LearnedJoin) int { return b.CheckedAt.Compare(a.CheckedAt) })
-	for _, j := range joins[:min(len(joins), maxNewest)] {
-		learned(j.CheckedAt)
-		item := Item{What: WhatJoin, ID: j.From.ID, WithID: j.To.ID, Standing: StandingFact, At: j.CheckedAt, Columns: j.Columns, ToColumns: j.ToColumns}
-		if !j.Personal {
-			item.Values, item.ValuesFound = &j.Values, &j.ValuesFound
+	// One that a count or SQL shows is that, whoever else said so
+	bySomebody := func(j tablefacts.LearnedJoin) bool { return j.Confirmed != nil && !j.Proved }
+	learnedAt := func(j tablefacts.LearnedJoin) time.Time {
+		if bySomebody(j) {
+			return j.Confirmed.At
+		}
+		return j.CheckedAt
+	}
+	slices.SortStableFunc(joins, func(a, b tablefacts.LearnedJoin) int { return learnedAt(b).Compare(learnedAt(a)) })
+	for i, j := range joins {
+		if bySomebody(j) {
+			out.Joins.Confirmed++
+		} else {
+			out.Joins.Proved++
+		}
+		if i >= maxNewest {
+			continue
+		}
+		learned(learnedAt(j))
+		item := joinItem(j.From.ID, j.KnownJoin, j.Personal)
+		if item.At = learnedAt(j); bySomebody(j) {
+			item.Confirmed = j.Confirmed
 		}
 		out.Newest = append(out.Newest, item)
 	}
@@ -312,9 +333,24 @@ func (s *Service) measured(ctx context.Context, viewer auth.Principal, person bo
 		return err
 	}
 	for _, g := range guesses {
+		if g.Join != nil {
+			item := joinItem(g.Table.ID, *g.Join, g.Join.Values == 0)
+			item.Standing, item.Line, item.Doubt = StandingLikely, g.Line, g.Join.Doubt
+			out.ToConfirm = append(out.ToConfirm, item)
+			continue
+		}
 		out.ToConfirm = append(out.ToConfirm, Item{What: WhatRepeats, ID: g.Table.ID, Standing: StandingLikely, At: g.At, Columns: []string{g.Column}, Line: g.Line})
 	}
 	return nil
+}
+
+// joinItem is a join as a fact, without how many values were found where a column is about one person.
+func joinItem(from string, j tablefacts.KnownJoin, personal bool) Item {
+	item := Item{What: WhatJoin, ID: from, WithID: j.To.ID, Standing: StandingFact, At: j.CheckedAt, Columns: j.Columns, ToColumns: j.ToColumns}
+	if !personal {
+		item.Values, item.ValuesFound = &j.Values, &j.ValuesFound
+	}
+	return item
 }
 
 // Of what is in the catalog, what Marmot wrote about itself and what no source listed are left out, as on the map on Home. An edge that was only observed is a record of what an agent or a query read.

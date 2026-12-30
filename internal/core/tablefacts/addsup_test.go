@@ -95,10 +95,10 @@ func TestAPersonMakesAGuessAFact(t *testing.T) {
 	require.Len(t, guess, 1)
 	id := guess[0].ID
 	assert.ErrorIs(t, b.reader.TurnOff(ctx, a, SeesAll(true), id, "a key"), ErrNoLine, "who isn't shown it can't refuse it")
-	assert.ErrorIs(t, b.reader.Confirm(ctx, a, "another", "Ana"), ErrNoLine)
+	assert.ErrorIs(t, b.reader.Confirm(ctx, a, SeesAll(true), "another", "Ana"), ErrNoLine)
 
-	require.NoError(t, b.reader.Confirm(ctx, a, id, "Ana"))
-	require.NoError(t, b.reader.Confirm(ctx, a, id, "Bo"))
+	require.NoError(t, b.reader.Confirm(ctx, a, SeesAll(true), id, "Ana"))
+	require.NoError(t, b.reader.Confirm(ctx, a, SeesAll(true), id, "Bo"))
 	found := b.repeats(a, "kind")
 	require.Len(t, found, 1)
 	assert.Equal(t, "Ana", found[0].Confirmed.By, "the first keeps the name")

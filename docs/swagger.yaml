@@ -5703,6 +5703,8 @@ definitions:
     type: object
   KnownJoin:
     properties:
+      against:
+        type: boolean
       all:
         description: All is set where every value was found in the other table, and
           otherwise nearly every row's was. Seen is set where people's SQL has the
@@ -5718,6 +5720,20 @@ definitions:
         items:
           type: string
         type: array
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/RepeatConfirmed'
+        description: Confirmed is who said that it is right. Against is set where
+          the last count, or SQL that people wrote since, doesn't bear that out.
+      doubt:
+        enum:
+        - counts_up
+        - few
+        type: string
+      guess:
+        description: Guess is set where only a count that may be chance speaks for
+          it, which a person alone is shown, and Doubt says what leaves it open.
+        type: boolean
       id:
         description: ID names the line for turning it off.
         type: string
@@ -6122,6 +6138,18 @@ definitions:
         items:
           type: string
         type: array
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/RepeatConfirmed'
+        description: Confirmed is who said that a join is right, where that is what
+          it rests on.
+      doubt:
+        description: 'Doubt is what leaves a join open: its values only count up,
+          or are few.'
+        enum:
+        - counts_up
+        - few
+        type: string
       id:
         type: string
       line:
@@ -6171,6 +6199,10 @@ definitions:
     type: object
   LearnedJoins:
     properties:
+      confirmed:
+        description: Confirmed is how many more a person said are right, which a count
+          alone leaves open.
+        type: integer
       proved:
         description: Proved is how many were found by comparing the values of two
           tables, or by that and by SQL that people wrote.
@@ -8010,6 +8042,8 @@ definitions:
     type: object
   PointingTable:
     properties:
+      against:
+        type: boolean
       as_text:
         type: boolean
       columns:
@@ -8018,6 +8052,11 @@ definitions:
         items:
           type: string
         type: array
+      confirmed:
+        allOf:
+        - $ref: '#/definitions/RepeatConfirmed'
+        description: Confirmed is who said that a join is right, and Against is set
+          where what was found since speaks against it.
       counted_at:
         description: CountedAt is when Marmot counted a join that nobody declared.
           Seen is set where people's SQL has it too, and AsText where the two match
@@ -17730,9 +17769,10 @@ paths:
       - assets
   /api/v1/assets/table-facts/{id}/{line}/right:
     put:
-      description: 'Says that a guess about a table is right: a column_facts.repeats
-        entry of the asset response with guess set, by its id. Marmot shows one only
-        to a person on the table''s page, and tells it to agents and MCP clients once
+      description: 'Says that a guess about a table is right: a joins or column_facts.repeats
+        entry of the asset response with guess set, by its id. Of a join the caller
+        has to be able to view both tables. Marmot shows a guess only to a person,
+        on the table''s page and on Home, and tells it to agents and MCP clients once
         somebody said that it is right. Takes a person''s own sign-in: no API key,
         app or agent may do it. Turning the line off takes it back. Returns what is
         told of the table now.'
@@ -20545,10 +20585,11 @@ paths:
         of anything that joins two things. now holds only what runs: a pipeline that
         reads or writes and a source being counted are told to whoever may view pipelines,
         a table being counted to whoever may view it. newest is up to eight things,
-        the last first. to_confirm is up to five guesses, told only to a person who
-        is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that
-        one is right. The numbers are exact and up to a few seconds old, or older
-        on a catalog that takes long to count. now is at most two seconds old.'
+        the last first. to_confirm is up to five guesses, joins and rows that may
+        be there twice by turns, told only to a person who is signed in themselves;
+        PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers
+        are exact and up to a few seconds old, or older on a catalog that takes long
+        to count. now is at most two seconds old.'
       operationId: getHomeLearned
       produces:
       - application/json

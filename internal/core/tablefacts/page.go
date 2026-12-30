@@ -163,9 +163,11 @@ type refusal struct {
 	// Join is set when the path is a list of columns, as that of a tested key is too.
 	Join bool `json:"join,omitempty"`
 	// Right is set when they said that a guess is right, which turns nothing off.
-	Right bool   `json:"right,omitempty"`
-	By    string `json:"by"`
-	at    time.Time
+	Right bool `json:"right,omitempty"`
+	// To is the other table of a join that was counted. Only who may view that too may change what is said of it.
+	To string `json:"to,omitempty"`
+	By string `json:"by"`
+	at time.Time
 }
 
 func (f refusal) columns() []string {
@@ -182,6 +184,15 @@ type refusals []refusal
 // has reports whether a line about columns of these types is turned off.
 func (list refusals) has(id string, types ...[2]string) bool {
 	return slices.ContainsFunc(list, func(f refusal) bool { return !f.Right && f.id == id && slices.Equal(f.Types, types) })
+}
+
+// right is who said that a join between columns of these types is right, if somebody did.
+func (list refusals) right(id string, types [][2]string) *Confirmed {
+	i := slices.IndexFunc(list, func(f refusal) bool { return f.Right && f.id == rightID(id) && slices.Equal(f.Types, types) })
+	if i < 0 {
+		return nil
+	}
+	return &Confirmed{By: list[i].By, At: list[i].at}
 }
 
 func (s store) refused(ctx context.Context, assetID string) (refusals, error) {
@@ -252,7 +263,7 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 		return refusal{}, err
 	}
 	if i := slices.IndexFunc(joins, func(j KnownJoin) bool { return j.ID == id }); i >= 0 {
-		return refusal{id: id, path: joinRow{columns: joins[i].Columns}.path(), Types: joins[i].types, Join: true}, nil
+		return refusal{id: id, path: joinRow{columns: joins[i].Columns}.path(), Types: joins[i].types, Join: true, To: joins[i].To.ID}, nil
 	}
 	return refusal{}, ErrNoLine
 }
@@ -281,10 +292,13 @@ func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by 
 	return err
 }
 
-// TurnOn takes back that a line was turned off.
+// TurnOn takes back that a line was turned off. Of a join only who may view both tables can.
 func (r *Reader) TurnOn(ctx context.Context, a *asset.Asset, sees Sees, id string) error {
 	if r == nil {
 		return ErrNoLine
+	}
+	if err := r.seesOther(ctx, a, sees, id); err != nil {
+		return err
 	}
 	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path <> '' AND kind = '`+kindRefused+`' AND source = $2`, a.ID, id)
 	if err != nil {
@@ -293,6 +307,30 @@ func (r *Reader) TurnOn(ctx context.Context, a *asset.Asset, sees Sees, id strin
 	if done.RowsAffected() == 0 {
 		// Somebody else was quicker when it is told by now
 		_, err = r.line(ctx, a, sees, id)
+	}
+	return err
+}
+
+// seesOther gives ErrNoLine where the join that was turned off leads to a table which somebody may not view.
+func (r *Reader) seesOther(ctx context.Context, a *asset.Asset, sees Sees, id string) error {
+	list, err := r.store.refused(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(f refusal) bool { return f.id == id })
+	if i < 0 || list[i].To == "" {
+		return nil
+	}
+	to, err := r.assets.GetByIDs(ctx, []string{list[i].To})
+	if err != nil {
+		return fmt.Errorf("reading the other table of a join: %w", err)
+	}
+	if len(to) == 0 || to[0].MRN == nil {
+		return nil
+	}
+	seen, err := sees(ctx, []string{*to[0].MRN})
+	if err == nil && !seen[*to[0].MRN] {
+		err = ErrNoLine
 	}
 	return err
 }

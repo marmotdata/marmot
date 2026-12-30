@@ -107,14 +107,6 @@ func (r joinRow) path() string {
 // key is what a row is about.
 func (r joinRow) key() string { return r.assetID + " " + r.path() }
 
-// fact is the join that can be told, if there is one.
-func (r joinRow) fact() *joinFact {
-	if i := slices.IndexFunc(r.joins, func(j joinFact) bool { return j.Standing == joinfinder.Fact }); i >= 0 {
-		return &r.joins[i]
-	}
-	return nil
-}
-
 const (
 	// lapsingAge is from when on what was counted is counted again before anything new. It is half of toldAge, so that a run a month is enough and what one run counted another can count again in time.
 	lapsingAge = toldAge / 2
@@ -363,13 +355,27 @@ type KnownJoin struct {
 	ValuesFound int64  `json:"values_found,omitempty"`
 	SeenIn      string `json:"seen_in,omitempty"`
 	// Why says in a few words what it rests on.
-	Why       string    `json:"why"`
-	CheckedAt time.Time `json:"checked_at"`
-	Source    string    `json:"source"`
-	types     [][2]string
+	Why string `json:"why"`
+	// Guess is set where only a count that may be chance speaks for it, which a person alone is shown, and Doubt says what leaves it open.
+	Guess bool   `json:"guess,omitempty"`
+	Doubt string `json:"doubt,omitempty" enums:"counts_up,few"`
+	// Confirmed is who said that it is right. Against is set where the last count, or SQL that people wrote since, doesn't bear that out.
+	Confirmed *Confirmed `json:"confirmed,omitempty"`
+	Against   bool       `json:"against,omitempty"`
+	CheckedAt time.Time  `json:"checked_at"`
+	Source    string     `json:"source"`
+	// Proved is set where it needs nobody's word.
+	Proved bool `json:"-"`
+	types  [][2]string
 } // @name KnownJoin
 
-// Of gives what the columns of a table refer to, as found by Marmot, to someone who may view both tables. A place in people's SQL is named only to who may view that too. What no longer fits the tables is left out and deleted. A guess is not told, nor is a join of which either table is no longer in the source it was counted in or that source is not checked now. However many joins there are, it reads as often as for one.
+// What leaves a guess open: values that count up are found in any list that does, and few are found in many.
+const (
+	DoubtCountsUp = "counts_up"
+	DoubtFew      = "few"
+)
+
+// Of gives what the columns of a table refer to, as found by Marmot, to someone who may view both tables. A place in people's SQL is named only to who may view that too. What no longer fits the tables is left out and deleted. A guess is told only by a reader for a person, or once somebody said that it is right, nor is a join of which either table is no longer in the source it was counted in or that source is not checked now. However many joins there are, it reads as often as for one.
 func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJoin, error) {
 	if a == nil || a.MRN == nil {
 		return nil, nil
@@ -393,6 +399,39 @@ type heldJoin struct {
 	personal bool
 }
 
+// mayTell is one join of a row that may be told.
+type mayTell struct {
+	joinRow
+	j joinFact
+	// right is who said that it is.
+	right *Confirmed
+}
+
+// candidates are what may be told of a row: the join that is a fact, those a person said are right and, where there is neither and guesses is set, one that is worth asking about.
+func (r joinRow) candidates(off refusals, guesses bool) []mayTell {
+	var out []mayTell
+	for _, j := range r.joins {
+		if right := off.right(r.lineID(j), j.Types); right != nil || j.Standing == joinfinder.Fact {
+			out = append(out, mayTell{r, j, right})
+		}
+	}
+	if len(out) == 0 && guesses {
+		for _, j := range r.joins {
+			// One that the count had for a fact is a guess because people join elsewhere
+			if j.Counted == joinfinder.Guess && j.Standing == joinfinder.Guess {
+				out = append(out, mayTell{r, j, nil})
+			}
+		}
+	}
+	return out
+}
+
+// worthAsking reports whether a guess between two tables is good enough to ask a person about.
+func (c mayTell) worthAsking(from, to *known) bool {
+	v := joinfinder.Verdict{Join: joinfinder.Join{From: joinTable(from), To: joinTable(to), FromColumns: c.columns, ToColumns: c.j.ToColumns}, Standing: c.j.Standing, Doubts: c.j.Doubts, Match: c.j.Match}
+	return v.WorthAsking()
+}
+
 // found is Of for several tables, or for their joins to one table alone where that is given.
 func (r JoinReader) found(ctx context.Context, from []string, only string, sees Sees) ([]heldJoin, error) {
 	rows, err := r.reader.store.joins(ctx, "asset_id", from...)
@@ -405,35 +444,46 @@ func (r JoinReader) found(ctx context.Context, from []string, only string, sees 
 	}
 	// Of two sources that hold a table the last to be counted is right, as in Reader.Of
 	newest := map[string]joinRow{}
-	for i, row := range rows {
+	for _, row := range rows {
 		if n, ok := newest[row.assetID]; !ok || row.at.After(n.at) {
 			newest[row.assetID] = row
 		}
-		rows[i].joins = slices.DeleteFunc(row.joins, func(j joinFact) bool { return off[row.assetID].has(row.lineID(j), j.Types...) })
 	}
-	rows = slices.DeleteFunc(rows, func(row joinRow) bool {
-		return row.source != newest[row.assetID].source || row.fact() == nil || only != "" && !slices.ContainsFunc(row.joins, func(j joinFact) bool { return j.To == only })
-	})
 	var ids []string
-	for _, row := range rows {
-		ids = append(ids, row.assetID, row.fact().To)
-		if w := row.fact().Witness; w != nil {
-			ids = append(ids, w.Asset)
+	for i, row := range rows {
+		if row.source != newest[row.assetID].source {
+			rows[i].joins = nil
+			continue
+		}
+		rows[i].joins = slices.DeleteFunc(row.joins, func(j joinFact) bool { return off[row.assetID].has(row.lineID(j), j.Types...) })
+		for _, c := range rows[i].candidates(off[row.assetID], r.reader.guesses) {
+			if only != "" && c.j.To != only {
+				continue
+			}
+			ids = append(ids, row.assetID, c.j.To)
+			if w := c.j.Witness; w != nil {
+				ids = append(ids, w.Asset)
+			}
 		}
 	}
 	ts := r.tables()
 	if err := ts.load(ctx, ids); err != nil {
 		return nil, err
 	}
-	for i := range rows {
-		rows[i] = ts.without(rows[i])
+	var list []mayTell
+	for _, row := range rows {
+		row = ts.without(row)
 		// Nor once the test is gone that somebody turned off
-		rows[i].joins = slices.DeleteFunc(slices.Clone(rows[i].joins), func(j joinFact) bool {
-			from, to := ts.read[rows[i].assetID], ts.read[j.To]
-			return from != nil && to != nil && off[from.ID].hasTest(asset.Columns(from.Schema), asset.ForeignKey{Columns: rows[i].columns, ReferencedTable: tableName(to.Asset), ReferencedColumns: j.ToColumns})
+		row.joins = slices.DeleteFunc(slices.Clone(row.joins), func(j joinFact) bool {
+			from, to := ts.read[row.assetID], ts.read[j.To]
+			return from != nil && to != nil && off[from.ID].hasTest(asset.Columns(from.Schema), asset.ForeignKey{Columns: row.columns, ReferencedTable: tableName(to.Asset), ReferencedColumns: j.ToColumns})
 		})
+		for _, c := range row.candidates(off[row.assetID], r.reader.guesses) {
+			if only == "" || c.j.To == only {
+				list = append(list, c)
+			}
+		}
 	}
-	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.fact() == nil || only != "" && row.fact().To != only })
 	var mrns []string
 	for _, t := range ts.read {
 		if t != nil && t.MRN != nil {
@@ -445,17 +495,20 @@ func (r JoinReader) found(ctx context.Context, from []string, only string, sees 
 		return nil, err
 	}
 	// Before anything else of the other tables is read, so that not even an error tells of one that may not be viewed
-	rows = slices.DeleteFunc(rows, func(row joinRow) bool {
-		return slices.ContainsFunc([]string{row.assetID, row.fact().To}, func(id string) bool {
+	list = slices.DeleteFunc(list, func(c mayTell) bool {
+		return slices.ContainsFunc([]string{c.assetID, c.j.To}, func(id string) bool {
 			t := ts.read[id]
 			return t != nil && (t.MRN == nil || !seen[*t.MRN])
 		})
 	})
 	joined := map[string][]string{}
 	var all []string
-	for _, row := range rows {
-		joined[row.source] = append(joined[row.source], row.assetID, row.fact().To)
-		all = append(all, row.assetID, row.fact().To)
+	for _, c := range list {
+		joined[c.source] = append(joined[c.source], c.assetID, c.j.To)
+		all = append(all, c.assetID, c.j.To)
+	}
+	if err := ts.load(ctx, all); err != nil {
+		return nil, err
 	}
 	if err := ts.describe(ctx, all...); err != nil {
 		return nil, err
@@ -471,9 +524,9 @@ func (r JoinReader) found(ctx context.Context, from []string, only string, sees 
 		}
 	}
 	var out []heldJoin
-	for _, row := range rows {
-		j := row.fact()
-		holds, err := ts.holds(ctx, row, *j)
+	for _, c := range list {
+		row, j := c.joinRow, c.j
+		holds, err := ts.holds(ctx, row, j)
 		if err != nil {
 			return nil, err
 		}
@@ -486,22 +539,40 @@ func (r JoinReader) found(ctx context.Context, from []string, only string, sees 
 		if !checked[row.source+" "+row.assetID] || !checked[row.source+" "+j.To] {
 			continue
 		}
-		why, seenIn := "the name fits and the values are there", ""
+		from, to := ts.read[row.assetID], ts.read[j.To]
+		fact, why, seenIn := j.Standing == joinfinder.Fact, "the name fits and the values are there", ""
 		if j.Witness != nil {
-			place := ts.read[j.Witness.Asset]
-			if place == nil {
+			if place := ts.read[j.Witness.Asset]; place == nil {
 				// Without the place the join is a guess again
-				continue
-			}
-			why = "also joined this way in a query"
-			if place.MRN != nil && seen[*place.MRN] {
-				seenIn = j.Witness.Where
-				why = "also joined this way in " + seenIn
+				fact = false
+			} else {
+				why = "also joined this way in a query"
+				if place.MRN != nil && seen[*place.MRN] {
+					seenIn = j.Witness.Where
+					why = "also joined this way in " + seenIn
+				}
 			}
 		}
-		to := ts.read[j.To].Asset
-		personal := slices.ContainsFunc(row.columns, ts.read[row.assetID].about.ColumnHeld) || slices.ContainsFunc(j.ToColumns, ts.read[j.To].about.ColumnHeld)
-		out = append(out, heldJoin{personal: personal, from: ts.read[row.assetID].Asset, KnownJoin: KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source}})
+		personal := slices.ContainsFunc(row.columns, from.about.ColumnHeld) || slices.ContainsFunc(j.ToColumns, to.about.ColumnHeld)
+		k := KnownJoin{ID: row.lineID(j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to.Asset, Table: tableName(to.Asset), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.Values > 0 && j.Match.ValuesFound == j.Match.Values, Seen: fact && j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source, Confirmed: c.right, Proved: fact}
+		if !fact {
+			switch {
+			case c.right != nil:
+				k.Why = "somebody said that it is right"
+				k.Against = j.Standing == joinfinder.Dropped || j.Counted == joinfinder.Fact && j.Witness == nil
+			case j.Witness == nil && c.worthAsking(from, to):
+				k.Guess, k.Doubt, k.Why = true, DoubtCountsUp, "the values are there, but may be by chance"
+				if j.Match.TooFew() {
+					k.Doubt = DoubtFew
+				}
+			default:
+				continue
+			}
+			if personal {
+				k.Values, k.ValuesFound = 0, 0
+			}
+		}
+		out = append(out, heldJoin{personal: personal, from: from.Asset, KnownJoin: k})
 	}
 	return out, nil
 }
@@ -527,17 +598,24 @@ func (j KnownJoin) line() string {
 	if j.Seen {
 		found += " and people's SQL joins them too"
 	}
+	how := "counted on " + j.CheckedAt.UTC().Format("2 January 2006") + ": " + found
+	switch {
+	case j.Confirmed != nil && j.Against:
+		how = "a person said on " + j.Confirmed.At.UTC().Format("2 January 2006") + " that it is right, but what was found on " + j.CheckedAt.UTC().Format("2 January 2006") + " speaks against it, so check it before relying on it"
+	case j.Confirmed != nil:
+		how = "a person said on " + j.Confirmed.At.UTC().Format("2 January 2006") + " that it is right; " + how
+	}
 	said := strings.TrimSuffix(referenceLine(asset.ForeignKey{Columns: j.Columns, ReferencedTable: j.Table, ReferencedColumns: j.ToColumns}), ".") +
-		" (not declared; counted on " + j.CheckedAt.UTC().Format("2 January 2006") + ": " + found + ")."
+		" (not declared; " + how + ")."
 	if j.AsText {
 		said += " They are written differently, so compare both as text, trimmed, in upper case and without leading zeros."
 	}
 	return said
 }
 
-// WithJoins is the table with the joins Marmot found, as Reader gives them.
+// WithJoins is the table with the joins Marmot found, as Reader gives them, without guesses, since models read the lines of it.
 func (t Table) WithJoins(joins []KnownJoin) Table {
-	t.Joins = joins
+	t.Joins = slices.DeleteFunc(slices.Clone(joins), func(j KnownJoin) bool { return j.Guess })
 	return t
 }
 
@@ -670,7 +748,15 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	if j.off {
 		return nil
 	}
-	kept = merged(kept, j.rows(verdicts, now), j.stays)
+	before, counted := kept, j.rows(verdicts, now)
+	kept = merged(before, counted, j.stays)
+	save, cancel := saving(ctx)
+	defer cancel()
+	said, err := c.store.saidRight(save, slices.Concat(before, counted))
+	if err != nil {
+		return err
+	}
+	kept = withSaid(kept, before, counted, said)
 	settle(kept, found, ts.declared(found), seen)
 	last.settled, last.Tried, last.Asked = now, j.tried, last.Asked+j.count
 	last.Broken = j.broken || len(j.busy) > 0 || errors.Is(ctx.Err(), context.Canceled)
@@ -683,8 +769,6 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 			ids = append(ids, j.To)
 		}
 	}
-	save, cancel := saving(ctx)
-	defer cancel()
 	if err := fresh.know(save, ids); err != nil {
 		return err
 	}
@@ -894,6 +978,33 @@ func merged(kept, counted []joinRow, stays func(joinRow) bool) []joinRow {
 		}
 	}
 	return out
+}
+
+// withSaid adds the rows that are kept for nothing but the word of a person that a join in them is right, with the last count of it, so that both can be told where the count no longer bears it out.
+func withSaid(kept, before, counted []joinRow, said func(joinRow) bool) []joinRow {
+	has := map[string]bool{}
+	for _, r := range kept {
+		has[r.key()] = true
+	}
+	for _, r := range slices.Concat(counted, before) {
+		if !has[r.key()] && said(r) {
+			has[r.key()] = true
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// saidRight tells which rows hold a join that somebody said is right.
+func (s store) saidRight(ctx context.Context, rows []joinRow) (func(joinRow) bool, error) {
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.assetID)
+	}
+	of, err := s.refusedOf(ctx, slices.Compact(slices.Sorted(slices.Values(ids))))
+	return func(r joinRow) bool {
+		return slices.ContainsFunc(r.joins, func(j joinFact) bool { return of[r.assetID].right(r.lineID(j), j.Types) != nil })
+	}, err
 }
 
 // matters reports whether a join can come to be told or bears on one that is.

@@ -62,6 +62,9 @@ func (l *Learned) Said() string {
 	default:
 		out = append(out, "It has not counted what any table holds, so it found no join yet that no source declares.")
 	}
+	if l.Joins.Confirmed > 0 {
+		out = append(out, "People said of "+count(l.Joins.Confirmed, "more join", "more joins")+" that no source declares that it is right, which counting alone could not prove.")
+	}
 	if l.Replaces > 0 {
 		out = append(out, "People said of "+count(l.Replaces, "table", "tables")+" that another replaces it.")
 	}
@@ -104,6 +107,9 @@ func (i Item) said(quote func(string) string) string {
 		s := of + " (" + columns(i.Columns, quote) + ") joins " + with + " (" + columns(i.ToColumns, quote) + ")"
 		if i.Values != nil && i.ValuesFound != nil {
 			s += fmt.Sprintf(", as %d of %d values are there", *i.ValuesFound, *i.Values)
+		}
+		if i.Confirmed != nil {
+			s += ". A person said that this is right"
 		}
 		return s
 	case WhatLink:

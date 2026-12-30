@@ -64,7 +64,7 @@ func TestAGuessNamesTheLineThatConfirmsIt(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, guesses, 1)
 	assert.Equal(t, "kind", guesses[0].Column)
-	require.NoError(t, b.reader.Confirm(t.Context(), a, guesses[0].Line, "Ada"))
+	require.NoError(t, b.reader.Confirm(t.Context(), a, allBut(), guesses[0].Line, "Ada"))
 	guesses, err = b.reader.Guesses(t.Context(), allBut(), 5)
 	require.NoError(t, err)
 	assert.Empty(t, guesses)

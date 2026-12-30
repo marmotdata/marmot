@@ -285,7 +285,7 @@ func (h *Handler) sees(r *http.Request) tablefacts.Sees {
 }
 
 // @Summary Say that a guess is right
-// @Description Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now.
+// @Description Says that a guess about a table is right: a joins or column_facts.repeats entry of the asset response with guess set, by its id. Of a join the caller has to be able to view both tables. Marmot shows a guess only to a person, on the table's page and on Home, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now.
 // @Tags assets
 // @Produce json
 // @Param id path string true "Asset ID"
@@ -307,7 +307,7 @@ func (h *Handler) confirmFact(w http.ResponseWriter, r *http.Request) {
 	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
 		by = principal.DisplayName()
 	}
-	h.changedFacts(w, r, a, h.measured.Confirm(r.Context(), a, r.PathValue("line"), by))
+	h.changedFacts(w, r, a, h.measured.Confirm(r.Context(), a, h.sees(r), r.PathValue("line"), by))
 }
 
 // factsFor is the reader for whoever asks: with guesses for a person who is signed in themselves, and without for keys, apps and Ask Marmot, whose answers a model reads.
@@ -323,7 +323,7 @@ func (h *Handler) factsFor(r *http.Request) *tablefacts.Reader {
 func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsResponse, error) {
 	var out TableFactsResponse
 	var counted, joined, tested, known, pointed error
-	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
+	out.Joins, joined = h.factsFor(r).Joins(r.Context(), a, h.sees(r))
 	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
 	reader, of, visitor := h.factsFor(r), a, false
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -182,6 +183,33 @@ func TestWhatWasLearnedIsCountedAndNamed(t *testing.T) {
 	assert.True(t, *b.of(s, admin, true).ToConfirm[0].MayConfirm, "kept for all, yet each with their own right")
 }
 
+func TestAJoinIsAskedAboutAndToldAsWhoSaidSo(t *testing.T) {
+	b := newBench(t)
+	b.shop()
+	said := tablefacts.Confirmed{By: "Ana", At: noon.Add(time.Hour)}
+	join := tablefacts.KnownJoin{Columns: []string{"pay_id"}, To: thing("pay"), ToColumns: []string{"id"}, Values: 60, ValuesFound: 60, Doubt: tablefacts.DoubtCountsUp, Guess: true, CheckedAt: noon}
+	unnumbered := join
+	unnumbered.Values, unnumbered.ValuesFound = 0, 0
+	b.facts.guesses = append(b.facts.guesses, tablefacts.LearnedGuess{Table: thing("orders"), Line: "j1", At: noon, Join: &join}, tablefacts.LearnedGuess{Table: thing("orders"), Line: "j2", At: noon, Join: &unnumbered})
+	b.facts.joins[0].Confirmed, b.facts.joins[0].Proved = &said, true
+	b.facts.joins[1].Confirmed = &said
+	got := b.of(b.service(), admin, true)
+	assert.Equal(t, Joins{Proved: 1, Confirmed: 1}, got.Joins, "one that a count shows too needs nobody's word")
+	assert.Equal(t, &said, got.Newest[0].Confirmed)
+	assert.True(t, said.At.Equal(got.Newest[0].At), "it was learned when they said so")
+	assert.Nil(t, got.Newest[1].Confirmed)
+	require.Len(t, got.ToConfirm, 3)
+	q := got.ToConfirm[1]
+	assert.Equal(t, []string{WhatJoin, "the orders", "the pay", StandingLikely, "j1", tablefacts.DoubtCountsUp}, []string{q.What, q.Of, q.With, q.Standing, q.Line, q.Doubt})
+	assert.Equal(t, int64(60), *q.Values)
+	assert.True(t, *q.MayConfirm)
+	assert.Nil(t, got.ToConfirm[2].Values, "a column about one person")
+	agent := b.of(b.service(), admin, false)
+	assert.Empty(t, agent.ToConfirm)
+	assert.Contains(t, agent.Said(), "People said of 1 more join that no source declares")
+	assert.NotContains(t, strings.Join(agent.Named(strconv.Quote), " "), "Ana")
+}
+
 func TestOnlyWhatIsSeenIsCounted(t *testing.T) {
 	b := newBench(t)
 	b.shop()
@@ -221,7 +249,7 @@ func TestNowIsWhatRuns(t *testing.T) {
 	b.add("orders", "customers")
 	b.exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true), ('wiki', 'confluence', '{}', '', true, false, true)`)
 	run := func(status string, more string) {
-		b.exec(`INSERT INTO ingestion_job_runs (schedule_id, status, started_at, extracting_at, writing_at, updated_at) SELECT id, $1, now(), ` + more + ` FROM ingestion_schedules WHERE name = 'wiki'`, status)
+		b.exec(`INSERT INTO ingestion_job_runs (schedule_id, status, started_at, extracting_at, writing_at, updated_at) SELECT id, $1, now(), `+more+` FROM ingestion_schedules WHERE name = 'wiki'`, status)
 	}
 	run("pending", "NULL, NULL, now()")
 	b.exec(`UPDATE ingestion_job_runs SET status = 'failed'`)
