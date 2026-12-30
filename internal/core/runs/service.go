@@ -208,6 +208,8 @@ type Service interface {
 	HideRemoved(ctx context.Context, entities []*RunEntity) error
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 	// RemoveMissing removes the assets a run kept because it found none of their type, on the word of the person named. It takes the run's ID, not its run ID.
+	// WaitForRemoval holds up a run while a person has removed what an earlier one of the same pipeline did not find. It returns ErrInvalidStatus once the run itself has ended, and the error of ctx when that ends first.
+	WaitForRemoval(ctx context.Context, runID string) error
 	RemoveMissing(ctx context.Context, id, by string) (*RemoveMissingResponse, error)
 	SetCompletionObserver(observer RunCompletionObserver)
 	// SetFinishObserver registers what hears of every run that ends. Call it before any run can.
@@ -360,9 +362,13 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 	now := time.Now()
 	run.Status = status
 	run.CompletedAt = &now
+	var noted *plugin.MissingAssets
+	if run.Summary != nil {
+		noted = run.Summary.Missing
+	}
 	run.Summary = summary
 	run.ErrorMessage = errorMessage
-	if err := s.noteMissing(ctx, run); err != nil {
+	if err := s.noteMissing(ctx, run, noted); err != nil {
 		log.Error().Err(err).Str("run_id", runID).Msg("Failed to count what a run kept, so it can't be removed from the run")
 	}
 
@@ -381,6 +387,9 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 }
 
 func (s *service) ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string, notRead ...NotReadInput) (*ProcessAssetsResponse, error) {
+	if err := s.WaitForRemoval(ctx, runID); err != nil {
+		return nil, err
+	}
 	run, err := s.repo.GetByRunID(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
@@ -751,7 +760,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if inheritedBaseline && !mayTakeOver(baselineOwner) {
 		keepFrom, keepAssetsFrom = nil, nil
 	}
-	kept, err := s.planKept(ctx, notRead, keepFrom, keepAssetsFrom, lineage, response)
+	kept, err := s.planKept(ctx, run, notRead, keepFrom, keepAssetsFrom, lineage, response)
 	if err != nil {
 		return nil, err
 	}
@@ -761,13 +770,17 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			return nil, err
 		}
 	}
+	if err := s.recordKept(ctx, run, kept); err != nil {
+		return nil, err
+	}
 	if inheritedBaseline {
 		s.takeOver(ctx, run, kept, assetCheckpoints, baselineOwner)
 	} else {
 		if kept != nil {
 			maps.Copy(unresolved, kept.assets)
 		}
-		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
+		away, stuck := s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
+		response.Warnings = append(response.Warnings, awayWarnings(away, stuck, 0)...)
 	}
 	if glossarySynced {
 		s.trackTermWriters(ctx, writer, WriterKey(pipelineName, sourceName, ""), inheritedBaseline, len(notRead) > 0 || emptied, sentTermIDs, response)

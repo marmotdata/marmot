@@ -1249,6 +1249,7 @@ func (h *Handler) getJobRun(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse "The run has ended and what it did not find is being removed"
 // @Failure 500 {object} common.ErrorResponse
 // @ID postIngestionRunsIDCancel
 // @Router /api/v1/ingestion/runs/{id}/cancel [post]
@@ -1281,6 +1282,10 @@ func (h *Handler) cancelJobRun(w http.ResponseWriter, r *http.Request) {
 		err = runs.CancelJobRun(ctx, h.runService, h.service, job)
 	}
 	if err != nil {
+		if errors.Is(err, runs.ErrJobRunNotFound) && job != nil && job.Missing != nil && job.Missing.Removing {
+			common.RespondError(w, http.StatusConflict, runs.AlreadyEnded(job.Missing))
+			return
+		}
 		if errors.Is(err, runs.ErrJobRunNotFound) {
 			common.RespondError(w, http.StatusNotFound, "Job run not found")
 			return

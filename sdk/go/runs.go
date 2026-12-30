@@ -98,11 +98,14 @@ func (s *RunsService) Entities(ctx context.Context, runID string, opts RunEntiti
 	return resp.Payload, nil
 }
 
-// RemoveMissing removes the assets the latest run of a pipeline kept because it found none of their type, once they are known to be gone.
+// RemoveMissing removes what the latest run of a pipeline kept because it found nothing where there was something, once it is known to be gone. While the answer says removing, read the run until it no longer does.
 func (s *RunsService) RemoveMissing(ctx context.Context, runID string) (*RemovedMissing, error) {
-	resp, err := s.gen.Runs.PostRunsIDRemoveMissing(runs.NewPostRunsIDRemoveMissingParams().WithContext(ctx).WithID(runID), nil)
+	done, going, err := s.gen.Runs.PostRunsIDRemoveMissing(runs.NewPostRunsIDRemoveMissingParams().WithContext(ctx).WithID(runID), nil)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return resp.Payload, nil
+	if going != nil {
+		return going.Payload, nil
+	}
+	return done.Payload, nil
 }

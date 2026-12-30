@@ -794,6 +794,12 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		go w.watchRun(runCtx, stopRun, run.ID)
 	}
 	result, err := source.Discover(plugin.WithRun(pluginsdk.AcceptNotRead(discoverCtx), schedule.Name, run.ID), validatedConfig)
+	if err == nil {
+		// Here and not once it writes, as until then a cancel still stops the run.
+		if waitErr := w.runsService.WaitForRemoval(runCtx, pluginRun.RunID); waitErr != nil && runCtx.Err() == nil {
+			log.Warn().Err(waitErr).Str("run_id", run.ID).Msg("Failed to look for a removal before writing")
+		}
+	}
 	if errors.Is(context.Cause(runCtx), errJobRunStopped) {
 		w.abandonRun(server, run.ID, pluginRun.RunID)
 		return nil

@@ -8881,6 +8881,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "The run has ended and what it did not find is being removed",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -18964,7 +18970,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.",
+                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19008,6 +19014,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "The code is wait while what an earlier run did not find is being removed. Nothing was taken in, so send the same batch again after a moment",
                         "schema": {
                             "$ref": "#/definitions/CodedError"
                         }
@@ -19419,7 +19431,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Remove the assets a run kept because it found none of their type, as listed in its summary's missing, once a person knows that they are really gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Asking again after they were removed changes nothing. An asset comes back when a run finds it again.",
+                "description": "Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.",
                 "produces": [
                     "application/json"
                 ],
@@ -19440,6 +19452,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/RemoveMissingResponse"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
                         "schema": {
                             "$ref": "#/definitions/RemoveMissingResponse"
                         }
@@ -19469,9 +19487,9 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "The code is later_run: a later run has looked again or is looking now",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/CodedError"
                         }
                     },
                     "500": {
@@ -28186,7 +28204,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "read_in_full": {
-                    "description": "ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.",
+                    "description": "ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.",
                     "type": "boolean"
                 },
                 "remove_all": {
@@ -33970,12 +33988,64 @@ const docTemplate = `{
         "MissingAssets": {
             "type": "object",
             "properties": {
+                "count": {
+                    "description": "Count is how many assets were kept, and Types how many of each type.",
+                    "type": "integer"
+                },
+                "inside": {
+                    "description": "Inside are the first of the containers the run found empty, and InsideCount is how many there were.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MissingInside"
+                    }
+                },
+                "inside_count": {
+                    "type": "integer"
+                },
+                "none_of": {
+                    "description": "NoneOf are the types the run found nothing of, with how many of each were kept.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MissingType"
+                    }
+                },
+                "nothing": {
+                    "description": "Nothing is true when the run found no asset at all, and Others is how many links, documents and glossary terms were kept with nothing found.",
+                    "type": "boolean"
+                },
+                "others": {
+                    "type": "integer"
+                },
+                "put_away": {
+                    "description": "PutAway is how many went with something that people had written on them, which comes back with the asset.",
+                    "type": "integer"
+                },
+                "reasons": {
+                    "description": "Reasons are what the plugin itself said of why it found none of a type.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removed": {
+                    "type": "integer"
+                },
                 "removed_at": {
                     "type": "string"
                 },
                 "removed_by": {
-                    "description": "RemovedBy and RemovedAt say who had them removed and when.",
+                    "description": "RemovedBy is who had them removed, RemovingAt the last sign of that work and RemovedAt when it was done.",
                     "type": "string"
+                },
+                "removing": {
+                    "description": "Removing is true while they are being removed. Removed is how many went so far, and StillDescribed how many stay because another pipeline or person describes them as well.",
+                    "type": "boolean"
+                },
+                "removing_at": {
+                    "type": "string"
+                },
+                "still_described": {
+                    "type": "integer"
                 },
                 "types": {
                     "type": "array",
@@ -33983,9 +34053,26 @@ const docTemplate = `{
                         "$ref": "#/definitions/MissingType"
                     }
                 },
-                "warning": {
-                    "description": "Warning is the place among the run's warnings, from 0, of the one that tells this, or -1 when none does.",
-                    "type": "integer"
+                "warnings": {
+                    "description": "Warnings are those of the run's warnings that tell this.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "MissingInside": {
+            "type": "object",
+            "properties": {
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },

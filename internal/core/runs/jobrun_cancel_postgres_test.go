@@ -257,6 +257,8 @@ type writingRuns struct {
 	release chan struct{}
 }
 
+func (*recordingRuns) WaitForRemoval(context.Context, string) error { return nil }
+
 func (r *writingRuns) StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, _ plugin.RawPluginConfig) (*plugin.Run, error) {
 	run := &plugin.Run{RunID: uuid.NewString(), PipelineName: pipelineName, SourceName: sourceName, CreatedBy: createdBy, Owner: owner}
 	err := r.db.QueryRow(ctx, `INSERT INTO runs (pipeline_name, source_name, run_id, status) VALUES ($1, $2, $3, 'running') RETURNING id::text`,

@@ -352,6 +352,7 @@ __all__ = [
     "MfaSetupResult",
     "MfaStatus",
     "MissingAssets",
+    "MissingInside",
     "MissingType",
     "ModelAPIKeySource",
     "ModelAgentUsage",
@@ -1042,6 +1043,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.mfa_setup_result import MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus
     from marmot.generated.models.missing_assets import MissingAssets
+    from marmot.generated.models.missing_inside import MissingInside
     from marmot.generated.models.missing_type import MissingType
     from marmot.generated.models.model_api_key_source import ModelAPIKeySource
     from marmot.generated.models.model_agent_usage import ModelAgentUsage
@@ -1721,6 +1723,7 @@ else:
         "MfaSetupResult": ".mfa_setup_result",
         "MfaStatus": ".mfa_status",
         "MissingAssets": ".missing_assets",
+        "MissingInside": ".missing_inside",
         "MissingType": ".missing_type",
         "ModelAPIKeySource": ".model_api_key_source",
         "ModelAgentUsage": ".model_agent_usage",

@@ -313,6 +313,7 @@ export type MessageResponse = S["MessageResponse"];
 export type MetadataFieldSuggestion = S["MetadataFieldSuggestion"];
 export type MetadataValueSuggestion = S["MetadataValueSuggestion"];
 export type MissingAssets = S["MissingAssets"];
+export type MissingInside = S["MissingInside"];
 export type MissingType = S["MissingType"];
 export type ModelAPIKeySource = S["ModelAPIKeySource"];
 export type ModelAgentUsage = S["ModelAgentUsage"];

@@ -126,8 +126,8 @@ func TestAContainerFoundEmptyKeepsWhatItHeld(t *testing.T) {
 					continue
 				}
 				require.Len(t, response.Warnings, 1)
-				assert.Contains(t, response.Warnings[0], "Marmot kept the "+tc.kept+" it had")
-				assert.Contains(t, response.Warnings[0], "couldn't be read, or are really gone")
+				assert.Contains(t, response.Warnings[0], "Marmot kept the "+tc.kept+" it knew")
+				assert.Contains(t, response.Warnings[0], "The login may be shut out")
 			}
 
 			response := e.emptyRun(t, server())
@@ -154,7 +154,7 @@ func contains(list []string, m string) bool {
 	return false
 }
 
-func TestDeletingTheEmptiedContainerSaysThatItIsGone(t *testing.T) {
+func TestDeletingTheEmptiedContainerSaysNothingOfWhatItHeld(t *testing.T) {
 	t.Parallel()
 	e := newNotReadEnv(t)
 	ctx := context.Background()
@@ -164,18 +164,18 @@ func TestDeletingTheEmptiedContainerSaysThatItIsGone(t *testing.T) {
 
 	require.NoError(t, e.assets.Delete(ctx, e.byMRN(t, shop).ID))
 	response := e.emptyRun(t, only(shop, crm, contacts))
-	assert.Equal(t, []string{shop, crm, contacts}, e.present(t))
-	assert.Empty(t, response.Warnings)
+	assert.Equal(t, everythingRead, e.present(t))
+	assert.Len(t, response.Warnings, 1)
 
 	// The same for a kept schema that the run doesn't send, and for a run that finds nothing.
 	e.emptyRun(t, server())
 	e.emptyRun(t, only(shop, crm, contacts))
 	require.NoError(t, e.assets.Delete(ctx, e.byMRN(t, stock).ID))
 	e.emptyRun(t, only(shop, crm, contacts))
-	assert.Equal(t, []string{shop, crm, public, orders, contacts}, e.present(t))
+	assert.Equal(t, []string{shop, crm, public, orders, items, contacts}, e.present(t))
 	require.NoError(t, e.assets.Delete(ctx, e.byMRN(t, crm).ID))
 	e.emptyRun(t, harvest{})
-	assert.Equal(t, []string{shop, public, orders}, e.present(t))
+	assert.Equal(t, []string{shop, public, orders, items, contacts}, e.present(t))
 }
 
 func TestWhatTheFilterLeavesOutIsNotKept(t *testing.T) {
@@ -244,7 +244,7 @@ func TestASourceReadInFullAndFoundEmptyKeepsEverything(t *testing.T) {
 		response := e.harvest(t, harvest{})
 		assert.Equal(t, everythingRead, e.present(t))
 		require.Len(t, response.Warnings, 1)
-		assert.Contains(t, response.Warnings[0], fmt.Sprintf("This run found no assets, so Marmot kept the %d assets it had", len(everythingRead)))
+		assert.Contains(t, response.Warnings[0], fmt.Sprintf("This run found no assets. Marmot kept the %d assets it knew", len(everythingRead)))
 	}
 	response := e.harvest(t, only(shop))
 	assert.Equal(t, []string{shop, public, stock, orders, items}, e.present(t), "with one container left it is taken at its word again, but for the types of which nothing is left")

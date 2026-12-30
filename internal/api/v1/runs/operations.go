@@ -360,6 +360,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 409 {object} common.CodedError "The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended"
+// @Failure 503 {object} common.CodedError "The code is wait while what an earlier run did not find is being removed. Nothing was taken in, so send the same batch again after a moment"
 // @ID postRunsAssetsBatch
 // @Router /api/v1/runs/assets/batch [post]
 func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
@@ -448,6 +449,9 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	if h.scheduleSvc != nil {
 		defer h.scheduleSvc.KeepIngest(r.Context(), req.RunID)()
 	}
+	if !h.waitedForRemoval(w, r, req.RunID) {
+		return
+	}
 	response, err := h.runService.ProcessEntities(ctx, req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName, notRead...)
 	if err != nil {
 		respondRunError(w, r, "Failed to process entities", err)
@@ -477,6 +481,31 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, response)
+}
+
+// waitForRemovalAtMost is less than the time a client waits for its answer.
+var waitForRemovalAtMost = 20 * time.Second
+
+// waitedForRemoval reports whether nothing holds up the run any more, and otherwise answers the request itself. Nothing of the batch was taken in then, so the client can send it again.
+func (h *Handler) waitedForRemoval(w http.ResponseWriter, r *http.Request, runID string) bool {
+	ctx, cancel := context.WithTimeout(r.Context(), waitForRemovalAtMost)
+	defer cancel()
+	err := h.runService.WaitForRemoval(ctx, runID)
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, runs.ErrInvalidStatus):
+		// It ended since it was looked at, and that says why.
+		if h.startedRun(w, r, runID) {
+			respondRunError(w, r, "Failed to process entities", err)
+		}
+	case ctx.Err() != nil:
+		w.Header().Set("Retry-After", "2")
+		common.RespondCoded(w, http.StatusServiceUnavailable, "wait", "What an earlier run of this pipeline did not find is being removed. Send the same batch again in a moment")
+	default:
+		respondRunError(w, r, "Failed to process entities", err)
+	}
+	return false
 }
 
 // startedRun reports whether the caller started the run, in any zone, and it is still going, and answers the request itself when not.
@@ -789,7 +818,11 @@ func (h *Handler) cancelRun(w http.ResponseWriter, r *http.Request) {
 	}
 	err = runs.CancelRun(ctx, h.runService, h.scheduleSvc, run)
 	if errors.Is(err, runs.ErrInvalidStatus) {
-		common.RespondError(w, http.StatusConflict, "This run has already ended")
+		var missing *plugin.MissingAssets
+		if run.Summary != nil {
+			missing = run.Summary.Missing
+		}
+		common.RespondError(w, http.StatusConflict, runs.AlreadyEnded(missing))
 		return
 	}
 	if err != nil {

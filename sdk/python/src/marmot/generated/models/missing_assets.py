@@ -16,10 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.missing_inside import MissingInside
 from marmot.generated.models.missing_type import MissingType
 
 
@@ -28,16 +29,66 @@ class MissingAssets(BaseModel):
     MissingAssets
     """
 
+    count: StrictInt | None = Field(
+        default=None,
+        description="Count is how many assets were kept, and Types how many of each type.",
+    )
+    inside: list[MissingInside] | None = Field(
+        default=None,
+        description="Inside are the first of the containers the run found empty, and InsideCount is how many there were.",
+    )
+    inside_count: StrictInt | None = None
+    none_of: list[MissingType] | None = Field(
+        default=None,
+        description="NoneOf are the types the run found nothing of, with how many of each were kept.",
+    )
+    nothing: StrictBool | None = Field(
+        default=None,
+        description="Nothing is true when the run found no asset at all, and Others is how many links, documents and glossary terms were kept with nothing found.",
+    )
+    others: StrictInt | None = None
+    put_away: StrictInt | None = Field(
+        default=None,
+        description="PutAway is how many went with something that people had written on them, which comes back with the asset.",
+    )
+    reasons: list[StrictStr] | None = Field(
+        default=None,
+        description="Reasons are what the plugin itself said of why it found none of a type.",
+    )
+    removed: StrictInt | None = None
     removed_at: StrictStr | None = None
     removed_by: StrictStr | None = Field(
-        default=None, description="RemovedBy and RemovedAt say who had them removed and when."
-    )
-    types: list[MissingType] | None = None
-    warning: StrictInt | None = Field(
         default=None,
-        description="Warning is the place among the run's warnings, from 0, of the one that tells this, or -1 when none does.",
+        description="RemovedBy is who had them removed, RemovingAt the last sign of that work and RemovedAt when it was done.",
     )
-    __properties: ClassVar[list[str]] = ["removed_at", "removed_by", "types", "warning"]
+    removing: StrictBool | None = Field(
+        default=None,
+        description="Removing is true while they are being removed. Removed is how many went so far, and StillDescribed how many stay because another pipeline or person describes them as well.",
+    )
+    removing_at: StrictStr | None = None
+    still_described: StrictInt | None = None
+    types: list[MissingType] | None = None
+    warnings: list[StrictStr] | None = Field(
+        default=None, description="Warnings are those of the run's warnings that tell this."
+    )
+    __properties: ClassVar[list[str]] = [
+        "count",
+        "inside",
+        "inside_count",
+        "none_of",
+        "nothing",
+        "others",
+        "put_away",
+        "reasons",
+        "removed",
+        "removed_at",
+        "removed_by",
+        "removing",
+        "removing_at",
+        "still_described",
+        "types",
+        "warnings",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -76,6 +127,18 @@ class MissingAssets(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in inside (list)
+        _items = []
+        if self.inside:
+            for _item_inside in self.inside:
+                _items.append(_item_inside.to_dict() if _item_inside is not None else None)
+            _dict["inside"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in none_of (list)
+        _items = []
+        if self.none_of:
+            for _item_none_of in self.none_of:
+                _items.append(_item_none_of.to_dict() if _item_none_of is not None else None)
+            _dict["none_of"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in types (list)
         _items = []
         if self.types:
@@ -95,11 +158,27 @@ class MissingAssets(BaseModel):
 
         return cls.model_validate(
             {
+                "count": obj.get("count"),
+                "inside": [MissingInside.from_dict(_item) for _item in obj["inside"]]
+                if obj.get("inside") is not None
+                else None,
+                "inside_count": obj.get("inside_count"),
+                "none_of": [MissingType.from_dict(_item) for _item in obj["none_of"]]
+                if obj.get("none_of") is not None
+                else None,
+                "nothing": obj.get("nothing"),
+                "others": obj.get("others"),
+                "put_away": obj.get("put_away"),
+                "reasons": obj.get("reasons"),
+                "removed": obj.get("removed"),
                 "removed_at": obj.get("removed_at"),
                 "removed_by": obj.get("removed_by"),
+                "removing": obj.get("removing"),
+                "removing_at": obj.get("removing_at"),
+                "still_described": obj.get("still_described"),
                 "types": [MissingType.from_dict(_item) for _item in obj["types"]]
                 if obj.get("types") is not None
                 else None,
-                "warning": obj.get("warning"),
+                "warnings": obj.get("warnings"),
             }
         )

@@ -19,22 +19,66 @@ import (
 // swagger:model MissingAssets
 type MissingAssets struct {
 
+	// Count is how many assets were kept, and Types how many of each type.
+	Count int64 `json:"count,omitempty"`
+
+	// Inside are the first of the containers the run found empty, and InsideCount is how many there were.
+	Inside []*MissingInside `json:"inside"`
+
+	// inside count
+	InsideCount int64 `json:"inside_count,omitempty"`
+
+	// NoneOf are the types the run found nothing of, with how many of each were kept.
+	NoneOf []*MissingType `json:"none_of"`
+
+	// Nothing is true when the run found no asset at all, and Others is how many links, documents and glossary terms were kept with nothing found.
+	Nothing bool `json:"nothing,omitempty"`
+
+	// others
+	Others int64 `json:"others,omitempty"`
+
+	// PutAway is how many went with something that people had written on them, which comes back with the asset.
+	PutAway int64 `json:"put_away,omitempty"`
+
+	// Reasons are what the plugin itself said of why it found none of a type.
+	Reasons []string `json:"reasons"`
+
+	// removed
+	Removed int64 `json:"removed,omitempty"`
+
 	// removed at
 	RemovedAt string `json:"removed_at,omitempty"`
 
-	// RemovedBy and RemovedAt say who had them removed and when.
+	// RemovedBy is who had them removed, RemovingAt the last sign of that work and RemovedAt when it was done.
 	RemovedBy string `json:"removed_by,omitempty"`
+
+	// Removing is true while they are being removed. Removed is how many went so far, and StillDescribed how many stay because another pipeline or person describes them as well.
+	Removing bool `json:"removing,omitempty"`
+
+	// removing at
+	RemovingAt string `json:"removing_at,omitempty"`
+
+	// still described
+	StillDescribed int64 `json:"still_described,omitempty"`
 
 	// types
 	Types []*MissingType `json:"types"`
 
-	// Warning is the place among the run's warnings, from 0, of the one that tells this, or -1 when none does.
-	Warning int64 `json:"warning,omitempty"`
+	// Warnings are those of the run's warnings that tell this.
+	Warnings []string `json:"warnings"`
 }
 
 // Validate validates this missing assets
 func (m *MissingAssets) Validate(formats strfmt.Registry) error {
 	var res []error
+
+	if err := m.validateInside(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateNoneOf(formats); err != nil {
+		res = append(res, err)
+	}
 
 	if err := m.validateTypes(formats); err != nil {
 		res = append(res, err)
@@ -43,6 +87,66 @@ func (m *MissingAssets) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *MissingAssets) validateInside(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Inside) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Inside); i++ {
+		if m.Inside[i] == nil {
+			return validate.Required("inside"+"."+strconv.Itoa(i), "body", m.Inside[i])
+		}
+
+		if m.Inside[i] != nil {
+			if err := m.Inside[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("inside" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("inside" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *MissingAssets) validateNoneOf(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.NoneOf) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.NoneOf); i++ {
+		if m.NoneOf[i] == nil {
+			return validate.Required("none_of"+"."+strconv.Itoa(i), "body", m.NoneOf[i])
+		}
+
+		if m.NoneOf[i] != nil {
+			if err := m.NoneOf[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("none_of" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("none_of" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -80,6 +184,14 @@ func (m *MissingAssets) validateTypes(formats strfmt.Registry) error {
 func (m *MissingAssets) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateInside(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateNoneOf(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateTypes(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -87,6 +199,64 @@ func (m *MissingAssets) ContextValidate(ctx context.Context, formats strfmt.Regi
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *MissingAssets) contextValidateInside(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Inside); i++ {
+
+		if m.Inside[i] != nil {
+
+			if typeutils.IsZero(m.Inside[i]) { // not required
+				continue
+			}
+
+			if err := m.Inside[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("inside" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("inside" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *MissingAssets) contextValidateNoneOf(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.NoneOf); i++ {
+
+		if m.NoneOf[i] != nil {
+
+			if typeutils.IsZero(m.NoneOf[i]) { // not required
+				continue
+			}
+
+			if err := m.NoneOf[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("none_of" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("none_of" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

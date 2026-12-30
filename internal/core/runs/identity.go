@@ -505,8 +505,8 @@ func (s *service) currentAssetCheckpoints(ctx context.Context, checkpoints map[s
 	return out, nil
 }
 
-// removeStale withdraws this run's contribution from every asset its baseline had and this run did not find. An asset is deleted only when no other writer still contributes to it: another pipeline, an import, a person or Terraform. What people wrote on it is put away.
-func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, writer string, baseline map[string]*plugin.RunCheckpoint, current []string, keep map[string]bool, response *ProcessAssetsResponse) {
+// removeStale withdraws this run's contribution from every asset its baseline had and this run did not find. An asset is deleted only when no other writer still contributes to it: another pipeline, an import, a person or Terraform. What people wrote on it is put away. It returns how many left with such words and how many could not be removed.
+func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, writer string, baseline map[string]*plugin.RunCheckpoint, current []string, keep map[string]bool, response *ProcessAssetsResponse) (away, stuck int) {
 	seen := make(map[string]bool, len(current))
 	for _, m := range current {
 		seen[m] = true
@@ -528,7 +528,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 		}
 	}
 	if len(stale) == 0 {
-		return
+		return 0, 0
 	}
 	sort.Strings(stale)
 	found, err := s.assetService.GetByMRNs(ctx, stale)
@@ -537,10 +537,9 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 		for _, m := range stale {
 			s.keepInBaseline(ctx, run, baseline[m], m)
 		}
-		return
+		return 0, 0
 	}
 
-	away, stuck := 0, 0
 	for _, staleMRN := range stale {
 		kept := false
 		if a := found[staleMRN]; a != nil {
@@ -581,7 +580,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted checkpoint")
 		}
 	}
-	response.Warnings = append(response.Warnings, awayWarnings(away, stuck, 0)...)
+	return away, stuck
 }
 
 // awayWarnings says how many of the assets this run no longer sent left with what people wrote on them, how many could not, and how many people had written on while another source sent them. It names none, as the source may have closed them to those who read the run.

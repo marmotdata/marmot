@@ -48,7 +48,7 @@ export class RunsResource {
     return this.transport.get<RunEntitiesResponse>(`${API_PREFIX}/runs/${runId}/entities`, query);
   }
 
-  /** Remove the assets the latest run of a pipeline kept because it found none of their type, once they are known to be gone. */
+  /** Remove what the latest run of a pipeline kept because it found nothing where there was something, once it is known to be gone. While the answer says removing, read the run until it no longer does. */
   async removeMissing(runId: string): Promise<RemoveMissingResponse> {
     return this.transport.post<RemoveMissingResponse>(`${API_PREFIX}/runs/${runId}/remove-missing`);
   }

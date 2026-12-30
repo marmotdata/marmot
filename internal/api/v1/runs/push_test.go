@@ -123,6 +123,8 @@ func (failsToStore) GetByRunID(context.Context, string) (*plugin.Run, error) {
 	return &plugin.Run{Owner: "service_account:sa-1", Status: plugin.StatusRunning}, nil
 }
 
+func (failsToStore) WaitForRemoval(context.Context, string) error { return nil }
+
 func TestPush_KeepsTheStoresErrorOutOfTheAnswer(t *testing.T) {
 	code, body := serveRoute(t, &Handler{runService: failsToStore{}}, routeCall{"batch", http.MethodPost, "/", nil, `{"run_id":"r"}`, (*Handler).batchCreateAssets})
 	assert.Equal(t, http.StatusInternalServerError, code)

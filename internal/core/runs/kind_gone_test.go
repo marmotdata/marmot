@@ -149,15 +149,15 @@ func TestAKindThatIsMissingWholeIsKept(t *testing.T) {
 		gone  []string
 		warns string
 	}{
-		"every card":                        {boardsWithout("card"), nil, "of type card (3) it had before, so Marmot kept them:"},
-		"every person, who are in nothing":  {boardsWithout("person"), nil, "of type person (2) it had before, so Marmot kept them:"},
-		"boards and cards":                  {boardsWithout("board", "card"), nil, "of type board (2) and card (3) it had before, so Marmot kept them:"},
-		"boards, while some cards are left": {boardsWithout("board", "card c3"), nil, "of type board (2) it had before, so Marmot kept them and 1 more that were in them:"},
+		"every card":                        {boardsWithout("card"), nil, "This run found no cards. Marmot kept the 3 it knew."},
+		"every person, who are in nothing":  {boardsWithout("person"), nil, "This run found no people. Marmot kept the 2 it knew."},
+		"boards and cards":                  {boardsWithout("board", "card"), nil, "This run found no boards or cards. Marmot kept the 5 it knew."},
+		"boards, while some cards are left": {boardsWithout("board", "card c3"), nil, "This run found no boards. Marmot kept the 2 it knew and 1 more that were in them."},
 		"the only tag":                      {boardsWithout("tag"), []string{"tag urgent"}, ""},
 		"every card but one":                {boardsWithout("card c1", "card c2"), []string{"card c1", "card c2"}, ""},
 		"a board with its cards":            {boardsWithout("board plan", "card c1", "card c2"), []string{"board plan", "card c1", "card c2"}, ""},
 		"a board and every card":            {boardsWithout("board plan", "card"), []string{"board plan", "card c1", "card c2", "card c3"}, ""},
-		"every card, one named as closed":   {closing(boardsWithout("card"), "card c3"), []string{"card c3"}, "of type card (2) it had before"},
+		"every card, one named as closed":   {closing(boardsWithout("card"), "card c3"), []string{"card c3"}, "This run found no cards. Marmot kept the 2 it knew."},
 		"boards closed with their cards":    {closing(boardsWithout("board", "card"), "board plan", "board ship"), []string{"board plan", "board ship", "card c1", "card c2", "card c3"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -198,8 +198,8 @@ func TestAKindThatIsMissingWholeIsKeptForAPluginThatDoesNotNameWhatItCouldNotRea
 		warnings := p.run(t, boardsWithout("card", "person"))
 		assert.Empty(t, p.gone(t))
 		require.Len(t, warnings, 2)
-		assert.Contains(t, warnings[0], "so Marmot kept the 3 assets it had from there")
-		assert.Contains(t, warnings[1], "of type person (2) it had before, so Marmot kept them:")
+		assert.Contains(t, warnings[0], "This run found nothing in plan, ship. Marmot kept the 3 assets it knew from there. The login may be shut out of them.")
+		assert.Contains(t, warnings[1], "This run found no people. Marmot kept the 2 it knew.")
 	}
 	p.run(t, boardsWithout("tag"))
 	assert.Equal(t, []string{"tag urgent"}, p.gone(t))
@@ -217,15 +217,30 @@ func TestAPersonSaysThatAKindIsReallyGone(t *testing.T) {
 		require.Len(t, warnings, 1)
 		assert.NotContains(t, warnings[0], "person")
 	})
-	t.Run("by deleting what held them", func(t *testing.T) {
-		t.Parallel()
-		p := newBoardPipeline(t, true, map[string]any{"token": "t"})
-		p.run(t, boardsWithout())
-		p.run(t, boardsWithout("card"))
-		p.deleteInMarmot(t, "board plan", "board ship")
-		assert.Empty(t, p.run(t, boardsWithout("card")))
-		assert.Equal(t, []string{"card c1", "card c2", "card c3"}, p.gone(t), "the boards are still there and come back")
-	})
+	for name, c := range map[string]struct {
+		missing, deleted, gone []string
+		warns                  string
+	}{
+		"not by deleting what held them":       {[]string{"card"}, []string{"board plan", "board ship"}, nil, "no cards. Marmot kept the 3 it knew."},
+		"one of two groups, the holders":       {[]string{"board", "card"}, []string{"board plan", "board ship"}, []string{"board plan", "board ship"}, "no cards. Marmot kept the 3 it knew."},
+		"one of two groups, what is in them":   {[]string{"board", "card"}, []string{"card c1", "card c2", "card c3"}, []string{"card c1", "card c2", "card c3"}, "no boards. Marmot kept the 2 it knew."},
+		"one of two of a type":                 {[]string{"person"}, []string{"person ana"}, []string{"person ana"}, "no people. Marmot kept the 1 it knew."},
+		"a holder and all but one of the rest": {[]string{"board", "card"}, []string{"board plan", "card c1", "card c2"}, []string{"board plan", "card c1", "card c2"}, "no boards or cards. Marmot kept the 2 it knew."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newBoardPipeline(t, true, map[string]any{"token": "t"})
+			p.run(t, boardsWithout())
+			p.run(t, boardsWithout(c.missing...))
+			p.deleteInMarmot(t, c.deleted...)
+			for range 3 {
+				warnings := p.run(t, boardsWithout(c.missing...))
+				assert.ElementsMatch(t, c.gone, p.gone(t), "a deletion says nothing of the others")
+				require.Len(t, warnings, 1)
+				assert.Contains(t, warnings[0], c.warns)
+			}
+		})
+	}
 }
 
 func TestAChangedSettingRemovesAKind(t *testing.T) {

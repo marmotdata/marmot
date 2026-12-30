@@ -28,6 +28,12 @@ func (o *PostRunsIDRemoveMissingReader) ReadResponse(response runtime.ClientResp
 			return nil, err
 		}
 		return result, nil
+	case 202:
+		result := NewPostRunsIDRemoveMissingAccepted()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return result, nil
 	case 400:
 		result := NewPostRunsIDRemoveMissingBadRequest()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -126,6 +132,74 @@ func (o *PostRunsIDRemoveMissingOK) GetPayload() *models.RemoveMissingResponse {
 }
 
 func (o *PostRunsIDRemoveMissingOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.RemoveMissingResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsIDRemoveMissingAccepted creates a PostRunsIDRemoveMissingAccepted with default headers values
+func NewPostRunsIDRemoveMissingAccepted() *PostRunsIDRemoveMissingAccepted {
+	return &PostRunsIDRemoveMissingAccepted{}
+}
+
+// PostRunsIDRemoveMissingAccepted describes a response with status code 202, with default header values.
+//
+// Accepted
+type PostRunsIDRemoveMissingAccepted struct {
+	Payload *models.RemoveMissingResponse
+}
+
+// IsSuccess returns true when this post runs ID remove missing accepted response has a 2xx status code
+func (o *PostRunsIDRemoveMissingAccepted) IsSuccess() bool {
+	return true
+}
+
+// IsRedirect returns true when this post runs ID remove missing accepted response has a 3xx status code
+func (o *PostRunsIDRemoveMissingAccepted) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs ID remove missing accepted response has a 4xx status code
+func (o *PostRunsIDRemoveMissingAccepted) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this post runs ID remove missing accepted response has a 5xx status code
+func (o *PostRunsIDRemoveMissingAccepted) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs ID remove missing accepted response a status code equal to that given
+func (o *PostRunsIDRemoveMissingAccepted) IsCode(code int) bool {
+	return code == 202
+}
+
+// Code gets the status code for the post runs ID remove missing accepted response
+func (o *PostRunsIDRemoveMissingAccepted) Code() int {
+	return 202
+}
+
+func (o *PostRunsIDRemoveMissingAccepted) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/{id}/remove-missing][%d] postRunsIDRemoveMissingAccepted %s", 202, payload)
+}
+
+func (o *PostRunsIDRemoveMissingAccepted) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/{id}/remove-missing][%d] postRunsIDRemoveMissingAccepted %s", 202, payload)
+}
+
+func (o *PostRunsIDRemoveMissingAccepted) GetPayload() *models.RemoveMissingResponse {
+	return o.Payload
+}
+
+func (o *PostRunsIDRemoveMissingAccepted) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.RemoveMissingResponse)
 
@@ -416,9 +490,9 @@ func NewPostRunsIDRemoveMissingConflict() *PostRunsIDRemoveMissingConflict {
 
 // PostRunsIDRemoveMissingConflict describes a response with status code 409, with default header values.
 //
-// Conflict
+// The code is later_run: a later run has looked again or is looking now
 type PostRunsIDRemoveMissingConflict struct {
-	Payload *models.ErrorResponse
+	Payload *models.CodedError
 }
 
 // IsSuccess returns true when this post runs ID remove missing conflict response has a 2xx status code
@@ -461,13 +535,13 @@ func (o *PostRunsIDRemoveMissingConflict) String() string {
 	return fmt.Sprintf("[POST /api/v1/runs/{id}/remove-missing][%d] postRunsIDRemoveMissingConflict %s", 409, payload)
 }
 
-func (o *PostRunsIDRemoveMissingConflict) GetPayload() *models.ErrorResponse {
+func (o *PostRunsIDRemoveMissingConflict) GetPayload() *models.CodedError {
 	return o.Payload
 }
 
 func (o *PostRunsIDRemoveMissingConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ErrorResponse)
+	o.Payload = new(models.CodedError)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

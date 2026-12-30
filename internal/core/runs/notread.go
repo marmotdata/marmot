@@ -49,6 +49,9 @@ type keptParts struct {
 	closed map[string]bool
 	// resolved gives the MRN today for each one the baseline's links and documents name.
 	resolved map[string]string
+	// missing says what was kept only because nothing was found where there was something, for a person to confirm that it is gone, and may names those assets.
+	missing *plugin.MissingAssets
+	may     map[string]*asset.Asset
 }
 
 // checkNotRead cleans the parts a run could not read and refuses ones that name nothing to keep. A run that read nothing at all is a failure, not an unread part.
@@ -81,7 +84,7 @@ func checkNotRead(parts []NotReadInput, sent int) ([]NotReadInput, error) {
 }
 
 // planKept works out which of the baseline's assets the unread parts cover and adds a warning for each part to the response. What sits inside an asset is known from the CONTAINS links earlier runs of this pipeline sent, so nothing another pipeline said is kept or needed here.
-func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, response *ProcessAssetsResponse) (*keptParts, error) {
+func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotReadInput, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, response *ProcessAssetsResponse) (*keptParts, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
@@ -262,7 +265,23 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			response.Warnings = append(response.Warnings, fmt.Sprintf("More was not read, for reasons not shown here: %d.", len(reasons)-i))
 			break
 		}
-		response.Warnings = append(response.Warnings, notReadWarning(reason, keptFor[reason]))
+		line := notReadWarning(reason, keptFor[reason])
+		// Of a type that nothing came of, nobody can say from here whether it is gone or out of the login's sight.
+		if of := wholeTypes(parts, reason, response.Assets); of != nil && len(keptFor[reason]) > 0 {
+			line += " " + howToRemove(run.ID)
+			k.mayBeGone(line, stored, slices.Collect(maps.Keys(keptFor[reason])))
+			k.missing.Reasons = append(k.missing.Reasons, reason)
+			k.noneOf(stored, slices.Collect(maps.Keys(keptFor[reason])), of)
+		}
+		response.Warnings = append(response.Warnings, line)
+	}
+	// What another part keeps as well stays whatever a person says of this one.
+	for reason, assets := range keptFor {
+		if wholeTypes(parts, reason, response.Assets) == nil {
+			for m := range assets {
+				delete(k.may, m)
+			}
+		}
 	}
 	return k, nil
 }

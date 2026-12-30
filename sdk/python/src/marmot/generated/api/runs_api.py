@@ -20,6 +20,7 @@ from marmot.generated.models.batch_create_response import BatchCreateResponse
 from marmot.generated.models.complete_run_request import CompleteRunRequest
 from marmot.generated.models.get_runs200_response import GetRuns200Response
 from marmot.generated.models.plugin_run import PluginRun
+from marmot.generated.models.remove_missing_response import RemoveMissingResponse
 from marmot.generated.models.renew_run_request import RenewRunRequest
 from marmot.generated.models.run_entities_response import RunEntitiesResponse
 from marmot.generated.models.start_run_request import StartRunRequest
@@ -748,7 +749,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -768,7 +771,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -828,7 +831,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -848,7 +853,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -908,7 +913,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -928,7 +935,7 @@ class RunsApi:
         :type id: str
         :param entity_type: Filter by entity type (asset, lineage, documentation)
         :type entity_type: str
-        :param status: Filter by status (created, updated, deleted, failed)
+        :param status: Filter by status (created, updated, unchanged, kept, deleted, failed)
         :type status: str
         :param limit: Number of results per page
         :type limit: int
@@ -984,7 +991,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1026,7 +1035,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1068,7 +1079,9 @@ class RunsApi:
         ] = None,
         status: Annotated[
             StrictStr | None,
-            Field(description="Filter by status (created, updated, deleted, failed)"),
+            Field(
+                description="Filter by status (created, updated, unchanged, kept, deleted, failed)"
+            ),
         ] = None,
         limit: Annotated[StrictInt | None, Field(description="Number of results per page")] = None,
         offset: Annotated[StrictInt | None, Field(description="Number of results to skip")] = None,
@@ -1182,7 +1195,7 @@ class RunsApi:
     ) -> BatchCreateResponse:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1221,6 +1234,7 @@ class RunsApi:
             "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1245,7 +1259,7 @@ class RunsApi:
     ) -> ApiResponse[BatchCreateResponse]:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1284,6 +1298,7 @@ class RunsApi:
             "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1308,7 +1323,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1347,6 +1362,7 @@ class RunsApi:
             "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "CodedError",
+            "503": "CodedError",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -2468,6 +2484,331 @@ class RunsApi:
         return self.api_client.param_serialize(
             method="POST",
             resource_path="/api/v1/runs/{id}/cancel",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_runs_id_remove_missing(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RemoveMissingResponse:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_runs_id_remove_missing_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[RemoveMissingResponse]:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_runs_id_remove_missing_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove what a run didn't find
+
+        Remove what a run kept because it found nothing where there was something, as listed in its summary's missing, once a person knows that it is gone. Only the latest run of a pipeline can be asked: when a later one has looked again, or is looking now, nothing is removed and the answer is 409. Later runs of the pipeline wait until it is done. The answer is 202 when it takes longer than some seconds: read the run until missing no longer says removing. It has removed_at once all is done, and otherwise asking again goes on with the rest. Asking again after that changes nothing. An asset comes back when a run finds it again.
+
+        :param id: Run ID (required)
+        :type id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_runs_id_remove_missing_serialize(
+            id=id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "RemoveMissingResponse",
+            "202": "RemoveMissingResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "CodedError",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_runs_id_remove_missing_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RemoveMissingResponse:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_remove_missing_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[RemoveMissingResponse]:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing_with_http_info(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_runs_id_remove_missing_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Run ID")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove what a run didn't find (synchronous)
+
+        Synchronous variant of :meth:`post_runs_id_remove_missing_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_runs_id_remove_missing_without_preload_content(
+                id=id,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_runs_id_remove_missing_serialize(
+        self,
+        id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/runs/{id}/remove-missing",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

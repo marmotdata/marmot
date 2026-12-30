@@ -348,10 +348,10 @@ func TestLoss_APersonsWordThatItIsGoneOutlivesAFailedRun(t *testing.T) {
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	e.go_(t, lossRun{}, shopLost())
-	e.remove(t, "db/shop")
+	e.remove(t, "table/a")
 	e.go_(t, lossRun{status: plugin.StatusFailed}, shopLost())
 	e.go_(t, lossRun{}, shopLost())
-	assert.Empty(t, e.here(t, "schema/s", "table/a", "table/b"))
+	assert.Equal(t, []string{"schema/s", "table/b"}, e.here(t, "schema/s", "table/a", "table/b"))
 }
 
 func TestDeleted_AKeptTableDoesNotComeBack(t *testing.T) {
@@ -455,10 +455,10 @@ func TestLoss_CyclesAndSharedChildren(t *testing.T) {
 		e.go_(t, lossRun{}, things([]string{"db/x", "db/y", "db/z"}))
 		assert.Len(t, e.here(t, "group/g", "group/h", "table/t"), 3)
 	}
-	// The cycle's holder is deleted: the cycle goes, the shared table stays for y.
+	// Deleting the cycle's holder says nothing of the cycle, nor of the shared table.
 	e.remove(t, "db/x")
 	e.go_(t, lossRun{}, things([]string{"db/x", "db/y", "db/z"}))
-	assert.Equal(t, []string{"table/t"}, e.here(t, "group/g", "group/h", "table/t"))
+	assert.Len(t, e.here(t, "group/g", "group/h", "table/t"), 3)
 }
 
 // By design: only containers found empty are covered. This records what still goes.

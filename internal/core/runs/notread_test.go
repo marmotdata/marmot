@@ -181,7 +181,8 @@ func TestATypeThatWasNotRead(t *testing.T) {
 	e.harvest(t, homelab())
 	without := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("node", "pve2"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas), edge("CONTAINS", pve2, nas)}}
 	r := e.harvest(t, without, NotReadInput{Type: "VM", Reason: "The token can't read guests."})
-	assert.Equal(t, []string{"The token can't read guests. Marmot kept the 3 assets it already had from there."}, r.Warnings)
+	require.Len(t, r.Warnings, 1)
+	assert.Contains(t, r.Warnings[0], "The token can't read guests. Marmot kept the 3 assets it already had from there. If they are gone from the source, remove them")
 	assert.True(t, e.edgeExists(t, nas, vm20))
 
 	r = e.harvest(t, without, NotReadInput{Under: pve2, Type: "vm", Reason: "The token can't read the guests of pve2."})
@@ -435,8 +436,9 @@ func TestARunNeverEndsBeforeItSaysWhatItCouldNotRead(t *testing.T) {
 	p.schedules.SetBroadcaster(told)
 
 	assert.Empty(t, p.run())
-	want := []string{"The login may not list tables. Marmot kept the asset it already had from there."}
-	assert.Equal(t, want, p.run())
+	want := p.run()
+	require.Len(t, want, 1)
+	assert.Contains(t, want[0], "The login may not list tables. Marmot kept the asset it already had from there.")
 	require.Len(t, told.runs, 2)
 	assert.Equal(t, JobStatusSucceeded, told.runs[1].Status)
 	assert.Equal(t, want, told.runs[1].Warnings)
@@ -465,7 +467,7 @@ func TestAScheduledRunThatFindsNothingSaysWhy(t *testing.T) {
 	assert.Empty(t, run())
 	kept := run()
 	require.Len(t, kept, 1, "one warning, not two")
-	assert.Contains(t, kept[0], "Marmot kept the 1 asset it had")
+	assert.Contains(t, kept[0], "Marmot kept the 1 asset it knew")
 	assert.Empty(t, run())
 }
 
@@ -641,7 +643,8 @@ func TestAKindThePipelineNeverHadBringsNoWarning(t *testing.T) {
 	full.assets = append(full.assets, lab("pool", "a"))
 	e.harvest(t, full)
 	r = e.harvest(t, homelab(), pools)
-	assert.Equal(t, []string{"The pools could not be listed. Marmot kept the asset it already had from there."}, r.Warnings)
+	require.Len(t, r.Warnings, 1)
+	assert.Contains(t, r.Warnings[0], "The pools could not be listed. Marmot kept the asset it already had from there. If they are gone from the source, remove them")
 	assert.True(t, e.has(t, labMRN("pool", "a")))
 }
 
@@ -816,7 +819,7 @@ func TestARunThatOnlyNamesWhatIsClosedKeepsTheRest(t *testing.T) {
 	for range 2 {
 		r := process("lab", []CreateAssetInput{closedAsset("node", pve2)}, nil)
 		require.Len(t, r.Warnings, 1)
-		assert.Contains(t, r.Warnings[0], "kept the 3 assets it had")
+		assert.Contains(t, r.Warnings[0], "kept the 3 assets it knew")
 		assert.Equal(t, []string{vm20}, documented())
 	}
 	r := process("lab", h.assets, h.edges)

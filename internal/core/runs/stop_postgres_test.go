@@ -243,6 +243,10 @@ func (r cutAtBaseline) GetByRunID(ctx context.Context, id string) (*plugin.Run, 
 	return r.Repository.GetByRunID(context.WithoutCancel(ctx), id)
 }
 
+func (r cutAtBaseline) RemovalGoesOn(ctx context.Context, run *plugin.Run) (bool, error) {
+	return r.Repository.RemovalGoesOn(context.WithoutCancel(ctx), run)
+}
+
 func (r cutAtBaseline) GetLastRunCheckpoints(ctx context.Context, pipeline, source, owner, run string) (map[string]*plugin.RunCheckpoint, string, error) {
 	return r.Repository.GetLastRunCheckpoints(context.WithoutCancel(ctx), pipeline, source, owner, run)
 }
@@ -346,7 +350,7 @@ func TestWhatARunCutShortWroteIsRememberedWhileTheSourceIsAway(t *testing.T) {
 	response, err := e.service.ProcessEntities(ReadInFull(t.Context()), empty.RunID, nil, nil, nil, nil, nil, "described", "postgresql")
 	require.NoError(t, err)
 	require.Len(t, response.Warnings, 1)
-	assert.Contains(t, response.Warnings[0], "kept the 3 assets it had")
+	assert.Contains(t, response.Warnings[0], "kept the 3 assets it knew")
 	require.NoError(t, e.service.CompleteRun(t.Context(), empty.RunID, plugin.StatusCompleted, nil, ""))
 	require.Equal(t, []string{"first", "kept", "second"}, e.names(t))
 	e.run(t, "described", "schedule:1", named("kept"), nil, nil)

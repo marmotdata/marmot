@@ -1530,7 +1530,7 @@ func (r *SchedulePostgresRepository) endJobRun(ctx context.Context, id string, s
 			WHERE id = $8 AND status IN ($9, $10, $11)
 			RETURNING id, schedule_id, plugin_run_id
 		), summed AS (
-			UPDATE runs SET summary = $12::jsonb FROM ended WHERE runs.id = ended.plugin_run_id AND $12::jsonb IS NOT NULL
+			UPDATE runs SET summary = $12::jsonb || CASE WHEN runs.summary ? 'missing' THEN jsonb_build_object('missing', runs.summary->'missing') ELSE '{}' END FROM ended WHERE runs.id = ended.plugin_run_id AND $12::jsonb IS NOT NULL
 		)
 		SELECT id, schedule_id FROM ended`
 

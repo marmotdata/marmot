@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -175,15 +176,54 @@ type RunSummary struct {
 	Missing      *MissingAssets `json:"missing,omitempty"`
 } // @name RunSummary
 
-// MissingAssets are the assets a run kept because it found none of their type, and those that were in them. Only a person can say that they are really gone.
+// MissingAssets are the assets a run kept because it found nothing where there was something, which a login that lost a right sees as well. Only a person can say that they are gone.
 type MissingAssets struct {
+	// Count is how many assets were kept, and Types how many of each type.
+	Count int           `json:"count"`
 	Types []MissingType `json:"types"`
-	// Warning is the place among the run's warnings, from 0, of the one that tells this, or -1 when none does.
-	Warning int `json:"warning"`
-	// RemovedBy and RemovedAt say who had them removed and when.
-	RemovedBy string     `json:"removed_by,omitempty"`
-	RemovedAt *time.Time `json:"removed_at,omitempty"`
+	// NoneOf are the types the run found nothing of, with how many of each were kept.
+	NoneOf []MissingType `json:"none_of,omitempty"`
+	// Inside are the first of the containers the run found empty, and InsideCount is how many there were.
+	Inside      []MissingInside `json:"inside,omitempty"`
+	InsideCount int             `json:"inside_count,omitempty"`
+	// Nothing is true when the run found no asset at all, and Others is how many links, documents and glossary terms were kept with nothing found.
+	Nothing bool `json:"nothing,omitempty"`
+	Others  int  `json:"others,omitempty"`
+	// Reasons are what the plugin itself said of why it found none of a type.
+	Reasons []string `json:"reasons,omitempty"`
+	// Warnings are those of the run's warnings that tell this.
+	Warnings []string `json:"warnings,omitempty"`
+	// Removing is true while they are being removed. Removed is how many went so far, and StillDescribed how many stay because another pipeline or person describes them as well.
+	Removing       bool `json:"removing,omitempty"`
+	Removed        int  `json:"removed,omitempty"`
+	StillDescribed int  `json:"still_described,omitempty"`
+	// PutAway is how many went with something that people had written on them, which comes back with the asset.
+	PutAway int `json:"put_away,omitempty"`
+	// RemovedBy is who had them removed, RemovingAt the last sign of that work and RemovedAt when it was done.
+	RemovedBy  string     `json:"removed_by,omitempty"`
+	RemovingAt *time.Time `json:"removing_at,omitempty"`
+	RemovedAt  *time.Time `json:"removed_at,omitempty"`
 } // @name MissingAssets
+
+// removingFor is how long after its last sign a removal counts as going on. Its server may have stopped.
+const removingFor = time.Minute
+
+// UnmarshalJSON also works out whether the removal is going on.
+func (m *MissingAssets) UnmarshalJSON(data []byte) error {
+	type stored MissingAssets
+	if err := json.Unmarshal(data, (*stored)(m)); err != nil {
+		return err
+	}
+	m.Removing = m.RemovedAt == nil && m.RemovingAt != nil && time.Since(*m.RemovingAt) < removingFor
+	return nil
+}
+
+// MissingInside is a container a run found empty.
+type MissingInside struct {
+	MRN  string `json:"mrn"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+} // @name MissingInside
 
 // MissingType is a type of asset and how many of it a run kept.
 type MissingType struct {

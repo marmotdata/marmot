@@ -133,7 +133,7 @@ func TestBatchCreate_AcceptsAnEmptyBatchAndKeepsWhatTheSourceSentBefore(t *testi
 	require.Equal(t, http.StatusOK, code)
 	assert.Empty(t, got.StaleEntitiesRemoved)
 	require.Len(t, got.Warnings, 1)
-	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it had")
+	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it knew")
 	assert.True(t, e.exists(t, ordersMRN))
 	assert.True(t, e.exists(t, customersMRN))
 }
@@ -149,7 +149,7 @@ func TestBatchCreate_AnEmptyBatchRemovesNothingUnlessAskedTo(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Empty(t, got.StaleEntitiesRemoved)
 	require.Len(t, got.Warnings, 1)
-	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it had")
+	assert.Contains(t, got.Warnings[0], "Marmot kept the 2 assets it knew")
 
 	code, got = e.post(t, "warehouse", `{"remove_all":true}`)
 

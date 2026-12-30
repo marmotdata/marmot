@@ -57,11 +57,23 @@ type Repository interface {
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
 	// QueueRecord queues an entity and its checkpoint, to be written with what they are about.
 	QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint)
-	// KeptTypes counts by type, and KeptAssets lists, what a run kept because it found none of its type.
-	KeptTypes(ctx context.Context, runDBID string) ([]plugin.MissingType, error)
+	// RecordKept notes on a run that goes on what it kept for a person to say whether it is gone. KeptAssets lists what is left of that, and KeptBefore what is left of that of several runs, by their run IDs, as far as it was kept because its whole type was missing.
+	RecordKept(ctx context.Context, runDBID string, missing *plugin.MissingAssets, mrns, names []string) error
 	KeptAssets(ctx context.Context, runDBID string) ([]string, error)
-	// ClaimMissing notes who has what a run kept removed, and reports false when that is settled or a later run of the same pipeline, source and owner has looked again or is looking now.
+	KeptBefore(ctx context.Context, runIDs []string) (map[string]bool, error)
+	// HoldRuns holds up later runs of the same pipeline, source and owner, and gives nil when somebody else has them held up or a run is just looking. RemovalGoesOn tells a run whether it has to wait.
+	HoldRuns(ctx context.Context, run *plugin.Run) (RemovalHold, error)
+	RemovalGoesOn(ctx context.Context, run *plugin.Run) (bool, error)
+	// ClaimMissing notes who has what a run kept removed, and reports false when that is settled or a later run of the same pipeline, source and owner has looked again or is looking now. NoteRemoval gives a sign of the work, or notes that it stopped, and FinishRemoval ends it.
 	ClaimMissing(ctx context.Context, runDBID, by string) (bool, error)
+	NoteRemoval(ctx context.Context, runDBID string, missing *plugin.MissingAssets, going bool) error
+	FinishRemoval(ctx context.Context, run *plugin.Run) error
+	// NotRemoved lists which of some assets the run does not record as removed.
+	NotRemoved(ctx context.Context, runDBID string, mrns []string) ([]string, error)
+	// ForgetLinks notes that links and documents a run kept are gone.
+	ForgetLinks(ctx context.Context, runDBID string, keys []string) error
+	// SettledAsEmpty gives the pipeline's last run whose missing assets a person had removed, or nil when a run has created an asset since.
+	SettledAsEmpty(ctx context.Context, run *plugin.Run) (*plugin.Run, error)
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 }
 
