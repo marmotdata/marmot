@@ -14,6 +14,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	// maxDescriptionBytes caps notes kept as an asset's one-line description; the whole text goes to documentation.
 	maxDescriptionBytes = 512
@@ -765,6 +768,7 @@ func (b *builder) document(mrn, text string) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(stripControl(text), maxDocBytes), Source: provider,
 	})
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 // describe turns notes into a one-line description.
