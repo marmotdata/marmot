@@ -285,10 +285,17 @@ test('beside Ask Marmot Home and Browse knowledge are laid out by the room that 
 	await expect.poll(perRow).toBe(2);
 	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
 	await expect.poll(perRow).toBe(1);
-	await page.goto('/knowledge/browse');
-	await expect(page.locator('mm-disclosure.folded')).toBeVisible();
-	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
-	await expect(page.locator('mm-disclosure.folded')).toHaveCount(0);
+	// Without a single entry Browse knowledge has nothing to filter and offers the kinds to start with instead
+	const entry = await call(ctx, 'POST', '/api/v1/knowledge/entries', { kind: 'guide', title: `Reading ${cat.word}`, content: 'Start with the orders.' }, 201);
+	try {
+		await page.goto('/knowledge/browse');
+		await expect(page.locator('mm-disclosure.folded')).toBeVisible();
+		await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
+		await expect(page.locator('mm-disclosure.folded')).toHaveCount(0);
+		await expect(page.locator('mm-facet-sidebar')).toBeVisible();
+	} finally {
+		await ctx.fetch(`/api/v1/assets/${entry.asset_id}`, { method: 'DELETE' });
+	}
 });
 
 test('beside Ask Marmot the filters fold by the room that is left', async ({ page }) => {
