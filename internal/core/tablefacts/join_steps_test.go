@@ -213,7 +213,7 @@ func TestStepsKeepOnlyWhatTheEndKeeps(t *testing.T) {
 // What a step keeps rests on this: the more was counted the less speaks against a join, and nothing else about it changes.
 func TestMoreCountsOnlyTakeAwayThatPeopleJoinElsewhere(t *testing.T) {
 	t.Parallel()
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: which rows a test makes is no secret
 	tables := make([]*joinfinder.Table, 5)
 	for i := range tables {
 		tables[i] = &joinfinder.Table{ID: fmt.Sprint(i), Schema: "shop", Name: fmt.Sprint("t", i)}
