@@ -253,7 +253,7 @@ The chart opens port 8443, creates a separate `<release>-serve` Service for it a
 
 ## Upgrades
 
-Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.1 moves the default from Marmot 0.11.0 to 0.16.3.
+Each chart version installs one Marmot release unless you set `image.tag`, so upgrading the chart upgrades Marmot too. Chart 1.8.0 installs Marmot 0.11.0; later charts install a newer release.
 
 Before you upgrade from Marmot 0.12 or earlier, back up the database. Those releases don't start on an upgraded database, so `helm rollback` works only after you restore the backup. See [Upgrade to 0.13](upgrade-0.13.md) for what changes in the catalog. To stay on the release you have, set `image.tag` to it.
 
