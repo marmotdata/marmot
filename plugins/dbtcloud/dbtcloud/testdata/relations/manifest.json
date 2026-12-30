@@ -219,6 +219,98 @@
           "source.shop.app.customers"
         ]
       }
+    },
+    "model.shop.eph_inner": {
+      "unique_id": "model.shop.eph_inner",
+      "name": "eph_inner",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "config": {
+        "materialized": "ephemeral"
+      },
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.customers",
+          "snapshot.shop.customers_snap"
+        ]
+      }
+    },
+    "model.shop.eph_outer": {
+      "unique_id": "model.shop.eph_outer",
+      "name": "eph_outer",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "config": {
+        "materialized": "ephemeral"
+      },
+      "depends_on": {
+        "nodes": [
+          "model.shop.eph_inner",
+          "source.shop.app.customers"
+        ]
+      }
+    },
+    "model.shop.eph_of_nothing": {
+      "unique_id": "model.shop.eph_of_nothing",
+      "name": "eph_of_nothing",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "config": {
+        "materialized": "ephemeral"
+      },
+      "depends_on": {
+        "nodes": []
+      }
+    },
+    "model.shop.reads_ephemerals": {
+      "unique_id": "model.shop.reads_ephemerals",
+      "name": "reads_ephemerals",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "config": {
+        "materialized": "table"
+      },
+      "depends_on": {
+        "nodes": [
+          "model.shop.eph_outer",
+          "model.shop.eph_of_nothing"
+        ]
+      },
+      "compiled_code": "with __dbt__cte__eph_inner as (\nselect c.id, h.id as was from \"wh\".\"raw\".\"customers_v2\" c join \"wh\".\"snap\".\"customers_history\" h on h.id = c.id\n), __dbt__cte__eph_outer as (\nselect i.id, i.was from __dbt__cte__eph_inner i join \"wh\".\"raw\".\"customers_v2\" c on c.id = i.id\n) select id as customer_id, was as earlier_id from __dbt__cte__eph_outer"
+    },
+    "snapshot.shop.nowhere": {
+      "unique_id": "snapshot.shop.nowhere",
+      "name": "nowhere",
+      "resource_type": "snapshot",
+      "package_name": "shop",
+      "depends_on": {
+        "nodes": []
+      }
+    },
+    "model.shop.reads_nowhere": {
+      "unique_id": "model.shop.reads_nowhere",
+      "name": "reads_nowhere",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "config": {
+        "materialized": "table"
+      },
+      "depends_on": {
+        "nodes": [
+          "snapshot.shop.nowhere",
+          "operation.shop.unknown"
+        ]
+      }
     }
   },
   "sources": {

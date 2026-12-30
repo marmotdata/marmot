@@ -19,17 +19,18 @@ func TestTablesLandOnTheWarehousesOwnAssets(t *testing.T) {
 
 	const table, view, matview = "mrn://asset/table/postgresql@wh/wh.", "mrn://asset/view/postgresql@wh/wh.", "mrn://asset/materialized-view/postgresql@wh/wh."
 	for mrn, was := range map[string]string{
-		table + "raw.customers_v2": "",
-		table + "raw.aliased_t":    "",
-		table + "raw.this_one":     "",
-		table + "raw.shared":       "",
-		table + "raw.hidden":       "",
-		table + "marts.orders":     "",
-		table + "seeds.renamed_t":  "",
-		view + "raw.v_countries":   table + "raw.v_countries",
-		view + "raw.mv_daily":      table + "raw.mv_daily",
-		view + "raw.mv_weekly":     table + "raw.mv_weekly",
-		view + "marts.a_matview":   matview + "marts.a_matview",
+		table + "raw.customers_v2":       "",
+		table + "raw.aliased_t":          "",
+		table + "raw.this_one":           "",
+		table + "raw.shared":             "",
+		table + "raw.hidden":             "",
+		table + "marts.orders":           "",
+		table + "seeds.renamed_t":        "",
+		table + "snap.customers_history": "",
+		view + "raw.v_countries":         table + "raw.v_countries",
+		view + "raw.mv_daily":            table + "raw.mv_daily",
+		view + "raw.mv_weekly":           table + "raw.mv_weekly",
+		view + "marts.a_matview":         matview + "marts.a_matview",
 	} {
 		a := assetByMRN(result.Assets, mrn)
 		if !assert.NotNil(t, a, mrn) {
@@ -40,6 +41,8 @@ func TestTablesLandOnTheWarehousesOwnAssets(t *testing.T) {
 			assert.Contains(t, a.PreviousMRNs, was)
 		}
 	}
+
+	assertLineageOnlyReferencesDiscoveredAssets(t, result.Assets, result.Lineage)
 
 	// The warehouse may have another table under a source's dbt name, so that name is neither used nor claimed.
 	old := table + "raw.customers"

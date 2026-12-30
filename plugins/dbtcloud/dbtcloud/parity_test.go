@@ -52,8 +52,7 @@ func dbtObjects(t *testing.T, result *pluginsdk.DiscoveryResult) (map[string]str
 		edges = append(edges, normalEdge(e))
 	}
 	sort.Strings(edges)
-	// Two sources of one table give plugins/dbt the same edge twice, and this plugin once.
-	return assets, slices.Compact(edges)
+	return assets, edges
 }
 
 // TestParityWithDBTPlugin builds plugins/dbt from this repository and runs it over the same artifacts this plugin reads from dbt Cloud, with matching settings, and requires identical assets (MRNs, previous MRNs, names, types, providers, descriptions, tags, metadata, schemas and queries) and identical lineage, column lineage included. It is what keeps artifacts.go in step with plugins/dbt/dbt/source.go. include_facts is off, since this plugin leaves out what the project's tests, metrics, exposures and owners say.
