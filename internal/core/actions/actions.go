@@ -482,6 +482,8 @@ type Proposal struct {
 	binding *pluginserve.Binding
 	// undoTaken is set for an undo when another of the same change waits, runs or has been done.
 	undoTaken bool
+	// once is set for a change that is not made while the same one waits; see waitingAlready.
+	once bool
 }
 
 // OriginKind is the kind of what asked for p.

@@ -183,7 +183,7 @@ type ActionAnswer struct {
 	Failed bool
 	// Change is the change the call asked for, unless it asked for none.
 	Change *actions.Proposal
-	// Ours is set when the call failed and Text is sure to have nothing in it that a plugin said.
+	// Ours is set when Text is sure to have nothing in it that a plugin said: the call failed, or the change it asked for waits already.
 	Ours bool
 }
 
@@ -219,7 +219,7 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 	if err != nil {
 		res = toolError(codeInvalidArgument, err.Error()+".")
 	}
-	out := ActionAnswer{Failed: res.IsError, Change: change, Ours: ours && res.IsError}
+	out := ActionAnswer{Failed: res.IsError, Change: change, Ours: ours && (res.IsError || name == toolRunAction)}
 	for _, c := range res.Content {
 		if t, ok := c.(*mcpsdk.TextContent); ok {
 			out.Text += t.Text
@@ -463,6 +463,9 @@ func (a *ActionTools) run(ctx context.Context, by auth.Principal, origin, root s
 	if out.Read != nil {
 		return readAnswer(t, out.Read), nil, false
 	}
+	if out.Already {
+		return a.alreadyWaits(ctx, by, out.Proposal, root), nil, root == ""
+	}
 	return a.change(ctx, by, out.Proposal, root, true), out.Proposal, false
 }
 
@@ -587,12 +590,25 @@ func (a *ActionTools) change(ctx context.Context, by auth.Principal, p *actions.
 	}
 	switch {
 	case open && root != "":
-		b.WriteString("\nGive the user the link and say that nothing has changed yet. You cannot approve it, and asking for it again would only make a second one.")
+		b.WriteString("\nGive the user the link and say that nothing has changed yet. You cannot approve it, and there is no need to ask for it again.")
 		writeNext(&b, step{"see how it stands later, if the user asks", toolRunAction, map[string]any{"action_id": p.ID}})
 	case open && asked:
-		b.WriteString("\nIt is shown to the person as a card. You cannot approve it, and asking for it again would only make a second one.")
+		b.WriteString("\nIt is shown to the person as a card. You cannot approve it, and there is no need to ask for it again.")
 	}
 	return textResult(b.String())
+}
+
+// alreadyWaits answers a change that was asked for before and still waits: that none was made, and where that one is. In chat it is Marmot's words alone, so that any model may read them.
+func (a *ActionTools) alreadyWaits(ctx context.Context, by auth.Principal, p *actions.Proposal, root string) *mcpsdk.CallToolResult {
+	const said = "The same change is already waiting, so it was not asked for again."
+	if root == "" {
+		return textResult(said + " Nothing has changed. A person approves or rejects it at " + actions.Path(p.ID) + ". Give the user that link.")
+	}
+	res := a.change(ctx, by, p, root, false)
+	if text, ok := res.Content[0].(*mcpsdk.TextContent); ok {
+		text.Text = said + " This is the one that waits.\n\n" + text.Text
+	}
+	return res
 }
 
 // ChangeOpen reports whether a change still waits for people to decide.

@@ -32,7 +32,8 @@ func (h *harness) see(name, id string) *Proposal {
 
 // TestWhatSomeoneIsToldTheyMayDoIsWhatHappens asks first and then does it: the two must be refused with the same code.
 func TestWhatSomeoneIsToldTheyMayDoIsWhatHappens(t *testing.T) {
-	waiting := func(h *harness) *Proposal { return h.propose(h.request("bob", "scale")) }
+	made := 0
+	waiting := func(h *harness) *Proposal { made++; return h.propose(h.scaleTo("bob", 1+made%9)) }
 	ran := func(h *harness) *Proposal {
 		p := waiting(h)
 		done, err := h.approve("alice", p.ID)

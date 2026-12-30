@@ -28,6 +28,8 @@ type stubBroker struct {
 	read  *actions.ReadResult
 	err   error
 	saved map[string]*actions.Proposal
+	// waits is the change every write is answered with, as one that waits already.
+	waits *actions.Proposal
 }
 
 var stubTools = []actions.Tool{
@@ -68,6 +70,9 @@ func (b *stubBroker) Propose(_ context.Context, req actions.Request) (*actions.O
 	}
 	if req.Tool == "workload_status" {
 		return &actions.Outcome{Read: b.read}, nil
+	}
+	if b.waits != nil {
+		return &actions.Outcome{Proposal: b.waits, Already: true}, nil
 	}
 	p := &actions.Proposal{
 		ID: fmt.Sprintf("p%d", len(b.asked)), Status: actions.StatusPending, Source: "prod", Action: req.Tool, Target: "shop/web", Risk: 2, Reversibility: "reversible", ApprovalsRequired: 1, ExpiresAt: time.Now().Add(time.Hour),
@@ -311,6 +316,24 @@ func TestOnePersonsChangesAreLimited(t *testing.T) {
 }
 
 // Ask Marmot calls the tools without MCP's schema check in front, and has no link in the answer.
+func TestAChangeThatWaitsAlreadyIsAnsweredWithItsLink(t *testing.T) {
+	b := &stubBroker{waits: &actions.Proposal{ID: "p7", Status: actions.StatusPending, Source: "prod", Action: "scale", Target: "shop/web", ApprovalsRequired: 1, ExpiresAt: time.Now().Add(time.Hour), Plan: &actions.Plan{Summary: "the plugin's words"}}}
+	s, a := actionServer(b, &stubSources{})
+	args := map[string]any{"pipeline": "prod", "tool": "scale", "params": map[string]any{"replicas": 3}}
+	got, failed := use(t, sessionFor(t, s, mayUse), "run_action", args)
+	require.False(t, failed, got)
+	assert.Contains(t, got, "The same change is already waiting")
+	assert.Contains(t, got, "https://m.example/actions/p7")
+
+	chat := a.Call(t.Context(), mayUse, "chat_turn:t1", "run_action", json.RawMessage(`{"pipeline":"prod","tool":"scale","params":{"replicas":3}}`))
+	assert.False(t, chat.Failed)
+	assert.Nil(t, chat.Change, "it has its card already")
+	assert.True(t, chat.Ours)
+	assert.Contains(t, chat.Text, "The same change is already waiting")
+	assert.Contains(t, chat.Text, "/actions/p7")
+	assert.NotContains(t, chat.Text, "the plugin's words")
+}
+
 func TestCallingActionsWithoutMCP(t *testing.T) {
 	b := &stubBroker{}
 	_, a := actionServer(b, &stubSources{})

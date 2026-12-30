@@ -56,7 +56,7 @@ func TestACardDoesNotCallAnUnknownTargetFree(t *testing.T) {
 	}
 
 	h.catalog("Deployment", "payments/api", nil, true)
-	p = h.propose(h.request("bob", "scale"))
+	p = h.propose(h.scaleTo("bob", 5))
 	c = h.card(p)
 	assert.Equal(t, "Directly. The catalog names nothing that manages it.", c.How)
 	assert.Contains(t, c.Lines(p), "Depends on it: nothing that Marmot knows of")

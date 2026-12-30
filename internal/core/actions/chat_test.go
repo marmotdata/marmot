@@ -93,7 +93,7 @@ func TestNothingIsApprovedFromChat(t *testing.T) {
 	ctx := t.Context()
 	h.exec(`UPDATE users SET must_change_password = false`)
 	p := h.propose(h.request("bob", "scale"))
-	done := h.propose(h.request("bob", "scale"))
+	done := h.propose(h.scaleTo("bob", 5))
 	_, err := h.approve("alice", done.ID)
 	require.NoError(t, err)
 	before, ran := h.logged(), h.executes()
@@ -300,7 +300,9 @@ func TestWhatChatIsNotEnoughToApprove(t *testing.T) {
 		h.exec(`UPDATE ingestion_schedules SET owner_user_id = NULL`)
 		defer h.exec(`UPDATE ingestion_schedules SET owner_user_id = $1`, h.users["alice"].ID)
 		h.hub.policy("delete_deployment", func(s *pluginserve.ToolSummary) { s.Approvals = 1 })
-		check(t, h.request("bob", "delete_deployment"), "admin", "has to be typed")
+		req := h.request("bob", "delete_deployment")
+		req.Params["name"] = "web"
+		check(t, req, "admin", "has to be typed")
 	})
 }
 

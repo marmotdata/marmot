@@ -26,7 +26,7 @@ The people who may approve a change get a notification that opens it, and **Chan
 
 The change runs as soon as it has its approvals. You approve exactly what the card shows: if the plan or the target has changed since, nothing runs.
 
-A change waits for a day, also when you write another message in Ask Marmot. Whoever asked can take it back with **Cancel request**. From a terminal, [`marmot changes decide`](cli.md#marmot-changes) shows a change and opens its page for you to decide.
+A change waits for a day, also when you write another message in Ask Marmot. Whoever asked can take it back with **Cancel request**. Asking for the same change again while it waits, in Ask Marmot or over MCP, gives a link to the one that waits instead of a second one. From a terminal, [`marmot changes decide`](cli.md#marmot-changes) shows a change and opens its page for you to decide.
 
 ### When an agent's change is declined
 

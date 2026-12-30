@@ -107,7 +107,7 @@ func TestTesterDontAskAgainWorksWhereClocksGoForward(t *testing.T) {
 func TestTesterWithdrawingARuleBringsTheQuestionBackAfterTwoPressesAtOnce(t *testing.T) {
 	h := newStanding(t)
 	ctx := context.Background()
-	a, b := h.propose(h.request("bob", "scale")), h.propose(h.request("bob", "scale"))
+	a, b := h.propose(h.request("bob", "scale")), h.propose(h.scaleTo("bob", 5))
 	// The log's lock holds both back after each has saved its rule
 	tx, err := h.pool.Begin(ctx)
 	require.NoError(t, err)

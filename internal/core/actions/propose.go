@@ -63,6 +63,8 @@ type ReadResult struct {
 type Outcome struct {
 	Read     *ReadResult `json:"read,omitempty"`
 	Proposal *Proposal   `json:"proposal,omitempty"`
+	// Already is set when Proposal is the same change asked for before, which still waits, so that none was made.
+	Already bool `json:"already,omitempty"`
 }
 
 // Propose runs a read and returns what it read, or plans a write and saves it for people to approve. A write that needs no approval has run, or failed to, when it returns. A *Refusal and the switches' errors may be shown as they are.
@@ -121,6 +123,11 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	if err := s.askerMayStill(ctx, p); err != nil {
 		return nil, refused("Nothing was changed: %v.", err)
 	}
+	// An agent looks for its own, which may be tied to an alert, and only an agent asks for more than the tool needs
+	p.once = kind != OriginTaskRun && req.Rule.Because == "" && req.Rule.Approvals == 0 && len(req.Rule.Approvers) == 0 && req.ForTarget == ""
+	if first, err := waitingAlready(ctx, s.db, p, s.now()); err != nil || first != "" {
+		return s.already(ctx, req.By, first, err)
+	}
 	receipt, may, err := s.plan(ctx, p, sa)
 	if err != nil {
 		kind := EventProposalRefused
@@ -164,6 +171,9 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		"source": p.Source, "pipeline_id": p.PipelineID, "action": p.Action, "params": p.Params, "target": p.Target, "summary": p.Plan.Summary, "origin": p.Origin,
 		"approvals_required": p.approvalsFloor, "approval_rule": p.ApprovalRule, "approval_reason": p.ApprovalReason, "approval_reason_read": p.ApprovalReasonRead, "path": p.Path, "path_evidence": p.PathEvidence, "target_mrn": p.TargetMRN, "for_target": p.ForTarget, "run_id": p.RunID, "task_name": p.TaskName, "may_approve": may,
 	}))
+	if first := new(alreadyWaits); errors.As(err, &first) {
+		return s.already(ctx, req.By, first.id, nil)
+	}
 	if errors.Is(err, errOriginCap) {
 		return nil, denied("It has already asked for %d changes, the most it may.", s.cfg.MaxPerOrigin)
 	}
@@ -171,6 +181,51 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return nil, err
 	}
 	return s.settle(ctx, req.By, p, sa)
+}
+
+// alreadyWaits is a change not saved because the same one, by id, waits.
+type alreadyWaits struct{ id string }
+
+func (a *alreadyWaits) Error() string { return "the same change is already waiting" }
+
+// waitingAlready is the id of the change with the same tool, pipeline and parameters that whoever asks for p asked for before and that still waits for approval, or empty. Approving both would do it twice. One planned on other settings or by another version of its tool does not count, since that one cannot run as it is.
+func waitingAlready(ctx context.Context, q Queryer, p *Proposal, now time.Time) (string, error) {
+	if !p.once {
+		return "", nil
+	}
+	params, err := json.Marshal(p.Params)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = q.QueryRow(ctx, `SELECT p.id FROM task_action_proposals p
+		WHERE p.status IN ('pending', 'approving') AND p.expires_at > $1 AND p.approvals_required > 0 AND p.undo_of IS NULL AND p.origin NOT LIKE 'task\_run:%'
+			AND p.run_as_type = $2 AND p.run_as_id = $3 AND COALESCE(p.pipeline_id::text, '') = $4 AND ($4 <> '' OR p.source = $5) AND p.action = $6 AND p.params = $7::jsonb
+			AND p.manifest_digest = $8 AND p.config_hash IS NOT DISTINCT FROM $9 AND p.approvers = '[]'::jsonb AND NOT p.approval_reason_read AND COALESCE(p.for_target, '') = ''
+		ORDER BY p.proposed_at LIMIT 1`,
+		now.UTC(), p.RunAs.Type, p.RunAs.ID, p.PipelineID, p.Source, p.Action, params, p.ManifestDigest, configHash(p)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the changes that wait: %w", err)
+	}
+	return id, nil
+}
+
+// already answers with the change id, which waits. Someone who asks where others read the answer is told of one they asked for elsewhere by its link alone.
+func (s *Service) already(ctx context.Context, by auth.Principal, id string, err error) (*Outcome, error) {
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.Get(ctx, by, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, refused("The same change is already waiting for approval at %s, so it was not asked for again and nothing has changed.", Path(id))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Outcome{Proposal: p, Already: true}, nil
 }
 
 // settle runs a saved change that needs no approval or has one from before, or tells the people it waits on.

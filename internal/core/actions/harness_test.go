@@ -415,6 +415,13 @@ func (h *harness) request(name, tool string) Request {
 	return Request{By: h.principal(name), Origin: Origin(OriginChatTurn, uuid.NewString()), Pipeline: pipeline, Tool: tool, Params: params, Reason: "it is overloaded"}
 }
 
+// scaleTo is request for a scale to a number of its own, for a test that needs several changes waiting at once.
+func (h *harness) scaleTo(name string, replicas int) Request {
+	req := h.request(name, "scale")
+	req.Params["replicas"] = float64(replicas)
+	return req
+}
+
 func (h *harness) propose(req Request) *Proposal {
 	h.t.Helper()
 	out, err := h.Propose(h.t.Context(), req)

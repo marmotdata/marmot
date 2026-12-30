@@ -262,11 +262,11 @@ func TestTesterManyAtOnceLeaveOneRuleAndNoDeadlock(t *testing.T) {
 	const n = 6
 	ps := make([]*Proposal, n)
 	for i := range ps {
-		ps[i] = h.propose(h.request("bob", "scale"))
+		ps[i] = h.propose(h.scaleTo("bob", 1+i))
 	}
 	who, reqs, other := h.person("alice"), make([]Request, n), h.server(h.hub)
 	for i := range reqs {
-		reqs[i] = h.request("bob", "scale")
+		reqs[i] = h.scaleTo("bob", 1+i)
 		reqs[i].Origin = Origin(OriginMCPCall, uuid.NewString())
 	}
 	var wg sync.WaitGroup

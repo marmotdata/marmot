@@ -251,6 +251,19 @@ func (s *Service) insert(ctx context.Context, p *Proposal, receipt *pluginserve.
 				return errOriginCap
 			}
 		}
+		if p.once {
+			// Two calls at once each find nothing waiting before either is saved
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tool_action_asker:' || $1 || ':' || $2, 0))`, p.RunAs.Type, p.RunAs.ID); err != nil {
+				return fmt.Errorf("taking the asker's lock: %w", err)
+			}
+			first, err := waitingAlready(ctx, tx, p, p.ProposedAt)
+			if err != nil {
+				return err
+			}
+			if first != "" {
+				return &alreadyWaits{first}
+			}
+		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO task_action_proposals (id, task_id, run_id, source, action, params, risk, reversibility,
 				manifest_digest, run_as_type, run_as_id, run_as_name, actor, origin, reason, reason_by, plan, target, target_kind,

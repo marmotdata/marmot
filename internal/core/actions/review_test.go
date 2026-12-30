@@ -186,7 +186,9 @@ func TestAChangeIsNotRunForSomeoneWhoHasGone(t *testing.T) {
 				h.exec(`INSERT INTO service_account_roles (service_account_id, role_id) SELECT $1, id FROM roles WHERE name = 'user'`, account)
 				req.By = auth.NewServiceAccountPrincipal(account, "on-call", []string{"user"}, []string{"tool:use", "assets:view"})
 			}
-			ok, p := h.propose(req), h.propose(req)
+			ok := h.propose(req)
+			req.Params["replicas"] = float64(5)
+			p := h.propose(req)
 			got, err := h.approve("alice", ok.ID)
 			require.NoError(t, err)
 			require.Equal(t, StatusSucceeded, got.Status, got.Error)
@@ -486,13 +488,15 @@ func TestDeactivatingSomeoneAsTheLastApprovalLands(t *testing.T) {
 	h.hub.served.Policy.SoleAdmin = true
 	for i := range 20 {
 		h.exec(`UPDATE users SET active = true`)
-		p := h.propose(h.request("bob", "delete_deployment"))
+		req := h.request("bob", "delete_deployment")
+		req.Params["name"] = fmt.Sprintf("api-%d", i)
+		p := h.propose(req)
 		_, err := h.approve("dave", p.ID)
 		require.NoError(t, err)
 		admin, before := h.person("admin"), h.executes()
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.Service.Approve(context.Background(), admin, p.ID, p.Version, "payments/api")
+			_, err := h.Service.Approve(context.Background(), admin, p.ID, p.Version, confirmName(p))
 			done <- err
 		}()
 		time.Sleep(time.Duration(i%8) * 500 * time.Microsecond)

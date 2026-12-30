@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -439,9 +440,11 @@ func TestRequestsAreHeldToTheManifestAndTheCap(t *testing.T) {
 	assert.Zero(t, plans+executes, "nothing refused reached the runner")
 
 	req := h.request("bob", "scale")
-	for range defaultMaxPerOrigin {
+	for i := range defaultMaxPerOrigin {
+		req.Params["replicas"] = float64(5 + i)
 		h.propose(req)
 	}
+	req.Params["replicas"] = float64(4)
 	_, err := h.Propose(ctx, req)
 	require.ErrorContains(t, err, "the most it may")
 	h.propose(h.request("bob", "scale"))
@@ -451,7 +454,7 @@ func TestRequestsAreHeldToTheManifestAndTheCap(t *testing.T) {
 func TestAChangeKeepsWhatItsToolWasCalled(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
-	done, waiting := h.propose(h.request("bob", "scale")), h.propose(h.request("bob", "scale"))
+	done, waiting := h.propose(h.request("bob", "scale")), h.propose(h.scaleTo("bob", 5))
 	assert.Equal(t, "Scale", waiting.ToolTitle)
 	_, err := h.approve("alice", done.ID)
 	require.NoError(t, err)
@@ -868,4 +871,52 @@ func TestWhatStandsUnderAPlansSentenceSaysOnlyWhoAsked(t *testing.T) {
 	p.UndoOf, p.UndoAskedByID, p.UndoAskedBy, p.ApprovalReason = "x", "a", "Ada", ""
 	assert.Equal(t, `Asked for by Ada, to undo a change agent "Desk" made.`, AskedNote(p))
 	assert.Contains(t, AskedNote(&Proposal{Action: "set_slots", Source: "desk"}), "wants to run set slots on desk", "with no plan's sentence above it")
+}
+
+func TestTheSameChangeAskedForAgainWhileItWaitsMakesNone(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	first := h.propose(h.request("bob", "scale"))
+	plans, _ := h.hub.sent()
+
+	for _, kind := range []OriginKind{OriginChatTurn, OriginMCPCall} {
+		again := h.request("bob", "scale")
+		again.Origin, again.Reason = Origin(kind, uuid.NewString()), "other words"
+		out, err := h.Propose(ctx, again)
+		require.NoError(t, err)
+		assert.True(t, out.Already)
+		assert.Equal(t, first.ID, out.Proposal.ID)
+	}
+	now, _ := h.hub.sent()
+	assert.Equal(t, plans, now, "it was planned again")
+
+	other := h.request("bob", "scale")
+	other.Params["replicas"] = float64(5)
+	assert.NotEqual(t, first.ID, h.propose(other).ID)
+	assert.NotEqual(t, first.ID, h.propose(h.request("carol", "scale")).ID, "somebody else asks for themselves")
+
+	_, err := h.approve("alice", first.ID)
+	require.NoError(t, err)
+	third := h.propose(h.request("bob", "scale"))
+	assert.NotEqual(t, first.ID, third.ID, "it ran, so this is a new one")
+	h.exec(`UPDATE task_action_proposals SET expires_at = NOW() - interval '1 minute' WHERE id = $1`, third.ID)
+	assert.NotEqual(t, third.ID, h.propose(h.request("bob", "scale")).ID, "one that expired waits no more")
+}
+
+func TestTheSameChangeAskedForTwiceAtOnceMakesOne(t *testing.T) {
+	h := newHarness(t)
+	ids := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range ids {
+		req := h.request("bob", "scale")
+		wg.Go(func() {
+			if out, err := h.Propose(context.Background(), req); assert.NoError(t, err) {
+				ids[i] = out.Proposal.ID
+			}
+		})
+	}
+	wg.Wait()
+	for _, id := range ids {
+		assert.Equal(t, ids[0], id)
+	}
 }
