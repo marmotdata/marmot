@@ -38,6 +38,8 @@ type EnrolSource struct {
 	Config   map[string]any `json:"config,omitempty"`
 	// Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.
 	Tools *ServedTools `json:"tools,omitempty"`
+	// Queries says whether the source's plugin answers data queries. A process from before it could say so leaves it out.
+	Queries *bool `json:"queries,omitempty"`
 }
 
 // EnrolInput is a serving process's request for a certificate.
@@ -230,10 +232,13 @@ func validateSources(sources []EnrolSource, names *regexp.Regexp) error {
 	return nil
 }
 
-// answersQueries reports whether a served source answers data queries, so a source served only for its tools, such as Kubernetes, is never offered to people or tasks as one they can query. This server's own copy of the plugin says when it has one. A plugin it does not have is judged by what the serving process reported: it serves a plugin without queries only for its tools, so a source that reports none answers queries.
+// answersQueries reports whether a served source answers data queries, so a source served only for its tools, such as Kubernetes, is never offered to people or tasks as one they can query. This server's own copy of the plugin says when it has one. Of a plugin it does not have the serving process says so itself. One too old to say is judged by its tools: it serves a plugin without queries only for them, so a source that reports none answers queries.
 func answersQueries(src EnrolSource) bool {
 	if entry, err := plugin.GetRegistry().Get(src.PluginID); err == nil {
 		return entry.Meta.SupportsQuery
+	}
+	if src.Queries != nil {
+		return *src.Queries
 	}
 	return src.Tools == nil
 }

@@ -300,6 +300,7 @@ func servedSources(pipeline string, queryable map[string]plugin.RawPluginConfig)
 			PluginID:      pluginID,
 			Config:        config,
 			DisplayConfig: plugin.MaskSensitiveFieldsFromSpec(config, entry.Meta.ConfigSpec),
+			Queries:       &entry.Meta.SupportsQuery,
 		})
 	}
 	return sources, nil

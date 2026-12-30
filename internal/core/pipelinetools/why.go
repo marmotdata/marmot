@@ -122,7 +122,7 @@ func (w *Why) Error() string {
 		return fmt.Sprintf("%s. %sadd what it may read in the pipeline's settings.", reads, who)
 	case CauseQueriesOff:
 		if w.Served {
-			return "Pipeline " + name + " is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs."
+			return "Pipeline " + name + " is served from outside Marmot, and its runner did not report that it answers queries. If its plugin supports them, whoever runs it can update the runner and start it again."
 		}
 		return "Queries are switched off for pipeline " + name + ". " + who + "switch them on in its settings."
 	case CauseNoQueries:

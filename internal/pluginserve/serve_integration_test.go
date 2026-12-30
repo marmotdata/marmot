@@ -773,6 +773,7 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "servetest-actions", SupportsTools: true}, nil))
 	}
 	actions := &ServedTools{Policy: PolicySummary{ToolsAllowed: true}}
+	yes, no := true, false
 
 	for name, tc := range map[string]struct {
 		source    EnrolSource
@@ -782,6 +783,9 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 		"a plugin with actions and no queries":              {EnrolSource{PluginID: "servetest-actions", Tools: actions}, false},
 		"an unknown plugin served for its actions":          {EnrolSource{PluginID: "elsewhere", Tools: actions}, false},
 		"an unknown plugin served without actions":          {EnrolSource{PluginID: "elsewhere"}, true},
+		"an unknown plugin that says it answers queries":    {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &yes}, true},
+		"an unknown plugin that says it answers none":       {EnrolSource{PluginID: "elsewhere", Queries: &no}, false},
+		"a known plugin, whatever the process says":         {EnrolSource{PluginID: "servetest-actions", Queries: &yes}, false},
 		"a plugin that answers queries and reports actions": {EnrolSource{PluginID: "servetest", Tools: actions}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

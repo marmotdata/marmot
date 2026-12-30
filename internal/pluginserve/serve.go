@@ -49,6 +49,8 @@ type LocalSource struct {
 	Config   map[string]any
 	// DisplayConfig is the masked config sent to Marmot for reference.
 	DisplayConfig map[string]any
+	// Queries says whether the plugin answers data queries, for a Marmot that does not have it. Nil says nothing.
+	Queries *bool
 	// Binding is set by the local runner alone, from the settings above. Tools bound to anything else are then refused.
 	Binding *Binding
 	// credentials are those in Config, worked out once by Serve.
@@ -519,7 +521,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 
 	in := EnrolInput{CSR: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER}))}
 	for _, s := range opts.Sources {
-		in.Sources = append(in.Sources, EnrolSource{Name: s.Name, PluginID: s.PluginID, Config: s.DisplayConfig, Tools: servedToolsFor(ctx, opts, s)})
+		in.Sources = append(in.Sources, EnrolSource{Name: s.Name, PluginID: s.PluginID, Config: s.DisplayConfig, Tools: servedToolsFor(ctx, opts, s), Queries: s.Queries})
 	}
 	res, err := opts.Enrol(ctx, in)
 	if err != nil {
