@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -289,6 +290,25 @@ func TestTheChildIsToldOfAConnectionAndNotItsGrant(t *testing.T) {
 	second, err := runner.Binding(r.ctx, s.ID)
 	require.NoError(t, err)
 	assert.False(t, first.Equal(second), "connected again, what was planned before no longer holds")
+}
+
+// The Tools tab asks for the repositories and then for the problems with one and the same schedule, whose secrets are stored encrypted.
+func TestTheProblemsAreFoundAfterTheRepositories(t *testing.T) {
+	require.NoError(t, asGitHub())
+	r := newRig(t)
+	connections := &fakeConnections{problems: []githubconnect.ToolProblem{{Error: &githubconnect.Error{Reason: githubconnect.ReasonConnectAgain}}}}
+	runner := New(Options{Schedules: r.schedules, Encryptor: r.encryptor, DB: r.db, Dir: t.TempDir(), Connections: connections})
+	s, _ := r.connected(runner)
+	schedule, err := r.schedules.GetSchedule(r.ctx, s.ID)
+	require.NoError(t, err)
+	stored := maps.Clone(schedule.Config)
+
+	for range 2 {
+		_, err = runner.Repositories(r.ctx, schedule)
+		require.NoError(t, err)
+		require.Len(t, runner.ConnectionProblems(r.ctx, schedule, &pipelinetools.Settings{Tools: []string{"read_file"}}, nil), 1)
+	}
+	require.Equal(t, stored, schedule.Config, "the schedule keeps its secrets as they are stored")
 }
 
 func TestAGitHubTokenIsKeptOutOfTheLogForItsHour(t *testing.T) {

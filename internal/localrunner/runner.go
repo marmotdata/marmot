@@ -377,6 +377,10 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	if err != nil {
 		return nil, err
 	}
+	// A copy is decrypted, so whoever holds the schedule can ask again and its secrets stay as they are stored.
+	own := *schedule
+	own.Config = maps.Clone(schedule.Config)
+	schedule = &own
 	if err := runs.DecryptScheduleConfig(schedule, r.opts.Encryptor); err != nil {
 		log.Debug().Err(err).Str("pipeline", schedule.Name).Msg("Could not decrypt a pipeline's settings for the local runner")
 		return nil, errors.New("its stored credentials could not be decrypted")
