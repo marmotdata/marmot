@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -187,7 +188,12 @@ type planSummary struct {
 	relations []relation
 	// opaqueCalls are the functions the statement calls that may read data the plan cannot name, such as query_to_xml, which runs a query of its own at execution time.
 	opaqueCalls []string
+	// cost is the planner's for the whole statement, in pages read one after another.
+	cost float64
 }
+
+// pageBytes is what PostgreSQL reads at once, unless it was built otherwise.
+const pageBytes = 8192
 
 // nameKeys are EXPLAIN fields that hold names rather than expressions, so they are not searched for function calls.
 var nameKeys = map[string]bool{
@@ -252,6 +258,9 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 		return nil
 	}
 	for _, e := range explained {
+		if cost, ok := e.Plan["Total Cost"].(float64); ok {
+			summary.cost += cost
+		}
 		if err := walk(e.Plan, ""); err != nil {
 			return nil, err
 		}
@@ -295,6 +304,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		if err != nil {
 			return err
 		}
+
+		// The planner counts a page read as 1, so this tells a look at an index from a scan of the table and no more
+		plan.EstimatedBytes = int64(math.Ceil(min(summary.cost, 1<<50))) * pageBytes
 
 		read, err := readNamed(ctx, tx, req.Statement)
 		var denied *pgconn.PgError
