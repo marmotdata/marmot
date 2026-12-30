@@ -274,6 +274,8 @@ export interface PipelineTools {
 	triggers: PipelineTrigger[];
 	can_switch_on: Option;
 	can_switch_off: Option;
+	/** The settings, as dotted paths, that take the pipeline's secret again when they change, since a tool that is on and changes things goes by them. */
+	secret_lists?: string[];
 	updated_by?: string;
 	updated_at?: string;
 }

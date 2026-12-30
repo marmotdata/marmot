@@ -42,6 +42,9 @@ type PipelineTools struct {
 	// Enum: ["local","own"]
 	Runner string `json:"runner,omitempty"`
 
+	// SecretLists are the paths of the settings a tool that is on and changes things goes by. Changing one also widens what can be changed, so the pipeline's password or token has to be entered again with it.
+	SecretLists []string `json:"secret_lists"`
+
 	// tools
 	Tools []*PipelineTool `json:"tools"`
 

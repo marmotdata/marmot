@@ -96,6 +96,8 @@ type PipelineTools struct {
 	Triggers     []Trigger     `json:"triggers"`
 	CanSwitchOn  common.Option `json:"can_switch_on"`
 	CanSwitchOff common.Option `json:"can_switch_off"`
+	// SecretLists are the paths of the settings a tool that is on and changes things goes by. Changing one also widens what can be changed, so the pipeline's password or token has to be entered again with it.
+	SecretLists []string `json:"secret_lists,omitempty"`
 	// UpdatedBy is the username of whoever last switched something. It is empty when a service account did, which the action log names.
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
@@ -414,6 +416,7 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 		}
 	} else if entry, err := plugin.GetRegistry().Get(schedule.PluginID); err == nil {
 		specs, triggers = entry.Meta.Tools, entry.Meta.Triggers
+		out.SecretLists = plugin.SecretToolLists(schedule.PluginID, settings.Tools, specs)
 	}
 
 	for _, spec := range specs {

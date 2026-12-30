@@ -43,6 +43,10 @@ class PipelineTools(BaseModel):
         default=None,
         description="Runner is local when Marmot runs the tools itself and own when a runner of someone's own serves the pipeline, whose policy file says which tools are on.",
     )
+    secret_lists: list[StrictStr] | None = Field(
+        default=None,
+        description="SecretLists are the paths of the settings a tool that is on and changes things goes by. Changing one also widens what can be changed, so the pipeline's password or token has to be entered again with it.",
+    )
     tools: list[PipelineTool] | None = None
     triggers: list[PipelineTrigger] | None = None
     updated_at: StrictStr | None = None
@@ -58,6 +62,7 @@ class PipelineTools(BaseModel):
         "pipeline_id",
         "plugin_id",
         "runner",
+        "secret_lists",
         "tools",
         "triggers",
         "updated_at",
@@ -153,6 +158,7 @@ class PipelineTools(BaseModel):
                 "pipeline_id": obj.get("pipeline_id"),
                 "plugin_id": obj.get("plugin_id"),
                 "runner": obj.get("runner"),
+                "secret_lists": obj.get("secret_lists"),
                 "tools": [PipelineTool.from_dict(_item) for _item in obj["tools"]]
                 if obj.get("tools") is not None
                 else None,

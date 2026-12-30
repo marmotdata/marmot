@@ -56,6 +56,9 @@ class TestPipelineToolsList(unittest.TestCase):
                         pipeline_id = '',
                         plugin_id = '',
                         runner = 'local',
+                        secret_lists = [
+                            ''
+                            ],
                         tools = [
                             marmot.generated.models.pipeline_tool.PipelineTool(
                                 always_asks = True,

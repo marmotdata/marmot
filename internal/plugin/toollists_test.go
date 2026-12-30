@@ -204,6 +204,8 @@ func TestAListThatAWriteGoesByTakesTheSecretWhileAWriteIsOn(t *testing.T) {
 		}
 		assert.Equal(t, all, ToolListSettings(id, nil, manifest), id)
 		assert.Equal(t, all, ToolListSettings(id, []string{"look"}, manifest), id)
+		assert.Empty(t, SecretToolLists(id, []string{"look"}, manifest), id)
+		assert.ElementsMatch(t, all, append(SecretToolLists(id, []string{"change"}, manifest), readsOnly[id]...), id)
 		for _, on := range [][]string{{"change"}, {"look", "change"}, {"look", "of another version"}} {
 			assert.Equal(t, readsOnly[id], ToolListSettings(id, on, manifest), "%s with %v on", id, on)
 		}

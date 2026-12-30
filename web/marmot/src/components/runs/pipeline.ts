@@ -718,6 +718,43 @@ export function fieldLabel(
 	return label;
 }
 
+// What the server shows in place of a secret it keeps
+const KEPT = '********';
+
+/** The labels of the secrets that are sent back as the server keeps them. */
+export function keptSecrets(config: ConfigObject, fields: ConfigField[]): string[] {
+	const isKept = (value: ConfigValue | undefined): boolean =>
+		value === KEPT || (!!value && typeof value === 'object' && Object.values(value).some(isKept));
+	const labels = fields.flatMap((f) => {
+		const value = config[f.name];
+		if (f.sensitive || f.type === 'password') return isKept(value) ? [f.label || f.name] : [];
+		return [value]
+			.flat()
+			.flatMap((v) =>
+				isGroup(v as ConfigValue) ? keptSecrets(v as ConfigObject, f.fields ?? []) : []
+			);
+	});
+	return [...new Set(labels)];
+}
+
+/** The secrets to enter again because one of lists changed: a tool that is on and changes things goes by it. */
+export function askedAgain(
+	config: ConfigObject,
+	{ shown }: EditedConfig,
+	lists: string[],
+	fields: ConfigField[]
+): string[] {
+	const at = (from: ConfigObject, path: string): ConfigValue => {
+		const value = path
+			.split('.')
+			.reduce<ConfigValue>((v, name) => (isGroup(v) ? v[name] : undefined), from);
+		return isEmpty(value) ? null : value;
+	};
+	return lists.some((path) => !isSame(at(config, path), at(shown, path)))
+		? keptSecrets(config, fields)
+		: [];
+}
+
 /** The object that holds the setting at a dotted path, and its name there. */
 export function holderOf(config: ConfigObject, path: string): [ConfigObject, string] {
 	const parts = path.split('.');

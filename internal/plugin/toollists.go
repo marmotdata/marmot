@@ -55,6 +55,20 @@ var toolLists = map[string][]ToolList{
 	"zendesk": {{Settings: []string{"tools.groups", "tools.brands"}, Tools: []string{"get_ticket"}, Switch: "tools.read_tickets"}},
 }
 
+// SecretToolLists are the paths of the rest of a plugin's tool lists: those a write among the tools in on goes by, which take the secret again.
+func SecretToolLists(pluginID string, on []string, manifest []pluginsdk.ToolSpec) []string {
+	free := ToolListSettings(pluginID, on, manifest)
+	out := []string{}
+	for _, list := range toolLists[pluginID] {
+		for _, path := range list.Settings {
+			if !slices.Contains(free, path) {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
+}
+
 // ToolListSettings are the paths of a plugin's tool lists that may be changed without its secret while the tools in on are switched on, none for a community plugin. With a write among them those are the lists only reads go by.
 func ToolListSettings(pluginID string, on []string, manifest []pluginsdk.ToolSpec) []string {
 	writes := slices.ContainsFunc(on, func(name string) bool {

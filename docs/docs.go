@@ -34935,6 +34935,13 @@ const docTemplate = `{
                         "own"
                     ]
                 },
+                "secret_lists": {
+                    "description": "SecretLists are the paths of the settings a tool that is on and changes things goes by. Changing one also widens what can be changed, so the pipeline's password or token has to be entered again with it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "tools": {
                     "type": "array",
                     "items": {

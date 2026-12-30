@@ -11,6 +11,8 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getPipelineTools } from '#lib/changes/api.ts';
+	import { formatList } from '#lib/utils/format.ts';
 	import QueryAccessSection from '#components/dataquery/QueryAccessSection.svelte';
 	import ConfigFields from '#components/runs/ConfigFields.svelte';
 	import ConnectionTestCallout from '#components/runs/ConnectionTestCallout.svelte';
@@ -30,6 +32,7 @@
 		TrustedHere,
 		changedSwitch,
 		findsJoins,
+		askedAgain,
 		configToSave,
 		unshownErrors,
 		detectSourceType,
@@ -108,6 +111,9 @@
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
 	let queryCapable = $derived(plugin?.supports_query === true);
+	// The lists a tool that is on and changes things goes by, and the secrets a change to one takes again
+	let secretLists = $state.raw<string[]>([]);
+	let enterAgain = $derived(askedAgain(config, opened, secretLists, plugin?.config_spec ?? []));
 
 	$effect(() => {
 		setCrumbs([
@@ -407,6 +413,11 @@
 		// A run that the source turned down links here for the steps
 		if (page.url.searchParams.get('steps') === '1') showSteps();
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
+		// Without them saving still says what to enter again
+		getPipelineTools(pipelineId).then(
+			(tools) => (secretLists = tools.secret_lists ?? []),
+			() => {}
+		);
 	});
 
 	// A run that stopped at a certificate links here to have it checked. That waits for the plugin's defaults, as they are settings the answer belongs to
@@ -564,6 +575,14 @@
 
 					{#if gate.needs}
 						<AllowanceConfirm needs={gate.needs} />
+					{/if}
+
+					{#if enterAgain.length > 0}
+						<mm-callout
+							tone="warning"
+							compact
+							heading={m.pipelines_tools_enter_again({ secret: formatList(enterAgain) })}
+						></mm-callout>
 					{/if}
 
 					<hr class="mm-rule" />
