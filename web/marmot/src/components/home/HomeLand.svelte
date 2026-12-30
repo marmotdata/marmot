@@ -12,6 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// What Marmot knows, drawn as a land under the ask box, or as a table where there is too little to walk between.
+	let { health = null }: { health?: { label: string; href: string } | null } = $props();
+
 	const AGAIN = 2 * 60 * 1000;
 
 	type LandView = typeof import('#components/land/Land.svelte').default;
@@ -91,7 +93,7 @@
 		onfocusin={() => (inside = true)}
 		onfocusout={() => (inside = false)}
 	>
-		<Land {at} {load} file={newest} {link} {open} />
+		<Land {at} {load} file={newest} {link} {open} {health} />
 	</div>
 {:else if showing === 'table' && whole}
 	<section aria-label={m.land_heading()}>

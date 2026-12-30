@@ -381,6 +381,18 @@
 		}))
 	);
 
+	/** Only a Grafana pipeline tells Marmot which alerts fire, once its tool for that is switched on. */
+	let health = $derived.by(() => {
+		if (!canManageIngestion) return null;
+		const grafana = pipelines.find((p) => p.plugin_id === 'grafana');
+		return grafana
+			? {
+					label: m.land_health_switch_on(),
+					href: `${resolve('/runs/[id]', { id: grafana.id })}?tab=tools`
+				}
+			: { label: m.land_health_connect(), href: `${resolve('/pipelines/new')}?plugin=grafana` };
+	});
+
 	// The run that failed most lately, within the week, unless its pipeline has run since. The runs come newest first
 	let failedRun = $derived(
 		runs.find(
@@ -680,11 +692,11 @@
 		</div>
 		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
 		{#if !blank}
-			<HomeLand />
+			<HomeLand {health} />
 			{@render pipelinesPanel()}
 		{/if}
 	{:else}
-		<HomeLand />
+		<HomeLand {health} />
 		<div class:mm-split={attention.length > 0}>
 			{@render jumpBackIn()}
 			{#if attention.length > 0}{@render needsAttention()}{/if}

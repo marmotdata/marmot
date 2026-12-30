@@ -17,6 +17,7 @@
 		link,
 		open,
 		light = null,
+		health = null,
 		still = false
 	}: {
 		/** The level to show: '' for the whole, else ids joined by '/'. */
@@ -30,6 +31,8 @@
 		open: (place: LandPlace) => string | null;
 		/** What an answer names, to be lit while the rest is quiet. */
 		light?: Light | null;
+		/** The one step that lets Marmot read what is wrong, for whoever may take it. */
+		health?: { label: string; href: string } | null;
 		still?: boolean;
 	} = $props();
 
@@ -348,7 +351,12 @@
 				{:else}
 					<span>{m.land_key_no_need()}</span>
 				{/if}
-				{#if !shown.reads.health}<span>{m.land_key_no_health()}</span>{/if}
+				{#if !shown.reads.health}
+					<span>
+						{m.land_key_no_health()}
+						{#if health}<mm-link href={health.href}>{health.label}</mm-link>{/if}
+					</span>
+				{/if}
 				{#if shown.rest}
 					<span>
 						{m.land_more({ count: shown.rest, formatted: formatNumber(shown.rest) })}

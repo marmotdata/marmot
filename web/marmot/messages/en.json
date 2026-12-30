@@ -3644,6 +3644,8 @@
 	"land_go_in": "Go in",
 	"land_grouped": "Grouped by Marmot.",
 	"land_heading": "What Marmot knows",
+	"land_health_connect": "Connect Grafana",
+	"land_health_switch_on": "Switch on reading alerts",
 	"land_key_height": "Higher: more depends on it",
 	"land_key_new": "New today",
 	"land_key_no_health": "Health isn't read here yet",
