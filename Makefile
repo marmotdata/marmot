@@ -1,4 +1,4 @@
-.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-sandbox-container clean dev release docker-build quickstart-file openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-part test-sandbox-container clean dev release docker-build quickstart-file openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -53,6 +53,11 @@ release: clean swagger frontend-build
 
 test:
 	go test -v ./...
+
+# One of PARTS even parts of the Go tests, for machines that run them side by side.
+test-part:
+	@test -n "$(PART)" && test -n "$(PARTS)" || { echo "Set PART and PARTS, such as PART=1 PARTS=4"; exit 1; }
+	go test -p 2 -timeout 30m $$(go list ./... | awk 'NR % $(PARTS) == $(PART) % $(PARTS)')
 
 # The plugin sandbox's adversarial tests at the level a container gives: no capabilities, an unprivileged user and
 # Docker's default seccomp profile, where user namespaces are not available. On the host, go test runs the same
