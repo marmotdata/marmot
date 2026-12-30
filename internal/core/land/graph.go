@@ -230,8 +230,17 @@ func (t *item) container() *item {
 }
 
 // isPart says whether a thing is part of another.
-func (t *item) isPart() bool {
-	return slices.ContainsFunc(t.parents, func(p *item) bool { return p != t && !p.stub && isWhole(p.kind) })
+func (t *item) isPart() bool { return t.whole() != nil }
+
+// whole is what a thing is part of, or nil.
+func (t *item) whole() *item {
+	var found *item
+	for _, p := range t.parents {
+		if p != t && !p.stub && isWhole(p.kind) && (found == nil || p.mrn < found.mrn) {
+			found = p
+		}
+	}
+	return found
 }
 
 // isContainer says whether things lie in it. What only owns another, as an operator's resource owns what it runs, does not contain it: the names of both say that they lie in one namespace.

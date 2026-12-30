@@ -22,6 +22,8 @@ export class LandReader {
 	#tags = new Map<string, string>();
 	/** Whether this person sees more than places are worked out for. */
 	tooMany = false;
+	/** Whether the server is still placing things for the first time, so that asking again soon tells more. */
+	working = false;
 
 	/** One level, or null where there is none or it isn't worked out yet. */
 	async read(at: string, fresh = false): Promise<LandFile | null> {
@@ -38,7 +40,10 @@ export class LandReader {
 		if (res.status === 404) return null;
 		if (!res.ok) throw new Error(res.statusText);
 		const body = (await res.json()) as LandBody;
-		if (!at) this.tooMany = body.state === 'too_many';
+		if (!at) {
+			this.tooMany = body.state === 'too_many';
+			this.working = !!body.working;
+		}
 		if (body.state && body.state !== 'ready') return null;
 		const file = await inPieces(
 			filing(body, at, way, {

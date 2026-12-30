@@ -6,6 +6,8 @@ import { atOnce, type Pieces } from './pieces.ts';
 /** What GET /land and GET /land/{id} answer. Everything that isn't known yet is left out. */
 export interface LandBody {
 	state?: 'ready' | 'pending' | 'too_many';
+	/** There are things that were never placed yet. */
+	working?: boolean;
 	id?: string;
 	name?: string;
 	rule?: LandFile['rule'];

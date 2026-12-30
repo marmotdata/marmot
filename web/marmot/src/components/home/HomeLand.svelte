@@ -21,6 +21,8 @@
 	let { healthStep = null }: Props = $props();
 
 	const AGAIN = 2 * 60 * 1000;
+	/** How soon the land is asked for again while it is still being made. */
+	const SOON = 5 * 1000;
 
 	type LandView = typeof import('#components/land/Land.svelte').default;
 
@@ -29,6 +31,8 @@
 	let whole = $state.raw<LandFile | null>(null);
 	let newest = $state.raw<LandFile | null>(null);
 	let showing = $state<'waiting' | 'land' | 'table' | 'too_many' | 'none'>('waiting');
+	/** Things are being placed and there is no land to show yet. */
+	let working = $state(false);
 	let report = $state.raw<HealthReport | null>(null);
 	const health = $derived.by(() => {
 		const line = healthLine(report, !!whole?.reads.health);
@@ -63,6 +67,7 @@
 		} catch {
 			whole = null;
 		}
+		working = reader.working && !(whole && worthDrawing(whole));
 		if (reader.tooMany) showing = 'too_many';
 		else if (!whole || whole.places.length === 0) showing = 'none';
 		else if (!worthDrawing(whole)) showing = 'table';
@@ -103,11 +108,11 @@
 		let paint = requestAnimationFrame(() => {
 			paint = requestAnimationFrame(() => start());
 		});
-		const every = setInterval(again, AGAIN);
-		return () => {
-			cancelAnimationFrame(paint);
-			clearInterval(every);
-		};
+		return () => cancelAnimationFrame(paint);
+	});
+	$effect(() => {
+		const every = setInterval(again, working ? SOON : AGAIN);
+		return () => clearInterval(every);
 	});
 </script>
 
@@ -126,13 +131,15 @@
 {:else if showing === 'table' && whole}
 	<section aria-label={m.land_heading()}>
 		<PlaceTable file={whole} hrefOf={(p) => (p.open ? null : open(p))} />
-		<p>{m.land_small()}</p>
+		<p role="status">{working ? m.land_working() : m.land_small()}</p>
 	</section>
 {:else if showing === 'too_many'}
 	<p>
 		{m.land_too_many()}
 		<mm-link href={resolve('/discover')}>{m.land_too_many_open()}</mm-link>
 	</p>
+{:else if showing === 'none' && working}
+	<p role="status">{m.land_working()}</p>
 {:else if showing === 'waiting'}
 	<div class="room"></div>
 {/if}

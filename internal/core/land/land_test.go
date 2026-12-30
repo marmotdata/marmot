@@ -430,3 +430,49 @@ func TestAPlaceListsItsThings(t *testing.T) {
 	_, err = s.Place(t.Context(), nil, land, "", 10)
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+func TestAFirstImportIsBeingWorkedOnUntilItIsPlaced(t *testing.T) {
+	c := newCatalog(t)
+	c.refresh()
+	assert.Equal(t, Ready, c.overview().State, "there is nothing to place")
+	c.add("Agent", "Marmot", "helper", "Helper")
+	assert.False(t, c.overview().Working, "what Marmot wrote itself is no thing")
+	shop(c)
+	o := c.overview()
+	assert.Equal(t, Pending, o.State)
+	assert.True(t, o.Working)
+	c.refresh()
+	o = c.overview()
+	assert.Equal(t, Ready, o.State)
+	assert.False(t, o.Working)
+	assert.Equal(t, 68, o.Things)
+	c.tables("shop.sales", "fresh")
+	o = c.overview()
+	assert.Equal(t, Ready, o.State, "the land that is there stays")
+	assert.True(t, o.Working)
+	part, err := NewStore(c.db, partly{hidden: []string{"table/postgresql/shop.sales.fresh"}}).Overview(t.Context(), nil)
+	require.NoError(t, err)
+	assert.False(t, part.Working, "nobody learns that there is something they don't see")
+	c.exec(`UPDATE assets SET name = 'renamed' WHERE id = 'table/postgresql/shop.hr.taa'`)
+	c.refresh()
+	c.exec(`UPDATE assets SET name = 'again' WHERE id = 'table/postgresql/shop.hr.taa'`)
+	assert.False(t, c.overview().Working, "it was placed before")
+}
+
+func TestAPartLiesWhereItsWholeDoes(t *testing.T) {
+	c := newCatalog(t)
+	shop(c)
+	flow, step := c.add("Pipeline", "Airflow", "nightly", "nightly"), c.add("Task", "Airflow", "nightly.load", "load")
+	c.link(flow, contains, step)
+	c.link(step, "PRODUCES", "table/postgresql/shop.sales.taa")
+	c.refresh()
+	assert.Equal(t, at{"sales", "", ruleWrites}, c.lies()[flow])
+	for name, s := range map[string]*Store{"who sees all": NewStore(c.db, everything{}), "who sees a part": NewStore(c.db, partly{hidden: []string{"table/postgresql/shop.hr.taa"}})} {
+		w, err := s.Where(t.Context(), nil, []string{step, flow, "table/postgresql/shop.sales.taa", "table/postgresql/shop.hr.taa"})
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(w.Things), 3, name)
+		assert.Equal(t, step, w.Things[0].ID, name)
+		assert.Equal(t, w.Things[2].Place, w.Things[0].Place, name)
+		assert.Equal(t, w.Things[2].Place, w.Things[1].Place, name)
+	}
+}

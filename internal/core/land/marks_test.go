@@ -333,7 +333,10 @@ func TestTheRevisionIsAnotherOnlyWhenTheLandIs(t *testing.T) {
 	second := revision()
 	require.NotEqual(t, first, second)
 	c.add("Table", "PostgreSQL", "shop.sales.extra", "extra")
+	working := revision()
+	require.NotEqual(t, second, working, "that there is something to place is told too")
 	c.refresh()
+	require.NotEqual(t, working, revision())
 	require.NotEqual(t, second, revision())
 }
 

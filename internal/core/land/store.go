@@ -35,7 +35,7 @@ const (
 // The states of an overview.
 const (
 	Ready = "ready"
-	// Pending is before the land is first worked out.
+	// Pending is while there are things and none is placed yet, as after a first import.
 	Pending = "pending"
 	// TooMany is when more things are seen than places are worked out for.
 	TooMany = "too_many"
@@ -44,6 +44,8 @@ const (
 // Overview is the land: its largest places, with the largest of theirs.
 type Overview struct {
 	State string `json:"state" enums:"ready,pending,too_many"`
+	// Working is set while the catalog has things that were never placed, so that asking again soon tells more.
+	Working bool `json:"working,omitempty"`
 	// Things is how many things there are, in places or not.
 	Things int     `json:"things"`
 	Places []Place `json:"places"`
@@ -182,6 +184,15 @@ func (s *Store) Overview(ctx context.Context, viewer auth.Principal) (*Overview,
 		}
 	}
 	o := &Overview{State: Ready, Things: land.things}
+	// What others see is placed for each answer, so for them nothing is left to do, and that there is more isn't told
+	if part == nil {
+		if o.Working, err = s.working(ctx); err != nil {
+			return nil, err
+		}
+		if o.Working && o.Things == 0 {
+			o.State = Pending
+		}
+	}
 	o.Places, o.More, o.Unsorted = land.view(2)
 	o.Level = land.level()
 	if land.marks != nil {
@@ -189,6 +200,15 @@ func (s *Store) Overview(ctx context.Context, viewer auth.Principal) (*Overview,
 		o.Known = &known
 	}
 	return o, nil
+}
+
+// working says whether a source listed things that no pass has looked at yet.
+func (s *Store) working(ctx context.Context) (yes bool, err error) {
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM land_changed c JOIN assets a ON a.id = c.asset_id
+		WHERE NOT a.is_stub AND split_part(split_part(a.mrn, '/', 5), '@', 1) <> 'marmot' AND NOT EXISTS (SELECT 1 FROM land_members m WHERE m.asset_id = a.id))`).Scan(&yes); err != nil {
+		return false, fmt.Errorf("reading what waits to be placed: %w", err)
+	}
+	return yes, nil
 }
 
 // Revision returns what stands for all that somebody who sees everything is told of the land, and is another once any of it differs. It is empty for anybody else, and before there is a land.
@@ -207,8 +227,12 @@ func (s *Store) Revision(ctx context.Context, viewer auth.Principal) (string, er
 	} else if err != nil {
 		return "", fmt.Errorf("reading the revision of the land: %w", err)
 	}
+	working, err := s.working(ctx)
+	if err != nil {
+		return "", err
+	}
 	mac := hmac.New(sha256.New, []byte(land))
-	_, _ = fmt.Fprint(mac, "revision ", revision)
+	_, _ = fmt.Fprint(mac, "revision ", revision, working)
 	return hex.EncodeToString(mac.Sum(nil)[:16]), nil
 }
 
@@ -267,7 +291,11 @@ func (s *Store) Place(ctx context.Context, viewer auth.Principal, id, after stri
 	return in, nil
 }
 
-// Where looks up where assets lie. One that is hidden, gone or in no place is left out, and which of those it is isn't told.
+// wholeOf finds where the thing lies that a is part of: of several the first by MRN, as whole does.
+var wholeOf = `SELECT m.place_id, m.inner_id FROM lineage_edges e JOIN assets o ON o.mrn = e.source_mrn LEFT JOIN land_members m ON m.asset_id = o.id
+	WHERE e.target_mrn = a.mrn AND e.type = '` + contains + `' AND e.origin <> 'observed' AND o.id <> a.id AND NOT o.is_stub AND lower(o.type) IN (` + quote(wholes) + `) ORDER BY o.mrn COLLATE "C" LIMIT 1`
+
+// Where looks up where assets lie, a part where its whole does. One that is hidden, gone or in no place is left out, and which of those it is isn't told.
 func (s *Store) Where(ctx context.Context, viewer auth.Principal, ids []string) (*Where, error) {
 	land, part, err := s.whole(ctx, viewer)
 	if err != nil {
@@ -277,18 +305,24 @@ func (s *Store) Where(ctx context.Context, viewer auth.Principal, ids []string) 
 	switch {
 	case land == nil || part != nil && part.tooMany:
 	case part != nil:
-		for _, t := range part.things {
-			if t.seat.in == nil {
+		for _, t := range slices.Concat(part.things, part.parts) {
+			lies := t
+			if t.lies.part {
+				lies = t.whole()
+			}
+			if lies == nil || lies.seat.in == nil {
 				continue
 			}
-			at := Whereabouts{ID: t.id, Place: t.seat.in.id}
-			if t.inner.in != nil {
-				at.Inner = t.inner.in.id
+			at := Whereabouts{ID: t.id, Place: lies.seat.in.id}
+			if lies.inner.in != nil {
+				at.Inner = lies.inner.in.id
 			}
 			found[t.id] = at
 		}
 	default:
-		rows, err := s.db.Query(ctx, `SELECT a.id, m.place_id::text, COALESCE(m.inner_id::text, '') FROM land_members m JOIN assets a ON a.id = m.asset_id WHERE m.asset_id = ANY($1) AND m.place_id IS NOT NULL`, ids)
+		rows, err := s.db.Query(ctx, `
+			SELECT a.id, m.place_id::text, COALESCE(m.inner_id::text, '') FROM land_members m JOIN assets a ON a.id = m.asset_id WHERE m.asset_id = ANY($1) AND m.place_id IS NOT NULL
+			UNION ALL SELECT a.id, w.place_id::text, COALESCE(w.inner_id::text, '') FROM assets a, LATERAL (`+wholeOf+`) w WHERE a.id = ANY($1) AND w.place_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM land_members m WHERE m.asset_id = a.id)`, ids)
 		if err != nil {
 			return nil, fmt.Errorf("reading where things lie: %w", err)
 		}
@@ -464,8 +498,10 @@ func (p *place) list(levels int, part bool) ([]Place, More, int) {
 
 // part is the land of somebody who sees a part of the catalog.
 type part struct {
-	land    *place
-	things  []*item
+	land   *place
+	things []*item
+	// parts are the things that are part of another, and lie where that does.
+	parts   []*item
 	places  map[string]*place
 	tooMany bool
 }
@@ -503,7 +539,11 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 		}
 		l := &ladder{names: r, chains: chains{}}
 		for _, t := range r.byID {
-			if t.ground() && !l.chains.of(t).part {
+			switch {
+			case !t.ground():
+			case l.chains.of(t).part:
+				p.parts = append(p.parts, t)
+			default:
 				t.inHand = true
 				p.things = append(p.things, t)
 			}
