@@ -316,7 +316,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} map[string]string
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
-// @Failure 409 {object} common.CodedError "The run has ended, or with the code cancelled somebody cancelled it"
+// @Failure 409 {object} common.CodedError "The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended"
 // @ID postRunsRenew
 // @Router /api/v1/runs/renew [post]
 func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
@@ -359,7 +359,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} BatchCreateResponse
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
-// @Failure 409 {object} common.CodedError "The run has ended, or with the code cancelled somebody cancelled it"
+// @Failure 409 {object} common.CodedError "The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended"
 // @ID postRunsAssetsBatch
 // @Router /api/v1/runs/assets/batch [post]
 func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
