@@ -330,6 +330,6 @@ func (b *builder) addPage(s confluenceSpace, p *confluencePage, mrn, parent stri
 	}
 	b.contains(parent, mrn)
 	if p.Body != nil && p.Body.AtlasDocFormat != nil {
-		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value))
+		b.document(confluenceProvider, mrn, adfStringToMarkdown(p.Body.AtlasDocFormat.Value), metadata, slices.Contains(b.config.Spaces, s.Key))
 	}
 }

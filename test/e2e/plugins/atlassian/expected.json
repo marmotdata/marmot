@@ -72,6 +72,7 @@
         "backend"
       ],
       "metadata": {
+        "text_closed_reason": "The plugin can't tell who may open a whole project. The texts of the projects that the pipeline names under Jira projects are read.",
         "site": "https://e2e-test.atlassian.net",
         "key": "ENG-1",
         "project": "ENG",
@@ -157,6 +158,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "100",
         "space": "DOCS",
@@ -183,6 +185,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "101",
         "space": "DOCS",
@@ -210,6 +213,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read.",
         "site": "https://e2e-test.atlassian.net",
         "page_id": "102",
         "space": "DOCS",

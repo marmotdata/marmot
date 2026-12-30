@@ -36,6 +36,7 @@ type IssueFields struct {
 	URL            string   `json:"url" metadata:"url" description:"Issue URL in Jira"`
 	CreatedAt      string   `json:"created_at" metadata:"created_at" description:"When the issue was created"`
 	UpdatedAt      string   `json:"updated_at" metadata:"updated_at" description:"When the issue was last updated"`
+	TextClosed     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and models don't read the issue's text, when they don't"`
 }
 
 // SpaceFields represents Confluence space metadata fields
@@ -66,4 +67,5 @@ type PageFields struct {
 	URL        string   `json:"url" metadata:"url" description:"Page URL in Confluence"`
 	CreatedAt  string   `json:"created_at" metadata:"created_at" description:"When the page was created"`
 	UpdatedAt  string   `json:"updated_at" metadata:"updated_at" description:"When the page was last edited"`
+	TextClosed string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and models don't read the page's text, when they don't"`
 }

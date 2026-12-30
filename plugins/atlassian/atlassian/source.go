@@ -26,8 +26,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may view, or nothing is known of, is left out before, so every text that is sent gets it.
-const openStatistic = "marmot.text.open"
+const (
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A page or issue that only some may view, or of which nothing is known, is left out before. Who may open a whole space or project isn't looked at, so only the texts of those that the pipeline names get it.
+	openStatistic = "marmot.text.open"
+	// closedReason is the metadata field that says why a text isn't marked.
+	closedReason = "text_closed_reason"
+)
 
 const (
 	jiraProvider       = "Jira"
@@ -65,11 +69,11 @@ type Config struct {
 	Connection string `json:"connection,omitempty" label:"Atlassian connection" description:"Set by Marmot when the pipeline is connected to Atlassian." hidden:"true" sensitive:"true"`
 
 	IncludeJira         bool     `json:"include_jira" group:"What to include" label:"Jira projects and issues" description:"Catalogue Jira projects and their issues." default:"true"`
-	Projects            []string `json:"projects,omitempty" group:"What to include" label:"Jira projects" description:"Only catalogue these projects, by key such as ENG. Leave empty for every project you can browse." show_when:"include_jira:true"`
+	Projects            []string `json:"projects,omitempty" group:"What to include" label:"Jira projects" description:"Only catalogue these projects, by key such as ENG. Leave empty for every project you can browse. Search and models read the issues of the projects named here." show_when:"include_jira:true"`
 	IncludeIssues       bool     `json:"include_issues" group:"What to include" label:"Issues" description:"Catalogue open issues: those not in a done status." default:"true" show_when:"include_jira:true"`
 	IncludeClosedIssues bool     `json:"include_closed_issues" group:"What to include" label:"Done issues" description:"Catalogue issues in a done status as well." default:"false" show_when:"include_issues:true"`
 	IncludeConfluence   bool     `json:"include_confluence" group:"What to include" label:"Confluence spaces and pages" description:"Catalogue Confluence spaces and their pages." default:"true"`
-	Spaces              []string `json:"spaces,omitempty" group:"What to include" label:"Confluence spaces" description:"Only catalogue these spaces, by key such as ENG. Leave empty for every space you can view." show_when:"include_confluence:true"`
+	Spaces              []string `json:"spaces,omitempty" group:"What to include" label:"Confluence spaces" description:"Only catalogue these spaces, by key such as ENG. Leave empty for every space you can view. Search and models read the pages of the spaces named here." show_when:"include_confluence:true"`
 	IncludePersonal     bool     `json:"include_personal_spaces" group:"What to include" label:"Personal spaces" description:"Catalogue people's personal spaces as well." default:"false" show_when:"include_confluence:true"`
 	IncludeContent      bool     `json:"include_content" group:"What to include" label:"Content as documentation" description:"Attach issue descriptions and page content to them as documentation." default:"true"`
 
@@ -296,14 +300,23 @@ func (b *builder) contains(parent, child string) {
 	}
 }
 
-func (b *builder) document(provider, mrn, markdown string) {
+// document attaches a text to an asset, whose metadata say so when the text stays closed. named says that the pipeline names the space or project it is in.
+func (b *builder) document(provider, mrn, markdown string, metadata map[string]any, named bool) {
 	if !b.config.IncludeContent || strings.TrimSpace(markdown) == "" {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(markdown, maxDocBytes), Source: provider,
 	})
-	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
+	if named {
+		b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
+		return
+	}
+	if provider == jiraProvider {
+		metadata[closedReason] = "The plugin can't tell who may open a whole project. The texts of the projects that the pipeline names under Jira projects are read."
+	} else {
+		metadata[closedReason] = "The plugin can't tell who may open a whole space. The texts of the spaces that the pipeline names under Confluence spaces are read."
+	}
 }
 
 func setOwner(metadata map[string]any, name string) {

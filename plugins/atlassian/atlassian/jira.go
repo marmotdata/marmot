@@ -315,6 +315,6 @@ func (b *builder) addIssue(p *jiraProject, projectMRN string, is *jiraIssue) {
 	}
 	if b.add(jiraProvider, issueType, is.Key, mrn, oneLine(f.Summary), link, metadata, labels) {
 		b.contains(projectMRN, mrn)
-		b.document(jiraProvider, mrn, adfToMarkdown(f.Description))
+		b.document(jiraProvider, mrn, adfToMarkdown(f.Description), metadata, slices.Contains(b.config.Projects, p.Key))
 	}
 }
