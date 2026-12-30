@@ -84,7 +84,9 @@
 			{rest}
 		</p>
 		{#if retry}
-			<mm-button size="sm" icon="refresh" onclick={load}>{m.home_retry()}</mm-button>
+			<mm-button size="sm" variant="ghost" icon="refresh" onclick={load}>
+				{m.home_retry()}
+			</mm-button>
 		{/if}
 	</div>
 {/snippet}
@@ -96,35 +98,37 @@
 		<div class="line" aria-busy="true"></div>
 	{/if}
 {:else if needs.rows.length > 0}
-	<mm-section level={2} heading={m.home_needs_heading()}>
-		<mm-list aria-label={m.home_needs_heading()}>
+	<section aria-labelledby="needs-you">
+		<h2 id="needs-you">{m.home_needs_heading()}</h2>
+		<ul>
 			{#each needs.rows as n (n.kind + n.id)}
-				<mm-list-item secondary={needWhy(n)}>
-					<mm-icon slot="start" name={ICONS[n.kind]} aria-hidden="true"></mm-icon>
-					{needTitle(n)}
-					<mm-button slot="end" size="sm" href={pageOf(n)}>
+				<li>
+					<mm-icon name={ICONS[n.kind]} aria-hidden="true"></mm-icon>
+					<span class="what">
+						<strong>{needTitle(n)}</strong>
+						<span class="why">{needWhy(n)}</span>
+					</span>
+					<mm-button size="sm" href={pageOf(n)}>
 						{n.kind === 'pipeline' ? m.home_needs_open() : m.home_needs_review_action()}<span
 							class="mm-visually-hidden"
 						>
 							&nbsp;{needTitle(n)}
 						</span>
 					</mm-button>
-				</mm-list-item>
+				</li>
 			{/each}
-		</mm-list>
+		</ul>
 		{#if more.length > 0 || unread.length > 0}
 			<div class="more">
 				{#each more as { kind, label } (kind)}
 					<mm-link href={listOf(kind)}>{label}</mm-link>
 				{/each}
 				{#if unread.length > 0}
-					<mm-text variant="dense" tone="secondary">
-						{m.home_needs_unread_some({ things: kindsInWords(unread) })}
-					</mm-text>
+					<span class="why">{m.home_needs_unread_some({ things: kindsInWords(unread) })}</span>
 				{/if}
 			</div>
 		{/if}
-	</mm-section>
+	</section>
 {:else if unread.length > 0}
 	{@render line('error', m.home_needs_unread_some({ things: kindsInWords(unread) }), '', true)}
 {:else if quiet}
@@ -140,31 +144,65 @@
 {/if}
 
 <style>
+	/* One quiet line where nothing waits, so that the page below keeps the room */
 	.line {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		min-block-size: var(--space-12);
-		padding-block: var(--space-2);
-		box-sizing: border-box;
-		border-block: 1px solid var(--mm-rule);
-	}
-	.line p {
-		flex: 1;
-		margin: 0;
+		justify-content: center;
+		gap: var(--space-2);
+		min-block-size: var(--space-6);
+		font: var(--text-caption);
 		color: var(--mm-text-2);
 	}
-	.line strong {
+	.line p {
+		margin: 0;
+	}
+	strong {
+		font-weight: 600;
 		color: var(--mm-text);
 	}
-	.line mm-icon {
+	mm-icon {
 		flex: none;
 		color: var(--mm-text-3);
+	}
+	h2 {
+		margin: 0;
+		padding-block-end: var(--space-1);
+		font: var(--text-label);
+		color: var(--mm-text);
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding-block: var(--space-1);
+		font: var(--text-dense);
+		border-block-start: 1px solid var(--mm-rule);
+	}
+	li:last-child {
+		border-block-end: 1px solid var(--mm-rule);
+	}
+	.what {
+		display: flex;
+		flex: 1;
+		flex-wrap: wrap;
+		column-gap: var(--space-2);
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
+	.why {
+		color: var(--mm-text-2);
 	}
 	.more {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-5);
-		padding-block-start: var(--space-3);
+		gap: var(--space-1) var(--space-5);
+		padding-block-start: var(--space-2);
+		font: var(--text-caption);
 	}
 </style>

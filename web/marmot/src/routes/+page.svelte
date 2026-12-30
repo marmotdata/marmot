@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
+	import { greetingName } from '#lib/home/greeting.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import '@marmotdata/elements/activity-feed.js';
 	import '@marmotdata/elements/run-strip.js';
@@ -469,6 +470,21 @@
 		)
 	);
 
+	let firstName = $derived(greetingName($userProfile));
+
+	let greeting = $derived.by(() => {
+		const hour = new Date().getHours();
+		const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+		if (firstName) {
+			if (part === 'morning') return m.home_greeting_morning({ name: firstName });
+			if (part === 'afternoon') return m.home_greeting_afternoon({ name: firstName });
+			return m.home_greeting_evening({ name: firstName });
+		}
+		if (part === 'morning') return m.home_greeting_morning_anonymous();
+		if (part === 'afternoon') return m.home_greeting_afternoon_anonymous();
+		return m.home_greeting_evening_anonymous();
+	});
+
 	function stripStatus(s: RunState): 'succeeded' | 'failed' | 'running' | 'queued' | 'skipped' {
 		if (s === 'succeeded' || s === 'failed' || s === 'running') return s;
 		if (s === 'cancelled') return 'skipped';
@@ -833,18 +849,6 @@
 {/snippet}
 
 <div class="mm-stack">
-	<h1 class="mm-visually-hidden">{m.nav_home()}</h1>
-	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
-	<AskMarmot
-		gettingStarted={onboarding}
-		connected={!blank}
-		ownQuestions={canQuery && !blank}
-		failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
-		assets={askAssets}
-		settling={loading}
-	/>
-	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
-
 	<div class="head">
 		<mm-button icon="link" onclick={() => (connect = 'agent')}>{m.home_connect_button()}</mm-button>
 		{#if setupHidden.value && !setupComplete && !setupRemoved.value}
@@ -855,6 +859,24 @@
 			</mm-menu-button>
 		{/if}
 	</div>
+
+	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
+	<section class="hero">
+		<h1>{greeting}</h1>
+		{#if assistant.ready}
+			<p>{m.assistant_home_intro()}</p>
+		{/if}
+		<AskMarmot
+			gettingStarted={onboarding}
+			connected={!blank}
+			ownQuestions={canQuery && !blank}
+			failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
+			assets={askAssets}
+			settling={loading}
+		/>
+	</section>
+
+	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
 
 	{#if loading}
 		<mm-kpi-row label={m.home_kpi_last_day()}>
@@ -936,8 +958,27 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
+	.hero {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+		gap: var(--space-5);
+		padding-block: var(--space-4);
+	}
 	.setup {
 		align-self: center;
 		inline-size: min(47.5rem, 100%);
+	}
+	.hero h1 {
+		margin: 0;
+		font: var(--text-display-title);
+		letter-spacing: var(--tracking-display-title);
+		text-align: center;
+		text-wrap: balance;
+	}
+	.hero p {
+		margin: calc(-1 * var(--space-3)) 0 0;
+		color: var(--mm-text-2);
+		text-align: center;
 	}
 </style>

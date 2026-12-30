@@ -162,16 +162,16 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
-		inline-size: 100%;
+		inline-size: min(47.5rem, 100%);
 		container-type: inline-size;
 	}
-	/* Room for one row, or two and three where the box is narrower, so that nothing below moves when the suggestions change */
+	/* Room for two rows, or three where the box is narrow, so that nothing below moves when the suggestions change */
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		align-content: flex-start;
 		gap: var(--space-2);
-		min-block-size: 2rem;
+		min-block-size: calc(2 * 2rem + var(--space-2));
 	}
 	.chip {
 		display: inline-flex;
@@ -209,11 +209,6 @@
 		flex: none;
 		--mm-icon-size: 16px;
 		color: var(--mm-text-3);
-	}
-	@container (max-width: 56rem) {
-		.chips {
-			min-block-size: calc(2 * 2rem + var(--space-2));
-		}
 	}
 	@container (max-width: 34rem) {
 		.chips {
