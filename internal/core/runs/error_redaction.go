@@ -35,6 +35,7 @@ func RedactRunForViewer(run *plugin.Run) {
 	if run.Summary != nil {
 		summary := *run.Summary
 		summary.Warnings = redactWarnings(summary.Warnings, run.Config)
+		summary.Missing = redactMissing(summary.Missing, run.Config)
 		run.Summary = &summary
 	}
 	run.Config = plugin.SharedConfigFields(run.Config)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -426,8 +427,17 @@ type RemovalHold interface {
 }
 
 type removalHold struct {
-	tx  pgx.Tx
-	run string
+	tx    pgx.Tx
+	run   string
+	place chan struct{}
+}
+
+// removalsAtOnce is how many removals a server does at the same time. Each keeps a connection until it is done and needs others to get there, so with every connection held by one, none would ever end.
+func removalsAtOnce(db *pgxpool.Pool) int {
+	if db == nil {
+		return 1
+	}
+	return max(1, min(4, int(db.Config().MaxConns)/4))
 }
 
 // removalLock is the lock that a removal holds and that runs look at. It goes with its connection, so a server that stops leaves nothing behind.
@@ -441,12 +451,21 @@ const lookedAgain = `l.pipeline_name = r.pipeline_name AND l.source_name = r.sou
 		WHERE f.run_id = l.id AND f.entity_type = 'asset' AND f.status IN ('created', 'updated', 'unchanged') AND k.status IN ('kept', 'deleted')))`
 
 func (r *PostgresRepository) HoldRuns(ctx context.Context, run *plugin.Run) (RemovalHold, error) {
+	select {
+	case r.removals <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	tx, err := r.db.Begin(context.WithoutCancel(ctx))
 	if err != nil {
+		<-r.removals
 		return nil, fmt.Errorf("holding up runs: %w", err)
 	}
-	hold, got := &removalHold{tx, run.ID}, false
-	err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(`+removalLock+`)`, run.PipelineName, run.SourceName, run.Owner).Scan(&got)
+	hold, got := &removalHold{tx, run.ID, r.removals}, false
+	// A server that lost its network says no goodbye, and the runs would wait two hours until Postgres looks whether it is there.
+	if _, err = tx.Exec(ctx, `SET LOCAL tcp_keepalives_idle = 30; SET LOCAL tcp_keepalives_interval = 10; SET LOCAL tcp_keepalives_count = 3`); err == nil {
+		err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(`+removalLock+`)`, run.PipelineName, run.SourceName, run.Owner).Scan(&got)
+	}
 	if err != nil || !got {
 		hold.Release()
 		if err != nil {
@@ -465,7 +484,10 @@ func (h *removalHold) LookedAgain(ctx context.Context) (bool, error) {
 	return again, nil
 }
 
-func (h *removalHold) Release() { _ = h.tx.Rollback(context.Background()) }
+func (h *removalHold) Release() {
+	_ = h.tx.Rollback(context.Background())
+	<-h.place
+}
 
 func (r *PostgresRepository) RemovalGoesOn(ctx context.Context, run *plugin.Run) (bool, error) {
 	var free bool

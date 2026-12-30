@@ -79,10 +79,12 @@ type Repository interface {
 
 type PostgresRepository struct {
 	db *pgxpool.Pool
+	// removals has a place for each removal that may go on at once.
+	removals chan struct{}
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
-	return &PostgresRepository{db: db}
+	return &PostgresRepository{db: db, removals: make(chan struct{}, removalsAtOnce(db))}
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, run *plugin.Run) error {

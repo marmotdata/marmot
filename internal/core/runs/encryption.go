@@ -82,6 +82,7 @@ func RedactJobRunConfig(run *JobRun) {
 	run.ErrorMessage = redactConnectionDetailPtr(run.ErrorMessage, run.Config)
 	run.Log = redactConnectionDetailPtr(run.Log, run.Config)
 	run.Warnings = redactWarnings(run.Warnings, run.Config)
+	run.Missing = redactMissing(run.Missing, run.Config)
 	run.Config = plugin.SharedConfigFields(run.Config)
 }
 
@@ -95,6 +96,16 @@ func redactWarnings(warnings []string, config map[string]interface{}) []string {
 		redacted[i] = redactConnectionDetail(warning, config)
 	}
 	return redacted
+}
+
+// redactMissing takes the same out of what a plugin said of the parts it found nothing of, in a copy as well.
+func redactMissing(missing *plugin.MissingAssets, config map[string]interface{}) *plugin.MissingAssets {
+	if missing == nil {
+		return nil
+	}
+	redacted := *missing
+	redacted.Reasons, redacted.Warnings = redactWarnings(missing.Reasons, config), redactWarnings(missing.Warnings, config)
+	return &redacted
 }
 
 // ToolSwitches is what whoever saves a pipeline may do with its tools, and what is switched on.
