@@ -78,6 +78,14 @@ func TestServiceAnswers(t *testing.T) {
 			},
 			want: append([]string{"here 10.43.0.7:3100", "everywhere abc-1.eu-west-1.elb.amazonaws.com:3100", "everywhere 8.8.4.4:3100"}, insideNames...),
 		},
+		"a load balancer named after an annotation": {
+			change: func(s *corev1.Service) {
+				s.Spec.Type = corev1.ServiceTypeLoadBalancer
+				s.Annotations = map[string]string{"service.beta.kubernetes.io/do-loadbalancer-hostname": "Other.example.com,loki.example.com"}
+				s.Status.LoadBalancer.Ingress = []corev1.LoadBalancerIngress{{Hostname: "loki.example.com", IP: "8.8.4.4"}}
+			},
+			want: append([]string{"here 10.43.0.7:3100", "everywhere 8.8.4.4:3100"}, insideNames...),
+		},
 		"what anybody can write on a Service": {
 			change: func(s *corev1.Service) {
 				s.Spec.ExternalIPs = []string{"192.168.1.9"}

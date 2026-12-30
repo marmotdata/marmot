@@ -95,9 +95,11 @@ The API server caps a service account token's lifetime whatever `kubectl create 
 
 ## Links from other systems
 
-Marmot links whatever names a Service by its address to that Service, such as a Grafana data source with the address `loki.monitoring.svc:3100`. A Service is known by its names and IP addresses in the cluster and by the address its load balancer was given. External names, external IPs, annotations, ingress hosts and UDP ports are not used.
+Marmot links whatever names a Service by its address to that Service, such as a Grafana data source with the address `loki.monitoring.svc:3100`. A Service is known by its names and IP addresses in the cluster and by the address its load balancer was given, unless that is a host name copied from an annotation. External names, external IPs, annotations, ingress hosts and UDP ports are not used.
 
 Clusters are told apart by the ID of the namespace `kube-system`, so the role above needs `get` on namespaces. Without it, only public load balancer addresses are linked.
+
+Two clusters need a name each, set as `cluster_name` or `zone`. Without one, Services of the same namespace and name are one asset in the catalog, and Marmot links nothing to it.
 
 ## Who manages a workload
 

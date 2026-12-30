@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -42,7 +43,11 @@ func (d *Discoverer) serviceAnswers(svc corev1.Service) []pluginsdk.Identifier {
 	var balancer []string
 	if svc.Spec.Type == corev1.ServiceTypeLoadBalancer {
 		for _, ingress := range svc.Status.LoadBalancer.Ingress {
-			balancer = append(balancer, ingress.IP, ingress.Hostname)
+			balancer = append(balancer, ingress.IP)
+			// Some clouds copy the host name from an annotation, which whoever may edit the Service writes.
+			if !annotated(svc, ingress.Hostname) {
+				balancer = append(balancer, ingress.Hostname)
+			}
 		}
 	}
 
@@ -75,4 +80,15 @@ func (d *Discoverer) serviceAnswers(svc corev1.Service) []pluginsdk.Identifier {
 		}
 	}
 	return answers
+}
+
+// annotated reports whether a host name stands in an annotation of a Service.
+func annotated(svc corev1.Service, host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, value := range svc.Annotations {
+		if strings.Contains(strings.ToLower(value), host) {
+			return true
+		}
+	}
+	return false
 }
