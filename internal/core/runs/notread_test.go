@@ -723,6 +723,35 @@ func TestAnAssetTheRunSentKeepsItsLinksWhenItIsNamedItself(t *testing.T) {
 	assert.Zero(t, links(slow), "the run that reads it decides")
 }
 
+// A login may never have been let read what gives the links, and then there is nothing to tell of on every run.
+func TestAPartCanBeTheLinksOfOneTypeIntoAnAsset(t *testing.T) {
+	t.Parallel()
+	const reason = "The SQL of 1 view can't be read with this login."
+	orders, slow, report := labMRN("table", "orders"), labMRN("view", "slow"), labMRN("view", "report")
+	h := harvest{assets: []CreateAssetInput{lab("table", "orders"), lab("table", "stock"), lab("view", "slow"), lab("view", "report")}}
+	part := NotReadInput{Under: slow, Type: "DEPENDS_ON", Reason: reason}
+	e := newNotReadEnv(t)
+	links := func() []string {
+		rows, err := e.pool.Query(t.Context(), `SELECT type || ' ' || source_mrn || ' ' || target_mrn FROM lineage_edges ORDER BY 1`)
+		require.NoError(t, err)
+		found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, err)
+		return found
+	}
+	assert.Empty(t, e.harvest(t, h, part).Warnings, "it never had links")
+	assert.Empty(t, e.harvest(t, h, part).Warnings)
+
+	e.harvest(t, harvest{assets: h.assets, edges: []LineageInput{edge("DEPENDS_ON", orders, slow), edge("FEEDS", labMRN("table", "stock"), slow), edge("DEPENDS_ON", slow, report)}})
+	require.Len(t, links(), 3)
+	for range 2 {
+		assert.Equal(t, []string{reason}, e.harvest(t, h, part).Warnings)
+		assert.Equal(t, []string{"DEPENDS_ON " + orders + " " + slow}, links(), "the other links were read and are gone")
+	}
+	assert.Empty(t, e.harvest(t, harvest{assets: h.assets, edges: []LineageInput{edge("DEPENDS_ON", orders, slow)}}, part).Warnings, "the run sent it itself")
+	assert.Empty(t, e.harvest(t, h).Warnings)
+	assert.Empty(t, links(), "the run that reads it decides")
+}
+
 // closedAsset is how a run names something it leaves out because it is closed now.
 func closedAsset(kind, m string) CreateAssetInput {
 	return CreateAssetInput{MRN: &m, Type: kind, Providers: []string{"Proxmox"}, AttachOnly: true}

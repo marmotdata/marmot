@@ -26,7 +26,7 @@ const maxNotReadReason = 500
 // maxNotReadLines bounds the warnings one run gets for its unread parts.
 const maxNotReadLines = 20
 
-// NotReadInput is a part of the source a run could not read: the asset it sits under, an asset type or both, which means the assets of that type under that asset.
+// NotReadInput is a part of the source a run could not read: the asset it sits under, an asset type or both, which means the assets of that type under that asset. With an asset the run sent, Type can also be a type of link, such as DEPENDS_ON, which means the links of that type into it. Its reason is told only while such links are kept, so a login that never could read them brings no warning.
 type NotReadInput struct {
 	Under  string `json:"under,omitempty"`
 	Type   string `json:"type,omitempty"`
@@ -39,6 +39,8 @@ type keptParts struct {
 	assets map[string]bool
 	// under are the assets the unread parts are named by, whose links and documents are kept even when the run sent the asset itself.
 	under map[string]bool
+	// links are the ones an unread part names by their type.
+	links map[runLink]bool
 	// left are the CONTAINS links to assets the run found inside another asset than before, which are not kept.
 	left map[runLink]bool
 	// places are the keys of the places the next run needs to find a kept asset again.
@@ -88,7 +90,7 @@ func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotRead
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	k := &keptParts{assets: map[string]bool{}, under: map[string]bool{}, left: map[runLink]bool{}, places: map[string]bool{}}
+	k := &keptParts{assets: map[string]bool{}, under: map[string]bool{}, links: map[runLink]bool{}, left: map[runLink]bool{}, places: map[string]bool{}}
 
 	// left are the assets the run named as closed. What such an asset held was read, unless it is what holds an unread part.
 	sent, left := map[string]bool{}, map[string]bool{}
@@ -176,6 +178,20 @@ func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotRead
 	// Parts with the same reason read as one line. An asset kept for one of them is true when it is known to be in the part and false when it is a guess.
 	var reasons []string
 	keptFor := map[string]map[string]bool{}
+	// keptLinks are the reasons that links of a type were kept for.
+	keptLinks := map[string]bool{}
+	// unsentLinks are the links of the baseline that this run did not send, by their type and the asset they lead into, for the assets it did send.
+	unsentLinks := map[runLink][]runLink{}
+	now := make(map[runLink]bool, len(links.now))
+	for _, l := range links.now {
+		now[l] = true
+	}
+	for _, l := range links.before {
+		if sent[l.target] && !now[l] {
+			into := runLink{kind: strings.ToLower(l.kind), target: l.target}
+			unsentLinks[into] = append(unsentLinks[into], l)
+		}
+	}
 	var unread []string
 	for m := range known {
 		if !sent[m] {
@@ -219,6 +235,10 @@ func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotRead
 			inside := below(children, []string{under})
 			if part.Type != "" {
 				inside = insideOf(inside, part.Type, under)
+				for _, l := range unsentLinks[runLink{kind: strings.ToLower(part.Type), target: under}] {
+					k.links[l] = true
+					keptLinks[part.Reason] = keptLinks[part.Reason] || k.keepsLink(l)
+				}
 			} else {
 				k.under[under] = true
 			}
@@ -258,7 +278,7 @@ func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotRead
 
 	// A kind of asset a login was never let into, and that the pipeline never had, would otherwise bring the same warning on every run.
 	reasons = slices.DeleteFunc(reasons, func(r string) bool {
-		return len(keptFor[r]) == 0 && !slices.ContainsFunc(parts, func(p NotReadInput) bool { return p.Reason == r && p.Type == "" })
+		return len(keptFor[r]) == 0 && !keptLinks[r] && !slices.ContainsFunc(parts, func(p NotReadInput) bool { return p.Reason == r && p.Type == "" })
 	})
 	for i, reason := range reasons {
 		if i == maxNotReadLines {
@@ -518,7 +538,7 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 func (k *keptParts) in(m string) bool { return k.assets[m] || k.under[m] }
 
 func (k *keptParts) keepsLink(l runLink) bool {
-	return !k.left[l] && !k.closed[l.source] && !k.closed[l.target] && (k.everything || k.in(l.source) || k.in(l.target))
+	return !k.left[l] && !k.closed[l.source] && !k.closed[l.target] && (k.everything || k.links[l] || k.in(l.source) || k.in(l.target))
 }
 
 // mayTakeOver reports whether an owner's first run may keep the unread parts of the baseline it found. The same person's runs in another zone read another system, so nothing of theirs is this run's to keep.
