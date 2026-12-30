@@ -525,7 +525,7 @@ func (w *wiki) categoryAsset(name string, c *page, mrn string) pluginsdk.Asset {
 			description = firstParagraph(wikitextToPlain(rev.Slots.Main.Content, w.site))
 		}
 	}
-	return w.asset(categoryType, name, mrn, description, link, metadata)
+	return w.asset(categoryType, name, mrn, w.opening(description, metadata), link, metadata)
 }
 
 func (w *wiki) pageAsset(p *page, mrn string) pluginsdk.Asset {
@@ -585,7 +585,16 @@ func (w *wiki) pageAsset(p *page, mrn string) pluginsdk.Asset {
 	} else if rev != nil && p.ContentModel == "wikitext" {
 		description = firstParagraph(wikitextToPlain(rev.Slots.Main.Content, w.site))
 	}
-	return w.asset(pageType, oneLine(p.Title), mrn, description, link, metadata)
+	return w.asset(pageType, oneLine(p.Title), mrn, w.opening(description, metadata), link, metadata)
+}
+
+// opening is the start of a page's text, unless the wiki does not tell who may read the page.
+func (w *wiki) opening(text string, metadata map[string]any) string {
+	if text == "" || w.limits == nil || w.limits.untold == "" {
+		return text
+	}
+	metadata["text_closed_reason"] = w.limits.untold
+	return ""
 }
 
 func (w *wiki) asset(assetType, name, mrn, description, link string, metadata map[string]any) pluginsdk.Asset {

@@ -119,6 +119,9 @@ func TestAPrivateWikiThatDoesNotTellKeepsItsTextsClosed(t *testing.T) {
 			for m, opened := range texts(t, r) {
 				assert.False(t, opened, m)
 			}
+			for m, a := range assetsByMRN(r) {
+				assert.Nil(t, a.Description, "%s: the description is the start of a page's text", m)
+			}
 			_, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolReadPage, map[string]any{"title": "Orders"}))
 			require.NoError(t, err, "an account that can't tell goes on reading as it did")
 			for m, opened := range texts(t, discover(t, f, and(signedIn, map[string]any{"include_limited": true}))) {

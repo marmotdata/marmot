@@ -25,7 +25,7 @@ MediaWiki itself lets a reader into the whole wiki or none of it. Limits on sing
 | Private, with nothing that limits single pages | Nothing: every account reads the whole wiki |
 | Private, with an extension or setting that may limit pages, with reading kept to some groups, or older than MediaWiki 1.40 | Nothing, but the texts stay closed, as the wiki doesn't tell which pages are limited |
 
-On the last kind every page is catalogued and its text stored, but search and assistants don't read the texts. `text_closed_reason` in each page's metadata says why, and the tools and the trigger go on working. To open the texts, use an account that sees only what everyone may and turn on `include_limited`, which catalogues every page the account can read. The page-restriction hooks of AbuseFilter, Gadgets, OATHAuth, TitleBlacklist, TorBlock and Translate limit no reader and close nothing.
+On the last kind every page is catalogued and its text stored, but search and assistants don't read the texts. `text_closed_reason` in each page's metadata says why, and the tools and the trigger go on working. An asset with a closed text gets no description made from it. To open the texts, use an account that sees only what everyone may and turn on `include_limited`, which catalogues every page the account can read. The page-restriction hooks of AbuseFilter, Gadgets, OATHAuth, TitleBlacklist, TorBlock and Translate limit no reader and close nothing.
 
 On a public wiki the check takes one request for every 50 pages or categories. On a private one it takes two requests in a run. A page past `max_pages` isn't checked, so what Marmot has of it stays until a run reads that far.
 
