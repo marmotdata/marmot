@@ -759,7 +759,11 @@
 				<div class="mm-prose mm-prose-compact">{@html streamed}</div>
 			</mm-chat-message>
 		{:else if assistant.running}
-			<mm-chat-step state="running">{m.assistant_thinking()}</mm-chat-step>
+			<mm-chat-step state="running">
+				{assistant.starting
+					? m.assistant_starting({ name: assistant.starting })
+					: m.assistant_thinking()}
+			</mm-chat-step>
 		{/if}
 		{#each grouped(arranged.waiting) as row (rowKey(row))}
 			{#if 'earlier' in row}

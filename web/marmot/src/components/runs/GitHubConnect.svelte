@@ -69,6 +69,11 @@
 		onedit(drop);
 	}
 
+	// Connect to GitHub may become possible while the form is open, and must not hide a token typed before
+	$effect(() => {
+		if (!status.available) useToken = !!config.token && !config.connection;
+	});
+
 	// Set by a connect in progress; cleared once a message has been handled, so a second copy of it is ignored
 	let cleanup: (() => void) | null = null;
 	$effect(() => () => cleanup?.());
@@ -187,7 +192,12 @@
 		{:else if status.can_set_up}
 			<p class="mm-caption m-0">
 				{m.pipelines_github_set_up_hint()}
-				<a class="mm-link" href={resolve('/settings/integrations')}>
+				<!-- In a tab of its own, since this form holds what nobody has saved yet -->
+				<a
+					class="mm-link"
+					href={resolve('/settings/integrations?from=pipeline' as '/settings/integrations')}
+					target="_blank"
+				>
 					{m.pipelines_github_set_up_link()}
 				</a>
 			</p>

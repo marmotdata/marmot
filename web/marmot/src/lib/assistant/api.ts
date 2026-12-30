@@ -347,6 +347,8 @@ export type StreamEvent =
 	/** The text streamed so far was written beside a lookup, before its result, and is not part of the reply. */
 	| { event: 'retract'; data: Record<string, never> }
 	| { event: 'action'; data: Action }
+	/** What a tool works on is starting, and the call waits for it. */
+	| { event: 'starting'; data: { name: string } }
 	| { event: 'done'; data: { status: string } }
 	| { event: 'error'; data: { code: string; error: string } };
 

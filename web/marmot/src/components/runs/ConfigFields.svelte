@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import '@marmotdata/elements/fieldset.js';
 	import '@marmotdata/elements/number-field.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -123,7 +124,21 @@
 	// Until the server says it can connect, only the access token is offered
 	let githubStatus = $state<GitHubStatus>({ available: false, kind: '', can_set_up: false });
 	$effect(() => {
-		if (githubConnect) getGitHubStatus().then((s) => (githubStatus = s));
+		if (!githubConnect) return;
+		let asked = false;
+		const ask = () => {
+			if (document.hidden || (asked && githubStatus.available)) return;
+			asked = true;
+			getGitHubStatus().then((s) => (githubStatus = s));
+		};
+		untrack(ask);
+		// Whoever sets up the App in another tab comes back to this one
+		window.addEventListener('focus', ask);
+		document.addEventListener('visibilitychange', ask);
+		return () => {
+			window.removeEventListener('focus', ask);
+			document.removeEventListener('visibilitychange', ask);
+		};
 	});
 
 	// A community plugin's one-click OAuth sign-ins, by the setting each fills

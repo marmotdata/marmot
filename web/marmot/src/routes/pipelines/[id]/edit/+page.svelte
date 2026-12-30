@@ -390,7 +390,12 @@
 				throw new Error(data.error || m.pipelines_error_update());
 			}
 			toasts.success(m.pipelines_saved({ name: name.trim() }));
-			goto(resolve('/runs/[id]', { id: pipelineId }));
+			// Connected again, tools read no private repository until somebody chooses them
+			const reconnected =
+				typeof config.connection === 'string' &&
+				!['', '********'].includes(config.connection) &&
+				auth.hasPermission('tool', 'manage');
+			goto(resolve(reconnected ? '/runs/[id]?tab=tools' : '/runs/[id]', { id: pipelineId }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.pipelines_error_update();
 			// The form is long and the banner is at its top, out of sight of the button that was pressed

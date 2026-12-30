@@ -259,6 +259,8 @@ export interface ToolRepositories {
 	repositories: ToolRepository[];
 	/** Why tools can read nothing through the connection, when they cannot. */
 	can_read: Option;
+	/** What keeps tools that are on from reading some of it, and the page where it is put right. */
+	problems?: { code: string; reason: string; path?: string; label?: string }[];
 }
 
 export interface TriggerSettings {

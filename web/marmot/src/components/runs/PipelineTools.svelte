@@ -69,6 +69,14 @@
 				].filter((g) => g.tools.length)
 			: []
 	);
+	let readsOn = $derived(
+		data
+			? [
+					...data.tools.filter((t) => t.read_only && t.on).map((t) => t.name),
+					data.updated_at ?? ''
+				].join(' ')
+			: ''
+	);
 	let own = $derived(data?.runner === 'own');
 	let settling = $derived(now - switchedAt < SETTLE_MS);
 	let anyOn = $derived(!!data && (data.tools.some((t) => t.on) || data.triggers.some((t) => t.on)));
@@ -300,6 +308,7 @@
 									bind:chosen={privateRepositories}
 									bind:canRead={connected}
 									onchoose={chooseRepositories}
+									on={readsOn}
 								/>
 							{/key}
 							{#if connected && !connected.allowed}

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ChangeError,
@@ -19,6 +21,8 @@
 		canRead?: Option | null;
 		/** Called with every choice somebody makes. */
 		onchoose?: (ids: number[]) => void;
+		/** What is on, so that what is in the way of it is asked again when it changes. */
+		on?: string;
 	}
 
 	// Which private repositories the tools of a GitHub connection may read. None is chosen until somebody does, since everyone who uses tools here reads what is.
@@ -27,7 +31,8 @@
 		connection,
 		chosen = $bindable([]),
 		canRead = $bindable(null),
-		onchoose
+		onchoose,
+		on = ''
 	}: Props = $props();
 
 	let data = $state<ToolRepositories | null>(null);
@@ -44,18 +49,27 @@
 				? await getToolRepositories(pipelineId)
 				: await getConnectionRepositories(connection ?? '');
 			if (asked !== (pipelineId ?? connection)) return;
+			const first = !data;
 			data = got;
 			canRead = got.can_read;
-			if (pipelineId) chosen = got.repositories.filter((r) => r.chosen).map((r) => r.id);
+			if (pipelineId && first) chosen = got.repositories.filter((r) => r.chosen).map((r) => r.id);
 		} catch (e) {
 			if (asked !== (pipelineId ?? connection)) return;
-			error = e instanceof ChangeError ? e.message : m.pipelines_private_error();
+			// What is shown already still holds
+			if (!data) error = e instanceof ChangeError ? e.message : m.pipelines_private_error();
 		}
 	}
 
 	$effect(() => {
 		if (!pipelineId && !connection) return;
 		data = null;
+		void load();
+	});
+
+	let known = untrack(() => on);
+	$effect(() => {
+		if (on === known) return;
+		known = on;
 		void load();
 	});
 
@@ -114,6 +128,16 @@
 			{m.pipelines_private_public({ count: open, formatted: open.toLocaleString() })}
 		</p>
 	{/if}
+	{#each data.problems ?? [] as problem (problem.code)}
+		<mm-callout tone="warning" compact>
+			{visible(problem.reason)}
+			{#if problem.path?.startsWith('/')}
+				<mm-link slot="actions" href={resolve(problem.path as '/')}>
+					{visible(problem.label ?? '')}
+				</mm-link>
+			{/if}
+		</mm-callout>
+	{/each}
 {/if}
 
 <style>

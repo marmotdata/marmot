@@ -59,6 +59,8 @@ class AssistantState {
 	actions = $state<Record<string, Action>>({});
 	/** The reply as it streams in, until it is saved as a message. */
 	streaming = $state('');
+	/** What a tool waits for to start, until the next event. */
+	starting = $state('');
 	running = $state(false);
 	/** The code of the last refusal or failure, for the panel to word. */
 	error = $state<string | null>(null);
@@ -443,6 +445,7 @@ class AssistantState {
 		this.messages = this.messages.filter((m) => m.id >= 0);
 		this.running = false;
 		this.streaming = '';
+		this.starting = '';
 		this.controller = null;
 		this.save();
 		return true;
@@ -485,6 +488,7 @@ class AssistantState {
 	}
 
 	private apply(e: StreamEvent): void {
+		this.starting = e.event === 'starting' ? e.data.name : '';
 		switch (e.event) {
 			case 'conversation':
 				this.conversationId = e.data.id;
