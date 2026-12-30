@@ -83,7 +83,9 @@ func (s *Source) discoverViews(ctx context.Context, namespaces map[string]icetab
 			if err != nil {
 				viewName := catalog.ObjectNameFromIdent(ident)
 				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view, cataloguing its name only")
-				assets = append(assets, s.listedAsset("View", ident))
+				a := s.listedAsset("View", ident)
+				assets = append(assets, a)
+				s.notRead = append(s.notRead, pluginsdk.NotRead{Under: *a.MRN, Reason: "Some views could not be loaded, so the links they had stay as they were."})
 				continue
 			}
 
