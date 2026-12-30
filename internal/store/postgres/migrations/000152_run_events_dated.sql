@@ -1,20 +1,30 @@
--- A run event dated ahead of the server's clock counts from when it came in. Those already stored take that time too, or they stay the latest of their job until their date has passed.
+-- A run event dated ahead of the server's clock counts from when it came in, and sent_time keeps the date it was sent with. All events of a run move by the same amount, so their order and the run's duration hold. It is empty for an event that counts from its own date.
 
-DELETE FROM run_history a
-USING run_history b
-WHERE a.event_time > a.created_at + INTERVAL '5 minutes'
-  AND a.asset_id = b.asset_id
-  AND a.run_id = b.run_id
-  AND a.event_type = b.event_type
-  AND a.id <> b.id
-  AND (b.event_time = a.created_at
-       OR b.event_time > b.created_at + INTERVAL '5 minutes' AND b.created_at = a.created_at AND b.id < a.id);
+ALTER TABLE run_history ADD COLUMN IF NOT EXISTS sent_time TIMESTAMP WITH TIME ZONE;
+
+-- By way of a time long ago, as one event may take the time another still has. The times are read as UTC so that no change to summer time comes between.
+UPDATE run_history h
+SET sent_time = h.event_time, event_time = ((h.event_time AT TIME ZONE 'UTC') - run.ahead - INTERVAL '365000 days') AT TIME ZONE 'UTC'
+FROM (
+    SELECT asset_id, run_id, MAX((event_time AT TIME ZONE 'UTC') - (created_at AT TIME ZONE 'UTC')) AS ahead
+    FROM run_history
+    GROUP BY asset_id, run_id
+    HAVING BOOL_OR(event_time > created_at + INTERVAL '5 minutes')
+) run
+WHERE h.asset_id = run.asset_id AND h.run_id = run.run_id;
 
 UPDATE run_history
-SET event_time = created_at
-WHERE event_time > created_at + INTERVAL '5 minutes';
+SET event_time = ((event_time AT TIME ZONE 'UTC') + INTERVAL '365000 days') AT TIME ZONE 'UTC'
+WHERE sent_time IS NOT NULL AND event_time < TIMESTAMPTZ '1500-01-01 00:00:00Z';
 
 ---- create above / drop below ----
 
--- The dates the events were sent with are not kept, and the earlier release reads these as they are.
-SELECT 1;
+UPDATE run_history
+SET event_time = ((event_time AT TIME ZONE 'UTC') - INTERVAL '365000 days') AT TIME ZONE 'UTC'
+WHERE sent_time IS NOT NULL;
+
+UPDATE run_history
+SET event_time = sent_time
+WHERE sent_time IS NOT NULL;
+
+ALTER TABLE run_history DROP COLUMN IF EXISTS sent_time;

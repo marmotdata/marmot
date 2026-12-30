@@ -1,6 +1,8 @@
 package lineage_test
 
 import (
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,4 +74,93 @@ func TestRunHistoryDatedAheadCountsAsReceivedNow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "real", h.runsOf(job)[0].RunID)
 	assert.Equal(t, "failed", h.lastStatus(job))
+}
+
+// ahead is a time of a clock that is some way ahead of the server's.
+func ahead(by time.Duration) string {
+	return time.Now().Add(by).UTC().Format(time.RFC3339Nano)
+}
+
+// An event is known by the date it was sent with, also once that date is no longer ahead.
+func TestAnEventSentAgainAfterItsDateIsStoredOnce(t *testing.T) {
+	h := newHarness(t)
+	early := timedEvent("COMPLETE", "r", ahead(5*time.Minute+1500*time.Millisecond), nil)
+	h.sendJSON(early)
+	first := h.runsOf(jobMRN("nightly"))[0].EventTime
+	time.Sleep(2 * time.Second)
+	h.sendJSON(early)
+	assert.EqualValues(t, 1, h.query(`SELECT count(*) AS n FROM run_history`)[0]["n"])
+	assert.True(t, first.Equal(h.runsOf(jobMRN("nightly"))[0].EventTime))
+}
+
+// All events of a run move by the same amount, so a run of ten seconds stays one, however far its clock is ahead and in whichever order its events come in.
+func TestARunDatedAheadKeepsItsDuration(t *testing.T) {
+	for name, by := range map[string]time.Duration{"an hour": time.Hour, "almost five minutes": 299 * time.Second, "in 70 years": 70 * 365 * 24 * time.Hour, "in 7000 years": 0} {
+		for _, backwards := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				h := newHarness(t)
+				begin := time.Now().UTC().Truncate(time.Microsecond).Add(by)
+				if by == 0 {
+					begin = begin.AddDate(7000, 0, 0)
+				}
+				events := []map[string]any{}
+				for i, kind := range []string{"START", "RUNNING", "RUNNING", "COMPLETE"} {
+					events = append(events, timedEvent(kind, "r", begin.Add(time.Duration(i)*10*time.Second/3).Truncate(time.Microsecond).Format(time.RFC3339Nano), nil))
+				}
+				if backwards {
+					slices.Reverse(events)
+				}
+				for range 2 {
+					for _, e := range events {
+						h.sendJSON(e)
+					}
+				}
+				assert.EqualValues(t, 4, h.query(`SELECT count(*) AS n FROM run_history`)[0]["n"])
+				run := h.runsOf(jobMRN("nightly"))[0]
+				require.NotNil(t, run.DurationMs)
+				assert.EqualValues(t, 10000, *run.DurationMs)
+				assert.Equal(t, "COMPLETE", run.Status)
+				assert.WithinRange(t, *run.EndTime, time.Now().Add(-time.Minute), time.Now().Add(5*time.Minute))
+			})
+		}
+	}
+}
+
+// A plugin sends a whole run at once, which may have taken longer than clocks differ.
+func TestALongRunDatedAheadKeepsItsDuration(t *testing.T) {
+	h := newHarness(t)
+	h.sendJSON(timedEvent("START", "s", "2026-01-01T00:00:00Z", nil))
+	run, err := h.runs.StartRunAs(h.ctx, "airflow", "airflow", "tester", "user:tester", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	begin := time.Now().UTC().AddDate(3, 0, 0).Truncate(time.Second)
+	event := func(kind string, after time.Duration) runs.RunHistoryInput {
+		return runs.RunHistoryInput{AssetMRN: jobMRN("nightly"), RunID: "long", JobName: "nightly", EventType: kind, EventTime: begin.Add(after)}
+	}
+	_, err = h.runs.ProcessRunHistory(h.ctx, run.RunID, []runs.RunHistoryInput{event("START", 0), event("RUNNING", time.Hour), event("RUNNING", 2*time.Hour), event("COMPLETE", 3*time.Hour)})
+	require.NoError(t, err)
+	long := h.runsOf(jobMRN("nightly"))[0]
+	require.Equal(t, "long", long.RunID)
+	require.NotNil(t, long.DurationMs)
+	assert.EqualValues(t, 3*60*60*1000, *long.DurationMs)
+	assert.WithinRange(t, *long.EndTime, time.Now().Add(-time.Minute), time.Now().Add(time.Second))
+}
+
+// Two events of a run that come in together move by one amount.
+func TestEventsOfARunAtOnce(t *testing.T) {
+	h := newHarness(t)
+	h.sendJSON(timedEvent("START", "s", "2026-01-01T00:00:00Z", nil))
+	run, err := h.runs.StartRunAs(h.ctx, "airflow", "airflow", "tester", "user:tester", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	begin := time.Now().UTC().AddDate(1, 0, 0).Truncate(time.Second)
+	var all sync.WaitGroup
+	for i, kind := range []string{"START", "RUNNING", "OTHER", "COMPLETE"} {
+		all.Go(func() {
+			_, err := h.runs.ProcessRunHistory(h.ctx, run.RunID, []runs.RunHistoryInput{{AssetMRN: jobMRN("nightly"), RunID: "once", JobName: "nightly", EventType: kind, EventTime: begin.Add(time.Duration(i) * time.Hour)}})
+			assert.NoError(t, err)
+		})
+	}
+	all.Wait()
+	moved := h.query(`SELECT count(*) AS n, count(DISTINCT sent_time - event_time) AS amounts FROM run_history WHERE run_id = 'once'`)[0]
+	assert.EqualValues(t, 4, moved["n"])
+	assert.EqualValues(t, 1, moved["amounts"])
 }

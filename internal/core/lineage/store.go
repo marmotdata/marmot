@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
 )
@@ -637,34 +638,91 @@ func (r *PostgresRepository) StoreRunHistory(ctx context.Context, entry *RunHist
 		return fmt.Errorf("failed to marshal outputs: %w", err)
 	}
 
-	resent := ""
-	eventTime := receivedTime(entry.EventTime, time.Now().UTC())
-	if !eventTime.Equal(entry.EventTime) {
-		// Its own time can't tell an event that is sent again from a new one, so what it says does.
-		resent = `WHERE NOT EXISTS (SELECT 1 FROM run_history WHERE asset_id = $2::text AND run_id = $3::text AND event_type = $6::text
-			AND run_facets = $9::jsonb AND job_facets = $10::jsonb AND inputs = $11::jsonb AND outputs = $12::jsonb)`
-	}
-
-	query := `
-		INSERT INTO run_history (
-			id, asset_id, run_id, job_namespace, job_name, 
-			event_type, event_time, producer, run_facets, job_facets, 
-			inputs, outputs, created_at
-		) SELECT $1, $2::text, $3::text, $4, $5, $6::text, $7::timestamptz, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, $13::timestamptz
-		` + resent + `
-		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING
-	`
-
-	_, err = r.db.Exec(ctx, query,
-		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
-		entry.EventType, eventTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
-		inputsJSON, outputsJSON, entry.CreatedAt,
-	)
-
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to store run history: %w", err)
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 
+	eventTime, sentTime, known, err := dateRunEvent(ctx, tx, entry, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	if known {
+		return nil
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO run_history (
+			id, asset_id, run_id, job_namespace, job_name,
+			event_type, event_time, sent_time, producer, run_facets, job_facets,
+			inputs, outputs, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING`,
+		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
+		entry.EventType, eventTime, sentTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
+		inputsJSON, outputsJSON, entry.CreatedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to store run history: %w", err)
+	}
+	return nil
+}
+
+// dateRunEvent says when an event of a run counts from, the date it was sent with when that is another, and whether the event is stored already. A run whose clock is ahead of the server's has all its events moved back by one amount, so their order and the run's duration hold.
+func dateRunEvent(ctx context.Context, tx pgx.Tx, entry *RunHistoryEntry, received time.Time) (counts time.Time, sent *time.Time, known bool, err error) {
+	// Two events of a run at once would each choose their own amount.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ' ' || $2::text, 0))`, entry.AssetID, entry.RunID); err != nil {
+		return time.Time{}, nil, false, fmt.Errorf("locking the run: %w", err)
+	}
+	at := entry.EventTime.Truncate(time.Microsecond)
+	var movedSent, movedTo *time.Time
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM run_history WHERE asset_id = $1 AND run_id = $2 AND event_type = $3 AND COALESCE(sent_time, event_time) = $4), moved.sent_time, moved.event_time
+		FROM (SELECT 1) one LEFT JOIN LATERAL (
+			SELECT sent_time, event_time FROM run_history WHERE asset_id = $1 AND run_id = $2 AND sent_time IS NOT NULL LIMIT 1
+		) moved ON true`, entry.AssetID, entry.RunID, entry.EventType, at).Scan(&known, &movedSent, &movedTo); err != nil {
+		return time.Time{}, nil, false, fmt.Errorf("reading the run's events: %w", err)
+	}
+	if known {
+		return time.Time{}, nil, true, nil
+	}
+
+	// In microseconds, as a time.Duration ends at 292 years.
+	var ahead int64
+	if movedSent != nil {
+		ahead = movedSent.UnixMicro() - movedTo.UnixMicro()
+	}
+	counts = time.UnixMicro(at.UnixMicro() - ahead).UTC()
+	if counts.After(received.Add(clockSkew)) {
+		ahead = at.UnixMicro() - received.UnixMicro()
+		counts = time.UnixMicro(received.UnixMicro()).UTC()
+		if err := moveRun(ctx, tx, entry.AssetID, entry.RunID, ahead); err != nil {
+			return time.Time{}, nil, false, err
+		}
+	}
+	if ahead == 0 {
+		return at, nil, false, nil
+	}
+	return counts, &at, false, nil
+}
+
+// aThousandYears is in microseconds.
+const aThousandYears = 1000 * 365 * 24 * 3600 * 1_000_000
+
+// moveRun counts the stored events of a run from an amount of microseconds before the dates they were sent with.
+func moveRun(ctx context.Context, tx pgx.Tx, assetID, runID string, ahead int64) error {
+	// By way of a time long ago, as one event may take the time another still has.
+	for _, by := range []int64{ahead + aThousandYears, ahead} {
+		if _, err := tx.Exec(ctx, `
+			UPDATE run_history SET sent_time = COALESCE(sent_time, event_time), event_time = COALESCE(sent_time, event_time) - $3::interval
+			WHERE asset_id = $1 AND run_id = $2`, assetID, runID, pgtype.Interval{Microseconds: by, Valid: true}); err != nil {
+			return fmt.Errorf("moving the run's events: %w", err)
+		}
+	}
 	return nil
 }
 
