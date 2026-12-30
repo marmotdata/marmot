@@ -239,6 +239,8 @@ type ScheduleRepository interface {
 	BeginJobRunWrite(ctx context.Context, id string) error
 	CountJobRunsWriting(ctx context.Context, scheduleID string) (int, error)
 	CompleteJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int) error
+	// SucceedJobRun ends a job run that went well and saves the summary of its plugin run with it, so nobody ever reads a run as succeeded without its warnings.
+	SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
 	// RenewJobRun says that the server running a job run is still there. It returns ErrJobRunNotActive when the run has ended.
 	RenewJobRun(ctx context.Context, id string) error
@@ -1489,14 +1491,30 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 	if status != JobStatusSucceeded && status != JobStatusFailed {
 		return ErrInvalidJobStatus
 	}
+	return r.endJobRun(ctx, id, status, errorMessage, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded, nil)
+}
 
+func (r *SchedulePostgresRepository) SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error {
+	saved, err := json.Marshal(summary)
+	if err != nil {
+		return fmt.Errorf("marshaling summary: %w", err)
+	}
+	return r.endJobRun(ctx, id, JobStatusSucceeded, nil, summary.AssetsCreated, summary.AssetsUpdated, summary.AssetsDeleted, summary.LineageCreated, summary.DocumentationAdded, saved)
+}
+
+func (r *SchedulePostgresRepository) endJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int, summary []byte) error {
 	query := `
-		UPDATE ingestion_job_runs
-		SET status = $1, finished_at = NOW(), error_message = $2,
-			assets_created = $3, assets_updated = $4, assets_deleted = $5,
-			lineage_created = $6, documentation_added = $7, updated_at = NOW()
-		WHERE id = $8 AND status IN ($9, $10, $11)
-		RETURNING id, schedule_id`
+		WITH ended AS (
+			UPDATE ingestion_job_runs
+			SET status = $1, finished_at = NOW(), error_message = $2,
+				assets_created = $3, assets_updated = $4, assets_deleted = $5,
+				lineage_created = $6, documentation_added = $7, updated_at = NOW()
+			WHERE id = $8 AND status IN ($9, $10, $11)
+			RETURNING id, schedule_id, plugin_run_id
+		), summed AS (
+			UPDATE runs SET summary = $12::jsonb FROM ended WHERE runs.id = ended.plugin_run_id AND $12::jsonb IS NOT NULL
+		)
+		SELECT id, schedule_id FROM ended`
 
 	var returnedID string
 	var scheduleID *string
@@ -1510,6 +1528,7 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 		documentationAdded,
 		id,
 		JobStatusPending, JobStatusClaimed, JobStatusRunning,
+		summary,
 	).Scan(&returnedID, &scheduleID)
 
 	if err != nil {

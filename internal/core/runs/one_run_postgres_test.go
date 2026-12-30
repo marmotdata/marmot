@@ -368,6 +368,11 @@ func (r slowEnd) CompleteJobRun(ctx context.Context, id, status string, reason *
 	return r.ScheduleRepository.CompleteJobRun(ctx, id, status, reason, created, updated, deleted, lineage, docs)
 }
 
+func (r slowEnd) SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error {
+	defer time.Sleep(time.Second)
+	return r.ScheduleRepository.SucceedJobRun(ctx, id, summary)
+}
+
 func TestARunRenewedJustAsItEndsIsEndedInFull(t *testing.T) {
 	e := newDocsTestEnv(t)
 	svc := NewScheduleService(slowEnd{NewSchedulePostgresRepository(e.pool)})

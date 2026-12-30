@@ -418,6 +418,30 @@ func TestAScheduledRunShowsWhatItCouldNotRead(t *testing.T) {
 	assert.NotContains(t, listed[0].Warnings[0], "192.0.2.7", "a viewer sees it as they see an error")
 }
 
+// tellsOfTheEnd keeps each run as open pages are told of it when it has ended.
+type tellsOfTheEnd struct {
+	NoopBroadcaster
+	runs []*JobRun
+}
+
+func (b *tellsOfTheEnd) BroadcastJobRunCompleted(run *JobRun) { b.runs = append(b.runs, run) }
+
+// Whoever waits for a run looks at it as soon as it has ended, and takes one without warnings for one that read everything.
+func TestARunNeverEndsBeforeItSaysWhatItCouldNotRead(t *testing.T) {
+	all, half := shopResult(true), shopResult(false)
+	half.NotRead = []plugin.NotRead{{Type: "Table", Reason: "The login may not list tables."}}
+	p := newTesterPipeline(t, "ends-with-warnings", all, half)
+	told := &tellsOfTheEnd{}
+	p.schedules.SetBroadcaster(told)
+
+	assert.Empty(t, p.run())
+	want := []string{"The login may not list tables. Marmot kept the asset it already had from there."}
+	assert.Equal(t, want, p.run())
+	require.Len(t, told.runs, 2)
+	assert.Equal(t, JobStatusSucceeded, told.runs[1].Status)
+	assert.Equal(t, want, told.runs[1].Warnings)
+}
+
 func TestAScheduledRunThatFindsNothingSaysWhy(t *testing.T) {
 	e := newNotReadEnv(t)
 	ctx := context.Background()

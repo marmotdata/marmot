@@ -1029,25 +1029,19 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		}
 	}
 
-	err = w.service.CompleteJobRun(
-		server,
-		run.ID,
-		true,
-		nil,
-		assetsCreated,
-		assetsUpdated,
-		len(response.StaleEntitiesRemoved),
-		lineageCreated,
-		docsAdded,
-	)
+	err = w.service.SucceedJobRun(server, run.ID, summary)
 
 	// The plugin run finishes last: whoever cancelled the run waits on it, and its status decides the notification, so a cancel that landed while the run was writing stands and is reported as a cancellation, with the summary of what was written.
 	if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
 		log.Info().Str("run_id", run.ID).Msg("Job run cancelled while writing, leaving it cancelled")
-		_ = w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCancelled, summary, "")
+		if err := w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCancelled, summary, ""); err != nil {
+			log.Error().Err(err).Str("run_id", run.ID).Msg("Failed to save the end of a cancelled run")
+		}
 		return nil
 	}
-	_ = w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCompleted, summary, "")
+	if err := w.runsService.CompleteRun(server, pluginRun.RunID, plugin.StatusCompleted, summary, ""); err != nil {
+		log.Error().Err(err).Str("run_id", run.ID).Msg("Failed to save the end of a run")
+	}
 	if err != nil {
 		return fmt.Errorf("completing job run: %w", err)
 	}

@@ -412,7 +412,20 @@ func (s *ScheduleService) CompleteJobRun(ctx context.Context, id string, success
 	if err := s.repo.CompleteJobRun(ctx, id, status, errorMessage, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded); err != nil {
 		return err
 	}
+	s.tellOfEnd(ctx, id, success)
+	return nil
+}
 
+// SucceedJobRun ends a job run that went well together with the summary of what it did and could not read, and then tells open pages.
+func (s *ScheduleService) SucceedJobRun(ctx context.Context, id string, summary *plugin.RunSummary) error {
+	if err := s.repo.SucceedJobRun(ctx, id, summary); err != nil {
+		return err
+	}
+	s.tellOfEnd(ctx, id, true)
+	return nil
+}
+
+func (s *ScheduleService) tellOfEnd(ctx context.Context, id string, success bool) {
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
@@ -421,8 +434,6 @@ func (s *ScheduleService) CompleteJobRun(ctx context.Context, id string, success
 			s.finished.IngestionFinished(ctx, failedBeforeStart(run))
 		}
 	}
-
-	return nil
 }
 
 // failedBeforeStart is a job run that failed with no plugin run to its name, as the plugin run it would have been.
