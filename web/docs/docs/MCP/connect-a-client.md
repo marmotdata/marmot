@@ -32,14 +32,14 @@ The MCP endpoint is your Marmot address followed by `/api/v1/mcp`.
 | VS Code | **Add to VS Code** | **VS Code** |
 | goose, Kiro, LM Studio and VS Code Insiders | **Add to** and the client's name | **Other clients** |
 
-A button hands the client Marmot's name and MCP address, never a key. If nothing opens, the client isn't installed on this machine: copy the address or configuration shown with the button.
+A button hands the client Marmot's name and MCP address, never a key. If nothing opens, the client may not be installed on this machine. Open **If it doesn't work** under the button for the address or configuration to add yourself.
 
 This is the **Agent** tab with **Cursor** chosen:
 
 <ThemedImg
   lightSrc="/img/connect-client-cursor-light.png"
   darkSrc="/img/connect-client-cursor-dark.png"
-  alt="Connect to Marmot on the Agent tab with Cursor chosen: an Add to Cursor button, the .cursor/mcp.json configuration to paste if nothing opens, Other clients, the MCP endpoint and the Streamable HTTP transport"
+  alt="Connect to Marmot on the Agent tab with Cursor chosen: an Add to Cursor button, a line saying to sign in to Marmot when asked, the closed folds If it doesn't work and Other clients, the MCP endpoint and the Streamable HTTP transport"
   size="dialog"
 />
 
