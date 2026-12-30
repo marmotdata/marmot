@@ -42,7 +42,7 @@ func TestDiscover(t *testing.T) {
 	enc := assets[mrnOf(controlType, "ctl-enc")]
 	assert.Equal(t, "mrn://asset/control/vanta/"+testOrg+".ctl-enc", *enc.MRN)
 	assert.Equal(t, "Data encryption utilized", *enc.Name)
-	assert.Equal(t, map[string]any{"control_id": "ctl-enc", "external_id": "CRY-104", "source": "Vanta", "domains": []string{"CRYPTOGRAPHIC_PROTECTIONS"},
+	assert.Equal(t, map[string]any{"control_id": "ctl-enc", "text_closed_reason": closedReason, "external_id": "CRY-104", "source": "Vanta", "domains": []string{"CRYPTOGRAPHIC_PROTECTIONS"},
 		"frameworks": []string{"SOC 2"}, "role": "CONTROLLER", "owner": "Ada Lovelace", "owners": []string{"Ada Lovelace"}}, enc.Metadata)
 	assert.Equal(t, []string{"vanta"}, enc.Tags)
 	access := assets[mrnOf(controlType, "ctl-access")]
@@ -51,7 +51,7 @@ func TestDiscover(t *testing.T) {
 
 	failing := assets[mrnOf(testType, "access-reviewed")]
 	assert.Equal(t, "Verifies Access reviewed quarterly.", *failing.Description)
-	assert.Equal(t, map[string]any{"test_id": "access-reviewed", "status": "NEEDS_ATTENTION", "category": "Account security", "integrations": []string{"aws", "okta"},
+	assert.Equal(t, map[string]any{"test_id": "access-reviewed", "text_closed_reason": closedReason, "status": "NEEDS_ATTENTION", "category": "Account security", "integrations": []string{"aws", "okta"},
 		"version": "1.2", "latest_flip_date": "2026-12-01T00:00:00.000Z", "owner": "Grace Hopper", "owners": []string{"Grace Hopper"}}, failing.Metadata)
 	assert.NotContains(t, assets, mrnOf(testType, "old-test"), "a deactivated test is left out")
 

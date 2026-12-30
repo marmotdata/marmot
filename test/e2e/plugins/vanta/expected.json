@@ -11,6 +11,7 @@
     "source.go Discover link_tests: /controls/<id>/tests per control gives test REFERENCES control, drawn only when the test is catalogued: legacy-mfa-check is deactivated so its edge is dropped; ctl-vendor has none",
     "source.go addIntegration: metadata integration_id, connections = count, disabled_connections = count of isDisabled, resource_kinds; no description; connectionErrorMessage never decoded",
     "source.go addTest: /tests; legacy-mfa-check DEACTIVATED skipped; metadata test_id, status, category, integrations when any, version major.minor, latest_flip_date when set, owner/owners; description one line; documentation from failure and remediation text when either is set (access-review-completed has neither); test DEPENDS_ON integration for each catalogued integration it names",
+    "texts.go sayWhoMaySee: include_limited is off and Vanta does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: ctl-crypto, aws-s3-encrypted and github-branch-protection",
     "source.go addPolicy: metadata policy_id, status, approved_at when set, latest_version_status, latest_approved_version_id and url = the EN document's url (rank EN first); empty description is null; external link the url",
     "source.go addVendor: vnd-old-crm ARCHIVED skipped; metadata vendor_id, website_url when set (null for vnd-s3), status, inherent and residual risk, decision when set, headquarters, last_security_review and next_security_review_due when set, parent_vendor name; parent vendor CONTAINS vendor; description servicesProvided; account manager, owners, contract, authDetails, notes, category and custom fields never decoded",
     "source.go resolve: edges kept only when both ends were catalogued in the run",
@@ -70,6 +71,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Vanta does not say who may see it, and the application reads the whole program. Turn on include_limited if everyone may see all that is catalogued.",
         "control_id": "ctl-crypto",
         "external_id": "CRY-104",
         "source": "Vanta",
@@ -193,6 +195,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Vanta does not say who may see it, and the application reads the whole program. Turn on include_limited if everyone may see all that is catalogued.",
         "test_id": "aws-s3-encrypted",
         "status": "OK",
         "category": "Data storage",
@@ -214,6 +217,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Vanta does not say who may see it, and the application reads the whole program. Turn on include_limited if everyone may see all that is catalogued.",
         "test_id": "github-branch-protection",
         "status": "NEEDS_ATTENTION",
         "category": "Software development",

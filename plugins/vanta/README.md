@@ -10,6 +10,10 @@ Vanta Gov (FedRAMP) customers turn on `gov` so the plugin signs in at `api.vanta
 
 The plugin keeps only the display name of each control's and test's owner, and you can turn that off. Email addresses are never read. The plugin never calls Vanta's people, personnel, user, group, monitored computer, background check, vulnerability or document upload endpoints, so personnel records, device owners and evidence files stay out of the catalog. Vendors are read without their account managers, owners, contracts, sign-in details, notes or custom fields.
 
+## Who may see the texts
+
+Vanta's API does not say who may see a control or a test, and the application reads the whole program. Everyone who can view assets in Marmot sees what the plugin catalogues. Implementation details and remediation texts are stored, but search and assistants do not read them, and the asset's `text_closed_reason` says what opens them. If everyone may see all of them, turn on `include_limited`.
+
 ## Limits
 
 Vanta allows 50 calls a minute, and linking tests to controls asks once for each control, so a large program takes several minutes; turn off `link_tests` to skip it. Vanta keeps one active token per application, and signing in again revokes the last one. Give the `test_failed` trigger its own application if it runs while a pipeline does. Any failed read fails the whole run, so a denied read never wipes metadata or reads as a removal.

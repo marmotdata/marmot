@@ -69,6 +69,8 @@ type Config struct {
 	IncludeDeactivatedTests bool `json:"include_deactivated_tests" group:"Discovery" label:"Deactivated tests" description:"Also catalog tests that are turned off." default:"false"`
 	IncludeArchivedVendors  bool `json:"include_archived_vendors" group:"Discovery" label:"Archived vendors" description:"Also catalog vendors marked as archived." default:"false"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants although Vanta does not say who may see them. Turn it on when everyone may see all that is catalogued." default:"false"`
+
 	Gov bool `json:"gov" group:"Advanced" label:"Vanta Gov" description:"Use Vanta Gov (FedRAMP) at api.vanta-gov.com instead of api.vanta.com." default:"false"`
 }
 
@@ -423,6 +425,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	b.resolve()
+	sayWhoMaySee(b.result, config.IncludeLimited, func(string) string { return closedReason })
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
