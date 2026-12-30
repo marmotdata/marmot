@@ -109,7 +109,7 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 		}
 		t := Text{Source: d.Source, Name: short(nameIn(a, assetdocs.Name(d.Source)), maxName), Added: assetdocs.Plugin(d.Source) == "", Content: d.Content, StoredAt: d.UpdatedAt}
 		if !t.Added {
-			t.URL, t.ReadAt, t.ChangedAt = link(a, t.Name), readAt(a, t.Name), changedAt(a)
+			t.URL, t.ReadAt, t.ChangedAt = link(a, t.Name), readAt(a, t.Name, d.ReadAt), changedAt(a)
 		}
 		if !checked && d.Open() {
 			marked, checked = r.marked(ctx, a), true
@@ -207,13 +207,14 @@ func link(a *asset.Asset, name string) string {
 	return ""
 }
 
-func readAt(a *asset.Asset, name string) time.Time {
+// readAt is the later of when a run last found the text and when the source says it was read. The asset's own time is no help: it stays when a run finds the asset unchanged.
+func readAt(a *asset.Asset, name string, found time.Time) time.Time {
 	for _, s := range a.Sources {
-		if strings.EqualFold(s.Name, name) {
+		if strings.EqualFold(s.Name, name) && s.LastSyncAt.After(found) {
 			return s.LastSyncAt
 		}
 	}
-	return a.LastSyncAt
+	return found
 }
 
 // changedAt is when the source says a page or issue last changed. For a repository that is not when its README did, so it is left out.

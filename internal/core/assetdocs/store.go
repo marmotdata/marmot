@@ -34,11 +34,20 @@ func NewPostgresRepository(db *pgxpool.Pool) Repository {
 }
 
 func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) ([]Documentation, error) {
+	// A run records every document it finds, and stores only those that changed
 	query := `
-        SELECT id, mrn, content, source, global_docs, created_at, updated_at, COALESCE(open_as_of = updated_at, false)
-        FROM documentation
-        WHERE mrn = $1
-        ORDER BY created_at DESC`
+        SELECT d.id, d.mrn, d.content, d.source, d.global_docs, d.created_at, d.updated_at, COALESCE(d.open_as_of = d.updated_at, false),
+               CASE WHEN document_plugin(d.source) <> '' THEN GREATEST(d.updated_at, (
+                   SELECT c.created_at FROM runs r
+                   JOIN run_checkpoints c ON c.run_id = r.id AND c.entity_type = 'documentation'
+                       AND c.entity_mrn = 'documentation:' || split_part(d.source, '|', 2) || ':' || d.mrn
+                       AND c.operation IN ('created', 'updated', 'unchanged')
+                   WHERE r.pipeline_name = substring(d.source FROM '^run:([^|]*)/[^/|]+[|]')
+                     AND r.source_name = replace(substring(d.source FROM '^run:[^|]*/([^/|]+)[|]'), ':', '/')
+                   ORDER BY r.started_at DESC LIMIT 1)) END
+        FROM documentation d
+        WHERE d.mrn = $1
+        ORDER BY d.created_at DESC`
 
 	rows, err := r.db.Query(ctx, query, mrn)
 	if err != nil {
@@ -49,6 +58,7 @@ func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) (
 	docs := []Documentation{}
 	for rows.Next() {
 		var doc Documentation
+		var readAt *time.Time
 		err := rows.Scan(
 			&doc.ID,
 			&doc.MRN,
@@ -58,9 +68,13 @@ func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) (
 			&doc.CreatedAt,
 			&doc.UpdatedAt,
 			&doc.MarkedOpen,
+			&readAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning documentation: %w", err)
+		}
+		if readAt != nil {
+			doc.ReadAt = *readAt
 		}
 		docs = append(docs, doc)
 	}

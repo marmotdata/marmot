@@ -32,6 +32,8 @@ type Documentation struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 	// MarkedOpen says that the run that last wrote or confirmed the document marked it as open: see OpenStatistic.
 	MarkedOpen bool `json:"-"`
+	// ReadAt is when a run last found the document at its source, changed or not. It is zero for one that somebody wrote through the API.
+	ReadAt time.Time `json:"-"`
 } // @name Documentation
 
 type Service interface {

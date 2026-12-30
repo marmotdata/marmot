@@ -52,9 +52,11 @@ func TestATextOpensWithTheFirstRunOfAPluginThatMarksIt(t *testing.T) {
 
 	old := run(false)
 	assert.False(t, old.Open())
+	assert.False(t, old.ReadAt.Before(old.UpdatedAt))
 	d := run(true)
 	assert.True(t, d.Open())
 	assert.True(t, old.UpdatedAt.Equal(d.UpdatedAt), "without writing the text again")
+	assert.True(t, d.ReadAt.After(old.ReadAt), "a run that finds the text as it was has read it too")
 	d = run(false)
 	assert.False(t, d.Open(), "a login that can't tell any more closes it")
 }

@@ -54,6 +54,16 @@ func TestATextSaysWhereItIsFrom(t *testing.T) {
 	assert.Empty(t, got[1].URL, "the page's link isn't one to what somebody added")
 }
 
+func TestATextWasReadWhenARunLastFoundIt(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
+	a := page()
+	a.LastSyncAt = day(1)
+	d := assetdocs.Documentation{Source: "run:nightly/atlassian|confluence", MarkedOpen: true, Content: "Within 30 days.", ReadAt: day(9)}
+	assert.Equal(t, day(9), of(t, a, terms{}, d)[0].ReadAt, "later than its source says")
+	a.Sources = nil
+	assert.Equal(t, day(9), of(t, a, terms{}, d)[0].ReadAt, "and than the asset last changed")
+}
+
 func TestWhatIsNotForAModelComesWithoutItsContent(t *testing.T) {
 	const canary = "canary"
 	open := assetdocs.Documentation{Source: "run:nightly/atlassian|confluence", MarkedOpen: true, Content: canary}
