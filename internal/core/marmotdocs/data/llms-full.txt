@@ -10606,7 +10606,24 @@ Add Marmot to an AI client so it can search your catalog, trace lineage and look
 - `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in. A client on the machine Marmot runs on needs neither: connect it to `http://127.0.0.1:8080/api/v1/mcp`.
 - Your role has `assets:view`, `glossary:view` and `teams:view`. The built-in `user` role has all three.
 
-The MCP endpoint is your Marmot address followed by `/api/v1/mcp`. On **Home**, select **Connect to Marmot** and open the **Agent** tab to copy it, with the command for Claude Code:
+The MCP endpoint is your Marmot address followed by `/api/v1/mcp`.
+
+### Add Marmot from Home
+
+1. On **Home**, select **Connect to Marmot** and open the **Agent** tab.
+2. Choose your client and select its button, such as **Add to Cursor**. Claude Code has a command to run instead.
+3. Confirm the server in the client, then sign in to Marmot when it asks and select **Allow access**.
+
+| Client | Button | Where |
+| --- | --- | --- |
+| Claude, on the web, desktop and mobile | **Add to Claude** | **Claude**, once an admin [allows claude.ai](#allow-a-hosted-client) and Marmot has a public `https` address |
+| Cursor | **Add to Cursor** | **Cursor** |
+| VS Code | **Add to VS Code** | **VS Code** |
+| goose, Kiro, LM Studio and VS Code Insiders | **Add to** and the client's name | **Other clients** |
+
+A button hands the client Marmot's name and MCP address, never a key. If nothing opens, the client may not be installed on this machine. Open **If it doesn't work** under the button for the address or configuration to add yourself.
+
+This is the **Agent** tab with **Cursor** chosen:
 
 ### Choose how the client signs in
 
@@ -10620,7 +10637,7 @@ A client can sign in as you or use an API key:
 
 Marmot reads an API key from the `X-API-Key` header, or from `Authorization: Bearer <api-key>` for clients that can only send a bearer token.
 
-### Add Marmot to your client
+### Configure a client yourself
 
 Every example uses `https://marmot.example.com`; replace it with your Marmot address. Where a key is needed, `<api-key>` is a service account or personal API key, and the examples read it from `MARMOT_API_KEY` where the client supports that.
 
@@ -10680,18 +10697,30 @@ For a server on plain HTTP, such as a local one, add `--allow-http` to `args`.
 
 claude.ai connects from Anthropic's cloud, so Marmot must be reachable from the internet over HTTPS on port 443. An admin first [allows claude.ai](#allow-a-hosted-client) as a sign-in redirect.
 
-1. In claude.ai, add a custom connector, following [Claude's guide to custom connectors](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). On Team and Enterprise plans, an owner adds it for the organisation and members connect to it.
-2. Paste the MCP endpoint, `https://marmot.example.com/api/v1/mcp`.
+1. On **Home**, select **Connect to Marmot**, **Claude** and **Add to Claude**, then confirm the name and address. Or add a custom connector in claude.ai yourself, following [Claude's guide to custom connectors](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). On Team and Enterprise plans, an owner adds it for the organisation and members connect to it.
+2. If you add it yourself, paste the MCP endpoint, `https://marmot.example.com/api/v1/mcp`.
 3. Choose OAuth with automatic registration (DCR). Marmot doesn't accept client metadata documents.
 4. Sign in to Marmot when asked and select **Allow access**.
 
 To use an API key instead, choose API key sign-in and send it as the custom header `X-API-Key`, or as `Authorization: Bearer`.
 
-The **Connect to Marmot** dialog shows the same steps with your endpoint:
-
 **Cursor**
 
 Add this to `~/.cursor/mcp.json` for every project, or to `.cursor/mcp.json` in a project's root for that project only:
+
+```json
+{
+  "mcpServers": {
+    "marmot": {
+      "url": "https://marmot.example.com/api/v1/mcp"
+    }
+  }
+}
+```
+
+Cursor then asks you to sign in to Marmot. It can return through its own website instead of your machine; if Marmot refuses that sign-in, an admin [allows `www.cursor.com`](#allow-a-hosted-client).
+
+To use an API key instead of signing in, send it as a header:
 
 ```json
 {
@@ -10766,7 +10795,9 @@ Each person sees the clients they've signed in under **Account → Connected app
 
 ### Allow a hosted client
 
-A client on your machine signs in through a plain loopback address such as `http://127.0.0.1:33418/callback`, with no user name or fragment, which Marmot accepts without setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
+A client on your machine signs in through a plain loopback address such as `http://127.0.0.1:33418/callback`, with no user name or fragment, which Marmot accepts without setup. Cursor and VS Code also list addresses on their own websites, and Cursor one that opens its app. Marmot registers these clients with their loopback address and leaves the others out, so it never sends a sign-in code there.
+
+A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
 
 ```yaml
 auth:
@@ -10814,11 +10845,12 @@ It should call Marmot's `search` tool and answer with real assets from your cata
 | `401` with `Authentication required`, and the client never opens a sign-in | Set `server.root_url` to Marmot's address, or give the client an API key. |
 | `401` with `User account is inactive` | The account the key or sign-in belongs to is deactivated. Ask an admin to reactivate it, or use a service account. |
 | `403` with `Permission denied` | The identity lacks `assets:view`, `glossary:view` or `teams:view`. Grant a role that has all three; see [users, roles and access](../Configure/access-control.md). |
-| `invalid_redirect_uri` with `redirect_uris must be loopback http URLs ... or https URLs on a host listed in auth.dcr.allowed_redirect_hosts` | The client returns to a host Marmot doesn't allow. For a hosted client, [allow its host](#allow-a-hosted-client); otherwise use an API key. |
+| `invalid_redirect_uri` with `redirect_uris must be loopback http URLs ... or https URLs on a host listed in auth.dcr.allowed_redirect_hosts` | The client returns to a host Marmot doesn't allow. For a hosted client, or Cursor returning through its website, [allow its host](#allow-a-hosted-client); otherwise use an API key. |
 | The client connects without asking you to sign in, and sees less than you do | [Anonymous access](../Configure/anonymous-access.md) is on, so a client that sends no credentials gets the anonymous role. Sign in or send an API key. |
 | `create_knowledge`, `update_entity` or the other tools that change the catalog are missing | They're listed only for identities with `assets:manage`. |
 | `get_runs` or `get_catalog_metrics` is missing | They need `ingestion:view` and `metrics:view`. |
 | claude.ai can't reach Marmot | Marmot must be served on the internet over HTTPS on port 443. Otherwise use a client on your own machine. |
+| **Claude** shows no button | Marmot isn't at a public `https` address, or an admin hasn't [allowed claude.ai](#allow-a-hosted-client). |
 
 ### Next steps
 
@@ -15379,6 +15411,7 @@ Ask Marmot starts with the page you're on, shown as **Using this page** above th
 | Your own work | "What needs my attention today?" |
 | The data itself | "How many orders did each country place?" |
 | Systems with [tools switched on](plugin-tools.md) | "Why did the orders_daily run fail?" |
+| [What Marmot worked out by itself](what-marmot-works-out.md) | "What have you learned so far?" |
 | Marmot | "How do I connect my data warehouse?" |
 
 Answers about Marmot come from a copy of these docs that ships with the server.
@@ -15600,6 +15633,8 @@ An asset shows only the tabs that apply to it:
 **Query table** opens the table in [Query](query-data.md) with a starter query written in the source's dialect. It appears on tables for people who can query data.
 
 #### Links to other systems
+
+These links are part of [what Marmot works out by itself](what-marmot-works-out.md).
 
 Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. It also links a dashboard or alert rule to the Kubernetes namespace or workload its queries name exactly. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
 
@@ -16457,6 +16492,8 @@ A source Marmot can't reach, such as a database on a private network, can still 
 
 ### Tables Marmot checks by itself
 
+[What Marmot works out by itself](what-marmot-works-out.md) says what these checks are part of.
+
 After each successful pipeline run, Marmot counts what a source's tables hold, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It does so for every source that answers queries, with the pipeline's own connection, and never makes a source answer queries by itself. After an upgrade from a release without these counts, the pipelines whose sources already answer queries are counted from their next run on, and the others never.
 
 To keep Marmot from counting in a source, edit its pipeline and turn off **Let Marmot count what the tables hold** under **Answer queries**. What was counted there is then deleted. Anyone who may edit the pipeline can turn it off, and turning it on again needs `access:manage`. To do it with the API, read the pipeline, set `check_tables` and send it back:
@@ -16674,6 +16711,7 @@ Open the pipeline, select **Edit pipeline** and turn on **Run on a schedule**. N
 
 ### Next steps
 
+- [What Marmot works out by itself](what-marmot-works-out.md): the links, joins and counts that follow from here.
 - [Plugins](Plugins/index.md): catalog your real databases, warehouses, dbt projects and streams.
 - [Assign ownership across the catalog](ownership.md): teams that own the assets they look after.
 - [Roll out Marmot to your team](rollout.md): from one source to a catalog people use.
@@ -17076,6 +17114,7 @@ MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, 
 
 ### Next steps
 
+- [What Marmot works out by itself](what-marmot-works-out.md): the links and joins beside the lineage a source declares.
 - [OpenLineage](open-lineage.md): send lineage from tools that emit OpenLineage events.
 - [Create a community plugin](Develop/create-community-plugin.md): record lineage from a plugin of your own.
 - [Data queries](data-queries.md): query a table you found through its lineage.
@@ -17880,6 +17919,116 @@ On **Insights**, over the last 30 days, the team keeps searching, **Owned** rise
 - [Insights](insights.md): every panel on the page, and the data queries view.
 - [Notifications](Notifications/index.md): tell owners about changes to their assets.
 - [MCP server](MCP/index.md): connect the team's assistants to the same catalog.
+
+---
+
+## What Marmot works out by itself
+
+Once a source is connected, Marmot learns by itself how your data belongs together. It links things in different systems, finds which tables join and counts what they hold. You don't build or maintain any of it, and none of it needs a model. Everything Marmot reads for it goes over the connection of the source's own [pipeline](Populating/Pipelines.md), from Marmot to the source.
+
+### Ontology, semantic layer and knowledge graph
+
+These are names people use for the result: what your data is, what belongs with what and how sure that is. In Marmot it isn't a file you write or a model you train. It's the catalog itself, which grows with each run of a pipeline.
+
+### How it works in the background
+
+1. **Reading.** Each run of a pipeline lists what the source holds, with its columns, descriptions and lineage. How often it runs is up to you.
+2. **Linking.** As soon as a run has written down what it read, Marmot links it to what other sources listed.
+3. **Counting.** After a successful run, Marmot asks the source's tables a few short questions. It does this only for a source that [answers queries](data-queries.md).
+4. **Placing.** About once a minute, Marmot puts what changed in its place on the map on Home.
+
+Between runs, Marmot asks a source only what people and agents query, and [what is wrong now](agent-triggers.md#alerts) where you switched that on. The next run goes on counting where the last one stopped.
+
+### What it works out
+
+| What | From what | Where you see it |
+| --- | --- | --- |
+| Lineage | What the source declares, and the definitions of its views and models | [Lineage](lineage.md) |
+| Links between systems | One thing names an address or another exact identifier that only one other thing has | [The page of either](assets.md#links-to-other-systems) |
+| Joins that nothing declares | Names of columns suggest a join, then counting how many values are found in the other table proves it | The **Schema** tab |
+| Empty columns, categories and periods | [Counts](data-queries.md#tables-marmot-checks-by-itself) of a table's rows | The **Schema** tab |
+| Rows that may be there twice, such as a total beside its parts | The sums of a table's number columns | The **Schema** tab |
+| Whether a table is read | PostgreSQL's own counters | Told to Ask Marmot, agents and MCP clients |
+| Words of wiki pages, tickets and READMEs | The [text of your sources](MCP/index.md#text-from-your-sources) | Search |
+| Places, and what depends on them | Data products, containers such as a schema, and the first word that names share | The map on Home |
+
+Joins are looked for in PostgreSQL and TimescaleDB sources. Counts cover [more databases](data-queries.md#tables-marmot-checks-by-itself).
+
+Marmot can also read what is wrong now, such as a firing alert or a workload that keeps crashing. It does so only where the pipeline's tool that lists them is switched on, and repeats what the source says without a judgement of its own. See [alerts](agent-triggers.md#alerts).
+
+Which table replaces another is something Marmot doesn't work out. A person [says it](assets.md#say-that-a-table-is-replaced), and Marmot then puts the new table first.
+
+### Facts and guesses
+
+Marmot tells Ask Marmot, agents and MCP clients only what it holds to be a fact, with where it comes from and when it was last checked:
+
+- **A link** is made only when exactly one thing answers to the address. When two do, Marmot links neither.
+- **A join** is told once nearly all values of a column are found in the other table and there are enough of them to rule out chance. One that Marmot only guesses isn't shown to anyone.
+- **Rows that may be there twice** can be a guess. People see it on the table's page, and models aren't told until someone confirms it.
+
+A link goes by itself once the source no longer names the address. The rest you can correct:
+
+| When | Do this | Needs |
+| --- | --- | --- |
+| A count, join or key is wrong | Open the column on the **Schema** tab and select **Not right** | `assets:manage` |
+| A guess is right | Select **That's right** beside it | `assets:manage` |
+| Marmot asks which cluster a source runs in | Choose it on the asset's page | `ingestion:manage` |
+| Marmot takes a table to be about people and it isn't | Select **Not about people** on its page | `models:manage` |
+
+What you turned off stays off when the table is counted again. Counts are dropped after 60 days unless a run renews them.
+
+### With and without a model
+
+Reading, linking, counting and placing follow fixed rules, so they work the same with no model connected. A model uses the result: [Ask Marmot](ask-marmot.md), agents and AI clients connected over [MCP](MCP/index.md) take joins and values from it when they write a query.
+
+To see how far Marmot is, ask Ask Marmot "what have you learned?". It answers with the numbers of what you may see. The API gives the same numbers and what is running at this moment:
+
+```bash
+curl -s https://marmot.example.com/api/v1/home/learned \
+  -H "X-API-Key: ${MARMOT_API_KEY}"
+```
+
+You're never told of a link or join unless you may view both ends. People [browsing without an account](Configure/anonymous-access.md) see no joins or counts.
+
+### What it costs the source
+
+Reading costs what the pipeline's run costs. Linking and placing happen inside Marmot. Only counting asks the source for more, within these bounds:
+
+| Bound | Value |
+| --- | --- |
+| Statements at a time | One, stopped after 10 seconds |
+| Time after one run | 5 minutes |
+| Tables in one run | 20 |
+| Rows in a table | 5 million |
+| Read from one BigQuery source in a day | 1 GB |
+
+A database that bills by use may charge for the counting. [Tables Marmot checks by itself](data-queries.md#tables-marmot-checks-by-itself) lists every bound and how to recognise Marmot's own statements in the database.
+
+To limit or stop it:
+
+- **Counting**: edit the pipeline and turn off **Let Marmot count what the tables hold** under **Answer queries**. What was counted there is deleted.
+- **One table or column**: tag it as sensitive, such as with `pii`. Its values are then never read.
+- **Everything from a source**: pause the pipeline. Marmot asks it nothing more, and counts are dropped after 60 days.
+
+### What it never does
+
+- It never writes to a source to learn from it. Every statement only reads.
+- It never makes a source answer queries by itself. An administrator decides that for each pipeline.
+- It never sends rows to a model to work any of this out. Joins are compared inside the database, and only numbers leave it.
+- It never lists values that are marked or recognised as sensitive.
+
+### Limitations
+
+- A new source isn't fully counted after one run. With 20 tables a run, a large database takes many.
+- Marmot doesn't turn wiki pages into definitions. Write those as [glossary terms](glossary.md) or [knowledge](knowledge.md), and Marmot uses them.
+- Joins between two databases aren't looked for, only those between tables of one source.
+- What a table is about is judged by names and descriptions, so a table with neither may stay "not understood" on the map.
+
+### Next steps
+
+- [Data queries](data-queries.md): let a source answer queries, so that Marmot can count in it.
+- [Lineage](lineage.md): see what feeds what, and send your own.
+- [Assets](assets.md): add owners, descriptions and terms that no source holds.
 
 ---
 
