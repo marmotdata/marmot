@@ -138,6 +138,8 @@ ALTER FUNCTION marmot_resolve_asset_mrn(TEXT) SET enable_seqscan = off;
 
 -- For the foreign keys to search_index Postgres before 19 makes a plan of its own, which on a new installation read every asset for each. The functions that write these tables hold the row of search_index, so only what goes with a deleted one is left to do.
 SET LOCAL lock_timeout = '3s';
+-- A save holds search_index before it writes to the other two, so they are taken in that order, or Postgres would stop the save or this
+LOCK TABLE search_index, search_words, document_words IN ACCESS EXCLUSIVE MODE;
 ALTER TABLE search_words DROP CONSTRAINT IF EXISTS search_words_of_type_of_id_fkey;
 ALTER TABLE document_words DROP CONSTRAINT IF EXISTS document_words_of_type_of_id_fkey;
 
@@ -315,6 +317,8 @@ BEGIN
 END
 $function$;
 
+SET LOCAL lock_timeout = '3s';
+LOCK TABLE search_index, search_words, document_words IN SHARE ROW EXCLUSIVE MODE;
 DELETE FROM search_words WHERE NOT EXISTS (SELECT 1 FROM search_index WHERE type = of_type AND entity_id = of_id);
 ALTER TABLE search_words ADD FOREIGN KEY (of_type, of_id) REFERENCES search_index (type, entity_id) ON DELETE CASCADE;
 DELETE FROM document_words WHERE NOT EXISTS (SELECT 1 FROM search_index WHERE type = of_type AND entity_id = of_id);
