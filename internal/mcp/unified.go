@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/consolepages"
@@ -67,8 +68,10 @@ type SearchHit struct {
 	UpdatedAt string   `json:"updated_at,omitempty"`
 	Stale     bool     `json:"stale,omitempty"`
 	// Partitions is how many partitions a partitioned table is split into, which a search lists only when asked for one by name.
-	Partitions int      `json:"partitions,omitempty"`
-	Flags      []string `json:"flags,omitempty"`
+	Partitions int `json:"partitions,omitempty"`
+	// Span is what the column of a table that says what period a row is about runs from and to, in a few words.
+	Span  string   `json:"span,omitempty"`
+	Flags []string `json:"flags,omitempty"`
 }
 
 type SearchOutput struct {
@@ -375,6 +378,7 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		}
 	}
 	if !countsOnly {
+		tc.addSpans(ctx, out.Results, results)
 		tc.namedBySource(ctx, out.Results, unowned)
 	}
 	if !countsOnly && out.HasMore && len(results) > 0 {
@@ -570,6 +574,29 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	return h
 }
 
+// addSpans says of the tables among some hits which period their rows are about, where Marmot read it. It comes from rows, so it is not for people without an account.
+func (tc *ToolContext) addSpans(ctx context.Context, hits []SearchHit, results []*search.Result) {
+	if tc.measured == nil || common.IsVisitor(tc.principal) {
+		return
+	}
+	ids := map[string]string{}
+	for _, r := range results {
+		if r.Type == search.ResultTypeAsset {
+			ids[tc.hit(r).ID] = r.ID
+		}
+	}
+	spans, err := tc.measured.Spans(ctx, slices.Collect(maps.Values(ids)))
+	if err != nil {
+		log.Warn().Err(err).Msg("MCP search could not read which periods its results are about")
+		return
+	}
+	for i := range hits {
+		if span, ok := spans[ids[hits[i].ID]]; ok && hits[i].Kind == kindAsset {
+			hits[i].Span = span.Said()
+		}
+	}
+}
+
 // namedBySource takes noOwnerFlag off the hits whose card names an owner by the source's word. at is where each asset with the flag is in hits.
 func (tc *ToolContext) namedBySource(ctx context.Context, hits []SearchHit, at map[string]int) {
 	if len(at) == 0 || tc.assetService == nil {
@@ -694,6 +721,9 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		}
 		if h.Snippet != "" {
 			fmt.Fprintf(&b, "\n  %s", h.Snippet)
+		}
+		if h.Span != "" {
+			fmt.Fprintf(&b, "\n  %s", h.Span)
 		}
 		if h.URL != "" {
 			fmt.Fprintf(&b, "\n  url: %s", h.URL)

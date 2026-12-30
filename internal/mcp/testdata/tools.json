@@ -963,6 +963,9 @@
                   "snippet": {
                     "type": "string"
                   },
+                  "span": {
+                    "type": "string"
+                  },
                   "stale": {
                     "type": "boolean"
                   },
@@ -2070,6 +2073,9 @@
                   "snippet": {
                     "type": "string"
                   },
+                  "span": {
+                    "type": "string"
+                  },
                   "stale": {
                     "type": "boolean"
                   },
@@ -3119,6 +3125,9 @@
                   "snippet": {
                     "type": "string"
                   },
+                  "span": {
+                    "type": "string"
+                  },
                   "stale": {
                     "type": "boolean"
                   },
@@ -4114,6 +4123,9 @@
                     "type": "integer"
                   },
                   "snippet": {
+                    "type": "string"
+                  },
+                  "span": {
                     "type": "string"
                   },
                   "stale": {
@@ -5258,6 +5270,9 @@
                     "type": "integer"
                   },
                   "snippet": {
+                    "type": "string"
+                  },
+                  "span": {
                     "type": "string"
                   },
                   "stale": {

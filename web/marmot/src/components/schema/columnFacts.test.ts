@@ -13,6 +13,7 @@ import {
 	plainPath,
 	referenced,
 	shareOf,
+	spanText,
 	valueText,
 	withKey,
 	withPersonal
@@ -281,4 +282,19 @@ test('an asset has personal data when a column is held or marked, and not for an
 	assert.equal(hasPersonalColumns({ field_annotations: [{ ...mark, pii: true }] }), true);
 	assert.equal(hasPersonalColumns({ personal_columns: [{ path: 'email', by: 'name' }] }), true);
 	assert.equal(hasPersonalColumns({ held_by: { by: 'tag', what: 'pii' } }), true);
+});
+
+test('says what a column that names a period runs from and to', () => {
+	const of = (first?: string, last?: string) => spanText({ first, last });
+	assert.equal(of('2010', '2020'), '2010 to 2020');
+	assert.equal(of('2020', '2020'), '2020 only');
+	assert.equal(of('2010-01', '2020-12'), '2010-01 to 2020-12');
+	assert.match(of('2010-01-05', '2020-12-30'), /2010 to .*2020$/);
+	assert.equal(of(), '');
+	const known = knownColumns(
+		{ column_facts: [{ ...count, first: '2010', last: '2020' }] },
+		[],
+		['status']
+	);
+	assert.equal(inRow(known.get('status')!), true);
 });

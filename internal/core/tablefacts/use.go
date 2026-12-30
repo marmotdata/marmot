@@ -353,7 +353,7 @@ func (c *Checker) checkByUse(ctx context.Context, run *sourceRun, scans *scanned
 	var oldest, used []turn
 	for _, t := range tables {
 		is, open := u.of[t.AssetID]
-		if !open || t.RowCount != nil && *t.RowCount > maxTableRows {
+		if !open {
 			continue
 		}
 		before, seen := looks[t.AssetID]

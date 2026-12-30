@@ -173,6 +173,7 @@ func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(s
 	if t.MRN == "" {
 		t.MRN = mrn
 	}
+	t, from = t.toldOutside(statement, mrn, from, judge)
 	// Words come first and found joins last, so each is chosen as if nothing after it were known
 	declared, measured, joins := t.Declared, t.Measured, t.Joins
 	t.Declared, t.Measured, t.Joins = nil, nil, nil
@@ -192,7 +193,7 @@ func (t Table) toldWords(statement, mrn string, from sensitivity.Origin, judge f
 		return t, from
 	}
 	room := Room
-	for _, l := range t.Lines(statement, Room) {
+	for _, l := range t.rest(statement, Room) {
 		room -= utf8.RuneCountInString(l)
 	}
 	words = slices.DeleteFunc(words, func(w Word) bool { return utf8.RuneCountInString(w.line()) > room })

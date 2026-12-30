@@ -113,6 +113,8 @@ type CheckTable struct {
 	Queries int64
 	// Plugin is what its source is read with, which says how it writes SQL.
 	Plugin string
+	// Within is the most a statement may read of the table by its plan, where only a look at an index or a few partitions will do, or 0. One whose plan doesn't say how much it reads is not run.
+	Within int64
 	// Partitions are the MRNs of what a partitioned table is made of, which a plan names in its place.
 	Partitions []string
 }
@@ -247,6 +249,11 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	}
 	if slices.ContainsFunc(tables, func(t CheckTable) bool { return !named[t.AssetID] }) {
 		return nil, fmt.Errorf("%w: its plan does not name every table", ErrCheckRefused)
+	}
+	for _, t := range tables {
+		if t.Within > 0 && (plan.EstimatedBytes <= 0 || plan.EstimatedBytes > t.Within) {
+			return nil, ErrCheckTooLarge
+		}
 	}
 	var cost int64
 	if dialect.bills {

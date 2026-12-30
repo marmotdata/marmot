@@ -1,6 +1,7 @@
 package search
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -155,6 +156,8 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		for _, found := range response.Results {
 			delete(found.Metadata, "created_by")
 		}
+	} else {
+		h.addSpans(r.Context(), response.Results)
 	}
 	common.RespondJSON(w, http.StatusOK, response)
 }
@@ -162,4 +165,24 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 // matchedCount is how many results a search found for its metrics: a total never covers more than the rows a search considers, so a page of results past it still counts and a page past the end of a matching search is not counted as empty.
 func matchedCount(response *search.Response) int {
 	return max(response.Total, response.Offset+len(response.Results))
+}
+
+// addSpans says of the tables found which period their rows are about, where Marmot read it. A search is no worse for going without.
+func (h *Handler) addSpans(ctx context.Context, results []*search.Result) {
+	var ids []string
+	for _, found := range results {
+		if found.Type == search.ResultTypeAsset {
+			ids = append(ids, found.ID)
+		}
+	}
+	spans, err := h.measured.Spans(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to read which periods the tables found are about")
+		return
+	}
+	for _, found := range results {
+		if span, ok := spans[found.ID]; ok && found.Type == search.ResultTypeAsset {
+			found.Span = &search.ResultSpan{Column: span.Column, First: span.First, Last: span.Last}
+		}
+	}
 }

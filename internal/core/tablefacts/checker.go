@@ -33,8 +33,10 @@ const (
 	// maxTables is how many tables of a source are measured in all.
 	maxTables  = 200
 	maxRunTime = 5 * time.Minute
-	// maxTableRows is the most rows a table may be catalogued with to be read.
+	// maxTableRows is the most rows a table may be catalogued with to be read. Of a larger one only the ends of its periods are, where an index has them.
 	maxTableRows = 5_000_000
+	// indexBytes is the most a source may say it reads for the two ends of an index, with one in each of a few thousand partitions. It is less than one column of the smallest table that is too large to be read.
+	indexBytes = 32 << 20
 	// minAge is how long a measurement stands before another run replaces it, since a pipeline may run every few minutes. It is less than a day, so that a daily run that ends a little sooner is not passed over.
 	minAge = 20 * time.Hour
 	// unusedAge is the same for a table nobody queries.
@@ -289,9 +291,7 @@ type round struct {
 
 // candidate reads what is known of a table, or gives nil for one that is not to be measured.
 func (c *Checker) candidate(ctx context.Context, run *sourceRun, t dataquery.CheckTable) (o *candidate, err error) {
-	if t.RowCount != nil && *t.RowCount > maxTableRows {
-		return nil, nil
-	}
+	large := t.RowCount != nil && *t.RowCount > maxTableRows
 	a, err := c.catalog.Get(ctx, t.AssetID)
 	if errors.Is(err, asset.ErrAssetNotFound) {
 		return nil, nil
@@ -305,8 +305,8 @@ func (c *Checker) candidate(ctx context.Context, run *sourceRun, t dataquery.Che
 		if err != nil {
 			return err
 		}
-		if columns := measurable(a, about); len(columns) > 0 {
-			o = &candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about}
+		if columns := measurable(a, about); len(columns) > 0 && (!large || len(periodColumns(columns)) > 0) {
+			o = &candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about, large: large}
 		}
 		return nil
 	})
@@ -391,6 +391,8 @@ type candidate struct {
 	// floor is how many rows must share a value.
 	floor int64
 	about *table
+	// large is set for a table with too many rows to be read.
+	large bool
 }
 
 // looked is what came of looking at one table.
@@ -426,11 +428,17 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 	origin := func(statement string, results []string) sensitivity.Origin {
 		return sensitivity.Origin{Kind: sensitivity.Rows, Source: run.source, Statement: statement, Columns: results, MRNs: []string{t.MRN}}
 	}
+	var spans []asset.SchemaColumn
 	counting := func(cols []asset.SchemaColumn) (string, []string) {
 		statement, results := "SELECT count(*)", []string{"count"}
 		for _, col := range cols {
 			statement += ", count(" + run.quote(col.Name) + ")"
 			results = append(results, "count")
+		}
+		// The ends of a period come with the scan that counts
+		for _, col := range spans {
+			statement += ", min(" + run.quote(col.Name) + "), max(" + run.quote(col.Name) + ")"
+			results = append(results, col.Name, col.Name)
 		}
 		return statement + " FROM " + t.From, results
 	}
@@ -497,17 +505,56 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		}
 		l.counted.Skip = append(l.counted.Skip, column)
 	}
+	if t.large {
+		t.Within = indexBytes
+		for _, col := range periodColumns(columns) {
+			quoted := run.quote(col.Name)
+			statement := "SELECT min(" + quoted + "), max(" + quoted + ") FROM " + t.From
+			res, ok, err := ask(statement, []string{col.Name, col.Name}, 1)
+			switch {
+			case err != nil:
+				return l, err
+			case !ok && l.counted.Why == whyLarge:
+				// Without an index it would be a scan of its own
+				l.counted.Why, l.counted.Settled = "", false
+				continue
+			case !ok && l.untouched && !l.stop && !l.busy:
+				l.counted.Why, l.untouched = "", false
+				continue
+			case !ok:
+				return l, nil
+			}
+			if len(res.Rows) != 1 || len(res.Rows[0]) != 2 {
+				continue
+			}
+			if first, last, ok := spanOf(res.Rows[0][0], res.Rows[0][1], at); ok {
+				l.facts = append(l.facts, fact{column: col.Name, kind: kindCounts, columnType: col.Type, counted: counted{First: first, Last: last}, source: run.source, statement: statement, queryID: &res.QueryID, at: at})
+			}
+		}
+		if len(l.facts) == 0 {
+			l.counted.Why, l.counted.Settled = whyLarge, true
+		}
+		l.untouched = !asked
+		return l, nil
+	}
 	empties := columns[:0:0]
 	for _, col := range columns {
 		if (col.Nullable == nil || *col.Nullable) && len(empties) < maxCounted {
 			empties = append(empties, col)
 		}
 	}
-	if len(empties) > 0 && !slices.Contains(l.counted.Skip, "") && !mayCount(empties...) && mayCount() {
-		// One name the gate cannot read, such as b-status, takes no other column with it
-		empties = slices.DeleteFunc(empties, func(col asset.SchemaColumn) bool { return !mayCount(col) })
+	if !slices.Contains(l.counted.Skip, "") {
+		if len(empties) > 0 && !mayCount(empties...) && mayCount() {
+			// One name the gate cannot read, such as b-status, takes no other column with it
+			empties = slices.DeleteFunc(empties, func(col asset.SchemaColumn) bool { return !mayCount(col) })
+		}
+		for _, col := range periodColumns(columns) {
+			if spans = append(spans, col); !mayCount(empties...) {
+				spans = spans[:len(spans)-1]
+			}
+		}
 	}
-	if len(empties) > 0 && !slices.Contains(l.counted.Skip, "") {
+	if len(empties)+len(spans) > 0 && !slices.Contains(l.counted.Skip, "") {
 		statement, results := counting(empties)
 		res, ok, err := ask(statement, results, 1)
 		switch {
@@ -520,7 +567,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		case !ok:
 			return l, nil
 		default:
-			facts, rows, err := countsOf(res, empties)
+			facts, rows, err := countsOf(res, empties, spans, at)
 			if err != nil {
 				l.counted.Why, l.counted.Settled = "the source gave no counts", true
 				return l, nil
@@ -606,9 +653,9 @@ func fingerprint(columns []asset.SchemaColumn) string {
 
 var errNoCounts = errors.New("the result is not one of counts")
 
-// countsOf reads how many rows a table has and in how many each column has no value.
-func countsOf(res *dataquery.QueryResult, columns []asset.SchemaColumn) ([]fact, int64, error) {
-	if len(res.Rows) != 1 || len(res.Rows[0]) != len(columns)+1 {
+// countsOf reads how many rows a table has, in how many each column has no value and what the spans run from and to.
+func countsOf(res *dataquery.QueryResult, columns, spans []asset.SchemaColumn, now time.Time) ([]fact, int64, error) {
+	if len(res.Rows) != 1 || len(res.Rows[0]) != len(columns)+2*len(spans)+1 {
 		return nil, 0, errNoCounts
 	}
 	rows, ok := number(res.Rows[0][0])
@@ -622,6 +669,19 @@ func countsOf(res *dataquery.QueryResult, columns []asset.SchemaColumn) ([]fact,
 			return nil, 0, errNoCounts
 		}
 		out = append(out, fact{column: c.Name, kind: kindCounts, columnType: c.Type, counted: counted{Rows: rows, Empty: rows - n}})
+	}
+	for i, c := range spans {
+		at := len(columns) + 1 + 2*i
+		first, last, ok := spanOf(res.Rows[0][at], res.Rows[0][at+1], now)
+		if !ok {
+			continue
+		}
+		k := slices.IndexFunc(out, func(f fact) bool { return f.column == c.Name })
+		if k < 0 {
+			k = len(out)
+			out = append(out, fact{column: c.Name, kind: kindCounts, columnType: c.Type, counted: counted{Rows: rows}})
+		}
+		out[k].counted.First, out[k].counted.Last = first, last
 	}
 	return out, rows, nil
 }

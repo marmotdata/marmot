@@ -87,6 +87,7 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		}
 	}
 	var b strings.Builder
+	nothing := nothingIn(result)
 	called := map[string]int{}
 	for _, id := range ids {
 		if _, ok := nt.assets[id]; !ok {
@@ -103,7 +104,7 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 			a = a.inFull()
 		}
 		facts := a.facts(false)
-		facts, from = facts.Told(statement, listed[id], from, judge)
+		facts, from = facts.WithResult(nothing).Told(statement, listed[id], from, judge)
 		note := a.note(statement, facts.Lines(statement, tablefacts.Room)...)
 		if note != "" {
 			b.WriteString(note)

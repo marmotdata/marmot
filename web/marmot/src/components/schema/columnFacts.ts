@@ -100,7 +100,8 @@ export function inRow(k: ColumnKnown): boolean {
 		!!k.references.length ||
 		!!k.joins.length ||
 		!!pointedBesideKey(k).length ||
-		!!k.fact?.values
+		!!k.fact?.values ||
+		!!k.fact?.last
 	);
 }
 
@@ -142,7 +143,7 @@ export function knownColumns(
 	for (const p of asset.pointed_from ?? [])
 		for (const c of p.columns ?? []) at(c)?.pointedFrom.push(p);
 	for (const f of asset.column_facts ?? []) {
-		if (!f.values?.length && !f.empty) continue;
+		if (!f.values?.length && !f.empty && !f.last) continue;
 		const k = at(f.column);
 		if (k) k.fact = f;
 	}
@@ -167,6 +168,15 @@ export const columnList = (columns: string[]): string => formatList(columns);
 
 /** A value as it reads, one of no letters in quotes so that it can be seen. */
 export const valueText = (value: string): string => (value.trim() ? value : `"${value}"`);
+
+/** What a column that names a period runs from and to, or nothing for any other. A day is written as people write one. */
+export function spanText(f: Pick<ColumnFact, 'first' | 'last'>): string {
+	if (!f.first || !f.last) return '';
+	const shown = (v: string) => (/^\d{4}-\d\d-\d\d$/.test(v) ? formatDate(`${v}T00:00`) : v);
+	return f.first === f.last
+		? m.schema_known_span_one({ first: shown(f.first) })
+		: m.schema_known_span({ first: shown(f.first), last: shown(f.last) });
+}
 
 /** A share of the rows, never rounded to none or to all of them. */
 export function shareOf(part: number, whole: number): string {

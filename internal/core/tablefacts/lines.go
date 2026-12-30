@@ -48,6 +48,9 @@ type Table struct {
 	Joins []KnownJoin
 	// Pointed is what points to the table, which WithPointedFrom adds.
 	Pointed []PointedFrom
+	// nothing is whether a query's result had no figure in it, and beside the line decided for a period it asked for, which outsideLine finds where nobody decided.
+	nothing bool
+	beside  *string
 	// notRead are the columns that are a whole schema nobody can read.
 	notRead []string
 	// held is the columns Without was told of.
@@ -223,8 +226,22 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then a second tested key it names a column of, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table: that it has no rows of a period the statement asks for, which is why a result has nothing or less than was asked for and so takes no room from the rest, and then rest.
 func (t Table) Lines(statement string, room int) []string {
+	first := t.beside
+	if first == nil {
+		_, l := t.outsideLine(statement)
+		first = &l
+	}
+	out := t.rest(statement, room)
+	if *first != "" {
+		out = append([]string{*first}, out...)
+	}
+	return out
+}
+
+// rest says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then a second tested key it names a column of, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
+func (t Table) rest(statement string, room int) []string {
 	sql := readStatement(statement)
 	// Without an MRN nobody knows which of the tables it is
 	own := func(path string) bool { return t.MRN == "" || t.itself(path) }

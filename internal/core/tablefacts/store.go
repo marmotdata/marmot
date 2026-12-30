@@ -1,6 +1,7 @@
 package tablefacts
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -53,7 +54,10 @@ type counted struct {
 	Empty       int64   `json:"empty,omitempty"`
 	Values      []Value `json:"values,omitempty"`
 	OtherValues int     `json:"other_values,omitempty"`
-	Why         string  `json:"why,omitempty"`
+	// First and Last are the span of a column, see Measured.
+	First string `json:"first,omitempty"`
+	Last  string `json:"last,omitempty"`
+	Why   string `json:"why,omitempty"`
 	// Settled is set when trying again before the table changes would only fail again, and Schema is the table's columns when it was looked at.
 	Settled bool   `json:"settled,omitempty"`
 	Schema  string `json:"schema,omitempty"`
@@ -88,6 +92,31 @@ func (s store) of(ctx context.Context, assetID string) ([]fact, error) {
 		}
 		return f, json.Unmarshal(raw, &f.counted)
 	})
+}
+
+// spans are the facts of some tables that have the span of a column, by table.
+func (s store) spans(ctx context.Context, assetIDs []string) (map[string][]fact, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT asset_id, field_path, kind, column_type, fact, source, statement, measured_at
+		FROM asset_facts WHERE asset_id = ANY($1) AND kind = '`+kindCounts+`' AND field_path <> '' AND fact ? 'last' AND source IN `+checkedSources("$2")+` ORDER BY asset_id, field_path, measured_at DESC`, assetIDs, dataquery.CheckedPlugins())
+	if err != nil {
+		return nil, fmt.Errorf("reading the spans of tables: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]fact{}
+	for rows.Next() {
+		var id string
+		var f fact
+		var raw []byte
+		if err := rows.Scan(&id, &f.column, &f.kind, &f.columnType, &raw, &f.source, &f.statement, &f.at); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &f.counted); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], f)
+	}
+	return out, rows.Err()
 }
 
 // looks are when each of some tables was last looked at in a source, for those that were.
@@ -225,6 +254,17 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	if err != nil {
 		return nil, err
 	}
+	out, gone := r.tell(ctx, a, about, facts, off)
+	if len(gone) > 0 {
+		if err := r.store.forget(context.WithoutCancel(ctx), a.ID, gone); err != nil {
+			log.Warn().Err(err).Str("asset_id", a.ID).Msg("Could not delete what was measured of columns that changed")
+		}
+	}
+	return out, nil
+}
+
+// tell is what may be told of the facts kept of a table, and those that no longer hold.
+func (r *Reader) tell(ctx context.Context, a *asset.Asset, about *table, facts []fact, off refusals) (out []Measured, gone []fact) {
 	columns, all := map[string]asset.SchemaColumn{}, asset.Columns(a.Schema)
 	may := mayRead(a, about, all)
 	for _, c := range all {
@@ -240,8 +280,6 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 			newest = f
 		}
 	}
-	var out []Measured
-	var gone []fact
 	for _, f := range facts {
 		if f.column == "" {
 			continue
@@ -260,12 +298,15 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		if off.has(id, [2]string{c.Type}) {
 			continue
 		}
-		if f.source != newest.source || f.counted.Why != "" || f.counted.Rows <= 0 {
+		if f.source != newest.source || f.counted.Why != "" || f.counted.Rows <= 0 && f.counted.Last == "" {
 			continue
 		}
-		m := Measured{ID: id, columnType: c.Type, Column: f.column, Rows: f.counted.Rows, Empty: f.counted.Empty, Values: f.counted.Values, OtherValues: f.counted.OtherValues, CheckedAt: f.at, Source: f.source, Statement: f.statement}
+		m := Measured{ID: id, columnType: c.Type, Column: f.column, Rows: f.counted.Rows, Empty: f.counted.Empty, Values: f.counted.Values, OtherValues: f.counted.OtherValues, First: f.counted.First, Last: f.counted.Last, CheckedAt: f.at, Source: f.source, Statement: f.statement}
 		if len(m.Values) > 0 && r.judge.Classify(ctx, m.origin(*a.MRN)).Class != sensitivity.Clean {
 			m.Values, m.OtherValues = nil, 0
+		}
+		if m.Last != "" && r.judge.Classify(ctx, m.origin(*a.MRN)).Class != sensitivity.Clean {
+			m.First, m.Last = "", ""
 		}
 		if told := tellable(about, m.Column, m.Values); len(told) < len(m.Values) {
 			m.Values, m.OtherValues = told, m.OtherValues+len(m.Values)-len(told)
@@ -274,15 +315,13 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		if i := slices.IndexFunc(out, func(o Measured) bool { return o.Column == m.Column }); i < 0 {
 			out = append(out, m)
 		} else if len(out[i].Values) == 0 && len(m.Values) > 0 {
+			m.First, m.Last = cmp.Or(m.First, out[i].First), cmp.Or(m.Last, out[i].Last)
 			out[i] = m
+		} else {
+			out[i].First, out[i].Last = cmp.Or(out[i].First, m.First), cmp.Or(out[i].Last, m.Last)
 		}
 	}
-	if len(gone) > 0 {
-		if err := r.store.forget(context.WithoutCancel(ctx), a.ID, gone); err != nil {
-			log.Warn().Err(err).Str("asset_id", a.ID).Msg("Could not delete what was measured of columns that changed")
-		}
-	}
-	return out, nil
+	return out, gone
 }
 
 // table is what the catalogue says of a table that bears on how sensitive it is.

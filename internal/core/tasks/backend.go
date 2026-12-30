@@ -410,7 +410,7 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		}
 		told, _ := g.svc.measured.Told(ctx, a) //nolint:errcheck // logged above, and with an error it holds nothing that a test showed
 		a = told[0]
-		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
+		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses().WithResult(tablefacts.Nothing(res.Rows))
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
 		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))

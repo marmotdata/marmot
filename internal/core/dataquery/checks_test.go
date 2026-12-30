@@ -209,6 +209,22 @@ func TestACheckWhoseCostIsNotKnownIsNotRun(t *testing.T) {
 	assert.Len(t, f.repo.queries, 1)
 }
 
+// Of a table with a billion rows the two ends of an index are read, and nothing whose plan reads more or doesn't say.
+func TestACheckReadsNoMoreThanItsPlanMay(t *testing.T) {
+	f, checks := checking(t)
+	table := checkedOrders
+	table.Within = 32 << 20
+	run := func(estimated int64) error {
+		f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{ordersMRN}, EstimatedBytes: estimated}
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT min(day), max(day) FROM orders", 1, new(int64(CheckBudget)), table)
+		return err
+	}
+	require.ErrorIs(t, run(0), ErrCheckTooLarge)
+	require.ErrorIs(t, run(table.Within+1), ErrCheckTooLarge)
+	assert.Empty(t, f.runner.ranWith, "none of them ran")
+	require.NoError(t, run(16<<10))
+}
+
 func TestWhatChecksReadTodayIsKnownAfterARestart(t *testing.T) {
 	db := pgtest.TempDB(t)
 	ctx := context.Background()

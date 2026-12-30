@@ -256,7 +256,7 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 	if origin.IsAssistant(ctx) || tc.assetService == nil {
 		return nil
 	}
-	out := map[string][]string{}
+	out, nothing := map[string][]string{}, tablefacts.Nothing(result.Rows)
 	for _, c := range result.Context[:min(len(result.Context), tablefacts.MaxTables)] {
 		a, err := tc.assetService.GetByMRN(ctx, c.MRN)
 		if err != nil {
@@ -267,7 +267,7 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 		facts, marks := tc.factsOf(ctx, a)
 		terms, err := tc.assetService.GetTerms(ctx, a.ID)
 		facts = tc.withoutHeld(ctx, facts, a, terms, err, marks)
-		out[c.MRN] = facts.MeasuredIn(source).Lines(statement, tablefacts.Room)
+		out[c.MRN] = facts.MeasuredIn(source).WithResult(nothing).Lines(statement, tablefacts.Room)
 	}
 	return out
 }

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
 // queryResult is a query_data result as rows. Every MCP client reads the result as text, and that text is all a past turn keeps of it, so it is read into rows here and nowhere else.
@@ -67,6 +69,21 @@ func readResult(text string) (q *queryResult, ok bool) {
 	}
 	q.whole = !q.truncated && !more && len(q.rows) == n
 	return q, true
+}
+
+// nothingIn reports whether a query_data result has no figure in it, see tablefacts.Nothing.
+func nothingIn(text string) bool {
+	q, ok := readResult(text)
+	if !ok || !q.whole {
+		return false
+	}
+	rows := make([][]any, len(q.rows))
+	for i, row := range q.rows {
+		for _, cell := range row {
+			rows[i] = append(rows[i], cell)
+		}
+	}
+	return tablefacts.Nothing(rows)
 }
 
 // splitCells splits one markdown table row on the pipes that are not escaped, and unescapes and trims what is left.

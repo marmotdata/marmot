@@ -2857,6 +2857,7 @@
 			}
 		}
 	],
+	"discover_result_span": "{column} {span}",
 	"discover_result_updated": "Updated {when}",
 	"discover_results_count": [
 		{
@@ -5771,6 +5772,8 @@
 	"schema_known_points_to": "Points to",
 	"schema_known_points_together": "Together with {columns}, points to {target}",
 	"schema_known_source": "the source",
+	"schema_known_span": "{first} to {last}",
+	"schema_known_span_one": "{first} only",
 	"schema_known_test_unknown": "{source} has a test for this, but no result of it is known",
 	"schema_known_test_unknown_short": "{source} has a test, no result known",
 	"schema_known_tested": "Tested by {source}, {day}",

@@ -240,3 +240,49 @@ func TestAJoinThatWasFoundIsOnTheCardAndBesideAResult(t *testing.T) {
 	card, beside = told()
 	assert.NotContains(t, card+beside, "not declared", "with data queries off")
 }
+
+func TestTheSpanOfAPeriodIsInSearchAndBesideAResultWithNothing(t *testing.T) {
+	db := pgtest.TempDB(t)
+	a := orderLines()
+	a.Schema["columns"] = strings.TrimSuffix(a.Schema["columns"], "]") + `,{"column_name":"report_year","data_type":"integer"}]`
+	for _, statement := range []string{
+		`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('` + a.ID + `', 'order_lines', '` + *a.MRN + `', 'Table', '{postgresql}', 't')`,
+		`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`,
+		`INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source) VALUES ('` + a.ID + `', 'report_year', 'counts', '{"rows":100,"first":"2010","last":"2020"}', 'integer', 'shop')`,
+	} {
+		_, err := db.Exec(context.Background(), statement)
+		require.NoError(t, err)
+	}
+	assets := &readAssets{assets: []*asset.Asset{a}}
+	tc := readContext(assets)
+	tc.principal = stubPrincipal{admin: true}
+	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
+	nothing := noRows{answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines", Type: "Table"}}}}
+	tc.queryService = nothing
+
+	hits := []SearchHit{{ID: *a.MRN, Kind: kindAsset}}
+	found := []*search.Result{{Type: search.ResultTypeAsset, ID: a.ID, Name: "order_lines", Metadata: map[string]any{"mrn": *a.MRN}}}
+	tc.addSpans(context.Background(), hits, found)
+	assert.Equal(t, "report_year runs from 2010 to 2020", hits[0].Span)
+
+	ask := func(statement string) string {
+		res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: statement})
+		require.NoError(t, err)
+		return resultString(res)
+	}
+	got := ask("SELECT qty FROM order_lines WHERE report_year = 2023")
+	assert.Contains(t, got, "No rows after 2020")
+	assert.Contains(t, got, "tables that reach 2023")
+	assert.NotContains(t, ask("SELECT qty FROM order_lines WHERE report_year = 2015"), "tables that reach")
+
+	tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
+	hits[0].Span = ""
+	tc.addSpans(context.Background(), hits, found)
+	assert.Empty(t, hits[0].Span, "somebody without an account")
+}
+
+type noRows struct{ answered }
+
+func (n noRows) Query(context.Context, auth.Principal, dataquery.QueryInput, string) (*dataquery.QueryResult, error) {
+	return &dataquery.QueryResult{QueryID: "q1", Columns: []dataquery.QueryColumn{{Name: "n"}}, Context: n.read}, nil
+}

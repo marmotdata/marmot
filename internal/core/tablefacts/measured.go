@@ -32,9 +32,12 @@ type Measured struct {
 	Rows  int64 `json:"rows"`
 	Empty int64 `json:"empty"`
 	// Values are those of a column that holds a few that many rows share, the most frequent first, and OtherValues how many more it had, which are not told since few rows have them or they read like text.
-	Values      []Value   `json:"values,omitempty"`
-	OtherValues int       `json:"other_values,omitempty"`
-	CheckedAt   time.Time `json:"checked_at"`
+	Values      []Value `json:"values,omitempty"`
+	OtherValues int     `json:"other_values,omitempty"`
+	// First and Last are the lowest and the highest value of a column that names a period or a day, as a statement writes them, a moment as its day in UTC.
+	First     string    `json:"first,omitempty"`
+	Last      string    `json:"last,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
 	// Source and Statement say what was run where.
 	Source    string `json:"source"`
 	Statement string `json:"statement"`
@@ -70,15 +73,25 @@ func (v Value) said() string {
 
 // Said is what was counted, in at most most characters, or "" when nothing is worth saying or fits. It says when, since the data may have changed, and how many values are left out, since a value that is not named may be there.
 func (m Measured) Said(most int) string {
+	did, span := "counted", m.span()
 	if m.Rows <= 0 {
-		return ""
+		// A large table has only its span read
+		if span == "" {
+			return ""
+		}
+		did = "read"
 	}
-	day := "(counted on " + m.CheckedAt.UTC().Format("2 January 2006") + " in " + cut(line(m.Source), maxSource) + ")"
+	day := "(" + did + " on " + m.CheckedAt.UTC().Format("2 January 2006") + " in " + cut(line(m.Source), maxSource) + ")"
+	fits := func(parts ...string) (string, bool) {
+		s := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), ", ")
+		s += " " + day
+		return s, utf8.RuneCountInString(s) <= most
+	}
 	empty := ""
-	if m.Empty > 0 {
+	if m.Empty > 0 && m.Rows > 0 {
 		empty = "no value (NULL) in " + share(m.Empty, m.Rows) + " of rows"
 	}
-	for n := len(m.Values); n > 0; n-- {
+	for n := len(m.Values); n > 0 && m.Rows > 0; n-- {
 		parts := make([]string, 0, n+1)
 		for _, v := range m.Values[:n] {
 			parts = append(parts, v.said()+" ("+share(v.Rows, m.Rows)+")")
@@ -91,12 +104,20 @@ func (m Measured) Said(most int) string {
 		if empty != "" {
 			parts = append(parts, empty)
 		}
-		if s := "had " + strings.Join(parts, ", ") + " " + day; utf8.RuneCountInString(s) <= most {
+		if s, ok := fits(span, "had "+strings.Join(parts, ", ")); ok {
 			return s
 		}
 	}
-	if s := "had " + empty + " " + day; empty != "" && utf8.RuneCountInString(s) <= most {
-		return s
+	if empty != "" {
+		empty = "had " + empty
+	}
+	for _, parts := range [][]string{{span, empty}, {span}, {empty}} {
+		if strings.Join(parts, "") == "" {
+			continue
+		}
+		if s, ok := fits(parts...); ok {
+			return s
+		}
 	}
 	return ""
 }
@@ -135,7 +156,7 @@ func (t Table) MeasuredOn(column string) (Measured, bool) {
 	return t.Measured[i], true
 }
 
-// columnsOf is what was measured of the columns a statement names, those with values first. A share of empty values is of all rows of the table, so it goes where the statement reads only some: a model took one for a reason to call a right total too low.
+// columnsOf is what was measured of the columns a statement names, those with values first. A share of empty values is of all rows of the table, so it goes where the statement reads only some: a model took one for a reason to call a right total too low. A span is told by outsideLine alone.
 func (t Table) columnsOf(statement string) []Measured {
 	words := strings.ToLower(statement)
 	sql, read := readStatement(""), false
@@ -144,6 +165,7 @@ func (t Table) columnsOf(statement string) []Measured {
 		if !Names(words, strings.ToLower(m.Column)) {
 			continue
 		}
+		m.First, m.Last = "", ""
 		if m.Empty > 0 {
 			if !read {
 				sql, read = readStatement(statement), true
@@ -166,7 +188,7 @@ func (t Table) toldMeasured(statement, mrn string, from sensitivity.Origin, judg
 		return t, from
 	}
 	room := Room
-	for _, l := range t.Lines(statement, Room) {
+	for _, l := range t.rest(statement, Room) {
 		room -= utf8.RuneCountInString(l)
 	}
 	for _, m := range measured {

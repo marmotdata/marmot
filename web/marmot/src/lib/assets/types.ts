@@ -89,6 +89,9 @@ export interface ColumnFact {
 	values?: { value: string; rows: number }[];
 	/** How many more values there are that are not told. */
 	other_values?: number;
+	/** The lowest and the highest value of a column that names a period or a day. */
+	first?: string;
+	last?: string;
 	checked_at: string;
 	source: string;
 }

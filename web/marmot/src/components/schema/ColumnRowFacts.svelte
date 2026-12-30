@@ -7,6 +7,7 @@
 		howMany,
 		howPointed,
 		pointedBesideKey,
+		spanText,
 		valueText,
 		type ColumnKnown
 	} from './columnFacts.ts';
@@ -17,6 +18,7 @@
 
 	const SHOWN = 5;
 
+	let span = $derived(known.fact ? spanText(known.fact) : '');
 	let values = $derived(known.fact?.values ?? []);
 	let more = $derived(Math.max(values.length - SHOWN, 0) + (known.fact?.other_values ?? 0));
 
@@ -119,6 +121,12 @@
 		</span>
 	{/if}
 {/each}
+{#if known.fact && span}
+	<span class="line">
+		<span class="said">{span}</span>
+		<span class="from">{m.schema_known_counted({ day: formatDate(known.fact.checked_at) })}</span>
+	</span>
+{/if}
 {#if known.fact && values.length}
 	<span class="line">
 		<span class="said values">

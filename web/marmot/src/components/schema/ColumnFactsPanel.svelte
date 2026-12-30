@@ -10,6 +10,7 @@
 		referenced,
 		runsOf,
 		shareOf,
+		spanText,
 		valueText,
 		type ColumnKnown
 	} from './columnFacts.ts';
@@ -176,7 +177,11 @@
 
 	{#if known.fact}
 		{@const f = known.fact}
+		{@const span = spanText(f)}
 		<div>
+			{#if span}
+				<p>{span}</p>
+			{/if}
 			{#if f.values?.length}
 				<ul class="values">
 					{#each f.values as v (v.value)}
@@ -200,11 +205,13 @@
 				<p>{m.schema_known_empty({ share: shareOf(f.empty, f.rows) })}</p>
 			{/if}
 			<p class="from">
-				{m.schema_known_counted_rows({
-					rows: formatNumber(f.rows),
-					day: formatDate(f.checked_at),
-					source: f.source
-				})}
+				{f.rows
+					? m.schema_known_counted_rows({
+							rows: formatNumber(f.rows),
+							day: formatDate(f.checked_at),
+							source: f.source
+						})
+					: m.schema_known_counted_in({ day: formatDate(f.checked_at), source: f.source })}
 			</p>
 			{@render notRight(f.id)}
 		</div>

@@ -429,7 +429,7 @@ func (r *Reader) uncounted(ctx context.Context, a *asset.Asset) (*Uncounted, err
 			return nil, nil
 		}
 		why = whySensitive
-	case looked:
+	case looked && !(sized && rowCount > maxTableRows):
 		// It was counted, and what was found says all there is to say
 		return nil, nil
 	case !at.on:

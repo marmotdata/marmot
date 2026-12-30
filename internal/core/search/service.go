@@ -45,6 +45,8 @@ type Result struct {
 	ColumnCount *int `json:"column_count,omitempty"`
 	// Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.
 	Partitions int `json:"partitions,omitempty"`
+	// Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.
+	Span *ResultSpan `json:"span,omitempty"`
 	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
 	MatchedColumn string `json:"matched_column,omitempty"`
 	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
@@ -78,6 +80,13 @@ type ResultOwner struct {
 	// Closed is whether the person's account is closed.
 	Closed bool `json:"-"`
 } // @name SearchResultOwner
+
+// ResultSpan is the lowest and the highest value of a column that names a period or a day.
+type ResultSpan struct {
+	Column string `json:"column"`
+	First  string `json:"first"`
+	Last   string `json:"last"`
+} // @name SearchResultSpan
 
 // Sort orders search results.
 type Sort string
