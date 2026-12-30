@@ -1947,7 +1947,7 @@ func (a *Client) GetAssetsQualifiedNameQualifiedNameContext(ctx context.Context,
 
 // GetAssetsSearch searches assets.
 //
-// Search for assets using query string and filters.
+// Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1966,7 +1966,7 @@ func (a *Client) GetAssetsSearch(params *GetAssetsSearchParams, authInfo runtime
 
 // GetAssetsSearchContext searches assets.
 //
-// Search for assets using query string and filters.
+// Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted..
 //
 // Do not use the deprecated [GetAssetsSearchParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsSearchContext(ctx context.Context, params *GetAssetsSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsSearchOK, error) {

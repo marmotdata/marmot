@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -38,6 +39,7 @@ type Handler struct {
 	measured         *tablefacts.Reader
 	signals          *assetsignal.Service
 	db               *pgxpool.Pool
+	search           search.Service
 }
 
 func NewHandler(
@@ -85,6 +87,12 @@ func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
 // WithSignals adds staleness and popularity to asset responses and registers the stale assets listing; without it neither is served.
 func (h *Handler) WithSignals(signals *assetsignal.Service) *Handler {
 	h.signals = signals
+	return h
+}
+
+// WithSearch answers searches with words from the search of everything instead of ranking every asset.
+func (h *Handler) WithSearch(search search.Service) *Handler {
+	h.search = search
 	return h
 }
 

@@ -40,6 +40,12 @@ func (o *GetAssetsSearchReader) ReadResponse(response runtime.ClientResponse, co
 			return nil, err
 		}
 		return nil, result
+	case 503:
+		result := NewGetAssetsSearchServiceUnavailable()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[GET /api/v1/assets/search] getAssetsSearch", response, response.Code())
 	}
@@ -238,6 +244,74 @@ func (o *GetAssetsSearchInternalServerError) GetPayload() *models.ErrorResponse 
 }
 
 func (o *GetAssetsSearchInternalServerError) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewGetAssetsSearchServiceUnavailable creates a GetAssetsSearchServiceUnavailable with default headers values
+func NewGetAssetsSearchServiceUnavailable() *GetAssetsSearchServiceUnavailable {
+	return &GetAssetsSearchServiceUnavailable{}
+}
+
+// GetAssetsSearchServiceUnavailable describes a response with status code 503, with default header values.
+//
+// The search ran out of time
+type GetAssetsSearchServiceUnavailable struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this get assets search service unavailable response has a 2xx status code
+func (o *GetAssetsSearchServiceUnavailable) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get assets search service unavailable response has a 3xx status code
+func (o *GetAssetsSearchServiceUnavailable) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this get assets search service unavailable response has a 4xx status code
+func (o *GetAssetsSearchServiceUnavailable) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this get assets search service unavailable response has a 5xx status code
+func (o *GetAssetsSearchServiceUnavailable) IsServerError() bool {
+	return true
+}
+
+// IsCode returns true when this get assets search service unavailable response a status code equal to that given
+func (o *GetAssetsSearchServiceUnavailable) IsCode(code int) bool {
+	return code == 503
+}
+
+// Code gets the status code for the get assets search service unavailable response
+func (o *GetAssetsSearchServiceUnavailable) Code() int {
+	return 503
+}
+
+func (o *GetAssetsSearchServiceUnavailable) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/assets/search][%d] getAssetsSearchServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetAssetsSearchServiceUnavailable) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[GET /api/v1/assets/search][%d] getAssetsSearchServiceUnavailable %s", 503, payload)
+}
+
+func (o *GetAssetsSearchServiceUnavailable) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *GetAssetsSearchServiceUnavailable) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

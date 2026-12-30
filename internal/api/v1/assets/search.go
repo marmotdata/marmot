@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/query"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
@@ -26,10 +29,14 @@ type SearchResponse struct {
 	Limit   int                    `json:"limit"`
 	Offset  int                    `json:"offset"`
 	Filters asset.AvailableFilters `json:"filters"`
+	// TotalAtLeast says that more may match than the total. A search with words counts its first 1,000 matches, or what it has found when it runs out of time.
+	TotalAtLeast bool `json:"total_at_least,omitempty"`
+	// Incomplete says that the search ran out of time, so an asset that matches may be missing.
+	Incomplete bool `json:"incomplete,omitempty"`
 } // @name AssetSearchResponse
 
 // @Summary Search assets
-// @Description Search for assets using query string and filters
+// @Description Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -45,6 +52,7 @@ type SearchResponse struct {
 // @Success 200 {object} SearchResponse
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
+// @Failure 503 {object} common.ErrorResponse "The search ran out of time"
 // @ID getAssetsSearch
 // @Router /api/v1/assets/search [get]
 func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
@@ -75,11 +83,23 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 
 	calculateCounts := queryValues.Get("calculateCounts") == "true"
 
-	results, total, availableFilters, err := h.assetService.Search(r.Context(), searchFilter, calculateCounts)
+	response := SearchResponse{Limit: searchFilter.Limit, Offset: searchFilter.Offset}
+	var results []*asset.Asset
+	var total int
+	var availableFilters asset.AvailableFilters
+	if h.search != nil && !calculateCounts && len(filter.Tags) < 2 && plainWords(searchQuery) {
+		results, err = h.searchWords(r.Context(), searchFilter, &response)
+		total = response.Total
+	} else {
+		results, total, availableFilters, err = h.assetService.Search(r.Context(), searchFilter, calculateCounts)
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, asset.ErrInvalidInput), errors.Is(err, asset.ErrInvalidQuery):
 			common.RespondError(w, http.StatusBadRequest, "Invalid search query")
+		case errors.Is(err, search.ErrTooSlow):
+			log.Warn().Err(err).Str("query", searchQuery).Msg("A search ran out of time")
+			common.RespondError(w, http.StatusServiceUnavailable, "The search took too long, so something may match that was not found. Add a word or a filter, or try again.")
 		default:
 			log.Error().Err(err).Str("query", searchQuery).Msg("Search failed")
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")
@@ -96,15 +116,50 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		h.metricsService.RecordSearch(queryType, searchQuery, int64(total))
 	}
 
-	response := SearchResponse{
-		Assets:  common.ForReader(r.Context(), h.measured, results...),
-		Total:   total,
-		Limit:   searchFilter.Limit,
-		Offset:  searchFilter.Offset,
-		Filters: availableFilters,
-	}
-
+	response.Assets, response.Total, response.Filters = common.ForReader(r.Context(), h.measured, results...), total, availableFilters
 	common.RespondJSON(w, http.StatusOK, response)
+}
+
+// plainWords reports whether a search asks for words alone, without conditions such as @type.
+func plainWords(q string) bool {
+	parsed, err := query.NewParser().Parse(q)
+	return err == nil && parsed.FreeText != "" && !parsed.HasStructuredFilters()
+}
+
+// searchWords finds assets by words as the search of everything does, which looks at the best matches only instead of ranking the whole catalog. It says in the response how many there are and whether that is all.
+func (h *Handler) searchWords(ctx context.Context, f asset.SearchFilter, response *SearchResponse) ([]*asset.Asset, error) {
+	filter := search.Filter{Query: f.Query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: f.Types, Providers: f.Providers, Tags: f.Tags, EveryAsset: true}
+	if f.OwnerID != nil && f.OwnerType != nil && (*f.OwnerType == "user" || *f.OwnerType == "team") {
+		filter.Owners = []string{*f.OwnerID}
+	}
+	found, seen := []*asset.Asset{}, map[string]bool{}
+	for read := 0; len(found) < f.Limit; {
+		// As many as a search gives at once
+		filter.Limit, filter.Offset = min(f.Limit-len(found), 100), f.Offset+read
+		page, err := h.search.Search(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		response.Total = max(response.Total, page.Total)
+		response.TotalAtLeast = response.TotalAtLeast || page.TotalAtLeast
+		response.Incomplete = response.Incomplete || page.Incomplete
+		var ids []string
+		for _, result := range page.Results {
+			// A search that has no time to move documents up has the rows after them further up than the one before it had, so some come again
+			if !seen[result.ID] {
+				ids, seen[result.ID] = append(ids, result.ID), true
+			}
+		}
+		assets, err := h.assetService.GetByIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		found, read = append(found, assets...), read+len(page.Results)
+		if len(page.Results) < filter.Limit {
+			break
+		}
+	}
+	return found, nil
 }
 
 // @Summary Match asset pattern

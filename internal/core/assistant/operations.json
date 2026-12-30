@@ -3178,7 +3178,7 @@
     "path": "/api/v1/assets/search",
     "tag": "assets",
     "summary": "Search assets",
-    "description": "Search for assets using query string and filters",
+    "description": "Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.",
     "effect": "read",
     "covered": "search",
     "step": "Searched the catalog",

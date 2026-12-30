@@ -3792,7 +3792,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Search for assets using query string and filters",
+                "description": "Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3878,6 +3878,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "The search ran out of time",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -27108,6 +27114,10 @@ const docTemplate = `{
                 "filters": {
                     "$ref": "#/definitions/AvailableFilters"
                 },
+                "incomplete": {
+                    "description": "Incomplete says that the search ran out of time, so an asset that matches may be missing.",
+                    "type": "boolean"
+                },
                 "limit": {
                     "type": "integer"
                 },
@@ -27116,6 +27126,10 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                },
+                "total_at_least": {
+                    "description": "TotalAtLeast says that more may match than the total. A search with words counts its first 1,000 matches, or what it has found when it runs out of time.",
+                    "type": "boolean"
                 }
             }
         },

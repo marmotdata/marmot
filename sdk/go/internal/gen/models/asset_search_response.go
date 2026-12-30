@@ -25,6 +25,9 @@ type AssetSearchResponse struct {
 	// filters
 	Filters *AvailableFilters `json:"filters,omitempty"`
 
+	// Incomplete says that the search ran out of time, so an asset that matches may be missing.
+	Incomplete bool `json:"incomplete,omitempty"`
+
 	// limit
 	Limit int64 `json:"limit,omitempty"`
 
@@ -33,6 +36,9 @@ type AssetSearchResponse struct {
 
 	// total
 	Total int64 `json:"total,omitempty"`
+
+	// TotalAtLeast says that more may match than the total. A search with words counts its first 1,000 matches, or what it has found when it runs out of time.
+	TotalAtLeast bool `json:"total_at_least,omitempty"`
 }
 
 // Validate validates this asset search response

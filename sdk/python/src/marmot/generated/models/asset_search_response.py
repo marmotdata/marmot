@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,10 +31,26 @@ class AssetSearchResponse(BaseModel):
 
     assets: list[Asset] | None = None
     filters: AvailableFilters | None = None
+    incomplete: StrictBool | None = Field(
+        default=None,
+        description="Incomplete says that the search ran out of time, so an asset that matches may be missing.",
+    )
     limit: StrictInt | None = None
     offset: StrictInt | None = None
     total: StrictInt | None = None
-    __properties: ClassVar[list[str]] = ["assets", "filters", "limit", "offset", "total"]
+    total_at_least: StrictBool | None = Field(
+        default=None,
+        description="TotalAtLeast says that more may match than the total. A search with words counts its first 1,000 matches, or what it has found when it runs out of time.",
+    )
+    __properties: ClassVar[list[str]] = [
+        "assets",
+        "filters",
+        "incomplete",
+        "limit",
+        "offset",
+        "total",
+        "total_at_least",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -101,8 +117,10 @@ class AssetSearchResponse(BaseModel):
                 "filters": AvailableFilters.from_dict(obj["filters"])
                 if obj.get("filters") is not None
                 else None,
+                "incomplete": obj.get("incomplete"),
                 "limit": obj.get("limit"),
                 "offset": obj.get("offset"),
                 "total": obj.get("total"),
+                "total_at_least": obj.get("total_at_least"),
             }
         )

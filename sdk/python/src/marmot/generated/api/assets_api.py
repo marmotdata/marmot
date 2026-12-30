@@ -8130,7 +8130,7 @@ class AssetsApi:
     ) -> AssetSearchResponse:
         """Search assets
 
-        Search for assets using query string and filters
+        Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.
 
         :param q: Search query
         :type q: str
@@ -8186,6 +8186,7 @@ class AssetsApi:
             "200": "AssetSearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -8216,7 +8217,7 @@ class AssetsApi:
     ) -> ApiResponse[AssetSearchResponse]:
         """Search assets
 
-        Search for assets using query string and filters
+        Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.
 
         :param q: Search query
         :type q: str
@@ -8272,6 +8273,7 @@ class AssetsApi:
             "200": "AssetSearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -8302,7 +8304,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Search assets
 
-        Search for assets using query string and filters
+        Search for assets using query string and filters. A search with words is answered from the best matches, so its total stops at 1,000 and total_at_least then says that there may be more. Ask for calculateCounts to have every match counted.
 
         :param q: Search query
         :type q: str
@@ -8358,6 +8360,7 @@ class AssetsApi:
             "200": "AssetSearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
