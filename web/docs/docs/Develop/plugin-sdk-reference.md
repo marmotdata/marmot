@@ -350,14 +350,15 @@ An asset may be in an unread part without any run having told so. While a part w
 
 These assets stay until a run reads everything. If a part can never be read, such as a namespace the token has no access to, tell people in `Reason` how to end that: give access, or leave the part out with a filter so that your plugin no longer names it.
 
-Four rules keep the catalog right:
+Five rules keep the catalog right:
 
 - **Leave the assets you couldn't read out of `Assets`.** What you send counts as read, and replaces what Marmot knew. An asset that moved to a part you did read is sent as usual, and its old `CONTAINS` edge goes.
 - **Name a part only while the source still lists it.** A node that was removed from the cluster is not unread, and naming it keeps its assets, and any that may be in it, for good.
 - **Name everything the source still lists there, not only what holds it.** A guest may have moved to a server after the last run and before that server went off. Marmot still knows it under its old server, so name the guest as well as the server.
+- **Name what you leave out on purpose.** Marmot can't tell an asset you left out, because only some people may see it, from one that wasn't read. While a part is unread, or when you send no other asset of its type, send that asset with its `MRN`, `Type`, `Providers` and `AttachOnly`, and no `Name`. Marmot then removes it with everything only it held.
 - **Return an error when nothing could be read.** A result with unread parts and nothing else fails the run.
 
-Once your plugin names every part it can't read, add `"Unread Parts"` to `Features` in its `Meta`. Without it, Marmot can't tell an empty container from an unread one, so a container that a run sends with nothing in it keeps what it held before. A run that finds no asset at all keeps everything either way, as a login that lost its rights looks the same.
+Once your plugin names every part it can't read, add `"Unread Parts"` to `Features` in its `Meta`. Without it, Marmot can't tell an empty container from an unread one, so a container that a run sends with nothing in it keeps what it held before. A run that finds no asset at all keeps everything either way, as a login that lost its rights looks the same. For the same reason, Marmot keeps the assets of a type when a run finds none of it and the pipeline had two or more. So you don't have to guess whether a list that came back empty was read: name it only when something else shows that it wasn't.
 
 A Marmot release from before `NotRead` can't keep the part. The SDK then turns the result into an error, so the run fails with your reasons and nothing is removed.
 
