@@ -23,6 +23,9 @@ const (
 	// changesAtOnce is how many changed identifiers are joined in one transaction, which takes at most joinTime.
 	changesAtOnce = 2000
 	joinTime      = "20s"
+	// pointersEach is how many pointers at one identifier are joined in one go for each change that goes with them, and pointersLeast how many at least. The rest wait for their turn behind the other changes.
+	pointersEach  = 5
+	pointersLeast = 100
 	lockTime      = "5s"
 	// putOff is how long an identifier waits that could not be joined by itself in that time.
 	putOff = "1 hour"
@@ -82,7 +85,7 @@ func (s *Service) Wake() {
 	}
 }
 
-// Join makes the links of every identifier that changed. A batch that fails is tried in smaller parts, and an identifier that fails alone waits, so that one named by very many holds nothing else up.
+// Join makes the links of every identifier that changed. One that very many point at is joined in steps, a part of them at a time. A batch that fails is tried in smaller parts, and an identifier that fails alone waits, so that one named by very many holds nothing else up.
 func (s *Service) Join(ctx context.Context) error {
 	limit := changesAtOnce
 	for {
@@ -116,19 +119,24 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 				return err
 			}
 		}
-		rows, err := tx.Query(ctx, `DELETE FROM asset_identifier_changes WHERE id IN (SELECT id FROM asset_identifier_changes WHERE not_before <= NOW() ORDER BY id LIMIT $1) RETURNING kind, value`, limit)
+		rows, err := tx.Query(ctx, `DELETE FROM asset_identifier_changes WHERE id IN (SELECT id FROM asset_identifier_changes WHERE not_before <= NOW() ORDER BY id LIMIT $1) RETURNING kind, value, after_pointer`, limit)
 		if err != nil {
 			return err
 		}
-		seen := map[[2]string]bool{}
+		at := map[[2]string]int{}
 		var kinds, values []string
+		var afters []int64
 		var kind, value string
-		if _, err := pgx.ForEachRow(rows, []any{&kind, &value}, func() error {
+		var after int64
+		if _, err := pgx.ForEachRow(rows, []any{&kind, &value, &after}, func() error {
 			taken++
-			if k := [2]string{kind, value}; !seen[k] {
-				seen[k] = true
-				kinds, values = append(kinds, kind), append(values, value)
+			k := [2]string{kind, value}
+			if i, ok := at[k]; ok {
+				afters[i] = min(afters[i], after)
+				return nil
 			}
+			at[k] = len(kinds)
+			kinds, values, afters = append(kinds, kind), append(values, value), append(afters, after)
 			return nil
 		}); err != nil {
 			return err
@@ -139,7 +147,7 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 		if err := findPlaces(ctx, tx, kinds, values); err != nil {
 			return fmt.Errorf("working out where sources run: %w", err)
 		}
-		if _, err := tx.Exec(ctx, join, kinds, values); err != nil {
+		if _, err := tx.Exec(ctx, join, kinds, values, afters, max(pointersLeast, pointersEach*limit)); err != nil {
 			return fmt.Errorf("linking: %w", err)
 		}
 		return nil
@@ -163,25 +171,32 @@ func twoThings(r string) string {
 			WHERE one.asset_id = {r}.asset_id AND one.writer = {r}.writer AND one.relation = {r}.relation AND one.kind = {r}.kind AND ({one} = {two} OR '' IN ({one}, {two}))))`)
 }
 
-// heads are, for each changed identifier in each scope, the assets of the best standing that answer to it: the first and the last by id, which are the same one when there is only one. An asset that stands for two things counts as two. It is worked out once, since a table that just grew can make the planner do so for every pointer.
+// heads are, for each changed identifier in each scope, the assets of the best standing that answer to it: the first and the last by id, which are the same one when there is only one. An asset that stands for two things counts as two, which is only looked at where it is the only one. It is worked out once, since a table that just grew can make the planner do so for every pointer.
 var heads = `
 	changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),
 	heads AS MATERIALIZED (
-		SELECT kind, value, scope, standing, min(asset_id) AS first, max(asset_id) || CASE WHEN bool_or(shared OR ` + twoThings("a") + `) THEN '+' ELSE '' END AS last, min(id) AS answer
-		FROM (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = '') a
-		WHERE standing = best GROUP BY kind, value, scope, standing)`
+		SELECT kind, value, scope, standing, first, last || CASE WHEN first = last AND EXISTS (
+			SELECT 1 FROM asset_identifiers a WHERE a.asset_id = h.first AND a.relation = '' AND a.kind = h.kind AND a.value = h.value AND a.scope = h.scope AND a.standing = h.standing AND (a.shared OR ` + twoThings("a") + `)) THEN '+' ELSE '' END AS last, answer
+		FROM (
+			SELECT kind, value, scope, standing, min(asset_id) AS first, max(asset_id) AS last, min(id) AS answer
+			FROM (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = '') a
+			WHERE standing = best GROUP BY kind, value, scope, standing) h)`
 
 // placeOf is, in SQL, the scope of a pointer %[1]s of a source at place %[2]s, or nothing where that isn't known. What a cluster read by this server shows goes before what somebody said, unless they said it of just that, and both before what a cluster that was sent here shows.
 const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 AND %[2]s.found_scope <> %[2]s.said_over THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
 
 var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
 
-// join links every pointer at a changed identifier to the one asset of the best standing that answers to it, everywhere or in the pointer's place, and takes away the links that no longer hold.
+// join links the next pointers at a changed identifier, up to $4 after the one $3 names, to the one asset of the best standing that answers to it, everywhere or in the pointer's place, takes away the links that no longer hold, and leaves a change behind for the pointers that are left.
 var join = `
 	WITH ` + heads + `,
 	pointers AS MATERIALIZED (
 		SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR ` + twoThings("p") + ` AS shared, ` + placeOfPointer + ` AS place
-		FROM asset_identifiers p JOIN changed USING (kind, value) LEFT JOIN source_places pl ON pl.writer = p.writer WHERE p.relation <> ''),
+		FROM unnest($1::text[], $2::text[], $3::bigint[]) c(kind, value, after)
+		CROSS JOIN LATERAL (SELECT * FROM asset_identifiers i WHERE i.kind = c.kind AND i.value = c.value AND i.relation <> '' AND i.id > c.after ORDER BY i.id LIMIT $4) p
+		LEFT JOIN source_places pl ON pl.writer = p.writer),
+	left_over AS (
+		INSERT INTO asset_identifier_changes (kind, value, after_pointer) SELECT kind, value, max(id) FROM pointers GROUP BY kind, value HAVING count(*) = $4),
 	answers AS (
 		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
 		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) WHERE NOT p.shared),

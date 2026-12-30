@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS asset_identifiers (
     CONSTRAINT asset_identifiers_once UNIQUE (asset_id, writer, relation, kind, scope, value),
     CONSTRAINT asset_identifiers_writer FOREIGN KEY (asset_id, writer) REFERENCES asset_contributions (asset_id, writer) ON DELETE CASCADE ON UPDATE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_asset_identifiers_value ON asset_identifiers (value, kind);
+CREATE INDEX IF NOT EXISTS idx_asset_identifiers_value ON asset_identifiers (value, kind, id);
 CREATE INDEX IF NOT EXISTS idx_asset_identifiers_writer ON asset_identifiers (writer);
 CREATE INDEX IF NOT EXISTS idx_asset_identifiers_scope ON asset_identifiers (scope, writer, standing) WHERE relation = '' AND scope <> '';
 
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS asset_links (
     answer_id BIGINT NOT NULL REFERENCES asset_identifiers (id) ON DELETE CASCADE,
     made_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_asset_links_answer ON asset_links (answer_id);
+CREATE INDEX IF NOT EXISTS idx_asset_links_answer ON asset_links (answer_id, pointer_id);
 
 -- Where a source runs: what its last run reached it at, the scope that shows and the one somebody said.
 CREATE TABLE IF NOT EXISTS source_places (
@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS asset_identifier_changes (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     kind VARCHAR(16) NOT NULL,
     value VARCHAR(512) NOT NULL,
+    -- after_pointer is the last pointer at the identifier that was joined, or 0 where all are to be
+    after_pointer BIGINT NOT NULL DEFAULT 0,
     not_before TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

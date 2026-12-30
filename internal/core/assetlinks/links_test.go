@@ -578,6 +578,34 @@ func TestClustersThatNeedANameAreNotOffered(t *testing.T) {
 	assert.Len(t, of.Doubts, 1)
 }
 
+// What very many name is linked in steps, a part of them at a time, and nothing of it is put off.
+func TestVeryManyPointersAreJoinedInSteps(t *testing.T) {
+	t.Parallel()
+	const n = pointersEach*changesAtOnce*2 + 7
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{"big.example.com:443"}, ""), f.asset("small", "home", []string{"small.example.com:443"}, ""))
+	f.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT 'c' || g, 'c' || g, 'mrn://asset/chart/grafana/c' || g, 'Chart', '{Grafana}', 't' FROM generate_series(1, $1::int) g`, n)
+	for _, w := range []string{"one", "two"} {
+		f.exec(`INSERT INTO asset_contributions (asset_id, writer, role) SELECT 'c' || g, $2::text, 'native' FROM generate_series(1, $1::int) g`, n, writerOf(w))
+	}
+	f.exec(`INSERT INTO asset_identifiers (asset_id, writer, relation, evidence, kind, value, standing) SELECT 'c' || g, w, 'served_by', 'address', 'host', 'big.example.com:443', 1 FROM generate_series(1, $1::int) g, unnest($2::text[]) w`, n, []string{writerOf("one"), writerOf("two")})
+	count := func(sql string) (n int) {
+		require.NoError(t, f.db.QueryRow(ctx, sql).Scan(&n))
+		return n
+	}
+	_, err := f.joinSome(ctx, changesAtOnce)
+	require.NoError(t, err)
+	assert.Equal(t, pointersEach*changesAtOnce, count(`SELECT count(*) FROM asset_links`))
+	assert.Equal(t, 1, count(`SELECT count(*) FROM asset_identifier_changes WHERE after_pointer > 0`))
+	require.NoError(t, f.Join(ctx))
+	assert.Equal(t, 2*n, count(`SELECT count(*) FROM asset_links`))
+	assert.Zero(t, count(`SELECT count(*) FROM asset_identifier_changes`))
+	// Another that answers takes them all away again.
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{"big.example.com:443"}, ""))
+	assert.Zero(t, count(`SELECT count(*) FROM asset_links`))
+}
+
 // A cluster somebody sent may call itself what another is called, as often as they like. It is told apart and comes last.
 func TestAClusterThatWasSentIsOfferedLast(t *testing.T) {
 	t.Parallel()
