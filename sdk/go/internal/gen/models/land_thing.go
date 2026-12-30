@@ -45,11 +45,11 @@ type LandThing struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, or something it names that is there.
-	// Enum: ["product","container","installs","word","names"]
+	// Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, something it names that is there, or, of a job, that all it writes is there, or all it reads when it writes nothing.
+	// Enum: ["product","container","installs","word","names","writes","reads"]
 	Rule string `json:"rule,omitempty"`
 
-	// Through is the id of what it names, when that is why.
+	// Through is the id of what it names, writes or reads, when that is why.
 	Through string `json:"through,omitempty"`
 
 	// type
@@ -74,7 +74,7 @@ var landThingTypeRulePropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["product","container","installs","word","names"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["product","container","installs","word","names","writes","reads"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -98,6 +98,12 @@ const (
 
 	// LandThingRuleNames captures enum value "names"
 	LandThingRuleNames string = "names"
+
+	// LandThingRuleWrites captures enum value "writes"
+	LandThingRuleWrites string = "writes"
+
+	// LandThingRuleReads captures enum value "reads"
+	LandThingRuleReads string = "reads"
 )
 
 // prop value enum

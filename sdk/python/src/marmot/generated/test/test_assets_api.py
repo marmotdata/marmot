@@ -635,6 +635,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Turn on again what Marmot counted
         """
 
+    async def test_put_assets_table_facts_id_line_right(self) -> None:
+        """Test case for put_assets_table_facts_id_line_right
+
+        Say that a guess is right
+        """
+
+    def test_put_assets_table_facts_id_line_right_sync(self) -> None:
+        """Test case for put_assets_table_facts_id_line_right (synchronous)
+
+        Say that a guess is right
+        """
+
     async def test_put_zone_bindings(self) -> None:
         """Test case for put_zone_bindings
 

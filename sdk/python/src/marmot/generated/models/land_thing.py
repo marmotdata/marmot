@@ -56,10 +56,11 @@ class LandThing(BaseModel):
     name: StrictStr | None = None
     rule: StrictStr | None = Field(
         default=None,
-        description="Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, or something it names that is there.",
+        description="Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, something it names that is there, or, of a job, that all it writes is there, or all it reads when it writes nothing.",
     )
     through: StrictStr | None = Field(
-        default=None, description="Through is the id of what it names, when that is why."
+        default=None,
+        description="Through is the id of what it names, writes or reads, when that is why.",
     )
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
@@ -83,9 +84,11 @@ class LandThing(BaseModel):
         if value is None:
             return value
 
-        if value not in set(["product", "container", "installs", "word", "names"]):
+        if value not in set(
+            ["product", "container", "installs", "word", "names", "writes", "reads"]
+        ):
             raise ValueError(
-                "must be one of enum values ('product', 'container', 'installs', 'word', 'names')"
+                "must be one of enum values ('product', 'container', 'installs', 'word', 'names', 'writes', 'reads')"
             )
         return value
 

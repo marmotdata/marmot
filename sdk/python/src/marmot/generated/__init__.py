@@ -349,6 +349,7 @@ __all__ = [
     "HealthStatement",
     "HistogramBucket",
     "HistogramResponse",
+    "HomeFailedJob",
     "HomeNeed",
     "HomeNeedCount",
     "HomeNeeds",
@@ -570,6 +571,7 @@ __all__ = [
     "RenameTaskRequest",
     "RenewRunRequest",
     "ReorderDataProductRulesRequest",
+    "RepeatConfirmed",
     "RepeatedNumber",
     "RepeatedRows",
     "ReplacedByRequest",
@@ -1397,6 +1399,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.health_statement import HealthStatement as HealthStatement
     from marmot.generated.models.histogram_bucket import HistogramBucket as HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse as HistogramResponse
+    from marmot.generated.models.home_failed_job import HomeFailedJob as HomeFailedJob
     from marmot.generated.models.home_need import HomeNeed as HomeNeed
     from marmot.generated.models.home_need_count import HomeNeedCount as HomeNeedCount
     from marmot.generated.models.home_needs import HomeNeeds as HomeNeeds
@@ -1816,6 +1819,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest as ReorderDataProductRulesRequest,
     )
+    from marmot.generated.models.repeat_confirmed import RepeatConfirmed as RepeatConfirmed
     from marmot.generated.models.repeated_number import RepeatedNumber as RepeatedNumber
     from marmot.generated.models.repeated_rows import RepeatedRows as RepeatedRows
     from marmot.generated.models.replaced_by_request import ReplacedByRequest as ReplacedByRequest
@@ -2518,6 +2522,7 @@ else:
         "HealthStatement": ".models.health_statement",
         "HistogramBucket": ".models.histogram_bucket",
         "HistogramResponse": ".models.histogram_response",
+        "HomeFailedJob": ".models.home_failed_job",
         "HomeNeed": ".models.home_need",
         "HomeNeedCount": ".models.home_need_count",
         "HomeNeeds": ".models.home_needs",
@@ -2739,6 +2744,7 @@ else:
         "RenameTaskRequest": ".models.rename_task_request",
         "RenewRunRequest": ".models.renew_run_request",
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
+        "RepeatConfirmed": ".models.repeat_confirmed",
         "RepeatedNumber": ".models.repeated_number",
         "RepeatedRows": ".models.repeated_rows",
         "ReplacedByRequest": ".models.replaced_by_request",

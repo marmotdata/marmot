@@ -50,6 +50,9 @@ type LandOverview struct {
 
 	// Unsorted is how many things are in no place.
 	Unsorted int64 `json:"unsorted,omitempty"`
+
+	// Working is set while the catalog has things that were never placed, so that asking again soon tells more.
+	Working bool `json:"working,omitempty"`
 }
 
 // Validate validates this land overview

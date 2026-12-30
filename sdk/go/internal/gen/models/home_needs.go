@@ -19,6 +19,11 @@ import (
 // swagger:model HomeNeeds
 type HomeNeeds struct {
 
+	// Failed is set when the newest run of a job of the catalog failed in the last day. It is told to whoever may view that job, and is nothing that waits for them.
+	Failed struct {
+		HomeFailedJob
+	} `json:"failed,omitempty"`
+
 	// Looked holds each kind that was read, with how many wait. A kind the person may not see is in neither this nor Unread.
 	Looked []*HomeNeedCount `json:"looked"`
 
@@ -33,6 +38,10 @@ type HomeNeeds struct {
 func (m *HomeNeeds) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateFailed(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLooked(formats); err != nil {
 		res = append(res, err)
 	}
@@ -44,6 +53,14 @@ func (m *HomeNeeds) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *HomeNeeds) validateFailed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Failed) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -111,6 +128,10 @@ func (m *HomeNeeds) validateRows(formats strfmt.Registry) error {
 func (m *HomeNeeds) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateFailed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateLooked(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -122,6 +143,11 @@ func (m *HomeNeeds) ContextValidate(ctx context.Context, formats strfmt.Registry
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *HomeNeeds) contextValidateFailed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

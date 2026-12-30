@@ -33,6 +33,14 @@ class TestHomeNeeds(unittest.TestCase):
         model = HomeNeeds()
         if include_optional:
             return HomeNeeds(
+                failed = marmot.generated.models.home_failed_job.HomeFailedJob(
+                    at = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    others = 56,
+                    provider = '',
+                    type = '', ),
                 looked = [
                     marmot.generated.models.home_need_count.HomeNeedCount(
                         kind = 'change',

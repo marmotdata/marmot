@@ -892,7 +892,7 @@ func (a *Client) DisableTOTPContext(ctx context.Context, params *DisableTOTPPara
 
 // GetHomeNeeds lists what waits for the caller.
 //
-// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing..
+// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -911,7 +911,7 @@ func (a *Client) GetHomeNeeds(params *GetHomeNeedsParams, authInfo runtime.Clien
 
 // GetHomeNeedsContext lists what waits for the caller.
 //
-// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing..
+// Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing..
 //
 // Do not use the deprecated [GetHomeNeedsParams.Context] with this method: it would be ignored.
 func (a *Client) GetHomeNeedsContext(ctx context.Context, params *GetHomeNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeNeedsOK, error) {

@@ -34,10 +34,14 @@ class TestRepeatedRows(unittest.TestCase):
         if include_optional:
             return RepeatedRows(
                 checked_at = '',
+                confirmed = marmot.generated.models.repeat_confirmed.RepeatConfirmed(
+                    at = '',
+                    by = '', ),
                 differs = [
                     ''
                     ],
                 grain = 'year',
+                guess = True,
                 id = '',
                 latest = True,
                 period = '',

@@ -2969,7 +2969,7 @@ class UsersApi:
     ) -> HomeNeeds:
         """List what waits for the caller
 
-        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing.
+        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -3024,7 +3024,7 @@ class UsersApi:
     ) -> ApiResponse[HomeNeeds]:
         """List what waits for the caller
 
-        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing.
+        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -3079,7 +3079,7 @@ class UsersApi:
     ) -> RESTResponseType:
         """List what waits for the caller
 
-        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing.
+        Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

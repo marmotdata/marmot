@@ -362,6 +362,12 @@ type ClientService interface {
 	// PutAssetsTableFactsIDLineContext turn on again what marmot counted.
 	PutAssetsTableFactsIDLineContext(ctx context.Context, params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
 
+	// PutAssetsTableFactsIDLineRight say that a guess is right.
+	PutAssetsTableFactsIDLineRight(params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error)
+
+	// PutAssetsTableFactsIDLineRightContext say that a guess is right.
+	PutAssetsTableFactsIDLineRightContext(ctx context.Context, params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error)
+
 	// PutZoneBindings pin a zone binding.
 	PutZoneBindings(params *PutZoneBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutZoneBindingsOK, error)
 
@@ -3781,6 +3787,73 @@ func (a *Client) PutAssetsTableFactsIDLineContext(ctx context.Context, params *P
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsTableFactsIDLine: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsTableFactsIDLineRight says that a guess is right.
+//
+// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsTableFactsIDLineRightContext] instead.
+func (a *Client) PutAssetsTableFactsIDLineRight(params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsTableFactsIDLineRightContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsTableFactsIDLineRightContext says that a guess is right.
+//
+// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsTableFactsIDLineRightParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsTableFactsIDLineRightContext(ctx context.Context, params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsTableFactsIDLineRightParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsTableFactsIDLineRight",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}/right",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsTableFactsIDLineRightReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsTableFactsIDLineRightOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsTableFactsIDLineRight: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

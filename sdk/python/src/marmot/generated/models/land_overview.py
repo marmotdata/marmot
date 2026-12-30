@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -55,6 +55,10 @@ class LandOverview(BaseModel):
     unsorted: StrictInt | None = Field(
         default=None, description="Unsorted is how many things are in no place."
     )
+    working: StrictBool | None = Field(
+        default=None,
+        description="Working is set while the catalog has things that were never placed, so that asking again soon tells more.",
+    )
     __properties: ClassVar[list[str]] = [
         "known",
         "more",
@@ -66,6 +70,7 @@ class LandOverview(BaseModel):
         "things",
         "ties",
         "unsorted",
+        "working",
     ]
 
     @field_validator("state")
@@ -154,5 +159,6 @@ class LandOverview(BaseModel):
                 "things": obj.get("things"),
                 "ties": obj.get("ties"),
                 "unsorted": obj.get("unsorted"),
+                "working": obj.get("working"),
             }
         )

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.home_failed_job import HomeFailedJob
 from marmot.generated.models.home_need import HomeNeed
 from marmot.generated.models.home_need_count import HomeNeedCount
 
@@ -29,6 +30,10 @@ class HomeNeeds(BaseModel):
     HomeNeeds
     """
 
+    failed: HomeFailedJob | None = Field(
+        default=None,
+        description="Failed is set when the newest run of a job of the catalog failed in the last day. It is told to whoever may view that job, and is nothing that waits for them.",
+    )
     looked: list[HomeNeedCount] | None = Field(
         default=None,
         description="Looked holds each kind that was read, with how many wait. A kind the person may not see is in neither this nor Unread.",
@@ -38,7 +43,7 @@ class HomeNeeds(BaseModel):
         default=None,
         description="Unread are the kinds that could not be read, so nobody can say that nothing waits.",
     )
-    __properties: ClassVar[list[str]] = ["looked", "rows", "unread"]
+    __properties: ClassVar[list[str]] = ["failed", "looked", "rows", "unread"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -77,6 +82,9 @@ class HomeNeeds(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of failed
+        if self.failed:
+            _dict["failed"] = self.failed.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in looked (list)
         _items = []
         if self.looked:
@@ -102,6 +110,9 @@ class HomeNeeds(BaseModel):
 
         return cls.model_validate(
             {
+                "failed": HomeFailedJob.from_dict(obj["failed"])
+                if obj.get("failed") is not None
+                else None,
                 "looked": [HomeNeedCount.from_dict(_item) for _item in obj["looked"]]
                 if obj.get("looked") is not None
                 else None,

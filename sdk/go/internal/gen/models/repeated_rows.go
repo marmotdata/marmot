@@ -23,12 +23,20 @@ type RepeatedRows struct {
 	// checked at
 	CheckedAt string `json:"checked_at,omitempty"`
 
+	// Confirmed is who said that it is right where nothing else does.
+	Confirmed struct {
+		RepeatConfirmed
+	} `json:"confirmed,omitempty"`
+
 	// differs
 	Differs []string `json:"differs"`
 
 	// grain
 	// Enum: ["year","quarter","month"]
 	Grain string `json:"grain,omitempty"`
+
+	// Guess is set when nothing says that the numbers add up, so that the rows need not be there twice. Only a person is shown one.
+	Guess bool `json:"guess,omitempty"`
 
 	// ID names the line for turning it off.
 	ID string `json:"id,omitempty"`
@@ -61,6 +69,10 @@ type RepeatedRows struct {
 func (m *RepeatedRows) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateGrain(formats); err != nil {
 		res = append(res, err)
 	}
@@ -80,6 +92,14 @@ func (m *RepeatedRows) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *RepeatedRows) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -193,6 +213,10 @@ func (m *RepeatedRows) validateWith(formats strfmt.Registry) error {
 func (m *RepeatedRows) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateSame(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -208,6 +232,11 @@ func (m *RepeatedRows) ContextValidate(ctx context.Context, formats strfmt.Regis
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *RepeatedRows) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

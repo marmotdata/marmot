@@ -300,6 +300,7 @@ __all__ = [
     "HealthStatement",
     "HistogramBucket",
     "HistogramResponse",
+    "HomeFailedJob",
     "HomeNeed",
     "HomeNeedCount",
     "HomeNeeds",
@@ -521,6 +522,7 @@ __all__ = [
     "RenameTaskRequest",
     "RenewRunRequest",
     "ReorderDataProductRulesRequest",
+    "RepeatConfirmed",
     "RepeatedNumber",
     "RepeatedRows",
     "ReplacedByRequest",
@@ -1041,6 +1043,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.health_statement import HealthStatement
     from marmot.generated.models.histogram_bucket import HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse
+    from marmot.generated.models.home_failed_job import HomeFailedJob
     from marmot.generated.models.home_need import HomeNeed
     from marmot.generated.models.home_need_count import HomeNeedCount
     from marmot.generated.models.home_needs import HomeNeeds
@@ -1268,6 +1271,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest,
     )
+    from marmot.generated.models.repeat_confirmed import RepeatConfirmed
     from marmot.generated.models.repeated_number import RepeatedNumber
     from marmot.generated.models.repeated_rows import RepeatedRows
     from marmot.generated.models.replaced_by_request import ReplacedByRequest
@@ -1775,6 +1779,7 @@ else:
         "HealthStatement": ".health_statement",
         "HistogramBucket": ".histogram_bucket",
         "HistogramResponse": ".histogram_response",
+        "HomeFailedJob": ".home_failed_job",
         "HomeNeed": ".home_need",
         "HomeNeedCount": ".home_need_count",
         "HomeNeeds": ".home_needs",
@@ -1996,6 +2001,7 @@ else:
         "RenameTaskRequest": ".rename_task_request",
         "RenewRunRequest": ".renew_run_request",
         "ReorderDataProductRulesRequest": ".reorder_data_product_rules_request",
+        "RepeatConfirmed": ".repeat_confirmed",
         "RepeatedNumber": ".repeated_number",
         "RepeatedRows": ".repeated_rows",
         "ReplacedByRequest": ".replaced_by_request",

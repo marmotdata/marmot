@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.measured_value import MeasuredValue
+from marmot.generated.models.repeat_confirmed import RepeatConfirmed
 from marmot.generated.models.repeated_number import RepeatedNumber
 
 
@@ -30,8 +31,15 @@ class RepeatedRows(BaseModel):
     """
 
     checked_at: StrictStr | None = None
+    confirmed: RepeatConfirmed | None = Field(
+        default=None, description="Confirmed is who said that it is right where nothing else does."
+    )
     differs: list[StrictStr] | None = None
     grain: StrictStr | None = None
+    guess: StrictBool | None = Field(
+        default=None,
+        description="Guess is set when nothing says that the numbers add up, so that the rows need not be there twice. Only a person is shown one.",
+    )
     id: StrictStr | None = Field(default=None, description="ID names the line for turning it off.")
     latest: StrictBool | None = Field(
         default=None,
@@ -57,8 +65,10 @@ class RepeatedRows(BaseModel):
     )
     __properties: ClassVar[list[str]] = [
         "checked_at",
+        "confirmed",
         "differs",
         "grain",
+        "guess",
         "id",
         "latest",
         "period",
@@ -116,6 +126,9 @@ class RepeatedRows(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in same (list)
         _items = []
         if self.same:
@@ -142,8 +155,12 @@ class RepeatedRows(BaseModel):
         return cls.model_validate(
             {
                 "checked_at": obj.get("checked_at"),
+                "confirmed": RepeatConfirmed.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
                 "differs": obj.get("differs"),
                 "grain": obj.get("grain"),
+                "guess": obj.get("guess"),
                 "id": obj.get("id"),
                 "latest": obj.get("latest"),
                 "period": obj.get("period"),

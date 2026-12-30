@@ -60,10 +60,12 @@ class TestFieldAnnotationsResponse(unittest.TestCase):
                         repeats = [
                             marmot.generated.models.repeated_rows.RepeatedRows(
                                 checked_at = '',
+                                confirmed = null,
                                 differs = [
                                     ''
                                     ],
                                 grain = 'year',
+                                guess = True,
                                 id = '',
                                 latest = True,
                                 period = '',

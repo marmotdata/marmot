@@ -4634,6 +4634,72 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/assets/table-facts/{id}/{line}/right": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Say that a guess is right",
+                "operationId": "putAssetsTableFactsIDLineRight",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The id of the line",
+                        "name": "line",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TableFactsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/assets/tags/{id}": {
             "post": {
                 "security": [
@@ -9000,7 +9066,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing.",
+                "description": "Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A job of the catalog whose newest run failed in the last day is told of beside them, with how many others there are, to whoever may view it. A caller without a user account gets nothing.",
                 "produces": [
                     "application/json"
                 ],
@@ -33711,6 +33777,33 @@ const docTemplate = `{
                 }
             }
         },
+        "HomeFailedJob": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "others": {
+                    "description": "Others is how many other jobs that the person may view failed their newest run in the last day.",
+                    "type": "integer"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "HomeNeed": {
             "type": "object",
             "properties": {
@@ -33771,6 +33864,14 @@ const docTemplate = `{
         "HomeNeeds": {
             "type": "object",
             "properties": {
+                "failed": {
+                    "description": "Failed is set when the newest run of a job of the catalog failed in the last day. It is told to whoever may view that job, and is nothing that waits for them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/HomeFailedJob"
+                        }
+                    ]
+                },
                 "looked": {
                     "description": "Looked holds each kind that was read, with how many wait. A kind the person may not see is in neither this nor Unread.",
                     "type": "array",
@@ -35166,6 +35267,10 @@ const docTemplate = `{
                 "unsorted": {
                     "description": "Unsorted is how many things are in no place.",
                     "type": "integer"
+                },
+                "working": {
+                    "description": "Working is set while the catalog has things that were never placed, so that asking again soon tells more.",
+                    "type": "boolean"
                 }
             }
         },
@@ -35412,18 +35517,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "rule": {
-                    "description": "Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, or something it names that is there.",
+                    "description": "Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, something it names that is there, or, of a job, that all it writes is there, or all it reads when it writes nothing.",
                     "type": "string",
                     "enum": [
                         "product",
                         "container",
                         "installs",
                         "word",
-                        "names"
+                        "names",
+                        "writes",
+                        "reads"
                     ]
                 },
                 "through": {
-                    "description": "Through is the id of what it names, when that is why.",
+                    "description": "Through is the id of what it names, writes or reads, when that is why.",
                     "type": "string"
                 },
                 "type": {
@@ -38968,6 +39075,17 @@ const docTemplate = `{
                 }
             }
         },
+        "RepeatConfirmed": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string"
+                }
+            }
+        },
         "RepeatedNumber": {
             "type": "object",
             "properties": {
@@ -38988,6 +39106,14 @@ const docTemplate = `{
                 "checked_at": {
                     "type": "string"
                 },
+                "confirmed": {
+                    "description": "Confirmed is who said that it is right where nothing else does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RepeatConfirmed"
+                        }
+                    ]
+                },
                 "differs": {
                     "type": "array",
                     "items": {
@@ -39001,6 +39127,10 @@ const docTemplate = `{
                         "quarter",
                         "month"
                     ]
+                },
+                "guess": {
+                    "description": "Guess is set when nothing says that the numbers add up, so that the rows need not be there twice. Only a person is shown one.",
+                    "type": "boolean"
                 },
                 "id": {
                     "description": "ID names the line for turning it off.",
