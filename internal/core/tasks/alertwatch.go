@@ -18,11 +18,16 @@ import (
 
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/health"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 // Alerts from a connected source. A Grafana source whose tools can list the alerts firing now already sees every alert a task could start on, so a task listening for Grafana alerts needs nothing else set up: Marmot reads each such source's firing alerts on a timer, through the same tool path a run's reads take (in a runner, with the source's own credentials and policy), and turns an alert that starts or stops firing into one event. An alert source's webhook stays the faster way to hear the same alerts, and is never needed.
+//
+// The same read tells Deps.Health what is firing, for a source whose alerts read somebody switched on, whether or not a task listens. Where one listens the read is the task's, on the task's times, so a source is never read twice. A task's own record of a source starts when a task begins to listen, as it always did.
 //
 // What each source had firing is kept in the database, so a restart or another replica taking over starts nothing twice. The first read of a source only records what is firing: a task hears alerts that start after Marmot began watching, not a burst of old ones. A read that fails is retried later and later, up to alertWatchMaxBackoff; a read that was cut short resolves nothing, since a missing alert may only be past the limit.
 
@@ -61,7 +66,15 @@ type AlertReader interface {
 	ExecuteTool(ctx context.Context, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error)
 }
 
-// AlertWatch is how the watcher reads alerts. The read is Marmot's own, made on a timer for every task that listens and as nobody, so it has no place in the actions service, which acts for someone. It only ever runs a tool in watchTools that its plugin says only reads.
+// Health hears what every source that is read says is wrong. *health.Store is one.
+type Health interface {
+	Watch(ctx context.Context, source, provider string, now time.Time) (due bool, failures int, err error)
+	Record(ctx context.Context, r health.Read) error
+	Failed(ctx context.Context, source string, next time.Time) error
+	KeepOnly(ctx context.Context, sources []string) error
+}
+
+// AlertWatch is how the watcher reads alerts. The read is Marmot's own, made on a timer for every task that listens and for Deps.Health, and as nobody, so it has no place in the actions service, which acts for someone. It only ever runs a tool in watchTools that its plugin says only reads.
 type AlertWatch struct {
 	Reader AlertReader
 	// Bindings says what a pipeline Marmot's own runner serves points at now, which that runner needs to be told. Without it only sources served by a runner elsewhere are watched.
@@ -76,45 +89,77 @@ type watchedSource struct {
 	pipelineID string
 	digest     string
 	spec       pluginsdk.ToolSpec
+	// scheduleID is the pipeline, and on whether somebody switched the read on for it, which for a source served elsewhere only its runner can say.
+	scheduleID string
+	on         bool
+	// err is why its alerts can't be read now.
+	err error
 }
 
 // watchableSources lists the sources whose firing alerts Marmot can read for an alerting system: those of its plugin whose tools a runner runs, with the alerts read allowed by its policy. There are none while Deps.AlertWatch is off. One that could not be looked up is left out and named in the error, which wraps errReportUnknown.
 func (s *Service) watchableSources(ctx context.Context, provider string) ([]watchedSource, error) {
+	all, err := s.alertSources(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	return watchable(all)
+}
+
+func watchable(all []watchedSource) ([]watchedSource, error) {
+	var (
+		out  []watchedSource
+		errs []error
+	)
+	for _, src := range all {
+		switch {
+		case src.err == nil:
+			out = append(out, src)
+		case errors.Is(src.err, errReportUnknown):
+			errs = append(errs, src.err)
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
+// errNotARead is a tool that a plugin doesn't say only reads.
+var errNotARead = errors.New("the alerts read may change something")
+
+// alertSources lists the sources of an alerting system's plugin, each with why its alerts can't be read, if they can't.
+func (s *Service) alertSources(ctx context.Context, provider string) ([]watchedSource, error) {
 	tool, ok := watchTools[provider]
 	if !ok || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
 		return nil, nil
 	}
 	rows, err := s.store.db.Query(ctx, `
-		SELECT name, CASE WHEN served_by_id IS NULL THEN id::text ELSE '' END FROM ingestion_schedules WHERE plugin_id = $1 ORDER BY name LIMIT $2`, provider, maxWatchedSources)
+		SELECT s.name, CASE WHEN s.served_by_id IS NULL THEN s.id::text ELSE '' END, s.id::text, s.served_by_id IS NOT NULL OR $3 = ANY(COALESCE(t.tools, '{}'))
+		FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id
+		WHERE s.plugin_id = $1 ORDER BY s.name LIMIT $2`, provider, maxWatchedSources, tool)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
-	candidates, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (src watchedSource, err error) {
-		return src, row.Scan(&src.name, &src.pipelineID)
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (src watchedSource, err error) {
+		return src, row.Scan(&src.name, &src.pipelineID, &src.scheduleID, &src.on)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
-	var (
-		out  []watchedSource
-		errs []error
-	)
-	for _, src := range candidates {
+	var out []watchedSource
+	for _, src := range found {
 		if src.pipelineID != "" && s.alertWatch.Bindings == nil {
 			continue
 		}
 		sa, err := s.lookupServed(ctx, src.name, tool)
-		if errors.Is(err, errReportUnknown) {
-			errs = append(errs, err)
-			continue
+		switch {
+		case err != nil:
+			src.err = err
+		case !sa.spec.ReadOnly():
+			src.err = errNotARead
+		default:
+			src.tool, src.digest, src.spec = tool, sa.digest, sa.spec
 		}
-		if err != nil || !sa.spec.ReadOnly() {
-			continue
-		}
-		src.tool, src.digest, src.spec = tool, sa.digest, sa.spec
 		out = append(out, src)
 	}
-	return out, errors.Join(errs...)
+	return out, nil
 }
 
 func (s *Service) startAlertWatch(ctx context.Context) {
@@ -143,15 +188,34 @@ func listens(on *EventTrigger, source string) bool {
 	return len(on.Sources) == 0 || slices.ContainsFunc(on.Sources, func(n string) bool { return strings.EqualFold(n, source) })
 }
 
+// dueRead is a source to read now, for the tasks that listen, for Deps.Health or for both.
+type dueRead struct {
+	provider string
+	src      watchedSource
+	// listeners are those of the provider, and none when no task listens to this source.
+	listeners []*Task
+	state     watchState
+	// health is whether Deps.Health hears of it, and healthFailures how many of its reads failed in a row.
+	health         bool
+	healthFailures int
+
+	alerts watchedAlerts
+	err    error
+}
+
 // watchAlerts reads every watched source that is due, and forgets the ones no task listens to any more, so watching them again starts afresh.
 func (s *Service) watchAlerts(ctx context.Context) error {
 	tasks, err := s.store.eventTasks(ctx, SourceAlert)
 	if err != nil {
 		return err
 	}
-	watched := []string{}
-	var errs []error
-	unsure := false
+	watched, healthy := []string{}, []string{}
+	var (
+		errs []error
+		due  []*dueRead
+	)
+	unsure, healthUnsure := false, false
+	now := s.now().UTC()
 	for _, provider := range AlertProviders {
 		var listeners []*Task
 		for _, t := range tasks {
@@ -159,22 +223,47 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 				listeners = append(listeners, t)
 			}
 		}
-		if len(listeners) == 0 {
+		if len(listeners) == 0 && s.health == nil {
 			continue
 		}
-		sources, err := s.watchableSources(ctx, provider)
+		all, err := s.alertSources(ctx, provider)
+		healthUnsure = healthUnsure || err != nil
+		if err == nil && len(listeners) > 0 {
+			_, err = watchable(all)
+		}
 		if err != nil {
-			unsure = true
+			unsure = unsure || len(listeners) > 0
 			errs = append(errs, err)
 		}
-		for _, src := range sources {
-			if !slices.ContainsFunc(listeners, func(t *Task) bool { return listens(t.Trigger.On, src.name) }) {
+		for _, src := range all {
+			r := &dueRead{provider: provider, src: src}
+			healthDue := false
+			if s.health != nil && readForHealth(src) {
+				healthy = append(healthy, src.name)
+				if r.health, healthDue, r.healthFailures, err = s.healthDue(ctx, provider, src, now); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			if src.err != nil {
 				continue
 			}
-			watched = append(watched, src.name)
-			if err := s.pollSource(ctx, provider, src, listeners); err != nil {
-				errs = append(errs, err)
+			if slices.ContainsFunc(listeners, func(t *Task) bool { return listens(t.Trigger.On, src.name) }) {
+				watched = append(watched, src.name)
+				if r.state, err = s.store.watchState(ctx, src.name, provider, now); err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				r.listeners, healthDue = listeners, r.state.due
 			}
+			if healthDue {
+				due = append(due, r)
+			}
+		}
+	}
+	errs = append(errs, s.readDue(ctx, due, now)...)
+	if s.health != nil && !healthUnsure {
+		if err := s.health.KeepOnly(ctx, healthy); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if unsure {
@@ -185,6 +274,71 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("forgetting unwatched sources: %w", err))
 	}
 	return errors.Join(errs...)
+}
+
+// readForHealth reports whether somebody has the alerts of a source read. One whose runner can't be asked now still counts, as what it said is then not known rather than gone, and one whose runner is there and refuses doesn't.
+func readForHealth(src watchedSource) bool {
+	var away *notServedError
+	return src.on && (src.err == nil || errors.Is(src.err, errReportUnknown) || errors.As(src.err, &away) && away.why.Cause != pipelinetools.CauseNoneServed)
+}
+
+// healthDue notes that a source is read for Deps.Health and says whether it is due. One that can't be asked is noted only where Marmot itself knows that the read is switched on.
+func (s *Service) healthDue(ctx context.Context, provider string, src watchedSource, now time.Time) (on, due bool, failures int, err error) {
+	if src.err != nil && src.pipelineID == "" {
+		return false, false, 0, nil
+	}
+	due, failures, err = s.health.Watch(ctx, src.name, provider, now)
+	return err == nil, due && src.err == nil, failures, err
+}
+
+// readDue reads sources side by side, so that one that is slow or down holds up no other, and takes in what each said one after the other.
+func (s *Service) readDue(ctx context.Context, due []*dueRead, now time.Time) []error {
+	done := make(chan *dueRead, len(due))
+	for _, r := range due {
+		go func() {
+			r.err = fault.Try(fault.About{"source": r.src.name}, "Reading a source's firing alerts failed", func() (err error) {
+				r.alerts, err = s.readSource(ctx, r.src)
+				return err
+			})
+			done <- r
+		}()
+	}
+	var errs []error
+	for range due {
+		r := <-done
+		if r.listeners != nil {
+			if err := s.heardSource(ctx, r, now); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if r.health {
+			if err := s.tellHealth(ctx, r, now); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errs
+}
+
+// tellHealth hands Deps.Health what a read brought, or that it failed.
+func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) error {
+	if r.err != nil {
+		if r.listeners == nil {
+			log.Warn().Str("source", r.src.name).Str("error", watchError(r.err)).Msg("Reading a source's firing alerts failed")
+		}
+		return s.health.Failed(ctx, r.src.name, now.Add(waitAfter(r.healthFailures+1)))
+	}
+	read := health.Read{Source: r.src.name, ScheduleID: r.src.scheduleID, At: now, Next: now.Add(alertWatchInterval), Complete: !r.alerts.Truncated}
+	seen := map[string]bool{}
+	for _, a := range r.alerts.Alerts {
+		fp := watchEvent(r.provider, r.src.name, a, now).Fingerprint
+		if !a.fires() || seen[fp] {
+			continue
+		}
+		seen[fp] = true
+		read.Alerts = append(read.Alerts, health.Alert{Fingerprint: fp, Labels: a.Labels, Annotations: a.Annotations, Since: a.Since})
+	}
+	return s.health.Record(ctx, read)
 }
 
 // watchState is a watched source's record.
@@ -222,6 +376,11 @@ type watchedAlert struct {
 	Fingerprint string            `json:"fingerprint"`
 }
 
+// fires is false for an alert that is silenced or still waits to fire.
+func (a watchedAlert) fires() bool {
+	return a.State == "" || a.State == "active" || a.State == "firing"
+}
+
 type watchedAlerts struct {
 	Alerts    []watchedAlert `json:"alerts"`
 	Total     int            `json:"total"`
@@ -253,29 +412,30 @@ func (s *Service) readAlerts(ctx context.Context, src watchedSource) (*pluginsdk
 	return result, err
 }
 
-// pollSource reads one source if it is due and delivers what changed.
-func (s *Service) pollSource(ctx context.Context, provider string, src watchedSource, listeners []*Task) error {
-	now := s.now().UTC()
-	st, err := s.store.watchState(ctx, src.name, provider, now)
-	if err != nil || !st.due {
-		return err
-	}
-	rctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
-	result, err := s.readAlerts(rctx, src)
-	cancel()
-	var read watchedAlerts
-	if err == nil {
-		if result == nil || json.Unmarshal(result.Output, &read) != nil {
-			err = errors.New("the alerts read did not return a list of alerts")
-		}
-	}
+// readSource reads the alerts of one source.
+func (s *Service) readSource(ctx context.Context, src watchedSource) (read watchedAlerts, err error) {
+	ctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
+	defer cancel()
+	result, err := s.readAlerts(ctx, src)
 	if err != nil {
-		return s.watchFailed(ctx, provider, src.name, st, err, now)
+		return read, err
+	}
+	if result == nil || json.Unmarshal(result.Output, &read) != nil {
+		return read, errors.New("the alerts read did not return a list of alerts")
+	}
+	return read, nil
+}
+
+// heardSource delivers what changed on a source since its last read to the tasks that listen.
+func (s *Service) heardSource(ctx context.Context, r *dueRead, now time.Time) error {
+	provider, src, listeners, st, read := r.provider, r.src, r.listeners, r.state, r.alerts
+	if r.err != nil {
+		return s.watchFailed(ctx, provider, src.name, st, r.err, now)
 	}
 
 	firing := map[string]*AlertEvent{}
 	for _, a := range read.Alerts {
-		if a.State != "" && a.State != "active" && a.State != "firing" {
+		if !a.fires() {
 			continue
 		}
 		ev := watchEvent(provider, src.name, a, now)
@@ -390,15 +550,22 @@ func (s *Service) deliverWatched(ctx context.Context, source string, listeners [
 	return missed, nil
 }
 
+// waitAfter is how long a source is left alone after so many failed reads in a row.
+func waitAfter(failures int) time.Duration {
+	return min(alertWatchInterval<<min(failures, 4), alertWatchMaxBackoff)
+}
+
+func watchError(cause error) string {
+	return truncate(llm.RedactSecrets(sanitizeLine(cause.Error())), 500)
+}
+
 // watchFailed records a failed read and spaces out the next one. The first failure in a row goes into the action log; the rest only into the record.
 func (s *Service) watchFailed(ctx context.Context, provider, source string, st watchState, cause error, now time.Time) error {
 	failures := st.failures + 1
-	wait := alertWatchInterval << min(failures, 4)
-	wait = min(wait, alertWatchMaxBackoff)
-	msg := truncate(llm.RedactSecrets(sanitizeLine(cause.Error())), 500)
+	msg := watchError(cause)
 	if _, err := s.store.db.Exec(ctx, `
 		UPDATE task_alert_watches SET failures = $2, last_error = $3, next_poll_at = $4 WHERE source = $1`,
-		source, failures, msg, now.Add(wait)); err != nil {
+		source, failures, msg, now.Add(waitAfter(failures))); err != nil {
 		return fmt.Errorf("recording a failed alerts read: %w", err)
 	}
 	if st.failures == 0 {

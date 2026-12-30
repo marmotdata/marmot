@@ -134,6 +134,8 @@ type Deps struct {
 	Secrets SecretBox
 	// AlertWatch reads the alerts firing on connected sources on a timer, so a task can start on them without a webhook. Nil, alerts arrive by webhook only.
 	AlertWatch *AlertWatch
+	// Health is told what the sources AlertWatch reads say is wrong; optional. With it a source whose alerts read is switched on is read whether or not a task listens.
+	Health Health
 	// Reporter tells people about finished runs and tasks that wait for them; optional.
 	Reporter Reporter
 	// Mirror keeps each task's asset in the catalog; optional.
@@ -190,6 +192,7 @@ type Service struct {
 
 	pipelines  pipelinetools.Schedules
 	alertWatch *AlertWatch
+	health     Health
 	// mirroredAt is when the scheduler last compared the tasks with their assets.
 	mirroredAt time.Time
 
@@ -256,6 +259,7 @@ func NewService(cfg Config, deps Deps) *Service {
 		search:      deps.Search,
 		ready:       deps.Ready,
 		alertWatch:  deps.AlertWatch,
+		health:      deps.Health,
 		hooks:       ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:      ratelimit.New(draftBurst, draftPerMin),
 		sensitive:   sensitive,
