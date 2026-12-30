@@ -15,6 +15,7 @@ import {
 	shareOf,
 	sameIn,
 	sameText,
+	spanShort,
 	spanText,
 	valueText,
 	withKey,
@@ -299,6 +300,19 @@ test('says what a column that names a period runs from and to', () => {
 		['status']
 	);
 	assert.equal(inRow(known.get('status')!), true);
+});
+
+test('says a span in a list by its years, or by the months of one', () => {
+	const of = (first?: string, last?: string) => spanShort({ first, last });
+	assert.equal(of('2010', '2022'), '2010 to 2022');
+	assert.equal(of('2015-01-01', '2026-12-28'), '2015 to 2026');
+	assert.equal(of('201511', '202602'), '2015 to 2026');
+	assert.equal(of('2026-01-05', '2026-08-30'), 'Jan to Aug 2026');
+	assert.equal(of('202601', '202608'), 'Jan to Aug 2026');
+	assert.equal(of('2026-08-01', '2026-08-30'), 'Aug 2026');
+	assert.equal(of('2026-Q1', '2026-Q3'), 'Q1 to Q3 2026');
+	assert.equal(of('2026', '2026'), '2026');
+	assert.equal(of(undefined, '2026'), '');
 });
 
 test('says which rows add up to the same as others, and in how many periods at least', () => {

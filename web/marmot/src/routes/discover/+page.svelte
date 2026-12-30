@@ -19,7 +19,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
-	import { spanText } from '#components/schema/columnFacts.ts';
+	import { spanShort } from '#components/schema/columnFacts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containedName } from '#lib/lineage/names.ts';
 	import { mrnZone, mrnQualifiedName } from '#lib/mrn.ts';
@@ -538,8 +538,7 @@
 			if (r.matched_column)
 				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
 			// So does what period the rows are about, which people open one table after another to find
-			else if (r.span)
-				parts.push(m.discover_result_span({ column: r.span.column, span: spanText(r.span) }));
+			else if (r.span) parts.push(spanShort(r.span));
 			else if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
 			if (r.partitions) parts.push(containedName(r.partitions, 'partition'));
 			if (r.row_count)

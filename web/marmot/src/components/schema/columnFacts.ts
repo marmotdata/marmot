@@ -11,6 +11,7 @@ import type {
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { dateLocale } from '#lib/utils/dateLocale.ts';
 import { formatDate, formatList, formatNumber } from '#lib/utils/format.ts';
 import { fieldPath, parseSchema, WHOLE_SCHEMA } from './schemaColumns.ts';
 
@@ -194,6 +195,25 @@ export function spanText(f: Pick<ColumnFact, 'first' | 'last'>): string {
 	return f.first === f.last
 		? m.schema_known_span_one({ first: shown(f.first) })
 		: m.schema_known_span({ first: shown(f.first), last: shown(f.last) });
+}
+
+/** The same in as few words as a list has room for: the years, or the months or quarters of the one year it is all in. */
+export function spanShort(f: Pick<ColumnFact, 'first' | 'last'>): string {
+	if (!f.first || !f.last) return '';
+	const year = f.first.slice(0, 4);
+	if (year !== f.last.slice(0, 4))
+		return m.schema_known_span({ first: year, last: f.last.slice(0, 4) });
+	const part = (v: string) => {
+		const [, quarter, month] = /^\d{4}-?(?:(Q[1-4])|(\d\d))/i.exec(v) ?? [];
+		return month
+			? new Date(Number(year), Number(month) - 1).toLocaleDateString(dateLocale(), {
+					month: 'short'
+				})
+			: (quarter ?? '');
+	};
+	const [first, last] = [part(f.first), part(f.last)];
+	if (!first || !last) return year;
+	return `${first === last ? first : m.schema_known_span({ first, last })} ${year}`;
 }
 
 /** A share of the rows, never rounded to none or to all of them. */

@@ -2857,7 +2857,6 @@
 			}
 		}
 	],
-	"discover_result_span": "{column} {span}",
 	"discover_result_updated": "Updated {when}",
 	"discover_results_count": [
 		{
