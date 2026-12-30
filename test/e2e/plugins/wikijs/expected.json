@@ -13,7 +13,8 @@
     "Documentation: DEPLOY, RUNBOOKS and HOME; HOME's HTML converted by htmlToMarkdown. The comment, the draft and both email addresses are never read.",
     "Removal: deleting DEPLOY drops it and en/engineering/runbooks, which no other kept page is in, with their three edges.",
     "Limiting: denying Staff the home page withdraws HOME with its two edges.",
-    "Break: DEPLOY is deleted before the first run, so DEPLOY, the runbooks folder and their edges are missing."
+    "Break: DEPLOY is deleted before the first run, so DEPLOY, the runbooks folder and their edges are missing.",
+    "limited.go closed: guests may read no page, and Wiki.js has no other group for everybody, so every page gets unsureReason as text_closed_reason; the description is a field of its own"
   ],
   "run": {
     "assets_created": 6,
@@ -60,6 +61,7 @@
       "description": "Start here",
       "tags": [],
       "metadata": {
+        "text_closed_reason": "Wiki.js has no group for everybody, and the wiki's guests may not see it. Turn on include_limited if everyone may see all that the key sees.",
         "page_id": ${HOME},
         "path": "home",
         "locale": "en",
@@ -85,6 +87,7 @@
       "description": "Every runbook we keep",
       "tags": [],
       "metadata": {
+        "text_closed_reason": "Wiki.js has no group for everybody, and the wiki's guests may not see it. Turn on include_limited if everyone may see all that the key sees.",
         "page_id": ${RUNBOOKS},
         "path": "engineering/runbooks",
         "locale": "en",
@@ -110,6 +113,7 @@
       "description": "How to ship",
       "tags": [],
       "metadata": {
+        "text_closed_reason": "Wiki.js has no group for everybody, and the wiki's guests may not see it. Turn on include_limited if everyone may see all that the key sees.",
         "page_id": ${DEPLOY},
         "path": "engineering/runbooks/deploy",
         "locale": "en",

@@ -16,13 +16,15 @@ Tools read only pages under **Paths to read** in the pipeline's **Tools** settin
 
 Everyone who can view assets in Marmot sees what the plugin catalogues, so a page that only some of the wiki's people may see is left out, and a line in the run says how many were. Something limited later leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it. The tools and the trigger leave out the same: they answer for a limited page as if it weren't there.
 
-Wiki.js keeps who may see a page in the page rules of its groups, which the plugin reads at the start of a run. A page counts as open when one of these holds:
+Wiki.js keeps who may see a page in the page rules of its groups, which the plugin reads at the start of a run. A page is catalogued when one of these holds:
 
 - Guests may read it.
 - Every group with a rule that lets it read the whole wiki may read it, and the groups that may read it hold more than half of the wiki's people. Administrators and groups with nobody in them don't count.
 - Only administrators have accounts.
 
-Someone in two groups counts twice, so where everyone is in one group and teams have groups of their own, the half may not show. Such a page is catalogued as long as the groups that may read the whole wiki hold no fewer people than any group that may not read the page, but search and assistants don't read its text, and `text_closed_reason` says why.
+Someone in two groups counts twice, so where everyone is in one group and teams have groups of their own, the half may not show. Such a page is catalogued as long as the groups that may read the whole wiki hold no fewer people than any group that may not read the page.
+
+That decides what is catalogued. Search and assistants read a page's text only when the wiki's guests may read the page, as Wiki.js has no other group for everybody; for any other page `text_closed_reason` says what opens it.
 
 A page rule with a pattern the plugin can't read counts as not letting the group in.
 

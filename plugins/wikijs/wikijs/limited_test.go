@@ -94,7 +94,7 @@ func TestPagesOnlySomeMaySeeAreLeftOut(t *testing.T) {
 			}
 			for m, opened := range texts(t, res) {
 				assert.Contains(t, got, m)
-				assert.True(t, opened, m)
+				assert.Equal(t, name == "a page guests see", opened, "%s: only guests stand for everybody", m)
 			}
 		})
 	}
@@ -108,9 +108,9 @@ func TestTeamsBesideAGroupOfEveryoneLimitNoPage(t *testing.T) {
 	res := discover(t, f, nil)
 	got, opened := assetsByMRN(res), texts(t, res)
 	require.NotNil(t, got[f.pageMRN(home)].MRN, "a page everyone may see stays")
-	assert.False(t, opened[f.pageMRN(home)], "its 20 readers may be fewer than half of 42")
+	assert.False(t, opened[f.pageMRN(home)])
 	assert.Contains(t, got[f.pageMRN(home)].Metadata["text_closed_reason"], "include_limited")
-	assert.True(t, opened[f.pageMRN(deploy)], "32 of 42 may read it")
+	assert.False(t, opened[f.pageMRN(deploy)], "most is not everybody")
 }
 
 func TestIncludeLimitedTakesInEveryPageAndAsksForNoGroup(t *testing.T) {

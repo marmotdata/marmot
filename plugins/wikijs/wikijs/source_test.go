@@ -58,7 +58,7 @@ func TestDiscoverCataloguesTheTree(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"page_id": int64(2), "path": "engineering/runbooks", "locale": "en", "tags": []string{"ops", "runbook"}, "published": true, "private": false,
 		"editor": "markdown", "content_type": "markdown", "created_at": "2026-11-01T10:00:00.000Z", "updated_at": "2026-11-03T10:00:00.000Z",
-		"author": "Ada Lovelace", "creator": "Ada Lovelace", "url": f.srv.URL + "/en/engineering/runbooks",
+		"author": "Ada Lovelace", "creator": "Ada Lovelace", "url": f.srv.URL + "/en/engineering/runbooks", "text_closed_reason": unsureReason,
 	}, rb.Metadata)
 	assert.Equal(t, []string{"Wiki.js"}, rb.Providers)
 
