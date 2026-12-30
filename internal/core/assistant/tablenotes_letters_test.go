@@ -121,9 +121,11 @@ func TestTheModelIsToldOfAColumnOfAnyLettersBesideAResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	for statement, want := range map[string]string{
-		`SELECT count(*) FROM jobs WHERE "état" = 'x'`: "état had no value (NULL) in 10% of rows",
+		`SELECT "état", count(*) FROM jobs GROUP BY 1`: "état had no value (NULL) in 10% of rows",
 		`SELECT max("статус") FROM jobs`:               "статус had no value (NULL) in 20% of rows",
 		`SELECT max("states") FROM jobs`:               "",
+		// The rows of one state are none without
+		`SELECT count(*) FROM jobs WHERE "état" = 'x'`: "",
 	} {
 		note := noteBeside(t, statement, map[string]string{jobs: string(table)})
 		if !strings.Contains(note, "état: Where the job stands.") {

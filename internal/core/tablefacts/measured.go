@@ -135,14 +135,24 @@ func (t Table) MeasuredOn(column string) (Measured, bool) {
 	return t.Measured[i], true
 }
 
-// columnsOf is what was measured of the columns a statement names, those with values first.
+// columnsOf is what was measured of the columns a statement names, those with values first. A share of empty values is of all rows of the table, so it goes where the statement reads only some: a model took one for a reason to call a right total too low.
 func (t Table) columnsOf(statement string) []Measured {
-	statement = strings.ToLower(statement)
+	words := strings.ToLower(statement)
+	sql, read := readStatement(""), false
 	var out []Measured
 	for _, m := range t.Measured {
-		if Names(statement, strings.ToLower(m.Column)) {
-			out = append(out, m)
+		if !Names(words, strings.ToLower(m.Column)) {
+			continue
 		}
+		if m.Empty > 0 {
+			if !read {
+				sql, read = readStatement(statement), true
+			}
+			if !sql.readsAll(m.Column) {
+				m.Empty = 0
+			}
+		}
+		out = append(out, m)
 	}
 	slices.SortStableFunc(out, func(a, b Measured) int { return cmp.Compare(min(1, len(b.Values)), min(1, len(a.Values))) })
 	return out

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/marmotdata/plugin-sdk/mrn"
 
@@ -14,6 +16,8 @@ import (
 // statement is what is read off SQL to tell which joins it has. It is no parser: what it does not make out counts as not there, so a line too many is told and none too few.
 type statement struct {
 	words string
+	// code is the statement in lower case with blanks for its strings and comments, and text the same with its strings, each thing at its place in both.
+	code, text string
 	// places are the tables read, each with the name the rest of the statement has for it.
 	places []tablePlace
 	equal  [][2]operand
@@ -58,7 +62,9 @@ var (
 func readStatement(sql string) statement {
 	s := statement{words: strings.ToLower(sql)}
 	// What a comment or a string says is not done
-	code := strings.ToLower(sqlwitness.Code(sql, ""))
+	blanked := sqlwitness.Code(sql, "")
+	code := strings.ToLower(blanked)
+	s.code, s.text = lowerInPlace(blanked), lowerInPlace(withStrings(sql, blanked))
 	for rest := code; ; {
 		m := readsTable.FindStringSubmatchIndex(rest)
 		if m == nil {
@@ -95,6 +101,69 @@ func readStatement(sql string) statement {
 	}
 	s.within = subqueries(code)
 	return s
+}
+
+// withStrings puts the strings of a statement back where they are blank in its code.
+func withStrings(sql, code string) string {
+	out := []byte(code)
+	for i := 0; i < len(sql); i++ {
+		if sql[i] != '\'' || code[i] != ' ' {
+			if code[i] == ' ' && sql[i] != ' ' {
+				// A comment goes on until there is code or a line ends
+				for i+1 < len(sql) && code[i+1] == ' ' && sql[i+1] != '\n' {
+					i++
+				}
+			}
+			continue
+		}
+		for start := i; ; {
+			out[i] = sql[i]
+			i++
+			if i >= len(sql) || sql[i] == '\'' && i > start {
+				break
+			}
+		}
+		if i < len(sql) {
+			out[i] = sql[i]
+		}
+	}
+	return string(out)
+}
+
+// lowerInPlace is lower case for the letters that keep their length by it, so that every place stays where it was.
+func lowerInPlace(s string) string {
+	return strings.Map(func(r rune) rune {
+		if l := unicode.ToLower(r); utf8.RuneLen(l) == utf8.RuneLen(r) {
+			return l
+		}
+		return r
+	}, s)
+}
+
+// someRows are the words of a statement that leaves rows of a table out, or counts only some of them.
+var (
+	someRows   = regexp.MustCompile(`\b(?:where|prewhere|having|qualify|filter|when|join|tablesample|sample|intersect|except|offset)\b`)
+	firstRows  = regexp.MustCompile(`\b(?:limit|fetch|top)\b`)
+	aggregates = regexp.MustCompile(`\b(?:sum|avg|count|min|max|total|median)\s*\(`)
+	onlyEmpty  = regexp.MustCompile(`\bwhere\s+(` + sqlPath + `)\s+is\s+null\s*(?:$|;|\)|group\b|order\b)`)
+)
+
+// readsAll reports whether a share of all rows of the one table that a statement reads is one of the rows it read. A statement for the rows without a value in the column counts, since it asks for that share.
+func (s statement) readsAll(column string) bool {
+	tables := 0
+	for _, p := range s.places {
+		if !slices.ContainsFunc(s.within, func(q subquery) bool { return q.called == p.path }) {
+			tables++
+		}
+	}
+	if tables > 1 || firstRows.MatchString(s.code) && !aggregates.MatchString(s.code) {
+		return false
+	}
+	code := s.code
+	if m := onlyEmpty.FindStringSubmatchIndex(code); m != nil && operandOf(code[m[2]:m[3]]).column == strings.ToLower(column) {
+		code = code[:m[0]] + code[m[3]:]
+	}
+	return !someRows.MatchString(code)
 }
 
 // subqueries are the parts of a statement that a WITH names, or a name after them.
