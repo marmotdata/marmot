@@ -257,7 +257,8 @@ func (r toolRoad) read(ctx context.Context, out *madetest.Answer, a *answers.Ans
 		if err2 != nil {
 			return err2
 		}
-		out.Known = append(out.Known, madetest.Source{Provider: source(k.Source), Read: at})
+		// An answer gives the day, whose middle is no more than half a day from any time in it
+		out.Known = append(out.Known, madetest.Source{Provider: source(k.Source), Read: at.Add(12 * time.Hour)})
 	}
 	return err
 }
