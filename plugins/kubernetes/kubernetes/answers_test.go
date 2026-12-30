@@ -137,3 +137,26 @@ func TestReadingTheClustersID(t *testing.T) {
 		})
 	}
 }
+
+// What a query calls the namespaces and workloads of a cluster, each kept apart whatever its name holds.
+func TestNamespacesAndWorkloadsAnswerToTheirNames(t *testing.T) {
+	named := func(config pluginsdk.RawConfig, objects ...runtime.Object) map[string][]string {
+		got := map[string][]string{}
+		for _, a := range discover(t, config, append(objects, namespaceFixture("media"), deploymentFixture("media", "jellyfin", nil), statefulSetFixture("media", "db", nil), cronJobFixture("media", "nightly"))...).Assets {
+			for _, id := range a.AnswersTo {
+				assert.Equal(t, pluginsdk.IdentifierObject, id.Kind)
+				assert.Equal(t, "kubernetes:"+clusterUID, id.Scope)
+				got[a.Type] = append(got[a.Type], id.Value)
+			}
+		}
+		return got
+	}
+	got := named(nil, systemNamespace())
+	assert.Equal(t, []string{"deployment/media/jellyfin"}, got["Deployment"])
+	assert.Equal(t, []string{"statefulset/media/db"}, got["StatefulSet"])
+	assert.Equal(t, []string{"cronjob/media/nightly"}, got["CronJob"])
+	assert.Contains(t, got["Namespace"], "namespace/media")
+	got = named(pluginsdk.RawConfig{"cluster_name": "home/a"}, systemNamespace())
+	assert.Equal(t, []string{"deployment/media/jellyfin", "cluster/home%2Fa/deployment/media/jellyfin"}, got["Deployment"])
+	assert.Empty(t, named(pluginsdk.RawConfig{"cluster_name": "home"}), "the cluster can't be told from another")
+}

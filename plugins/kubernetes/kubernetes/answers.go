@@ -82,6 +82,25 @@ func (d *Discoverer) serviceAnswers(svc corev1.Service) []pluginsdk.Identifier {
 	return answers
 }
 
+// namedAs is what a query names a thing of this cluster by, such as ("deployment", "media", "jellyfin"), and the same beside the cluster's name for a query that says which cluster it means.
+func (d *Discoverer) namedAs(kind string, names ...string) []pluginsdk.Identifier {
+	if d.scope == "" {
+		return nil
+	}
+	var answers []pluginsdk.Identifier
+	add := func(levels ...string) {
+		if id, ok := pluginsdk.ObjectIdentifier(levels...); ok {
+			answers = append(answers, id.In(d.scope))
+		}
+	}
+	levels := append([]string{kind}, names...)
+	add(levels...)
+	if d.config.ClusterName != "" {
+		add(append([]string{"cluster", d.config.ClusterName}, levels...)...)
+	}
+	return answers
+}
+
 // annotated reports whether a host name stands in an annotation of a Service.
 func annotated(svc corev1.Service, host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))

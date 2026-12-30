@@ -95,7 +95,9 @@ func (d *Discoverer) createNamespaceAsset(ns corev1.Namespace) pluginsdk.Asset {
 	}
 	d.addObjectMeta(metadata, ns.ObjectMeta)
 
-	return d.newAsset("Namespace", d.assetName(ns.Name), metadata)
+	asset := d.newAsset("Namespace", d.assetName(ns.Name), metadata)
+	asset.AnswersTo = d.namedAs("namespace", ns.Name)
+	return asset
 }
 
 func (d *Discoverer) createServiceAsset(svc corev1.Service) pluginsdk.Asset {
@@ -153,7 +155,9 @@ func (d *Discoverer) createDeploymentAsset(dep appsv1.Deployment) pluginsdk.Asse
 	metadata["managed_by"] = managedByMetadata(managersOf("Deployment", &dep.ObjectMeta))
 	d.addObjectMeta(metadata, dep.ObjectMeta)
 
-	return d.newAsset("Deployment", d.assetName(dep.Namespace, dep.Name), metadata)
+	asset := d.newAsset("Deployment", d.assetName(dep.Namespace, dep.Name), metadata)
+	asset.AnswersTo = d.namedAs("deployment", dep.Namespace, dep.Name)
+	return asset
 }
 
 func (d *Discoverer) createStatefulSetAsset(sts appsv1.StatefulSet) pluginsdk.Asset {
@@ -185,7 +189,9 @@ func (d *Discoverer) createStatefulSetAsset(sts appsv1.StatefulSet) pluginsdk.As
 	metadata["managed_by"] = managedByMetadata(managersOf("StatefulSet", &sts.ObjectMeta))
 	d.addObjectMeta(metadata, sts.ObjectMeta)
 
-	return d.newAsset("StatefulSet", d.assetName(sts.Namespace, sts.Name), metadata)
+	asset := d.newAsset("StatefulSet", d.assetName(sts.Namespace, sts.Name), metadata)
+	asset.AnswersTo = d.namedAs("statefulset", sts.Namespace, sts.Name)
+	return asset
 }
 
 func (d *Discoverer) createCronJobAsset(cj batchv1.CronJob) pluginsdk.Asset {
@@ -215,7 +221,9 @@ func (d *Discoverer) createCronJobAsset(cj batchv1.CronJob) pluginsdk.Asset {
 	metadata["managed_by"] = managedByMetadata(managersOf("CronJob", &cj.ObjectMeta))
 	d.addObjectMeta(metadata, cj.ObjectMeta)
 
-	return d.newAsset("CronJob", d.assetName(cj.Namespace, cj.Name), metadata)
+	asset := d.newAsset("CronJob", d.assetName(cj.Namespace, cj.Name), metadata)
+	asset.AnswersTo = d.namedAs("cronjob", cj.Namespace, cj.Name)
+	return asset
 }
 
 func (d *Discoverer) createPodAsset(pod corev1.Pod) pluginsdk.Asset {
