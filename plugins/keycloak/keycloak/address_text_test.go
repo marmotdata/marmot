@@ -1,7 +1,9 @@
 package keycloak
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -103,10 +105,29 @@ func TestCleanAddressesIn_HonestTexts(t *testing.T) {
 		"image: app@sha256:0a\nenvironment:\n  - URL=http://api:8080\n  - MAIL=ana@example.com",
 		"http://registry:5000 app@sha256:0a",
 		"http://localhost:5000 ana@example.com",
+		"URL=http://web:80 MAIL=ana@example.com",
+		"http://web:80 MAIL=ana@example.com",
+		`{"uri":"http://web:80/` + strings.Repeat("a", 5000) + `","owner":"ana@example.com"}`,
+		`{"uri":"http://web:80","note":"` + strings.Repeat("a", 5000) + `","owner":"ana@example.com"}`,
 		"http://registry:5000 and mail ana@example.com",
 		"pull from http://registry:5000 then run app@sha256:0a",
 		"'http://registry:5000' 'ana@example.com'",
 	} {
 		assert.Equal(t, text, cleanAddressesIn(text))
+	}
+}
+
+// The time a text takes grows with its length and not with its square, and a password of any length goes.
+func TestCleanAddressesIn_LongTexts(t *testing.T) {
+	for name, one := range map[string]string{"quotes": `"`, "escaped quotes": `\"`, "brackets": "<", "commas": ","} {
+		want := "from  daily"
+		if one == "," {
+			want = "from https://h/x daily"
+		}
+		long := strings.Repeat(one, 400_000/len(one))
+		begin := time.Now()
+		assert.Equal(t, want, cleanAddressesIn("from https://usr:1"+long+"p4@h/x daily"), name)
+		cleanAddressesIn("from https://usr:1" + long + " daily")
+		assert.Less(t, time.Since(begin), 5*time.Second, name)
 	}
 }

@@ -11,9 +11,9 @@ import (
 
 var (
 	// withPassword is an address with something behind its user or host, up to the end of the text.
-	withPassword = regexp.MustCompile(`(?s)^[A-Za-z][^\s/?#@"'<>]*://([^/?#@\s:]*):(.*)$`)
+	withPassword = regexp.MustCompile(`(?s)^[A-Za-z][A-Za-z0-9+.:-]*://([^/?#@\s:]*):(.*)$`)
 	// plainWords are the words of a sentence that follows an address.
-	plainWords = regexp.MustCompile(`^(\s+(a|[A-Z]?[a-z]{2,}([._-][a-z]+)*)[.,:;]?)+$`)
+	plainWords = regexp.MustCompile(`^(\s+([A-Z][A-Z0-9_]*=)?(a|[A-Z]?[a-z]{2,}([._-][a-z]+)*)[.,:;]?)+$`)
 	// closingQuote is a quote or bracket that surely ends an address: a tag, or the end of a value with the next one after it.
 	closingQuote = regexp.MustCompile("^(</?[a-z][a-z0-9]{0,9}( [^<>@]*)?/?>|\\\\?[\"'`]([)\\]}]+[,:;]?|[,:;])[{\\[]*\\\\?[\"'`{\\[<])")
 	// oracleUser is the user and the / before the password in an Oracle JDBC address.
@@ -226,6 +226,9 @@ func quoteWidth(s string) int {
 	return 1
 }
 
+// longestPassword is how much of an address and of what follows a quote is looked at, as each quote in a long password is looked at by itself.
+const longestPassword = 1 << 10
+
 const (
 	quoteEnds       = iota // the address ends, and maybe in the middle of a password
 	quoteCloses            // the address ends for sure
@@ -235,19 +238,29 @@ const (
 
 // readQuote says what the quote or bracket is that rest begins with, after an address that began behind before. It is a character of a password when an @ follows in the same word, unless the text around it shows that it closes.
 func readQuote(before, address, rest string) int {
+	all := rest
+	rest = rest[:min(len(rest), longestPassword)]
 	quote := rest[:quoteWidth(rest)]
 	opened := strings.HasSuffix(before, quote) && !strings.HasSuffix(before, `\`+quote) || quote == ">" && strings.ContainsAny(lastByte(before), "<=")
-	if closingQuote.MatchString(rest) || opened && quote == ">" {
+	if len(address) <= longestPassword && (closingQuote.MatchString(rest) || opened && quote == ">") {
 		return quoteCloses
+	}
+	start := address[:min(len(address), longestPassword)]
+	user := oracleUser.ReplaceAllString(start, "")
+	if _, authority, ok := strings.Cut(start, "//"); ok {
+		user = authority
+	}
+	hasUser := !strings.ContainsAny(user, "/?#")
+	if hasUser && (len(address) > longestPassword || len(all) > longestPassword && cutAt(rest, " \t\r\n@") == longestPassword) {
+		if word := all[:cutAt(all, " \t\r\n")]; strings.Contains(word, "@") {
+			return quoteUnclear
+		}
+		return quoteEnds
 	}
 	word := rest[len(quote):]
 	word = word[:cutAt(word, " \t\r\n")]
-	user := oracleUser.ReplaceAllString(address, "")
-	if _, authority, ok := strings.Cut(address, "//"); ok {
-		user = authority
-	}
 	hasColon := strings.Contains(user, ":") || oracleUser.MatchString(address)
-	if strings.ContainsAny(user, "/?#") || !strings.Contains(word, "@") || !hasColon && !strings.Contains(word[:cutAt(word, "/?#")], "@") {
+	if !hasUser || !strings.Contains(word, "@") || !hasColon && !strings.Contains(word[:cutAt(word, "/?#")], "@") {
 		if opened {
 			return quoteCloses
 		}
@@ -272,7 +285,7 @@ func startsAnother(s string) bool {
 	if s[0] != ',' {
 		return false
 	}
-	scheme, _, ok := strings.Cut(s[1:], "://")
+	scheme, _, ok := strings.Cut(s[1:min(len(s), 64)], "://")
 	return ok && scheme != "" && !strings.ContainsFunc(scheme, func(r rune) bool { return !isSchemeRune(r) })
 }
 
