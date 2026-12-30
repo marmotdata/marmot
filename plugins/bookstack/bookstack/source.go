@@ -53,7 +53,7 @@ type Config struct {
 
 	URL string `json:"url" label:"BookStack URL" description:"The wiki's address, such as https://wiki.example.com." validate:"required"`
 
-	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." validate:"required"`
+	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile. The account's role needs permission to manage the permissions of all content, so that content only some may see can be left out." validate:"required"`
 	TokenSecret string `json:"token_secret" group:"Authentication" label:"Token secret" description:"The secret shown once when the API token was created." validate:"required" sensitive:"true"`
 
 	Books            []string `json:"books,omitempty" group:"Discovery" label:"Books" description:"Catalogue only these books, by slug, and the shelves holding them. Leave empty for every book the token's user can see."`
@@ -62,6 +62,7 @@ type Config struct {
 	IncludeLinks     bool     `json:"include_links" group:"Discovery" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page it links to." default:"true"`
 	IncludeDrafts    bool     `json:"include_drafts" group:"Discovery" label:"Drafts" description:"Also catalogue unpublished draft pages. BookStack shows a draft only to the person who wrote it, so these are the token's user's own drafts." default:"false"`
 	IncludeTemplates bool     `json:"include_templates" group:"Discovery" label:"Templates" description:"Also catalogue pages marked as templates." default:"false"`
+	IncludeLimited   bool     `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalogue shelves, books, chapters and pages that only some of the wiki's people may see, and let the tools read them. Everyone who can view assets in Marmot then sees them too." default:"false"`
 
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=1000000"`
 
@@ -191,6 +192,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := w.build()
+	if n := len(w.left); n > 0 {
+		log.Info().Int("items", n).Msg("Left out shelves, books, chapters and pages that only some people may see")
+		letGo(ctx, result, append(w.left, w.pastMax()...))
+	}
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("BookStack discovery completed")
 	return result, nil
 }

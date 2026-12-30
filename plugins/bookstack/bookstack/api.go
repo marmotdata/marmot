@@ -85,14 +85,16 @@ type shelf struct {
 
 // contentItem is a chapter or page in a book's contents tree; a chapter holds its pages.
 type contentItem struct {
-	ID       int64         `json:"id"`
-	Type     string        `json:"type"`
-	Name     string        `json:"name"`
-	Slug     string        `json:"slug"`
-	Priority int64         `json:"priority"`
-	Draft    bool          `json:"draft"`
-	Template bool          `json:"template"`
-	Pages    []contentItem `json:"pages"`
+	ID       int64  `json:"id"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Slug     string `json:"slug"`
+	Priority int64  `json:"priority"`
+	Draft    bool   `json:"draft"`
+	Template bool   `json:"template"`
+	// ChapterID is the chapter the run found a page in, which the contents give by nesting.
+	ChapterID int64         `json:"-"`
+	Pages     []contentItem `json:"pages"`
 }
 
 type book struct {
@@ -158,15 +160,17 @@ type system struct {
 
 // searchHit is an item of /api/search/book/{id}.
 type searchHit struct {
-	ID      int64     `json:"id"`
-	Type    string    `json:"type"`
-	Name    string    `json:"name"`
-	Slug    string    `json:"slug"`
-	BookID  int64     `json:"book_id"`
-	Draft   bool      `json:"draft"`
-	Tags    []tag     `json:"tags"`
-	Chapter entityRef `json:"chapter"`
-	Preview struct {
+	ID     int64  `json:"id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	BookID int64  `json:"book_id"`
+	// ChapterID is there whenever the page is in a chapter, while Chapter is only there when the token's user can see it.
+	ChapterID int64     `json:"chapter_id"`
+	Draft     bool      `json:"draft"`
+	Tags      []tag     `json:"tags"`
+	Chapter   entityRef `json:"chapter"`
+	Preview   struct {
 		Content string `json:"content"`
 	} `json:"preview_html"`
 }

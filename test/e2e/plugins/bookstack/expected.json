@@ -7,13 +7,14 @@
     "readSystem: GET /api/system gives base_url http://wiki.e2e.test (APP_URL in compose.yml), so links to that host resolve. readBooks: GET /api/books lists Engineering Handbook and Office; GET /api/books/<id> gives tags, owner, creator, updater (display names) and contents. readShelves: Company holds both books. readContents: the chapter Runbooks with Deploy, then the book-level Overview, Template and Draft; Template (template = 1 by SQL) and Draft (draft = 1 by SQL, created by the token's user so still visible to it) are skipped by wanted() and never read; Office holds Wifi.",
     "Metadata (common): url built from the configured base, tags as name or name: value in BookStack's order, owner/created_by/updated_by display names: everything was made by the token's user Admin (BookStack's install account), and the handbook's owner was set to Ada Lovelace through PUT /api/content-permissions/book/<id>; created_at and updated_at are timestamps (volatile). Books and shelves: id and slug, description the plain description. Chapter: book name and id, priority 1 as created. Pages: page_id, slug, book, book_id, chapter and chapter_id for Deploy only, priority as created, editor markdown for Markdown pages and wysiwyg2024 for the HTML page (the default editor migration 2026_11_03 in the pinned image), draft false, template false; tags only on Deploy (service: orders, runbook).",
     "Descriptions: a page's is the first paragraph of its rendered HTML as text, so Deploy's drops the bold markup; the overview's callout paragraph comes second.",
-    "Lineage: Company CONTAINS both books; Handbook CONTAINS Runbooks and Overview (no chapter); Runbooks CONTAINS Deploy; Office CONTAINS Wifi. Deploy's Markdown links /link/<OVERVIEW>, rendered absolute on wiki.e2e.test, so REFERENCES Overview; Overview's HTML links http://wiki.e2e.test/books/engineering-handbook/page/deploying-the-orders-service, resolved by book and page slug, so REFERENCES Deploy. 7 assets and 8 edges, no Marmot tags.",
-    "Documentation: Deploy's Markdown as written, Overview's HTML converted (callout as a quote), Wifi's Markdown: 3 documents. The comment on Deploy, the changelog of its second revision and Ada's email address are never read into anything.",
+    "Lineage: Company CONTAINS both books; Handbook CONTAINS Runbooks and Overview (no chapter); Runbooks CONTAINS Deploy; Office CONTAINS Wifi. Deploy's Markdown links /link/<OVERVIEW>, rendered absolute on wiki.e2e.test, so REFERENCES Overview; Overview's HTML links http://wiki.e2e.test/books/engineering-handbook/page/deploying-the-orders-service, resolved by book and page slug, so REFERENCES Deploy. 8 assets and 8 edges, no Marmot tags.",
+    "Limits: the roles BookStack installs (Editor 2, Viewer 3) may view everything by default, so limits.limited asks whether both may. The page Editors rota and the book People let in only Editor (fallback view false, role 2 view true), so both are left out, and so is Salaries, which inherits from People. Payday has a fallback of its own that lets everyone view, so it is sent without its book's name and without an edge. No other item has permissions set; the owner set on the handbook is not one. After the removal step Payday inherits again, so it takes the limits of People and the run withdraws it alone.",
+    "Documentation: Deploy's Markdown as written, Overview's HTML converted (callout as a quote), Wifi's and Payday's Markdown: 4 documents. The comment on Deploy, the changelog of its second revision and Ada's email address are never read into anything.",
     "Removal: DELETE /api/pages/<WIFI> moves it to the recycle bin, so Office's contents no longer list it and the run withdraws its asset and its edge.",
     "Break: UPDATE entity_page_data SET template = 1 for Overview before the first run, so Overview, its documentation and its three edges are missing."
   ],
   "run": {
-    "assets_created": 7,
+    "assets_created": 8,
     "lineage_created": 8
   },
   "assets": [
@@ -198,6 +199,33 @@
         "draft": false,
         "template": false,
         "url": "${BASE}/books/office/page/guest-wifi",
+        "owner": "Admin",
+        "created_by": "Admin",
+        "updated_by": "Admin"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/bookstack@${ZONE}/\"${HOST}\".${PAYDAY}",
+      "type": "Page",
+      "name": "Payday",
+      "providers": [
+        "BookStack"
+      ],
+      "description": "Payday is the last Friday of the month.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${PAYDAY},
+        "slug": "payday",
+        "book_id": ${PEOPLE},
+        "priority": 2,
+        "editor": "markdown",
+        "draft": false,
+        "template": false,
+        "url": "${BASE}/books/people/page/payday",
         "owner": "Admin",
         "created_by": "Admin",
         "updated_by": "Admin"

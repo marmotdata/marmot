@@ -2,6 +2,7 @@ package bookstack
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -78,6 +79,12 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if pw.books, err = resolveBooks("books", slugs, all); err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
+	// A token that is told nothing of who may see the books could never report a page.
+	for _, b := range pw.books {
+		if _, err := pw.w.hidden(ctx, bookItems(b.ID)); err != nil {
+			return wireError(err)
+		}
+	}
 	return pw.run(ctx)
 }
 
@@ -115,7 +122,7 @@ func (pw *pageWatch) run(ctx context.Context) error {
 				return nil
 			}
 			// A token that stops working ends the watch; anything else is retried on the next poll.
-			if s := statusOf(err); s == http.StatusUnauthorized || s == http.StatusForbidden {
+			if s := statusOf(err); s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, errBlind) {
 				return status.Error(codes.PermissionDenied, err.Error())
 			}
 			log.Warn().Err(err).Msg("BookStack poll failed; trying again at the next poll")
@@ -126,6 +133,8 @@ func (pw *pageWatch) run(ctx context.Context) error {
 func (pw *pageWatch) pollOnce(ctx context.Context) error {
 	from := pw.since.Add(-overlap).UTC().Format(time.DateTime)
 	newest := pw.since
+	// Who may see a page can change between two looks.
+	pw.w.limits = newLimits(pw.w.c)
 	for _, b := range pw.books {
 		var pages []listedPage
 		q := url.Values{
@@ -150,6 +159,12 @@ func (pw *pageWatch) pollOnce(ctx context.Context) error {
 			if pw.seen[key] {
 				continue
 			}
+			passed := updated.Before(pw.start) || p.Draft || p.Template || p.BookID != b.ID
+			if !passed {
+				if passed, err = pw.w.hidden(ctx, pageItems(p.ID, p.ChapterID, b.ID)); err != nil {
+					return err
+				}
+			}
 			if len(pw.seen) >= maxSeen {
 				pw.seen = map[string]bool{}
 			}
@@ -157,7 +172,7 @@ func (pw *pageWatch) pollOnce(ctx context.Context) error {
 			if updated.After(newest) {
 				newest = updated
 			}
-			if updated.Before(pw.start) || p.Draft || p.Template || p.BookID != b.ID {
+			if passed {
 				continue
 			}
 			if err := pw.report(b, p, updated); err != nil {

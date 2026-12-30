@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// The tools search, read, update and create pages in the books the runner's tools.books lists. Every write is refused if its target changed after the plan, names its task run in the page's revision changelog, and never touches a draft. Nothing reads revisions, comments, users or roles, and the only delete removes a page these tools created, proven by the receipt the creation returned.
+// The tools search, read, update and create pages in the books the runner's tools.books lists. Every write is refused if its target changed after the plan, names its task run in the page's revision changelog, and never touches a draft. Nothing reads revisions, comments or users, and the only delete removes a page these tools created, proven by the receipt the creation returned.
 
 const (
 	toolSearchPages       = "search_pages"
@@ -144,7 +144,7 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale), errors.Is(err, ErrTooLarge):
 		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
+	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs), errors.Is(err, errBlind):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())
@@ -255,12 +255,16 @@ func (e *engine) book(slug string) (listedEntity, error) {
 	return listedEntity{}, fmt.Errorf("%w: book %q is not in the pipeline's tools.books setting", ErrOutOfScope, slug)
 }
 
-// page reads a published page the tools may act on: one in an allowed book.
+func noPage(id int64) error {
+	return fmt.Errorf("%w: the token's user can see no page %d", ErrNotFound, id)
+}
+
+// page reads a published page the tools may act on: one in an allowed book that everyone may see.
 func (e *engine) page(ctx context.Context, id int64) (*page, error) {
 	var p page
 	if err := e.w.c.get(ctx, "/api/pages/"+strconv.FormatInt(id, 10), nil, &p); err != nil {
 		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
-			return nil, fmt.Errorf("%w: the token's user can see no page %d", ErrNotFound, id)
+			return nil, noPage(id)
 		}
 		return nil, fmt.Errorf("reading page %d: %w", id, err)
 	}
@@ -269,6 +273,11 @@ func (e *engine) page(ctx context.Context, id int64) (*page, error) {
 	}
 	if p.Draft {
 		return nil, fmt.Errorf("%w: page %d is a draft", ErrOutOfScope, id)
+	}
+	if hidden, err := e.w.hidden(ctx, pageItems(p.ID, p.ChapterID, p.BookID)); err != nil {
+		return nil, err
+	} else if hidden {
+		return nil, noPage(id)
 	}
 	return &p, nil
 }
@@ -383,6 +392,11 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		st.book = b
+		if hidden, err := e.w.hidden(ctx, bookItems(b.ID)); err != nil {
+			return nil, err
+		} else if hidden {
+			return nil, fmt.Errorf("%w: the wiki has no book %q that everyone may see", ErrNotFound, b.Slug)
+		}
 		name := oneLine(req.StringParam("name"))
 		if name == "" {
 			return nil, fmt.Errorf("%w: the name is empty", ErrBadInput)
@@ -395,7 +409,13 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 				return nil, fmt.Errorf("reading book %s: %w", b.Slug, err)
 			}
 			i := slices.IndexFunc(full.Contents, func(c contentItem) bool { return c.Type == "chapter" && strings.EqualFold(c.Slug, slug) })
-			if i < 0 {
+			hidden := i < 0
+			if !hidden {
+				if hidden, err = e.w.hidden(ctx, chapterItems(full.Contents[i].ID, b.ID)); err != nil {
+					return nil, err
+				}
+			}
+			if hidden {
 				return nil, fmt.Errorf("%w: book %s has no chapter %q", ErrNotFound, b.Slug, slug)
 			}
 			st.chapter = &full.Contents[i]
@@ -565,11 +585,26 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			if h.Type != "page" || h.Draft || h.BookID != id || len(hits) >= limit {
 				continue
 			}
+			if hidden, err := e.w.hidden(ctx, pageItems(h.ID, h.ChapterID, id)); err != nil {
+				return nil, err
+			} else if hidden {
+				continue
+			}
+			chapter := ""
+			if h.ChapterID != 0 {
+				hidden, err := e.w.hidden(ctx, chapterItems(h.ChapterID, id))
+				if err != nil {
+					return nil, err
+				}
+				if !hidden {
+					chapter = oneLine(h.Chapter.Name)
+				}
+			}
 			hits = append(hits, pageHit{
 				PageID:  h.ID,
 				Name:    oneLine(h.Name),
 				Book:    b.Slug,
-				Chapter: oneLine(h.Chapter.Name),
+				Chapter: chapter,
 				Tags:    tagStrings(h.Tags),
 				URL:     e.w.bookURL(b.Slug) + "/page/" + url.PathEscape(h.Slug),
 				Extract: capText(oneLine(textOf(parseHTML(h.Preview.Content).root)), maxSnippet),

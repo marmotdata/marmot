@@ -54,11 +54,16 @@ type fake struct {
 	hideContents bool
 	// hideBooks answers as for a user who may see shelves but no book.
 	hideBooks bool
-	pages     []*fakePage
-	deleted   []int64
-	created   []map[string]any
-	updates   []map[string]any
-	nextID    int64
+	// set holds the permissions set on items, by "kind/id"; an item without any inherits. refuse holds the statuses to answer with instead, by the start of the path.
+	set    map[string]permissions
+	refuse map[string]int
+	// roles are the wiki's roles beside Admin and Public, by ID, with what each may do.
+	roles   map[int][]string
+	pages   []*fakePage
+	deleted []int64
+	created []map[string]any
+	updates []map[string]any
+	nextID  int64
 }
 
 var (
@@ -66,10 +71,31 @@ var (
 	admin = map[string]any{"id": 1, "name": "Admin", "slug": "admin", "email": "admin@private.example"}
 )
 
+// viewAll is what BookStack gives a role that may view everything, among its other rights.
+var viewAll = []string{"book-view-all", "bookshelf-view-all", "chapter-view-all", "page-create-own", "page-view-all"}
+
+// permissions is what is set on one item: whether each role may view it, and what holds for the others, or nil to inherit.
+type permissions struct {
+	roles    map[int]bool
+	fallback *bool
+}
+
+func (p permissions) answer() map[string]any {
+	roles := []any{}
+	for id, view := range p.roles {
+		roles = append(roles, map[string]any{"role_id": id, "view": view, "create": false, "update": view, "delete": false, "role": map[string]any{"id": id, "display_name": "Role"}})
+	}
+	fallback := map[string]any{"inheriting": true, "view": nil, "create": nil, "update": nil, "delete": nil}
+	if p.fallback != nil {
+		fallback = map[string]any{"inheriting": false, "view": *p.fallback, "create": false, "update": false, "delete": false}
+	}
+	return map[string]any{"owner": ada, "role_permissions": roles, "fallback_permissions": fallback}
+}
+
 const fakeTime = "2026-01-02T03:04:05.000000Z"
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, nextID: 100}
+	f := &fake{t: t, nextID: 100, set: map[string]permissions{}, refuse: map[string]int{}, roles: map[int][]string{2: viewAll, 4: viewAll}}
 	f.pages = []*fakePage{
 		// In chapter 2 of book 1: links to page 11 by permalink, to page 12 by its public address, to a page outside the run and elsewhere.
 		{id: 10, book: 1, chapter: 2, name: "Deploying orders", slug: "deploying-orders", priority: 1, editor: "markdown",
@@ -236,7 +262,24 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(strings.TrimPrefix(p, prefix), 10, 64)
 		return id
 	}
+	for prefix, code := range f.refuse {
+		if strings.HasPrefix(p, prefix) {
+			f.fail(w, code, "refused")
+			return
+		}
+	}
 	switch {
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/content-permissions/"):
+		f.write(w, f.set[strings.TrimPrefix(p, "/api/content-permissions/")].answer())
+	case r.Method == http.MethodGet && p == "/api/roles":
+		data := []any{map[string]any{"id": 1, "display_name": "Admin", "system_name": "admin"}, map[string]any{"id": 3, "display_name": "Public", "system_name": "public"}}
+		for id := range f.roles {
+			data = append(data, map[string]any{"id": id, "display_name": "Role", "system_name": ""})
+		}
+		f.listing(w, q, data)
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/roles/"):
+		id := idOf("/api/roles/")
+		f.write(w, map[string]any{"id": id, "display_name": "Role", "permissions": f.roles[int(id)], "users": []any{ada}})
 	case r.Method == http.MethodGet && p == "/api/system":
 		if f.noSystem {
 			f.fail(w, http.StatusNotFound, "not found")
@@ -338,9 +381,13 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		data := []any{}
 		for _, pg := range f.pages {
 			if pg.book == id {
-				data = append(data, map[string]any{"id": pg.id, "type": "page", "name": pg.name, "slug": pg.slug, "book_id": pg.book, "draft": pg.draft, "tags": pg.tags,
+				hit := map[string]any{"id": pg.id, "type": "page", "name": pg.name, "slug": pg.slug, "book_id": pg.book, "draft": pg.draft, "tags": pg.tags,
 					"book":         map[string]any{"id": pg.book, "name": "Handbook", "slug": bookSlug(pg.book)},
-					"preview_html": map[string]any{"name": pg.name, "content": "<strong>" + pg.name + "</strong> preview"}, "created_by": ada})
+					"preview_html": map[string]any{"name": pg.name, "content": "<strong>" + pg.name + "</strong> preview"}, "created_by": ada}
+				if pg.chapter != 0 {
+					hit["chapter_id"], hit["chapter"] = pg.chapter, map[string]any{"id": pg.chapter, "name": "Runbooks", "slug": "runbooks"}
+				}
+				data = append(data, hit)
 			}
 		}
 		f.write(w, map[string]any{"data": data, "total": len(data)})
