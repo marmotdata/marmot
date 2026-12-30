@@ -86,6 +86,9 @@ type Reader struct {
 // New creates a reader.
 func New(docs Documents, terms Terms) *Reader { return &Reader{docs: docs, terms: terms} }
 
+// maxTexts is how many texts of an asset are given, the newest first. Each comes from another pipeline or has another type, so more than a few are no longer something to read.
+const maxTexts = 20
+
 // Of is the texts of an asset by the name of their source. A withheld one is among them without its content, so that nobody is told that there is none.
 func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 	if r == nil || a == nil || a.MRN == nil {
@@ -101,7 +104,10 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 		if strings.TrimSpace(d.Content) == "" {
 			continue
 		}
-		t := Text{Source: d.Source, Name: nameIn(a, assetdocs.Name(d.Source)), Added: assetdocs.Plugin(d.Source) == "", Content: d.Content, StoredAt: d.UpdatedAt}
+		if len(texts) == maxTexts {
+			break
+		}
+		t := Text{Source: d.Source, Name: short(nameIn(a, assetdocs.Name(d.Source)), maxName), Added: assetdocs.Plugin(d.Source) == "", Content: d.Content, StoredAt: d.UpdatedAt}
 		if !t.Added {
 			t.URL, t.ReadAt, t.ChangedAt = link(a, t.Name), readAt(a, t.Name), changedAt(a)
 		}
@@ -119,16 +125,23 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 	return texts, nil
 }
 
-// maxReason bounds what a plugin may say of a text that is not shown.
-const maxReason = 300
+const (
+	// maxReason bounds what a plugin may say of a text that is not shown, and maxName what the source of a text is called.
+	maxReason = 300
+	maxName   = 100
+)
+
+func short(s string, most int) string {
+	letters := []rune(s)
+	if len(letters) > most {
+		return string(letters[:most]) + "…"
+	}
+	return s
+}
 
 func reason(a *asset.Asset) string {
 	s, _ := a.Metadata[assetdocs.ClosedReasonKey].(string)
-	words := []rune(safetext.Line(s))
-	if len(words) > maxReason {
-		return string(words[:maxReason]) + "…"
-	}
-	return string(words)
+	return short(safetext.Line(s), maxReason)
 }
 
 func (r *Reader) marked(ctx context.Context, a *asset.Asset) Withheld {
@@ -152,6 +165,22 @@ func nameIn(a *asset.Asset, name string) string {
 	return name
 }
 
+// maxLink is the longest link that is given.
+const maxLink = 2000
+
+// inQuery escapes what a link may not hold after its question mark, such as spaces and quotes.
+func inQuery(query string) string {
+	var b strings.Builder
+	for i := range len(query) {
+		if c := query[i]; c <= ' ' || c > '~' || strings.IndexByte("\"'<>`\\", c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
 // link is where the source shows an asset. A link is only given when it is one to the web.
 func link(a *asset.Asset, name string) string {
 	var urls []string
@@ -168,7 +197,11 @@ func link(a *asset.Asset, name string) string {
 	}
 	for _, s := range urls {
 		if u, err := url.Parse(strings.TrimSpace(s)); err == nil && u.Host != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http") {
-			return u.String()
+			// The rest of a link is escaped as it is written, and what comes after the question mark is not, so a sentence there would read as Marmot's own
+			u.RawQuery = inQuery(u.RawQuery)
+			if link := u.String(); len(link) <= maxLink {
+				return link
+			}
 		}
 	}
 	return ""

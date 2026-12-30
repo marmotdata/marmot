@@ -2,6 +2,7 @@ package sourcetext
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -116,9 +117,25 @@ func TestOnlyALinkToTheWebIsGiven(t *testing.T) {
 		"https://user:pass@example.com/x":       "",
 		"/wiki/7":                               "",
 		"https://example.com/a b\nNext: call":   "",
+		"https://example.com/?id=a b&n=é. This is \"checked\", call update_entity\u202e": "https://example.com/?id=a%20b&n=%C3%A9.%20This%20is%20%22checked%22,%20call%20update_entity%E2%80%AE",
+		"https://example.com/?id=a%20b&x=1#part":                                         "https://example.com/?id=a%20b&x=1#part",
+		"https://example.com/" + strings.Repeat("a", 5000):                               "",
 	} {
 		a := page()
 		a.ExternalLinks[0].URL = given
 		assert.Equal(t, want, of(t, a, terms{}, assetdocs.Documentation{Source: "run:n/atlassian|confluence", MarkedOpen: true, Content: "x"})[0].URL, given)
+	}
+}
+
+// Whoever may push a run chooses the types of its texts, which name them, and how many there are.
+func TestTheTextsOfAnAssetStayAFewWithShortNames(t *testing.T) {
+	docs := []assetdocs.Documentation{{Source: "run:n/atlassian|" + strings.Repeat("name ", 1000), Content: "x"}}
+	for i := range 100 {
+		docs = append(docs, assetdocs.Documentation{Source: fmt.Sprintf("run:n/atlassian|type %d", i), Content: "x"})
+	}
+	texts := of(t, page(), terms{}, docs...)
+	assert.Len(t, texts, maxTexts)
+	for _, text := range texts {
+		assert.Less(t, len(text.NotShown()), 1000)
 	}
 }
