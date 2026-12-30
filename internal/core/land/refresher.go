@@ -21,6 +21,8 @@ const (
 // Refresher keeps the land up to date with the catalog.
 type Refresher struct {
 	refresh func(context.Context) error
+	// growing says whether there is no land worth keeping yet.
+	growing func(context.Context) bool
 	every   time.Duration
 	wake    chan struct{}
 	stop    context.CancelFunc
@@ -33,6 +35,9 @@ func NewRefresher(db *pgxpool.Pool) *Refresher {
 			return err
 		}
 		return Mark(ctx, db)
+	}, growing: func(ctx context.Context) bool {
+		var yes bool
+		return db.QueryRow(ctx, `SELECT state = '`+growing+`' FROM land_places WHERE parent_id IS NULL`).Scan(&yes) == nil && yes
 	}, every: every, wake: make(chan struct{}, 1)}
 }
 
@@ -58,7 +63,12 @@ func (r *Refresher) Start(ctx context.Context) {
 			if err := r.safely(ctx); err != nil && ctx.Err() == nil {
 				log.Warn().Err(err).Msg("Marmot could not place what changed in the catalog")
 			}
-			free := began.Add(max(r.every, rest*time.Since(began)))
+			took := time.Since(began)
+			// So little to place is done at once, so if it took long that was for a busy database, and somebody may be waiting for their first import
+			if r.growing(ctx) {
+				took = 0
+			}
+			free := began.Add(max(r.every, rest*took))
 			tick := time.NewTimer(r.every)
 			select {
 			case <-ctx.Done():

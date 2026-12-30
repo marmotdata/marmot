@@ -15,8 +15,8 @@ import (
 func TestTheRefresherWorksWhenARunEndsAndLeavesRestBetween(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var passes atomic.Int32
-		took := time.Duration(0)
-		r := &Refresher{every: time.Minute, wake: make(chan struct{}, 1), refresh: func(context.Context) error {
+		took, small := time.Duration(0), false
+		r := &Refresher{every: time.Minute, growing: func(context.Context) bool { return small }, wake: make(chan struct{}, 1), refresh: func(context.Context) error {
 			passes.Add(1)
 			time.Sleep(took)
 			if passes.Load() == 1 {
@@ -44,6 +44,13 @@ func TestTheRefresherWorksWhenARunEndsAndLeavesRestBetween(t *testing.T) {
 		time.Sleep(3 * time.Minute)
 		synctest.Wait()
 		assert.EqualValues(t, 4, passes.Load())
+		small = true
+		time.Sleep(12 * time.Minute)
+		synctest.Wait()
+		before := passes.Load()
+		time.Sleep(4 * time.Minute)
+		synctest.Wait()
+		assert.GreaterOrEqual(t, passes.Load(), before+2, "a land that has only begun isn't kept waiting")
 		r.Stop()
 		r.Stop()
 		var none *Refresher
