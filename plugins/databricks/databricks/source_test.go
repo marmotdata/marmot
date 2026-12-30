@@ -143,6 +143,8 @@ func TestDiscoverFixtureWorkspace(t *testing.T) {
 		types = append(types, e.RunID+":"+e.EventType)
 	}
 	assert.Equal(t, []string{"5001:START", "5001:COMPLETE", "5002:START", "5002:FAIL"}, types)
+	assert.Equal(t, map[string]any{"message": "AnalysisException: [TABLE_OR_VIEW_NOT_FOUND] The table or view `shop`.`raw`.`orders` cannot be found."}, result.RunHistory[0].Runs[3].RunFacets["errorMessage"])
+	assert.NotContains(t, result.RunHistory[0].Runs[2].RunFacets, "errorMessage", "only the event that ends the run has its error")
 
 	assert.Len(t, result.Statistics, 4)
 	assert.ElementsMatch(t, []pluginsdk.ZoneBinding{

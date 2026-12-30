@@ -18,6 +18,7 @@ plugin's unit tests serve too, so the two stay in step. Change the workspace the
 | `GET /api/2.1/unity-catalog/tables`, two pages by `page_token` | orders (managed Delta, primary and foreign key, partitioned), customers (external Parquet), order_summary (view), daily_revenue (materialized view from a pipeline) |
 | `GET /api/2.1/unity-catalog/volumes`, `functions`, `models` and `models/shop.sales.churn/versions` | raw_files, mask_email, churn with two versions |
 | `GET /api/2.2/jobs/list?expand_tasks=true` and `jobs/runs/list` per job | load_orders (notebook task, schedule, two runs) and refresh_revenue (pipeline and SQL tasks, no runs) |
+| `GET /api/2.2/jobs/runs/get` and `runs/get-output` for the failed run | a task that failed twice, and the error of its last try |
 | `GET /api/2.0/pipelines` and `/api/2.0/pipelines/<id>` | revenue_pipeline |
 | `GET /api/2.0/sql/warehouses` | Shop warehouse |
 | `GET /api/2.0/lakeview/dashboards` | Revenue |
@@ -28,7 +29,7 @@ plugin's unit tests serve too, so the two stay in step. Change the workspace the
 
 Sources: the Databricks REST API reference, https://docs.databricks.com/api/workspace/introduction, for Unity Catalog
 (catalogs, schemas, tables, volumes, functions, registered models, model versions), Jobs 2.2 (`jobs/list`,
-`jobs/runs/list`), Pipelines (`pipelines`, `pipelines/get`), SQL Warehouses (`warehouses/list`) and Lakeview
+`jobs/runs/list`, `jobs/runs/get`, `jobs/runs/get-output`), Pipelines (`pipelines`, `pipelines/get`), SQL Warehouses (`warehouses/list`) and Lakeview
 (`lakeview/list`); OAuth machine-to-machine sign-in, https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m. The
 lineage-tracking endpoints are documented by example only, in the data lineage guide's "Retrieve lineage using the
 Data Lineage REST API" section; their shapes (`upstreams`/`downstreams` of `tableInfo`, `jobInfos`, `notebookInfos`,
