@@ -2,6 +2,7 @@ package postgresql
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -80,7 +81,7 @@ func TestViewLineage_Integration(t *testing.T) {
 	assets, err := src.discoverTablesAndViews(ctx, cc.Database)
 	require.NoError(t, err)
 
-	edges, err := src.discoverViewLineage(ctx, cc.Database, assets)
+	edges, err := viewEdges(ctx, src, cc.Database, assets)
 	require.NoError(t, err)
 
 	viewEdge := findEdgeByTargetSuffix(edges, "orders_by_customer", "orders")
@@ -135,4 +136,17 @@ func findEdgeByTargetSuffix(edges []pluginsdk.LineageEdge, targetContains, sourc
 		}
 	}
 	return nil
+}
+
+// viewEdges links the views of one database, all of which must be read in time.
+func viewEdges(ctx context.Context, s *Source, dbName string, assets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
+	views, err := s.readViews(ctx, dbName, assets)
+	if err != nil || views == nil {
+		return nil, err
+	}
+	edges, unread := views.lineage(ctx)
+	if len(unread) > 0 {
+		return nil, fmt.Errorf("%d views were not read in time", len(unread))
+	}
+	return edges, nil
 }

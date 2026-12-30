@@ -216,6 +216,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 	}
 	var unread []unreadDatabase
+	var views []*databaseViews
+	var notRead []pluginsdk.NotRead
 	for _, dbAsset := range databaseAssets {
 		if dbAsset.Type != "Database" {
 			continue
@@ -262,6 +264,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			partitions, err := s.discoverPartitions(dbCtx, dbName, objectAssets)
 			if err != nil {
 				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover which tables are partitions")
+				notRead = append(notRead, linksNotRead(objectAssets, "Table", "partitions", dbName, err)...)
 			}
 			lineages = append(lineages, partitions...)
 		}
@@ -270,6 +273,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			fkLineages, keys, err := s.discoverForeignKeys(dbCtx, dbName)
 			if err != nil {
 				log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
+				notRead = append(notRead, linksNotRead(objectAssets, "Table", "foreign keys", dbName, err)...)
 			} else {
 				addForeignKeys(objectAssets, keys)
 				lineages = append(lineages, fkLineages...)
@@ -277,12 +281,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 		}
 		log.Debug().Str("database", dbName).Msg("Starting view column-lineage discovery")
-		viewLineages, err := s.discoverViewLineage(dbCtx, dbName, objectAssets)
+		read, err := s.readViews(dbCtx, dbName, objectAssets)
 		if err != nil {
-			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view column lineage")
-		} else {
-			lineages = append(lineages, viewLineages...)
-			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
+			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover what the views read")
+			notRead = append(notRead, linksNotRead(objectAssets, "View", "views", dbName, err)...)
+		} else if read != nil {
+			views = append(views, read)
 		}
 		dbCancel()
 	}
@@ -291,11 +295,18 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
 		statistics = slices.DeleteFunc(statistics, func(st pluginsdk.Statistic) bool { return gone[st.AssetMRN] })
 	}
+	// The SQL is read once every database has been, so that long SQL takes no time from the tables of the next.
+	var late []unreadView
+	for _, v := range views {
+		edges, unreadViews := v.lineage(ctx)
+		lineages, late = append(lineages, edges...), append(late, unreadViews...)
+		log.Debug().Str("database", v.database).Int("count", len(edges)).Msg("Discovered view column-lineage edges")
+	}
 	return &pluginsdk.DiscoveryResult{
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
-		NotRead:    s.notReadParts(unread),
+		NotRead:    slices.Concat(s.notReadParts(unread), notRead, viewsNotRead(late)),
 
 		ZoneBindings: bindings,
 	}, nil

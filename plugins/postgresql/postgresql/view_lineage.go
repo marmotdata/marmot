@@ -3,6 +3,7 @@ package postgresql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,7 +14,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
+// databaseViews is what the views of one database read, asked of it before their SQL is read, which needs no database.
+type databaseViews struct {
+	database string
+	reads    *viewReads
+	// mrns are the MRNs of the views among the assets.
+	mrns map[schemaTable]string
+}
+
+// readViews gives each view its SQL and asks the database what they read. It gives nil for a database without views.
+func (s *Source) readViews(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset) (*databaseViews, error) {
 	if len(dbAssets) == 0 {
 		return nil, nil
 	}
@@ -54,26 +64,46 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 		return nil, err
 	}
 
-	var edges []pluginsdk.LineageEdge
+	views := &databaseViews{database: dbName, reads: reads, mrns: map[schemaTable]string{}}
 	for _, v := range reads.views {
-		view, ok := sources[v.name]
+		if view, ok := sources[v.name]; ok {
+			views.mrns[v.name] = view.MRN
+		}
+	}
+	return views, nil
+}
+
+// lineage links every view to what it reads, and names the views whose SQL could not be read in time.
+func (d *databaseViews) lineage(ctx context.Context) ([]pluginsdk.LineageEdge, []unreadView) {
+	var edges []pluginsdk.LineageEdge
+	var unread []unreadView
+	for _, v := range d.reads.views {
+		view, ok := d.mrns[v.name]
 		if !ok {
 			continue
 		}
-		result, err := reads.lineage(ctx, dbName, v)
+		result, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+			return d.reads.lineage(ctx, d.database, v)
+		})
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			unread = append(unread, unreadView{view, d.database + "." + v.name.String()})
+			continue
+		}
 		if err != nil {
 			log.Info().Err(err).Str("view", v.name.String()).Msg("The view's SQL could not be read, so it has no lineage")
 			continue
 		}
 		for source, columns := range result {
-			if source == view.MRN {
+			if source == view {
 				continue
 			}
-			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view.MRN, Type: "DEPENDS_ON", ColumnLineage: columns})
+			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view, Type: "DEPENDS_ON", ColumnLineage: columns})
 		}
 	}
-
-	return edges, nil
+	if len(unread) > 0 {
+		log.Warn().Str("database", d.database).Int("count", len(unread)).Msg("The SQL of some views took too long to read, so their links stay as they were")
+	}
+	return edges, unread
 }
 
 // addViewSQL gives each view the SQL it is defined by, unless that shows a secret.

@@ -122,7 +122,7 @@ func TestAViewDroppedMeanwhileDoesNotTakeTheOthersWithIt(t *testing.T) {
 	require.NoError(t, err)
 
 	var edges []pluginsdk.LineageEdge
-	afterDrop(t, conn, `DROP VIEW `+schema+`.gone`, func() { edges, err = s.discoverViewLineage(context.Background(), db, assets) })
+	afterDrop(t, conn, `DROP VIEW `+schema+`.gone`, func() { edges, err = viewEdges(context.Background(), s, db, assets) })
 	require.NoError(t, err)
 	var targets []string
 	for _, e := range edges {
