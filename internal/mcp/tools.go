@@ -745,16 +745,8 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 
 	a = tc.told(ctx, a)
 	facts, marks := tc.factsOf(ctx, a)
-	if origin.IsAssistant(ctx) {
-		if termsErr != nil {
-			facts = facts.WithoutAny()
-		}
-		about, err := sensitivity.DescribeAsSaid(ctx, tc.marks, a, terms, marks)
-		if err != nil {
-			log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is said not to be about people")
-		}
-		facts = facts.Without(about.ColumnHeld)
-	}
+	// Any client of MCP may be a model, so the values a sensitive column lists are held back from each as from Ask Marmot's
+	facts = tc.withoutHeld(ctx, facts, a, terms, termsErr, marks)
 	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
 	}
@@ -1017,6 +1009,24 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 		return facts.WithoutAny(), nil
 	}
 	return facts.With(a.Schema, marks), marks
+}
+
+// withoutHeld is the facts of a table without the values that its sensitive columns list, and for Ask Marmot's model without what people wrote on them either. Nobody knows which those are when its glossary terms cannot be read.
+func (tc *ToolContext) withoutHeld(ctx context.Context, facts tablefacts.Table, a *asset.Asset, terms []asset.AssetTerm, termsErr error, marks []assetdetail.FieldAnnotation) tablefacts.Table {
+	if termsErr != nil {
+		facts = facts.WithoutAny()
+	}
+	about, err := sensitivity.DescribeAsSaid(ctx, tc.marks, a, terms, marks)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is said not to be about people")
+	}
+	words := facts.Words
+	facts = facts.Without(about.ColumnHeld)
+	if !origin.IsAssistant(ctx) {
+		// A client of the person's own reads what colleagues wrote there, which says how to handle it more often than what it holds
+		facts.Words = words
+	}
+	return facts
 }
 
 // pointedFrom is what points to a table, a line for each of its columns that something does.

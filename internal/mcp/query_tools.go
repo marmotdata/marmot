@@ -226,8 +226,12 @@ func (tc *ToolContext) described(ctx context.Context, a *asset.Asset) *tablefact
 	if err != nil || tc.marks == nil {
 		return d
 	}
-	if marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID); err == nil {
-		d.Held = sensitivity.Describe(a, terms, marks).ColumnHeld
+	marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		return d
+	}
+	if about, err := sensitivity.DescribeAsSaid(ctx, tc.marks, a, terms, marks); err == nil {
+		d.Held = about.ColumnHeld
 	}
 	return d
 }
@@ -244,7 +248,10 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
 			continue
 		}
-		facts, _ := tc.factsOf(ctx, tc.told(ctx, a))
+		a = tc.told(ctx, a)
+		facts, marks := tc.factsOf(ctx, a)
+		terms, err := tc.assetService.GetTerms(ctx, a.ID)
+		facts = tc.withoutHeld(ctx, facts, a, terms, err, marks)
 		out[c.MRN] = facts.MeasuredIn(source).Lines(statement, tablefacts.Room)
 	}
 	return out

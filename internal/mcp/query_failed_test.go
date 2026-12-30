@@ -72,3 +72,25 @@ func TestAFailedQueryIsAnsweredWithTheColumnsOfItsTables(t *testing.T) {
 	assert.NotContains(t, ask(t.Context(), may, dataquery.ErrSourceNotFound, "other", "SELECT 1 FROM orders"), "About these tables")
 	assert.NotContains(t, ask(origin.WithAssistant(t.Context()), may, wrong, "warehouse", "SELECT totl FROM orders"), "About these tables", "Ask Marmot adds it itself")
 }
+
+// Every road to a table's columns holds back the values a sensitive one lists from every client, by whatever sign-in.
+func TestTheValuesOfASensitiveColumnReachNoClient(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"Enum8('positive' = 1)"},{"column_name":"size","data_type":"Enum8('large' = 1)","allowed_values":["large"]}]`}
+	a.Query, a.QueryLanguage = new("CREATE TABLE t (outcome Enum8('positive' = 1))"), new("sql")
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	tc.principal, tc.marks = stubPrincipal{admin: true}, columnMarks{{Path: "outcome", PII: true}}
+	tc.queryService = answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines"}}}
+	fetched, _, err := tc.fetch(t.Context(), nil, FetchInput{ID: a1})
+	require.NoError(t, err)
+	queried, _, err := tc.queryData(t.Context(), nil, QueryDataInput{Source: "shop", Statement: "SELECT outcome, size FROM order_lines"})
+	require.NoError(t, err)
+	for road, got := range map[string]string{
+		"fetch":         resultString(fetched),
+		"discover_data": must(t)(tc.discoverData(t.Context(), nil, DiscoverDataInput{ID: a1})),
+		"query_data":    resultString(queried),
+	} {
+		assert.NotContains(t, got, "positive", road)
+		assert.Contains(t, got, "large", road)
+	}
+}

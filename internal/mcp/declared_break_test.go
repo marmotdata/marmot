@@ -81,7 +81,7 @@ func TestTheTypeOfAHeldColumnDoesNotListItsValuesToTheAssistant(t *testing.T) {
 	tc.marks = columnMarks{}
 	assert.Contains(t, card(ours), "'positive'", "unmarked")
 	tc.marks = columnMarks{{Path: "outcome", PII: true}}
-	assert.Contains(t, card(context.Background()), "'positive'", "a person's own client may read the rows")
+	assert.NotContains(t, card(context.Background()), "positive", "nor to any other client, which may be a model too")
 	got := card(ours)
 	assert.Contains(t, got, "- outcome: Nullable(Enum8)\n")
 	assert.Contains(t, got, "- size: enum('s','l')")
@@ -106,7 +106,7 @@ func TestTheSQLOfATableDoesNotListTheValuesOfAHeldColumnToTheAssistant(t *testin
 	tc.marks = columnMarks{{Path: "site", PII: true}}
 	assert.Contains(t, card(ours), "Enum8('positive' = 1, 'negative' = 2)", "the held column lists nothing")
 	tc.marks = columnMarks{{Path: "outcome", PII: true}}
-	assert.Contains(t, card(context.Background()), "'positive'", "a person's own client may read the rows")
+	assert.NotContains(t, card(context.Background()), "positive", "nor to any other client, which may be a model too")
 	got := card(ours)
 	assert.NotContains(t, got, "positive")
 	assert.Contains(t, got, "`outcome` Enum8, `site` String DEFAULT 'north'")
@@ -140,7 +140,7 @@ func TestValuesATestAllowsAreAtTheirColumnUnlessItIsHeld(t *testing.T) {
 	assert.NotContains(t, got, "accepted_values", "it is said once")
 	assert.Contains(t, got, "materialized")
 	tc.marks = columnMarks{{Path: "outcome", PII: true}}
-	assert.Contains(t, card(context.Background()), "positive", "a person's own client may read the rows")
+	assert.NotContains(t, card(context.Background()), "positive", "nor to any other client, which may be a model too")
 	got = card(ours)
 	assert.NotContains(t, got, "positive")
 	assert.NotContains(t, got, "accepted_values")
@@ -152,7 +152,7 @@ func TestValuesATestAllowsAreAtTheirColumnUnlessItIsHeld(t *testing.T) {
 	assert.NotContains(t, card(ours), "positive", "the marks cannot be read")
 
 	a.Schema, tc.marks = nil, columnMarks{}
-	assert.Contains(t, card(context.Background()), `that size is one of "s", "l".`, "no schema has a line for it")
+	assert.NotContains(t, card(context.Background()), "positive", "nobody knows which are held")
 	assert.NotContains(t, card(ours), "positive", "nobody knows which are held")
 	assert.Contains(t, a.Metadata, "accepted_values", "the asset itself is left alone")
 }
@@ -161,7 +161,7 @@ func TestASampleRowIsNoSchema(t *testing.T) {
 	a := orderLines()
 	a.Schema = map[string]string{"value": `{"outcome":"positive"}`}
 	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
-	assert.Contains(t, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "positive", "a person's own client may read the rows")
+	assert.NotContains(t, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "positive", "nor to any other client, which may be a model too")
 	got := must(t)(tc.discoverData(origin.WithAssistant(context.Background()), nil, DiscoverDataInput{ID: a1}))
 	assert.Contains(t, got, "- value: schema not readable")
 	assert.NotContains(t, got, "positive")
