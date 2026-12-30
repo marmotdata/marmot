@@ -96,6 +96,7 @@ type Server struct {
 	lookups            lookups.Recorder
 	knowledgeService   KnowledgeService
 	docsService        DocsService
+	sourceTexts        SourceTexts
 	notes              Notes
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
@@ -222,6 +223,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		lookups:            s.lookups,
 		knowledgeService:   s.knowledgeService,
 		docsService:        s.docsService,
+		sourceTexts:        s.sourceTexts,
 		notes:              s.notes,
 		marks:              s.marks,
 		measured:           s.measured,
@@ -245,7 +247,7 @@ Give query for words, and narrow with kinds, types, providers, tags or owner (a 
 
 const fetchDescription = `Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.
 
-An asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people.`
+An asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people.`
 
 const getLineageDescription = `Trace lineage in Marmot: what feeds an asset (upstream) and what it feeds (downstream), such as every table and dashboard that breaks if a source table changes.
 

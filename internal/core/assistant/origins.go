@@ -349,6 +349,10 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 			ID   string `json:"id"`
 			Kind string `json:"kind"`
 			Text string `json:"text"`
+			// TextFrom names the sources that the item has something from, such as a wiki page's text
+			Metadata struct {
+				TextFrom string `json:"text_from"`
+			} `json:"metadata"`
 		} `json:"items"`
 	}
 	raw, err := json.Marshal(structured)
@@ -359,6 +363,10 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 	for _, item := range out.Items {
 		switch item.Kind {
 		case "asset", "term", "data_product", "team":
+			if item.Metadata.TextFrom != "" {
+				// Judged by the marks on its asset, as a knowledge entry is
+				origins = append(origins, sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{item.ID}})
+			}
 		case "knowledge":
 			origins = append(origins, entryIn(item.Text))
 		case "agent":
@@ -462,7 +470,7 @@ func (s *Service) passagesIn(ctx context.Context, body any) []sensitivity.Origin
 	return from
 }
 
-// docsOrigin is where documentation came from: a knowledge entry's write-up is the entry's own words, and any other's is the catalogue's. parts are the request's path, and a page in body says what it is about where the path does not.
+// docsOrigin is where documentation came from: a knowledge entry's write-up and what a source holds of an asset are judged by the marks on it, and any other's is the catalogue's. parts are the request's path, and a page in body says what it is about where the path does not.
 func docsOrigin(ctx context.Context, tr *transport, parts []string, body any) sensitivity.Origin {
 	var about []string
 	add := func(kind, id string) {
@@ -496,7 +504,7 @@ func docsOrigin(ctx context.Context, tr *transport, parts []string, body any) se
 			Type string `json:"type"`
 		}
 		known := err == nil && res.Status < 400 && json.Unmarshal(res.Body, &a) == nil && a.Type != ""
-		if _, entry := knowledge.KindOfType(a.Type); entry || !known {
+		if _, entry := knowledge.KindOfType(a.Type); entry || !known || parts[0] == "assets" {
 			origins = append(origins, sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{mrn}})
 		}
 	}

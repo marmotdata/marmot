@@ -2,15 +2,19 @@ package assets
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -43,4 +47,31 @@ func TestDocumentationRefusesTheSourcesPipelineRunsUse(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.Equal(t, "wiki", stored[0].Source)
+}
+
+// Ask Marmot reads through the same route as people and hears less: what may be limited at its source, or is marked, stays out.
+func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
+	db := pgtest.TempDB(t)
+	docs := assetdocs.NewService(assetdocs.NewPostgresRepository(db))
+	h := &Handler{assetDocsService: docs, assetService: asset.NewService(asset.NewPostgresRepository(db, noRecorder{}))}
+	mrn := "mrn://asset/page/confluence/7"
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ('p7', 'Refunds', $1, 'Page', '{Confluence}', '{}', '{}', '{}', 'test')`, mrn)
+	require.NoError(t, err)
+	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/atlassian|confluence", "open words"))
+	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/notion|notion", "canary"))
+	read := func(ctx context.Context) string {
+		rec := httptest.NewRecorder()
+		h.getAssetDocumentation(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil).WithContext(ctx))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	person, model := read(t.Context()), read(origin.WithAssistant(t.Context()))
+	assert.Contains(t, person, "canary")
+	assert.NotContains(t, model, "canary")
+	assert.Contains(t, model, "open words")
+	assert.Contains(t, model, "can't tell who may see it")
+
+	_, err = db.Exec(t.Context(), `UPDATE assets SET tags = '{pii}' WHERE id = 'p7'`)
+	require.NoError(t, err)
+	assert.NotContains(t, read(origin.WithAssistant(t.Context())), "open words")
 }

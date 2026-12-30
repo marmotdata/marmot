@@ -144,8 +144,21 @@ type KnowledgeEntry struct {
 	Writeup      string   `json:"writeup,omitempty"`
 	// WriteupCut says the write-up was longer than what is shown.
 	WriteupCut bool `json:"writeup_cut,omitempty"`
+	// SourceTexts is what sources hold of the entry, such as a page of a wiki.
+	SourceTexts []SourceText `json:"source_texts,omitempty"`
 	// HeldBack says why the entry is not to be relied on until someone looks at it.
 	HeldBack string `json:"do_not_rely_on_it,omitempty"`
+}
+
+// SourceText is a text of an entry that people wrote somewhere else than in Marmot.
+type SourceText struct {
+	From string `json:"from"`
+	URL  string `json:"url,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Cut says the text was longer than what is shown.
+	Cut bool `json:"cut,omitempty"`
+	// NotShown says why the text is left out.
+	NotShown string `json:"not_shown,omitempty"`
 }
 
 // PipelineRunSearch asks for the ingestion runs that started since a time,

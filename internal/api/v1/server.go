@@ -95,6 +95,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/marmotdata/marmot/internal/core/subscription"
 	"github.com/marmotdata/marmot/internal/core/suggest"
 	"github.com/marmotdata/marmot/internal/core/sysinfo"
@@ -273,6 +274,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)),
 		authService.WithSigningKeyEncryptor(signingKeyEnc))
 	glossarySvc := glossaryService.NewService(glossaryRepo)
+	sourceTexts := sourcetext.New(assetDocsSvc, assetSvc)
 	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, assetDocsSvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)
 	teamSvc := teamService.NewService(teamRepo)
@@ -846,7 +848,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
 	agentDeps := tasks.Deps{
-		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, PipelineRuns: runsSvc,
+		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, SourceTexts: sourceTexts, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
 		Reporter: agentReporter, Mirror: tasks.NewAssetMirror(assetSvc),
 	}
@@ -911,7 +913,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)

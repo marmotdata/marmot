@@ -285,3 +285,16 @@ func TestWhatIsAnAddress(t *testing.T) {
 		assert.Equal(t, s, addresses(s, func() {}))
 	}
 }
+
+// What a source holds of an asset is judged by the marks on the asset, also when somebody marks it after it was read.
+func TestTheTextOfASourceIsJudgedByItsAsset(t *testing.T) {
+	const issue = "mrn://asset/issue/github/7"
+	s := &Service{}
+	card := func(meta map[string]string) sensitivity.Origin {
+		return s.catalogOrigin(t.Context(), "fetch", "# Issue 7", map[string]any{"items": []map[string]any{{"id": issue, "kind": "asset", "text": "# Issue 7", "metadata": meta}}}, false)
+	}
+	marked, open := sensitivity.NewClassifier(shelf{issue: {MRN: issue, Name: "Issue 7", Tags: []string{"pii"}}}), sensitivity.NewClassifier(shelf{issue: {MRN: issue, Name: "Issue 7"}})
+	assert.Equal(t, sensitivity.Sensitive, marked.Classify(t.Context(), card(map[string]string{"text_from": "GitHub"})).Class)
+	assert.Equal(t, sensitivity.Clean, open.Classify(t.Context(), card(map[string]string{"text_from": "GitHub"})).Class)
+	assert.Equal(t, sensitivity.Clean, marked.Classify(t.Context(), card(nil)).Class, "a card without it, as before")
+}

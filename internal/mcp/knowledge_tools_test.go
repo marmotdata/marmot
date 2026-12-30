@@ -8,6 +8,11 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 )
 
+// writeWriteup is what read_knowledge gives of the pages people wrote.
+func writeWriteup(b *strings.Builder, id string, tree *docs.PageTree, section string, offset int) {
+	writeTexts(b, reading{tool: "read_knowledge", id: id, budget: writeupBudget}, writtenPages("Write-up", tree), section, offset)
+}
+
 func treeOf(content string) *docs.PageTree {
 	return &docs.PageTree{Pages: []*docs.Page{{Title: "Entry", Content: &content}}}
 }

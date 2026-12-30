@@ -1,15 +1,20 @@
 package assets
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/rs/zerolog/log"
 )
 
@@ -103,7 +108,13 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	docs, err := h.assetDocsService.Get(r.Context(), mrn)
+	var docs []assetdocs.Documentation
+	var err error
+	if origin.IsAssistant(r.Context()) {
+		docs, err = h.documentationForModel(r.Context(), mrn)
+	} else {
+		docs, err = h.assetDocsService.Get(r.Context(), mrn)
+	}
 	if err != nil {
 		log.Error().Err(err).Str("mrn", mrn).Msg("Failed to get documentation")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to get documentation")
@@ -116,6 +127,27 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 	}
 
 	common.RespondJSON(w, http.StatusOK, docs)
+}
+
+// documentationForModel is an asset's documentation as Ask Marmot may read it, which is less than what a person who looks for it sees: a document that isn't for a model says why in place of its content.
+func (h *Handler) documentationForModel(ctx context.Context, mrn string) ([]assetdocs.Documentation, error) {
+	a, err := h.assetService.GetByMRN(ctx, mrn)
+	if errors.Is(err, asset.ErrAssetNotFound) || errors.Is(err, asset.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	texts, err := sourcetext.New(h.assetDocsService, h.assetService).Of(ctx, a)
+	docs := make([]assetdocs.Documentation, 0, len(texts))
+	for _, t := range texts {
+		content := t.Content
+		if t.Withheld != "" {
+			content = t.NotShown()
+		}
+		docs = append(docs, assetdocs.Documentation{MRN: *a.MRN, Source: t.Source, Content: content, CreatedAt: t.StoredAt, UpdatedAt: t.StoredAt})
+	}
+	return docs, err
 }
 
 // @Summary Batch create documentation

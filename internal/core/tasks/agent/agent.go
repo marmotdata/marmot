@@ -1010,10 +1010,15 @@ func (r *run) readKnowledge(ctx context.Context, raw json.RawMessage, step *Step
 	}
 	r.from = sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{e.MRN}}
 	r.addresses(ctx, &e.Summary, &e.Writeup)
+	for i := range e.SourceTexts {
+		r.addresses(ctx, &e.SourceTexts[i].Text)
+	}
 	addressesIn(r, ctx, &e.Fields)
 	step.Summary = fmt.Sprintf("Read knowledge entry %s (%s)", e.Title, e.Kind)
-	// A runbook's "wait 15 minutes" is traced the way a query cell is: the answer lists the entries it used, so a number written exactly as an entry read here gives it may stand in the summary without being a figure. Only read_knowledge counts, not search results, so the model has seen the number in its context.
-	if text, err := json.Marshal(e); err == nil {
+	// A runbook's "wait 15 minutes" is traced the way a query cell is: the answer lists the entries it used, so a number written exactly as an entry read here gives it may stand in the summary without being a figure. Only read_knowledge counts, not search results, so the model has seen the number in its context. What a source holds of the entry doesn't count, as anybody who writes there could put a figure in.
+	own := *e
+	own.SourceTexts = nil
+	if text, err := json.Marshal(own); err == nil {
 		r.allowed.addTrusted(cleanJSON(text))
 	}
 	if !slices.ContainsFunc(r.knowledge, func(k KnowledgeUsed) bool { return k.MRN == e.MRN }) {

@@ -91,8 +91,8 @@ type SearchOutput struct {
 type FetchInput struct {
 	ID      string   `json:"id,omitempty" jsonschema:"What to read: an id from search, an MRN, a Marmot URL or an exact name"`
 	IDs     []string `json:"ids,omitempty" jsonschema:"Up to 10 ids to read at once, instead of id"`
-	Section string   `json:"section,omitempty" jsonschema:"For a knowledge entry: read only the write-up section with this heading"`
-	Offset  int      `json:"offset,omitempty" jsonschema:"For a knowledge entry: character offset into the write-up, from a previous answer"`
+	Section string   `json:"section,omitempty" jsonschema:"Read only the section with this heading of a write-up, documentation page or source text"`
+	Offset  int      `json:"offset,omitempty" jsonschema:"Where to read on in a long text, from a previous answer"`
 	// room is what each item of a batch may take, when that is less than all of it
 	room int
 }
@@ -733,7 +733,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	case unread != "":
 		out.Note = unread
 	case out.Total == 0:
-		out.Note = "Nothing matched. Words are matched against names and descriptions, not tags; try fewer words, or a tag or type filter on its own."
+		out.Note = "Nothing matched. Words are matched against names, descriptions and the texts Marmot may search, not tags; try fewer words, or a tag or type filter on its own."
 	case out.HasMore && in.Query != "":
 		out.Note = "Word searches aren't counted; there are more results than shown."
 	}
@@ -968,7 +968,17 @@ func (tc *ToolContext) assetItem(ctx context.Context, req *mcpsdk.CallToolReques
 		}
 	}
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	item.Text = tc.assetCard(ctx, a, in.room)
+	var from []string
+	more := false
+	if in.Section != "" || in.Offset > 0 {
+		item.Text, from, more = tc.readOn(ctx, a, in)
+	}
+	if !more {
+		item.Text, from = tc.cardOf(ctx, a, in.room)
+	}
+	if len(from) > 0 {
+		item.Metadata[textFrom] = strings.Join(from, ", ")
+	}
 	if tc.stale(ctx, a.ID) {
 		item.Metadata["stale"] = "true"
 	}

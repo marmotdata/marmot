@@ -62,6 +62,12 @@ func (h *Handler) WithNotes(n mcp.Notes) *Handler {
 	return h
 }
 
+// WithSourceTexts passes the texts that plugins brought through to fetch and read_knowledge.
+func (h *Handler) WithSourceTexts(t mcp.SourceTexts) *Handler {
+	h.mcpServer.WithSourceTexts(t)
+	return h
+}
+
 // WithColumnWords passes what people wrote of tables' columns through to the MCP tools.
 func (h *Handler) WithColumnWords(marks sensitivity.FieldMarks) *Handler {
 	h.mcpServer.WithColumnWords(marks)

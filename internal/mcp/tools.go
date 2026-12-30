@@ -50,6 +50,7 @@ type ToolContext struct {
 	lookups            lookups.Recorder
 	knowledgeService   KnowledgeService
 	docsService        DocsService
+	sourceTexts        SourceTexts
 	notes              Notes
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
@@ -695,6 +696,12 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 
 // assetCard is one asset in full: identity, owners and freshness first, then what people wrote, then structure, lineage and what applies to it, all within cardBudget. room is what it may take in a batch, or 0 for one read alone: what people wrote then shares what the rest leaves of it, or a quarter if that is more, so that the columns still fit.
 func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) string {
+	card, _ := tc.cardOf(ctx, a, room)
+	return card
+}
+
+// cardOf is assetCard with the names of the sources whose texts it has something of.
+func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (string, []string) {
 	// b goes before what people wrote, long between it and the pages, and after behind them
 	var b, long, after strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
@@ -847,23 +854,38 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
 		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(prose(s, 3000)))
 	}
-	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + quoted(prose(s, 3000)))
+	if s := strings.TrimSpace(cleanText(deref(a.Description))); s != "" {
+		shown := prose(s, 3000)
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(shown))
+		if shown != s && !isEntry {
+			b.WriteString("\n[Cut here to fit. Read on with " + reading{tool: "fetch", id: idFor(a)}.from(max(1, len(strings.TrimSuffix(shown, "…")))) + ".]")
+		}
 	}
 	b.WriteString(long.String())
+	var from []string
 	if !isEntry {
 		pages := docsBudget
 		if room > 0 {
 			pages = min(pages, words)
 		}
 		tc.writeDocPages(ctx, &b, a, pages)
+		// The rest of the card keeps its room, and what is left goes to what the sources hold
+		most := cardBudget
+		if origin.IsAssistant(ctx) {
+			most = assistantBudget
+		}
+		if room > 0 {
+			most = min(most, room)
+		}
+		most -= cardEnd + utf8.RuneCountInString(b.String()) + utf8.RuneCountInString(after.String())
+		from = tc.writeSourceTexts(ctx, &b, a, min(most, writeupBudget))
 	}
 	b.WriteString(after.String())
 
 	out := b.String()
 	// Last and only where there is room, so that nothing else gives way to it
-	if from := tc.pointedFrom(ctx, a); len(from) > 0 {
-		section := "\n\n## Tables that point here\n- " + strings.Join(from, "\n- ")
+	if tables := tc.pointedFrom(ctx, a); len(tables) > 0 {
+		section := "\n\n## Tables that point here\n- " + strings.Join(tables, "\n- ")
 		most := cardBudget
 		if room > 0 {
 			most = min(most, room-cardEnd)
@@ -884,7 +906,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 	var nb strings.Builder
 	writeNext(&nb, next...)
-	return out + nb.String()
+	return out + nb.String(), from
 }
 
 // ownerList names an asset's owners who can be asked, with their kind and email, or returns empty.

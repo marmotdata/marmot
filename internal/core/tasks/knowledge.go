@@ -147,7 +147,33 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 		}
 		out.Writeup, out.WriteupCut = writeup(tree)
 	}
+	if out.SourceTexts, err = g.sourceTexts(ctx, a, writeupBudget-len(out.Writeup)); err != nil {
+		return nil, err
+	}
 	g.recordRead(runRead{From: &sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{mrn}}})
+	return out, nil
+}
+
+// sourceTexts is what sources hold of an entry, in left characters together. A short one stays readable beside a long write-up.
+func (g *governed) sourceTexts(ctx context.Context, a *asset.Asset, left int) ([]agent.SourceText, error) {
+	if g.svc.sourceTexts == nil {
+		return nil, nil
+	}
+	found, err := g.svc.sourceTexts.Of(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	var out []agent.SourceText
+	for _, t := range found {
+		text := agent.SourceText{From: t.Name, URL: t.URL, NotShown: t.NotShown()}
+		if t.Withheld == "" {
+			most := max(left, 1000)
+			text.Text = truncate(t.Content, most)
+			text.Cut = text.Text != t.Content
+			left -= len(text.Text)
+		}
+		out = append(out, text)
+	}
 	return out, nil
 }
 

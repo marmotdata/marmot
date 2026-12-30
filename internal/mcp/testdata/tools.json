@@ -251,7 +251,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
+        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -267,11 +267,11 @@
               "type": "array"
             },
             "offset": {
-              "description": "For a knowledge entry: character offset into the write-up, from a previous answer",
+              "description": "Where to read on in a long text, from a previous answer",
               "type": "integer"
             },
             "section": {
-              "description": "For a knowledge entry: read only the write-up section with this heading",
+              "description": "Read only the section with this heading of a write-up, documentation page or source text",
               "type": "string"
             }
           },
@@ -1228,7 +1228,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
+        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -1244,11 +1244,11 @@
               "type": "array"
             },
             "offset": {
-              "description": "For a knowledge entry: character offset into the write-up, from a previous answer",
+              "description": "Where to read on in a long text, from a previous answer",
               "type": "integer"
             },
             "section": {
-              "description": "For a knowledge entry: read only the write-up section with this heading",
+              "description": "Read only the section with this heading of a write-up, documentation page or source text",
               "type": "string"
             }
           },
@@ -2253,7 +2253,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
+        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -2269,11 +2269,11 @@
               "type": "array"
             },
             "offset": {
-              "description": "For a knowledge entry: character offset into the write-up, from a previous answer",
+              "description": "Where to read on in a long text, from a previous answer",
               "type": "integer"
             },
             "section": {
-              "description": "For a knowledge entry: read only the write-up section with this heading",
+              "description": "Read only the section with this heading of a write-up, documentation page or source text",
               "type": "string"
             }
           },
@@ -3220,7 +3220,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
+        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -3236,11 +3236,11 @@
               "type": "array"
             },
             "offset": {
-              "description": "For a knowledge entry: character offset into the write-up, from a previous answer",
+              "description": "Where to read on in a long text, from a previous answer",
               "type": "integer"
             },
             "section": {
-              "description": "For a knowledge entry: read only the write-up section with this heading",
+              "description": "Read only the section with this heading of a write-up, documentation page or source text",
               "type": "string"
             }
           },
@@ -4190,7 +4190,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up (page long write-ups with section or offset). A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
+        "description": "Read anything in Marmot in full by its id: an id or MRN from search, a Marmot URL, or an exact name. Pass up to 10 ids at once as ids.\n\nAn asset comes back with its owners, freshness, documentation pages, the text its source holds (a wiki page, issue or README), schema, lineage, data products, glossary terms and the policies or runbooks that apply to it. A knowledge entry comes back with its fields and write-up. Page long texts of either with section or offset. A glossary term comes back with its definition and linked assets, a data product with its members, a team with its people. An agent comes back with what it is told to do, when it runs and what its latest runs found.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -4206,11 +4206,11 @@
               "type": "array"
             },
             "offset": {
-              "description": "For a knowledge entry: character offset into the write-up, from a previous answer",
+              "description": "Where to read on in a long text, from a previous answer",
               "type": "integer"
             },
             "section": {
-              "description": "For a knowledge entry: read only the write-up section with this heading",
+              "description": "Read only the section with this heading of a write-up, documentation page or source text",
               "type": "string"
             }
           },

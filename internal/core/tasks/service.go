@@ -32,6 +32,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -91,6 +92,11 @@ type Docs interface {
 	GetPageTree(ctx context.Context, entityType docs.EntityType, entityID string) (*docs.PageTree, error)
 }
 
+// SourceTexts reads what sources hold of an entry, such as a page of a wiki.
+type SourceTexts interface {
+	Of(ctx context.Context, a *asset.Asset) ([]sourcetext.Text, error)
+}
+
 // PipelineRuns is the part of the ingestion run service a run reads, the same listing the runs API serves.
 type PipelineRuns interface {
 	ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error)
@@ -110,6 +116,8 @@ type Deps struct {
 	// Knowledge and Docs are optional; without them the agent is told there is no knowledge to read.
 	Knowledge Knowledge
 	Docs      Docs
+	// SourceTexts is optional; without it an entry is read without what its source holds.
+	SourceTexts SourceTexts
 	// PipelineRuns is optional; without it the agent is told it cannot see pipeline runs.
 	PipelineRuns PipelineRuns
 	// Actions runs every read and asks for every change a task makes; nil when nothing on this instance runs tools, and then no task acts. Whoever builds it hands it Service.Guard for the changes of task runs, without which it refuses them all.
@@ -149,16 +157,17 @@ type SecretBox interface {
 
 // Service is Marmot Tasks.
 type Service struct {
-	cfg      Config
-	store    *store
-	models   Models
-	queries  QueryService
-	catalog  Catalog
-	access   Access
-	accounts ServiceAccounts
-	know     Knowledge
-	docs     Docs
-	runs     PipelineRuns
+	cfg         Config
+	store       *store
+	models      Models
+	queries     QueryService
+	catalog     Catalog
+	access      Access
+	accounts    ServiceAccounts
+	know        Knowledge
+	docs        Docs
+	sourceTexts SourceTexts
+	runs        PipelineRuns
 	// sensitive tells whether what a run read is sensitive.
 	sensitive sensitivity.Classifier
 	// marks is what people marked and wrote on the columns of assets.
@@ -225,34 +234,35 @@ func NewService(cfg Config, deps Deps) *Service {
 	marks := assetdetail.NewStore(deps.DB)
 	sensitive := sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, marks, deps.SourceSettings))
 	s := &Service{
-		cfg:        cfg,
-		store:      &store{db: deps.DB},
-		models:     deps.Models,
-		queries:    deps.Queries,
-		catalog:    deps.Catalog,
-		access:     deps.Access,
-		accounts:   deps.ServiceAccounts,
-		know:       deps.Knowledge,
-		docs:       deps.Docs,
-		runs:       deps.PipelineRuns,
-		actions:    deps.Actions,
-		people:     deps.People,
-		triggers:   deps.Triggers,
-		starting:   deps.Starting,
-		pipelines:  deps.Pipelines,
-		secrets:    deps.Secrets,
-		reporter:   deps.Reporter,
-		mirror:     deps.Mirror,
-		search:     deps.Search,
-		ready:      deps.Ready,
-		alertWatch: deps.AlertWatch,
-		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
-		drafts:     ratelimit.New(draftBurst, draftPerMin),
-		sensitive:  sensitive,
-		marks:      marks,
-		replica:    host + "/" + uuid.NewString()[:8],
-		now:        time.Now,
-		usage:      modelusage.New(deps.DB),
+		cfg:         cfg,
+		store:       &store{db: deps.DB},
+		models:      deps.Models,
+		queries:     deps.Queries,
+		catalog:     deps.Catalog,
+		access:      deps.Access,
+		accounts:    deps.ServiceAccounts,
+		know:        deps.Knowledge,
+		docs:        deps.Docs,
+		sourceTexts: deps.SourceTexts,
+		runs:        deps.PipelineRuns,
+		actions:     deps.Actions,
+		people:      deps.People,
+		triggers:    deps.Triggers,
+		starting:    deps.Starting,
+		pipelines:   deps.Pipelines,
+		secrets:     deps.Secrets,
+		reporter:    deps.Reporter,
+		mirror:      deps.Mirror,
+		search:      deps.Search,
+		ready:       deps.Ready,
+		alertWatch:  deps.AlertWatch,
+		hooks:       ratelimit.New(webhookBurst, webhookPerMin),
+		drafts:      ratelimit.New(draftBurst, draftPerMin),
+		sensitive:   sensitive,
+		marks:       marks,
+		replica:     host + "/" + uuid.NewString()[:8],
+		now:         time.Now,
+		usage:       modelusage.New(deps.DB),
 	}
 	s.measured = tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive)
 	// With data queries off nothing that was found by one is told

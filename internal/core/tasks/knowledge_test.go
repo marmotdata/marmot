@@ -9,6 +9,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/core/user"
 )
@@ -219,5 +220,32 @@ func TestAnAgentIsToldWhyAnEntryIsHeldBack(t *testing.T) {
 	}
 	if _, err := g.SearchKnowledge(t.Context(), agent.KnowledgeSearch{Query: "pence"}); err != nil || !know.filters[0].NotHeld {
 		t.Errorf("filters: %+v %v", know.filters, err)
+	}
+}
+
+type heldTexts []sourcetext.Text
+
+func (h heldTexts) Of(context.Context, *asset.Asset) ([]sourcetext.Text, error) { return h, nil }
+
+func TestAnAgentReadsWhatASourceHoldsOfAnEntry(t *testing.T) {
+	g := knowledgeRun(t, []string{"assets:view"}, &fakeKnowledge{entry: &knowledge.Entry{}}, nil)
+	g.svc.sourceTexts = heldTexts{
+		{Name: "Confluence", URL: "https://wiki.example.com/7", Content: "Net of refunds. " + strings.Repeat("More. ", 4000)},
+		{Name: "Markdown", Content: "In pence."},
+		{Name: "Notion", Withheld: sourcetext.Limited},
+	}
+	e, err := g.ReadKnowledge(t.Context(), revenueMRN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := e.SourceTexts
+	if len(got) != 3 || !strings.HasPrefix(got[0].Text, "Net of refunds.") || !got[0].Cut || len(got[0].Text) > writeupBudget || got[0].URL == "" {
+		t.Fatalf("source texts: %+v", got)
+	}
+	if got[1].Text != "In pence." || got[1].Cut || got[1].NotShown != "" {
+		t.Errorf("a short one beside a long one: %+v", got[1])
+	}
+	if got[2].Text != "" || !strings.Contains(got[2].NotShown, "can't tell who may see it") {
+		t.Errorf("a limited one: %+v", got[2])
 	}
 }
