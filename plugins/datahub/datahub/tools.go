@@ -91,8 +91,8 @@ func readEntity(ctx context.Context, config *Config, urn string) (*pluginsdk.Too
 	if e.Domain != nil {
 		summary["domain"] = refName(e.Domain.Domain.URN, e.Domain.Domain.Properties)
 	}
-	if e.Properties != nil && e.Properties.ExternalURL != "" {
-		summary["external_url"] = e.Properties.ExternalURL
+	if e.Properties != nil && webLink(e.Properties.ExternalURL) != "" {
+		summary["external_url"] = webLink(e.Properties.ExternalURL)
 	}
 	if link := c.entityURL(kindFromType(e.Type), e.URN); link != "" {
 		summary["url"] = link

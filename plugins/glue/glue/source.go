@@ -673,7 +673,9 @@ func formatParameters(params map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s=%s", k, params[k]))
+		if value := cleanAddressesIn(params[k]); value != "" || params[k] == "" {
+			parts = append(parts, fmt.Sprintf("%s=%s", k, value))
+		}
 	}
 	return strings.Join(parts, ", ")
 }

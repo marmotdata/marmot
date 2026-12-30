@@ -552,7 +552,9 @@ func safeProperties(props map[string]string) map[string]string {
 		if driftingProperties[lk] || containsAny(lk, secretMarkers) || embedsSecret(v) {
 			continue
 		}
-		out[k] = v
+		if v = cleanAddressesIn(v); v != "" || props[k] == "" {
+			out[k] = v
+		}
 	}
 	return out
 }

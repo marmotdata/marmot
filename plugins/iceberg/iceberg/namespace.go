@@ -71,7 +71,9 @@ func (s *Source) createNamespaceAsset(ctx context.Context, ns table.Identifier) 
 				description = &desc
 				continue
 			}
-			metadata["property."+k] = v
+			if clean := cleanAddressesIn(v); clean != "" || v == "" {
+				metadata["property."+k] = clean
+			}
 		}
 	}
 

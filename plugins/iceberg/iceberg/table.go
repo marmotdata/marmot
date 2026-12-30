@@ -151,7 +151,9 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 			description = &desc
 			continue
 		}
-		metadata["property."+k] = v
+		if clean := cleanAddressesIn(v); clean != "" || v == "" {
+			metadata["property."+k] = clean
+		}
 	}
 
 	mrnValue, previous := s.assetMRN("Table", ident)
@@ -211,7 +213,9 @@ func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) plugin
 			description = &desc
 			continue
 		}
-		metadata["property."+k] = v
+		if clean := cleanAddressesIn(v); clean != "" || v == "" {
+			metadata["property."+k] = clean
+		}
 	}
 
 	mrnValue, previous := s.assetMRN("View", ident)

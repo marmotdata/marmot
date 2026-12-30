@@ -302,8 +302,14 @@ func setString(metadata map[string]any, key, value string) {
 }
 
 func setProperties(metadata map[string]any, properties map[string]string) {
-	if len(properties) > 0 {
-		metadata["properties"] = properties
+	kept := make(map[string]string, len(properties))
+	for name, value := range properties {
+		if clean := cleanAddressesIn(value); clean != "" || value == "" {
+			kept[name] = clean
+		}
+	}
+	if len(kept) > 0 {
+		metadata["properties"] = kept
 	}
 }
 
