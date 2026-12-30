@@ -163,6 +163,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var notRead []pluginsdk.NotRead
 
 	// The database is an asset in its own right, the way it is for the
 	// PostgreSQL, ClickHouse and MongoDB plugins. It is also what an
@@ -180,6 +181,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	columns, colErr := s.fetchColumns(ctx, s.config.Database)
 	if colErr != nil {
 		log.Warn().Err(colErr).Str("database", s.config.Database).Msg("Failed to read columns")
+		notRead = append(notRead, linksNotRead(objectAssets, "View", "columns of the database "+s.config.Database)...)
 	} else if s.config.IncludeColumns {
 		attachColumns(objectAssets, columns)
 	}
@@ -201,6 +203,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		viewLineages, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
 		if err != nil {
 			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
+			notRead = append(notRead, linksNotRead(objectAssets, "View", "views of the database "+s.config.Database)...)
 		} else {
 			lineages = append(lineages, viewLineages...)
 			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
@@ -212,6 +215,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		fkLineages, keys, err := s.discoverForeignKeys(ctx, s.config.Database)
 		if err != nil {
 			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(objectAssets, "Table", "foreign keys of the database "+s.config.Database)...)
 		} else {
 			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
@@ -222,6 +226,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:  assets,
 		Lineage: lineages,
+		NotRead: notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: "MySQL",
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
