@@ -90,8 +90,16 @@ Some plugins can't tell a list they weren't allowed to read from an empty one. S
 A login can lose the right to one type of thing and still see the rest, such as boards but no cards. When a run finds none of a type that the pipeline had two or more of, Marmot keeps those assets and what was in them. The run reads **Succeeded with a warning**, which names the types and how many assets of each it kept. This holds for every plugin, on every run, until you do one of these:
 
 - **If the assets are still in the source**, give the login the right to list them. The next run carries on with the same assets.
-- **If they are gone from the source**, delete them in Marmot. To remove many at once, delete the container that held them, and the next run removes them.
+- **If they are gone from the source**, choose **Remove them** beside the warning, on the pipeline's page or on its latest run. Marmot asks once, with the types and how many there are, then removes only those. You need `ingestion:manage` and `assets:manage`.
 - **If the pipeline shouldn't read them any more**, switch the type off in the pipeline's settings, or leave the assets out with its filter. The next run removes them. A new login, a page size or a timeout doesn't count as such a change.
+
+From the CLI, name the run by its ID:
+
+```bash
+marmot runs remove-missing <run-id>
+```
+
+The run then shows who removed them. If a later run has looked again, or is looking now, nothing is removed: see what the latest run says. An asset that a run finds again comes back.
 
 The last asset of a type is removed as usual, as is everything in a container that is gone itself.
 
