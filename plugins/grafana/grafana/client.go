@@ -366,6 +366,9 @@ type dashboard struct {
 	Version       int         `json:"version"`
 	Refresh       flexString  `json:"refresh"`
 	Time          timeRange   `json:"time"`
+	// Templating holds the variables and Annotations the events drawn over panels. They are left as they came, since a dashboard is no place to be strict.
+	Templating  json.RawMessage `json:"templating"`
+	Annotations json.RawMessage `json:"annotations"`
 }
 
 // legacyRow is the row layout dashboards used before schema version 16.

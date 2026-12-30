@@ -178,6 +178,107 @@ func TestDiscover_ADashboardPointsAtWhatItsQueriesName(t *testing.T) {
 	}
 }
 
+// A store that anything names a cluster on holds several, and then only a query that says which one is about something in it.
+func TestDiscover_AStoreOfSeveralClustersNeedsTheClusterNamed(t *testing.T) {
+	const prom, loki = "host:prometheus.monitoring.svc/9090 ", "host:loki.monitoring.svc/3100 "
+	const media = `up{namespace="media"}`
+	variable := func(kind string, more map[string]any) func(map[string]any) {
+		return func(dash map[string]any) {
+			v := map[string]any{"name": "x", "type": kind, "datasource": map[string]any{"type": "prometheus", "uid": "prom"}}
+			for k, one := range more {
+				v[k] = one
+			}
+			dash["templating"] = map[string]any{"list": []any{v}}
+		}
+	}
+	rule := func(expr string, labels map[string]string) map[string]any {
+		return map[string]any{"Apps": []map[string]any{{"name": "g", "rules": []map[string]any{{"labels": labels, "grafana_alert": map[string]any{"uid": "r", "title": "Rule", "is_paused": true, "data": []map[string]any{{"refId": "A", "datasourceUid": "prom", "model": map[string]any{"refId": "A", "expr": expr}}}}}}}}}
+	}
+	off := query("prom", `up{cluster="lab"}`)
+	off["hide"] = true
+	for name, tc := range map[string]struct {
+		// asks is another dashboard, which names the cluster
+		asks  map[string]any
+		in    func(dash map[string]any)
+		rules map[string]any
+		// one is set where the store of the query holds one cluster, and elsewhere where it is the other store that holds several
+		one, elsewhere bool
+	}{
+		"a query":                             {asks: query("prom", `up{cluster="lab",namespace="games"}`)},
+		"a query of any cluster":              {asks: query("prom", `up{cluster=~"$cluster"}`)},
+		"a query of all but one":              {asks: query("prom", `up{k8s_cluster_name!="lab"}`)},
+		"a query that groups by it":           {asks: query("prom", `sum by (cluster) (up)`)},
+		"a query that writes it":              {asks: query("prom", `label_replace(up, "cluster", "x", "", "")`)},
+		"a query that can't be read":          {asks: query("prom", `up{$filters, cluster="lab"`)},
+		"a query that is switched off":        {asks: off},
+		"another data source on the server":   {asks: query("twin", `up{cluster="lab"}`)},
+		"a data source that is a variable":    {asks: query("${datasource}", `up{cluster="$cluster"}`)},
+		"a variable that lists clusters":      {in: variable("query", map[string]any{"query": "label_values(up, cluster)"})},
+		"the same in Grafana's newer form":    {in: variable("query", map[string]any{"query": map[string]any{"query": "label_values(up, cluster)", "refId": "A"}})},
+		"a filter that people add to":         {in: variable("adhoc", map[string]any{"filters": []any{map[string]any{"key": "cluster", "operator": "=", "value": "lab"}}})},
+		"a rule":                              {rules: rule(`up{cluster="lab"} == 0`, nil)},
+		"a label of a rule":                   {rules: rule(`up == 0`, map[string]string{"cluster": "lab"})},
+		"nothing":                             {one: true},
+		"a comment":                           {asks: query("prom", "up # by cluster"), one: true},
+		"text that is looked for":             {asks: query("prom", `{app="x"} |= "cluster joined"`), one: true},
+		"a metric with cluster in its name":   {asks: query("prom", `cluster_joins + cluster:up:sum`), one: true},
+		"a query on another server":           {asks: query("loki", `{cluster="lab"}`), elsewhere: true},
+		"a variable that a person writes out": {in: variable("custom", map[string]any{"query": "node,cluster"}), one: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, first := range []bool{true, false} {
+				f := stores(seeded())
+				f.withDatasource(map[string]any{"id": 10, "uid": "twin", "name": "twin", "type": "prometheus", "access": "direct", "url": inside + "/"})
+				f.rules = tc.rules
+				other := dashboardDoc("o", "Other", graph(1, query("prom", "up")))
+				if tc.asks != nil {
+					other = dashboardDoc("o", "Other", graph(1, tc.asks))
+				}
+				if tc.in != nil {
+					tc.in(dashboardOf(other))
+				}
+				watch := dashboardDoc("w", "Watch", graph(1, query("prom", media), query("loki", `{namespace="media"}`)))
+				if first {
+					f.withDashboard(other).withDashboard(watch)
+				} else {
+					f.withDashboard(watch).withDashboard(other)
+				}
+				want := []string{}
+				if tc.one || tc.elsewhere {
+					want = append(want, prom+"namespace/media query")
+				}
+				if !tc.elsewhere {
+					want = append(want, loki+"namespace/media query")
+				}
+				assert.ElementsMatch(t, want, said(t, findAsset(discover(t, f, nil), "Dashboard", "Watch")))
+			}
+		})
+	}
+}
+
+// The query that names a cluster links to that one only, beside one that names none.
+func TestDiscover_AQueryThatNamesItsClusterIsAboutThatOne(t *testing.T) {
+	f := stores(seeded()).withDashboard(dashboardDoc("w", "Watch", graph(1, query("prom", `up{namespace="media"}`), query("prom", `up{cluster="home",namespace="games"}`))))
+	assert.Equal(t, []string{"host:prometheus.monitoring.svc/9090 cluster/home/namespace/games query"}, said(t, findAsset(discover(t, f, nil), "Dashboard", "Watch")))
+}
+
+// A dashboard that is listed and can't be read is named as unread, so that Marmot keeps what an earlier run found of it. An older Marmot would fail the run for that.
+func TestDiscover_ADashboardThatCannotBeReadIsSaidToBeUnread(t *testing.T) {
+	server := seeded().broken("orders-overview").start(t)
+	config := pluginsdk.RawConfig{"host": server.URL, "api_key": fakeToken}
+	result, err := (&Source{}).Discover(pluginsdk.AcceptNotRead(t.Context()), config)
+	require.NoError(t, err)
+	unread := findAsset(result, "Dashboard", "Sales/Orders overview")
+	require.NotNil(t, unread)
+	require.Len(t, result.NotRead, 1)
+	assert.Equal(t, *unread.MRN, result.NotRead[0].Under)
+	assert.Empty(t, result.NotRead[0].Type)
+	assert.Contains(t, result.NotRead[0].Reason, "Sales/Orders overview")
+	result, err = (&Source{}).Discover(t.Context(), config)
+	require.NoError(t, err)
+	assert.Empty(t, result.NotRead)
+}
+
 func TestDiscover_AnAlertRulePointsAtWhatItNames(t *testing.T) {
 	const prom = "host:prometheus.monitoring.svc/9090 "
 	media := `up{namespace="media"} == 0`

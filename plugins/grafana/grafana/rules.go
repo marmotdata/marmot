@@ -160,7 +160,7 @@ func (d *discovery) alertRule(folder, group string, rule rulerRule) {
 			d.linkDatasource(pq.ds, ruleMRN)
 		}
 	}
-	d.assets[at].PointsAt = d.ruleWatches(rule, queries)
+	d.watches[at] = d.ruleWatches(rule, queries)
 }
 
 func firstNonEmpty(values ...string) string {

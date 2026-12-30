@@ -218,6 +218,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		client:    c,
 		library:   make(map[string]*panel),
 		seenEdges: make(map[string]bool),
+		watches:   make(map[int]watching),
 	}
 
 	log.Debug().Str("host", s.config.Host).Msg("Starting Grafana discovery")
@@ -263,7 +264,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			log.Warn().Err(err).Str("uid", hit.UID).Str("title", hit.Title).Msg("Failed to read dashboard, cataloguing its name only")
 			unread++
 			lastErr = err
-			d.assets = append(d.assets, d.listedDashboard(hit))
+			listed := d.listedDashboard(hit)
+			d.assets = append(d.assets, listed)
+			// An older Marmot would fail the run for it
+			if pluginsdk.AcceptsNotRead(ctx) {
+				notRead = append(notRead, pluginsdk.NotRead{Under: *listed.MRN, Reason: fmt.Sprintf("The dashboard %q could not be read.", *listed.Name)})
+			}
 			continue
 		}
 		d.discoverDashboard(ctx, resp)
@@ -282,6 +288,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, fmt.Errorf("listing alert rules: %w", err)
 		}
 	}
+	d.pointAt()
 
 	log.Info().
 		Int("dashboards", dashboards).
@@ -307,6 +314,9 @@ type discovery struct {
 	// library caches shared panels by uid. A nil entry records that
 	// the panel could not be read, so it is not requested again.
 	library map[string]*panel
+
+	// watches is what each dashboard and rule names, by its place in assets.
+	watches map[int]watching
 
 	assets    []pluginsdk.Asset
 	lineage   []pluginsdk.LineageEdge
@@ -384,6 +394,9 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 
 	taken := make(map[string]bool)
 	var watches watching
+	if d.config.DiscoverLineage {
+		d.readVariables(dash)
+	}
 	for _, p := range panels {
 		queries := queriesOf(p, d.index)
 
@@ -420,7 +433,7 @@ func (d *discovery) discoverDashboard(ctx context.Context, resp *dashboardRespon
 			}
 		}
 	}
-	d.assets[board].PointsAt = watches
+	d.watches[board] = watches
 }
 
 // linkDatasource records that target reads a catalogued data source.

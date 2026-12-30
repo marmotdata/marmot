@@ -1,6 +1,7 @@
 package grafana
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -277,7 +278,7 @@ func (ix *datasourceIndex) findPlace(ds *datasource) string {
 			return ""
 		}
 	}
-	return "host:" + strings.ReplaceAll(server.Value, ":", "/")
+	return scopeBeside(server)
 }
 
 func (d *datasource) hasTenant() bool {
@@ -286,47 +287,179 @@ func (d *datasource) hasTenant() bool {
 }
 
 // watching collects what the queries and labels of one dashboard or rule name.
-type watching []pluginsdk.Pointer
+type watching []watched
+
+type watched struct {
+	pluginsdk.Pointer
+	// anyCluster is set where the query doesn't say which cluster it means.
+	anyCluster bool
+}
 
 func (w *watching) add(s selector, place string, evidence pluginsdk.Evidence) {
+	cluster, _, _ := s.of(clusterLabels)
 	for _, id := range s.objects() {
-		if p := id.In(place).As(pluginsdk.RelationWatches, evidence); !slices.ContainsFunc(*w, func(o pluginsdk.Pointer) bool { return o.Identifier == p.Identifier }) {
-			*w = append(*w, p)
+		if p := id.In(place).As(pluginsdk.RelationWatches, evidence); !slices.ContainsFunc(*w, func(o watched) bool { return o.Identifier == p.Identifier }) {
+			*w = append(*w, watched{p, cluster == ""})
 		}
 	}
 }
 
 func (d *discovery) addQueries(w *watching, queries []panelQuery) {
 	for _, q := range queries {
+		expr := string(q.target.Expr)
+		if namesCluster(expr) {
+			d.index.holdsSeveral(q.ref, q.ds)
+		}
 		place := d.index.place(q.ds)
 		if place == "" {
 			continue
 		}
-		for _, s := range selectorsOf(string(q.target.Expr)) {
+		for _, s := range selectorsOf(expr) {
 			w.add(s, place, pluginsdk.EvidenceQuery)
 		}
 	}
 }
 
-// panelWatches adds what a panel's queries name. One that is switched off isn't run, unless an expression of the panel reads it.
+// panelWatches adds what a panel's queries name. One that is switched off isn't run, unless an expression of the panel reads it, and still says what its data source holds.
 func (d *discovery) panelWatches(w *watching, queries []panelQuery) {
 	computed := slices.ContainsFunc(queries, func(q panelQuery) bool { return q.ref != nil && isExpression(q.ref.UID) && q.ref.UID != "" })
-	d.addQueries(w, slices.DeleteFunc(slices.Clone(queries), func(q panelQuery) bool { return q.target.Hide == true && !computed }))
+	for _, q := range queries {
+		into := w
+		if q.target.Hide == true && !computed {
+			into = &watching{}
+		}
+		d.addQueries(into, []panelQuery{q})
+	}
 }
 
-// ruleWatches is what the queries and the labels of a rule name. Its labels say nothing of the cluster, so they only count where all its queries ask one data source. A rule that is paused watches nothing.
-func (d *discovery) ruleWatches(rule rulerRule, queries []panelQuery) []pluginsdk.Pointer {
+// ruleWatches is what the queries and the labels of a rule name. Its labels only count where all its queries ask one data source. A rule that is paused watches nothing.
+func (d *discovery) ruleWatches(rule rulerRule, queries []panelQuery) watching {
+	var w watching
+	d.addQueries(&w, queries)
+	labels := selector{}
+	for name, value := range rule.Labels {
+		labels.set(name, value, true)
+	}
+	if _, named, _ := labels.of(clusterLabels); named {
+		for _, q := range queries {
+			d.index.holdsSeveral(q.ref, q.ds)
+		}
+	}
 	if rule.GrafanaAlert.IsPaused || len(queries) == 0 {
 		return nil
 	}
-	var w watching
-	d.addQueries(&w, queries)
 	if place := d.index.place(queries[0].ds); place != "" && !slices.ContainsFunc(queries, func(q panelQuery) bool { return q.ds != queries[0].ds }) {
-		labels := selector{}
-		for name, value := range rule.Labels {
-			labels.set(name, value, true)
-		}
 		w.add(labels, place, pluginsdk.EvidenceLabel)
 	}
 	return w
+}
+
+// pointAt gives the dashboards and rules what they watch, once all of them were read: on a data source that holds several clusters, a query that names none could mean any of them.
+func (d *discovery) pointAt() {
+	for at, w := range d.watches {
+		for _, p := range w {
+			if !p.anyCluster || !d.index.several[p.Scope] {
+				d.assets[at].PointsAt = append(d.assets[at].PointsAt, p.Pointer)
+			}
+		}
+	}
+}
+
+// holdsSeveral notes that something names a cluster on a data source, which nobody does where there is only one. A reference that is a variable can be any data source of its type.
+func (ix *datasourceIndex) holdsSeveral(ref *datasourceRef, ds *datasource) {
+	note := func(ds *datasource) {
+		if server, ok := pluginsdk.HostIdentifier(ds.URL); ok {
+			ix.several[scopeBeside(server)] = true
+		}
+	}
+	if ds != nil {
+		note(ds)
+		return
+	}
+	if ref == nil || !strings.Contains(ref.UID, "$") && !strings.Contains(ref.UID, "[[") {
+		return
+	}
+	for _, one := range ix.byUID {
+		if ref.Type == "" || exprLanguage(ref.Type) == exprLanguage(one.Type) {
+			note(one)
+		}
+	}
+}
+
+func scopeBeside(server pluginsdk.Identifier) string {
+	return "host:" + strings.ReplaceAll(server.Value, ":", "/")
+}
+
+// namesCluster reports whether a query, or part of one, has a cluster label anywhere, whatever it asks of it.
+func namesCluster(text string) bool {
+	for i := 0; i < len(text); {
+		switch c := text[i]; {
+		case c == '#':
+			i = lineEnd(text, i)
+		case c == '"' || c == '\'' || c == '`':
+			inside, _, end, ok := quoted(text, i)
+			if ok && slices.Contains(clusterLabels, inside) {
+				return true
+			}
+			if !ok {
+				end = i + 1
+			}
+			i = end
+		case isWord(c):
+			end := wordEnd(text, i)
+			if slices.Contains(clusterLabels, text[i:end]) {
+				return true
+			}
+			i = end
+		default:
+			i++
+		}
+	}
+	return false
+}
+
+// readVariables notes the data sources that a variable or an annotation of a dashboard asks about clusters.
+func (d *discovery) readVariables(dash dashboard) {
+	for _, raw := range []json.RawMessage{dash.Templating, dash.Annotations} {
+		var in struct {
+			List []map[string]json.RawMessage `json:"list"`
+		}
+		if json.Unmarshal(raw, &in) != nil {
+			continue
+		}
+		for _, v := range in.List {
+			var kind string
+			_ = json.Unmarshal(v["type"], &kind)
+			// The other kinds ask no data source
+			if slices.Contains([]string{"custom", "constant", "datasource", "interval", "textbox", "switch"}, kind) {
+				continue
+			}
+			for _, part := range []string{"query", "definition", "filters", "baseFilters", "expr", "target"} {
+				var asked any
+				if json.Unmarshal(v[part], &asked) != nil || !anyText(asked, namesCluster) {
+					continue
+				}
+				var ref *datasourceRef
+				_ = json.Unmarshal(v["datasource"], &ref)
+				d.index.holdsSeveral(ref, d.index.resolve(ref))
+			}
+		}
+	}
+}
+
+// anyText reports whether some text within a JSON value is one that is looked for.
+func anyText(value any, is func(string) bool) bool {
+	switch v := value.(type) {
+	case string:
+		return is(v)
+	case []any:
+		return slices.ContainsFunc(v, func(one any) bool { return anyText(one, is) })
+	case map[string]any:
+		for _, one := range v {
+			if anyText(one, is) {
+				return true
+			}
+		}
+	}
+	return false
 }
