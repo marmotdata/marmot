@@ -260,6 +260,12 @@ func TestTheSpanOfAPeriodIsInSearchAndBesideAResultWithNothing(t *testing.T) {
 	nothing := noRows{answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines", Type: "Table"}}}}
 	tc.queryService = nothing
 
+	_, err := db.Exec(context.Background(), `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source, statement) VALUES ($1, 'order_id', 'repeats', $2, 'integer', 'shop', 'SELECT 1')`, a.ID,
+		`{"repeats":[{"id":"r","value":{"value":"1","number":true,"rows":40},"same":[{"column":"qty","periods":11,"of":11}],"period":"report_year","grain":"year"}],"types":{"qty":"integer","report_year":"integer"}}`)
+	require.NoError(t, err)
+	const same = "Where order_id is 1, qty adds up to the same as all other values of order_id together, in 11 of 11 years (counted on "
+	assert.Contains(t, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "\n\n## Rows that add up to the same as other rows\n- "+same)
+
 	hits := []SearchHit{{ID: *a.MRN, Kind: kindAsset}}
 	found := []*search.Result{{Type: search.ResultTypeAsset, ID: a.ID, Name: "order_lines", Metadata: map[string]any{"mrn": *a.MRN}}}
 	tc.addSpans(context.Background(), hits, found)
@@ -274,6 +280,8 @@ func TestTheSpanOfAPeriodIsInSearchAndBesideAResultWithNothing(t *testing.T) {
 	assert.Contains(t, got, "No rows after 2020")
 	assert.Contains(t, got, "tables that reach 2023")
 	assert.NotContains(t, ask("SELECT qty FROM order_lines WHERE report_year = 2015"), "tables that reach")
+	assert.Contains(t, ask("SELECT sum(qty) FROM order_lines"), "This query adds up both.")
+	assert.NotContains(t, ask("SELECT order_id, sum(qty) FROM order_lines GROUP BY 1"), "adds up both")
 
 	tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
 	hits[0].Span = ""

@@ -838,6 +838,9 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 		}
 		after.WriteString("\n\n## Joins Marmot found\n- " + strings.Join(joins, "\n- "))
 	}
+	if same := facts.RepeatLines(); len(same) > 0 {
+		after.WriteString("\n\n## Rows that add up to the same as other rows\n- " + strings.Join(same, "\n- "))
+	}
 	writeMetadata(&after, metadata)
 	if strings.TrimSpace(sql) != "" {
 		lang := "sql"

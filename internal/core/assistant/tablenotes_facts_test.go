@@ -190,3 +190,38 @@ func TestAJoinThatWasFoundIsReadFromTheAsset(t *testing.T) {
 		t.Errorf("facts = %q", got)
 	}
 }
+
+func TestAResultSaysWhatAPeriodLacksAndWhatIsAddedUpTwice(t *testing.T) {
+	const sales = "mrn://table/postgresql/shop.public.sales"
+	table := `{"id":"sales","mrn":"` + sales + `","name":"sales","providers":["PostgreSQL"],"schema":{"columns":"[{\"column_name\":\"kind\",\"data_type\":\"text\"},{\"column_name\":\"report_year\",\"data_type\":\"integer\"},{\"column_name\":\"qty\",\"data_type\":\"integer\"}]"},"column_facts":[
+		{"column":"report_year","rows":100,"first":"2010","last":"2020","checked_at":"2026-12-20T09:00:00Z","source":"shop","statement":"x"},
+		{"column":"kind","rows":0,"checked_at":"2026-12-20T09:00:00Z","source":"shop","statement":"x","repeats":[{"id":"r","value":{"value":"total","rows":11},"same":[{"column":"qty","periods":11,"of":11}],"period":"report_year","grain":"year","checked_at":"2026-12-20T09:00:00Z","source":"shop","statement":"x"}]}]}`
+	const (
+		late  = "No rows after 2020: report_year ran from 2010 to 2020 when Marmot read it on 20 December 2026. Offer to search for tables that reach 2022."
+		twice = `Where kind is "total", qty adds up to the same as all other values of kind together, in 11 of 11 years (counted on 20 December 2026 in shop). This query adds up both.`
+	)
+	for statement, want := range map[string][2]bool{
+		"SELECT sum(qty) FROM sales WHERE report_year BETWEEN 2015 AND 2022":     {true, true},
+		"SELECT sum(qty) FROM sales WHERE report_year = 2015":                    {false, true},
+		"SELECT sum(qty) FROM sales WHERE report_year > 2015 AND kind = 'total'": {false, false},
+	} {
+		var a noteAsset
+		if err := json.Unmarshal([]byte(table), &a); err != nil {
+			t.Fatal(err)
+		}
+		from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", Statement: statement, MRNs: []string{sales}}
+		facts, _ := a.facts(false).Told(statement, sales, from, func(o sensitivity.Origin) sensitivity.Held {
+			// What a line is from has to be there to be judged
+			for _, b := range o.Beside {
+				if b.Statement != "x" || len(b.Columns) == 0 {
+					return sensitivity.Held{Class: sensitivity.Unknown}
+				}
+			}
+			return sensitivity.Held{Class: sensitivity.Clean}
+		})
+		note := strings.Join(facts.Lines(statement, tablefacts.Room), "\n")
+		if got := [2]bool{strings.Contains(note, late), strings.Contains(note, twice)}; got != want {
+			t.Errorf("%s: %v, want %v:\n%s", statement, got, want, note)
+		}
+	}
+}

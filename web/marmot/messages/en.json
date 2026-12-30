@@ -5771,6 +5771,31 @@
 	"schema_known_points_in": "Points to {target} in",
 	"schema_known_points_to": "Points to",
 	"schema_known_points_together": "Together with {columns}, points to {target}",
+	"schema_known_same_differs": "Not the same in {columns}",
+	"schema_known_same_latest": [
+		{
+			"declarations": ["input grain", "input same", "input of"],
+			"selectors": ["grain"],
+			"match": {
+				"grain=month": "in {same} of its last {of} whole months, the only ones read",
+				"grain=quarter": "in {same} of its last {of} whole quarters, the only ones read",
+				"grain=*": "in {same} of its last {of} whole years, the only ones read"
+			}
+		}
+	],
+	"schema_known_same_others": "Rows with {value} add up to the same {numbers} as all others together",
+	"schema_known_same_pair": "Rows with {value} and rows with {other} add up to the same {numbers}",
+	"schema_known_same_periods": [
+		{
+			"declarations": ["input grain", "input same", "input of"],
+			"selectors": ["grain"],
+			"match": {
+				"grain=month": "in {same} of {of} months",
+				"grain=quarter": "in {same} of {of} quarters",
+				"grain=*": "in {same} of {of} years"
+			}
+		}
+	],
 	"schema_known_source": "the source",
 	"schema_known_span": "{first} to {last}",
 	"schema_known_span_one": "{first} only",

@@ -215,6 +215,9 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		facts = facts.Without(about.ColumnHeld)
 	}
 	detail.Key = strings.Join(facts.KeyLines(), " ")
+	for _, l := range facts.RepeatLines() {
+		detail.SameSums = append(detail.SameSums, sensitivity.NoAddress(l))
+	}
 	for _, l := range facts.JoinLines() {
 		detail.Joins = append(detail.Joins, sensitivity.NoAddress(l))
 	}

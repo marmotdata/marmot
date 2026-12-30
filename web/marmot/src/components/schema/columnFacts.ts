@@ -4,6 +4,7 @@ import type {
 	ColumnFact,
 	KnownJoin,
 	PointedFrom,
+	RepeatedRows,
 	TableFacts,
 	TestedKey
 } from '#lib/assets/types.ts';
@@ -101,7 +102,8 @@ export function inRow(k: ColumnKnown): boolean {
 		!!k.joins.length ||
 		!!pointedBesideKey(k).length ||
 		!!k.fact?.values ||
-		!!k.fact?.last
+		!!k.fact?.last ||
+		!!k.fact?.repeats?.length
 	);
 }
 
@@ -143,7 +145,7 @@ export function knownColumns(
 	for (const p of asset.pointed_from ?? [])
 		for (const c of p.columns ?? []) at(c)?.pointedFrom.push(p);
 	for (const f of asset.column_facts ?? []) {
-		if (!f.values?.length && !f.empty && !f.last) continue;
+		if (!f.values?.length && !f.empty && !f.last && !f.repeats?.length) continue;
 		const k = at(f.column);
 		if (k) k.fact = f;
 	}
@@ -168,6 +170,22 @@ export const columnList = (columns: string[]): string => formatList(columns);
 
 /** A value as it reads, one of no letters in quotes so that it can be seen. */
 export const valueText = (value: string): string => (value.trim() ? value : `"${value}"`);
+
+/** Which rows add up to the same as which others. */
+export function sameText(r: RepeatedRows): string {
+	const value = valueText(r.value.value);
+	const numbers = columnList(r.same.map((s) => s.column));
+	return r.with
+		? m.schema_known_same_pair({ value, other: valueText(r.with.value), numbers })
+		: m.schema_known_same_others({ value, numbers });
+}
+
+/** In how many periods they do, the fewest where several numbers were compared. */
+export function sameIn(r: RepeatedRows): string {
+	const least = r.same.reduce((a, b) => (b.periods * a.of < a.periods * b.of ? b : a));
+	const said = { grain: r.grain, same: least.periods, of: least.of };
+	return r.latest ? m.schema_known_same_latest(said) : m.schema_known_same_periods(said);
+}
 
 /** What a column that names a period runs from and to, or nothing for any other. A day is written as people write one. */
 export function spanText(f: Pick<ColumnFact, 'first' | 'last'>): string {

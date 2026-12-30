@@ -35,8 +35,10 @@ type Measured struct {
 	Values      []Value `json:"values,omitempty"`
 	OtherValues int     `json:"other_values,omitempty"`
 	// First and Last are the lowest and the highest value of a column that names a period or a day, as a statement writes them, a moment as its day in UTC.
-	First     string    `json:"first,omitempty"`
-	Last      string    `json:"last,omitempty"`
+	First string `json:"first,omitempty"`
+	Last  string `json:"last,omitempty"`
+	// Repeats are values of the column whose rows add up to the same as other rows do.
+	Repeats   []Repeat  `json:"repeats,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
 	// Source and Statement say what was run where.
 	Source    string `json:"source"`

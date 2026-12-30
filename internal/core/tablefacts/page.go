@@ -226,6 +226,11 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 		}
 		return refusal{id: id, path: readsPath}, nil
 	}
+	for _, m := range measured {
+		if slices.ContainsFunc(m.Repeats, func(p Repeat) bool { return p.ID == id }) {
+			return refusal{id: id, path: m.Column, Types: [][2]string{{m.columnType}}}, nil
+		}
+	}
 	told, err := r.Told(ctx, a)
 	if err != nil {
 		return refusal{}, err

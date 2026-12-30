@@ -13,6 +13,8 @@ import {
 	plainPath,
 	referenced,
 	shareOf,
+	sameIn,
+	sameText,
 	spanText,
 	valueText,
 	withKey,
@@ -296,5 +298,34 @@ test('says what a column that names a period runs from and to', () => {
 		[],
 		['status']
 	);
+	assert.equal(inRow(known.get('status')!), true);
+});
+
+test('says which rows add up to the same as others, and in how many periods at least', () => {
+	const r = {
+		id: 'r',
+		value: { value: 'total' },
+		same: [
+			{ column: 'qty', periods: 13, of: 13 },
+			{ column: 'cost', periods: 12, of: 13 }
+		],
+		grain: 'year',
+		checked_at: count.checked_at,
+		source: 'shop'
+	};
+	assert.equal(
+		sameText(r),
+		'Rows with total add up to the same qty and cost as all others together'
+	);
+	assert.equal(sameIn(r), 'in 12 of 13 years');
+	assert.equal(
+		sameText({ ...r, with: { value: 'sum' } }),
+		'Rows with total and rows with sum add up to the same qty and cost'
+	);
+	assert.equal(
+		sameIn({ ...r, grain: 'month', latest: true }),
+		'in 12 of its last 13 whole months, the only ones read'
+	);
+	const known = knownColumns({ column_facts: [{ ...count, repeats: [r] }] }, [], ['status']);
 	assert.equal(inRow(known.get('status')!), true);
 });

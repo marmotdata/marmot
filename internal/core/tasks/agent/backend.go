@@ -77,6 +77,8 @@ type AssetDetail struct {
 	Columns []AssetColumn `json:"columns,omitempty"`
 	// Joins are what its columns refer to by Marmot's own count, in words, where nobody declared it.
 	Joins []string `json:"joins_found,omitempty"`
+	// SameSums are the rows of it that add up to the same as other rows, so that a sum over both is too high.
+	SameSums []string `json:"rows_that_add_up_to_the_same,omitempty"`
 	// PointedFrom is what points to its columns, a line for each that something does.
 	PointedFrom []string `json:"pointed_from,omitempty"`
 	// MoreColumns is how many columns are not shown.

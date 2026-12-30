@@ -7,6 +7,8 @@
 		howMany,
 		howPointed,
 		pointedBesideKey,
+		sameIn,
+		sameText,
 		spanText,
 		valueText,
 		type ColumnKnown
@@ -127,6 +129,16 @@
 		<span class="from">{m.schema_known_counted({ day: formatDate(known.fact.checked_at) })}</span>
 	</span>
 {/if}
+{#each known.fact?.repeats ?? [] as r (r.id)}
+	<span class="line">
+		<span class="said">{sameText(r)}</span>
+		<span class="from">
+			{sameIn(r)}{#if !values.length}, {m.schema_known_counted({
+					day: formatDate(r.checked_at)
+				})}{/if}
+		</span>
+	</span>
+{/each}
 {#if known.fact && values.length}
 	<span class="line">
 		<span class="said values">

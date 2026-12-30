@@ -10,6 +10,8 @@
 		referenced,
 		runsOf,
 		shareOf,
+		sameIn,
+		sameText,
 		spanText,
 		valueText,
 		type ColumnKnown
@@ -178,43 +180,58 @@
 	{#if known.fact}
 		{@const f = known.fact}
 		{@const span = spanText(f)}
-		<div>
-			{#if span}
-				<p>{span}</p>
-			{/if}
-			{#if f.values?.length}
-				<ul class="values">
-					{#each f.values as v (v.value)}
-						<li>
-							<span class="what">{valueText(v.value)}</span>
-							<span class="count">{formatNumber(v.rows)}</span>
-							<span class="count">{shareOf(v.rows, f.rows)}</span>
-						</li>
-					{/each}
-				</ul>
-				{#if f.other_values}
-					<p class="from">
-						{m.schema_known_other_values({
-							count: f.other_values,
-							formatted: formatNumber(f.other_values)
-						})}
-					</p>
+		{#each f.repeats ?? [] as r (r.id)}
+			<div>
+				<p>{sameText(r)}</p>
+				<p class="from">{sameIn(r)}</p>
+				{#if r.differs?.length}
+					<p class="from">{m.schema_known_same_differs({ columns: columnList(r.differs) })}</p>
 				{/if}
-			{/if}
-			{#if f.empty}
-				<p>{m.schema_known_empty({ share: shareOf(f.empty, f.rows) })}</p>
-			{/if}
-			<p class="from">
-				{f.rows
-					? m.schema_known_counted_rows({
-							rows: formatNumber(f.rows),
-							day: formatDate(f.checked_at),
-							source: f.source
-						})
-					: m.schema_known_counted_in({ day: formatDate(f.checked_at), source: f.source })}
-			</p>
-			{@render notRight(f.id)}
-		</div>
+				<p class="from">
+					{m.schema_known_counted_in({ day: formatDate(r.checked_at), source: r.source })}
+				</p>
+				{@render notRight(r.id)}
+			</div>
+		{/each}
+		{#if span || f.values?.length || f.empty}
+			<div>
+				{#if span}
+					<p>{span}</p>
+				{/if}
+				{#if f.values?.length}
+					<ul class="values">
+						{#each f.values as v (v.value)}
+							<li>
+								<span class="what">{valueText(v.value)}</span>
+								<span class="count">{formatNumber(v.rows)}</span>
+								<span class="count">{shareOf(v.rows, f.rows)}</span>
+							</li>
+						{/each}
+					</ul>
+					{#if f.other_values}
+						<p class="from">
+							{m.schema_known_other_values({
+								count: f.other_values,
+								formatted: formatNumber(f.other_values)
+							})}
+						</p>
+					{/if}
+				{/if}
+				{#if f.empty}
+					<p>{m.schema_known_empty({ share: shareOf(f.empty, f.rows) })}</p>
+				{/if}
+				<p class="from">
+					{f.rows
+						? m.schema_known_counted_rows({
+								rows: formatNumber(f.rows),
+								day: formatDate(f.checked_at),
+								source: f.source
+							})
+						: m.schema_known_counted_in({ day: formatDate(f.checked_at), source: f.source })}
+				</p>
+				{@render notRight(f.id)}
+			</div>
+		{/if}
 	{/if}
 
 	{#each known.pointedFrom as p (p.columns?.join())}

@@ -24,9 +24,15 @@ func TestWhatWasCountedInAColumnReachesAnAgent(t *testing.T) {
 	a.exec(t, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('warehouse', 'postgresql', '{}', '', true, true, true)`)
 	a.exec(t, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source, statement) VALUES ('lines', 'status', 'values', '{"rows":100,"empty":5,"values":[{"value":"paid","rows":95}]}', 'text', 'warehouse', 'SELECT "status", count(*) FROM shop.order_lines GROUP BY "status" LIMIT 52')`)
 
+	columns := asset.Columns(table.Schema)
+	number := columns[2]
+	a.exec(t, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source, statement) VALUES ('lines', 'status', 'repeats', jsonb_build_object('types', jsonb_build_object($1::text, $2::text), 'repeats', jsonb_build_array(jsonb_build_object('value', '{"value":"paid","rows":95}'::jsonb, 'same', jsonb_build_array(jsonb_build_object('column', $1::text, 'periods', 9, 'of', 9)), 'period', $1::text, 'grain', 'year'))), 'text', 'warehouse', 'SELECT "status", count(*) FROM shop.order_lines GROUP BY "status"')`, number.Name, number.Type)
+
 	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
 	got, err := g.GetAsset(ctx, orderLinesMRN)
 	require.NoError(t, err)
+	require.Len(t, got.SameSums, 1)
+	assert.Contains(t, got.SameSums[0], `Where status is "paid", `+number.Name+` adds up to the same as all other values of status together, in 9 of 9 years`)
 	assert.Contains(t, got.Columns[3].Held, `had "paid" (95%), no value (NULL) in 5% of rows (counted on `)
 
 	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}

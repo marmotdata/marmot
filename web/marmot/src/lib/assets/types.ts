@@ -79,6 +79,21 @@ export interface Asset {
 }
 
 /** What Marmot counted in one column, by its latest count. */
+/** That the rows with one value of a column add up to the same as other rows, period by period. */
+export interface RepeatedRows {
+	id: string;
+	value: { value: string };
+	/** The value the other rows have, or none when they are all others. */
+	with?: { value: string };
+	same: { column: string; periods: number; of: number }[];
+	differs?: string[];
+	grain: string;
+	/** Only the last periods were read. */
+	latest?: boolean;
+	checked_at: string;
+	source: string;
+}
+
 export interface ColumnFact {
 	id: string;
 	column: string;
@@ -92,6 +107,7 @@ export interface ColumnFact {
 	/** The lowest and the highest value of a column that names a period or a day. */
 	first?: string;
 	last?: string;
+	repeats?: RepeatedRows[];
 	checked_at: string;
 	source: string;
 }

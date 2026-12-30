@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,6 +61,15 @@ func (d *database) RunCheck(ctx context.Context, _, statement string, most int64
 		row, err := rows.Values()
 		if err != nil {
 			return nil, err
+		}
+		for i, cell := range row {
+			// Its plugin sends one as a number in JSON, which is read as text
+			if n, ok := cell.(pgtype.Numeric); ok {
+				row[i], err = n.Value()
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 		res.Rows = append(res.Rows, row)
 	}

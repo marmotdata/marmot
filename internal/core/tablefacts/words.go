@@ -174,6 +174,7 @@ func (t Table) Told(statement, mrn string, from sensitivity.Origin, judge func(s
 		t.MRN = mrn
 	}
 	t, from = t.toldOutside(statement, mrn, from, judge)
+	t, from = t.toldTwice(statement, mrn, from, judge)
 	// Words come first and found joins last, so each is chosen as if nothing after it were known
 	declared, measured, joins := t.Declared, t.Measured, t.Joins
 	t.Declared, t.Measured, t.Joins = nil, nil, nil

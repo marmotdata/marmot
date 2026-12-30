@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,8 @@ const (
 const (
 	kindCounts = "counts"
 	kindValues = "values"
+	// kindRepeats is which values of a column add up to the same, see Repeat.
+	kindRepeats = "repeats"
 	// kindJoin is what a table's columns may refer to, see joinRow. Everything here but the functions for joins leaves it out.
 	kindJoin = "join"
 	// kindLook is about the table, with an empty column: when it was last looked at.
@@ -57,7 +60,10 @@ type counted struct {
 	// First and Last are the span of a column, see Measured.
 	First string `json:"first,omitempty"`
 	Last  string `json:"last,omitempty"`
-	Why   string `json:"why,omitempty"`
+	// Repeats has kindRepeats, and Types what the columns it is about were when it was counted.
+	Repeats []Repeat          `json:"repeats,omitempty"`
+	Types   map[string]string `json:"types,omitempty"`
+	Why     string            `json:"why,omitempty"`
 	// Settled is set when trying again before the table changes would only fail again, and Schema is the table's columns when it was looked at.
 	Settled bool   `json:"settled,omitempty"`
 	Schema  string `json:"schema,omitempty"`
@@ -280,11 +286,29 @@ func (r *Reader) tell(ctx context.Context, a *asset.Asset, about *table, facts [
 			newest = f
 		}
 	}
+	repeating := map[string]Measured{}
 	for _, f := range facts {
 		if f.column == "" {
 			continue
 		}
 		c, ok := columns[f.column]
+		if f.kind == kindRepeats {
+			found, holds := repeatsOf(f, about, all, may, floor)
+			if !ok || !holds || c.Type != f.columnType || r.now().Sub(f.at) > toldAge {
+				gone = append(gone, f)
+				continue
+			}
+			if f.source != newest.source {
+				continue
+			}
+			found = slices.DeleteFunc(found, func(p Repeat) bool {
+				return off.has(p.ID, [2]string{c.Type}) || r.judge.Classify(ctx, p.origin(f.column, *a.MRN)).Class != sensitivity.Clean
+			})
+			if len(found) > 0 {
+				repeating[f.column] = Measured{ID: countID(f.column), columnType: c.Type, Column: f.column, Repeats: found, CheckedAt: f.at, Source: f.source, Statement: f.statement}
+			}
+			continue
+		}
 		filled := c.Nullable != nil && !*c.Nullable && f.counted.Empty > 0
 		// A table may be taken for one about customers only since it was measured
 		few := floor == minSharedPeople && (f.counted.Rows < floor || slices.ContainsFunc(f.counted.Values, func(v Value) bool { return v.Rows < floor }) || len(commonValues(c, f.counted.Values)) < len(f.counted.Values))
@@ -319,6 +343,13 @@ func (r *Reader) tell(ctx context.Context, a *asset.Asset, about *table, facts [
 			out[i] = m
 		} else {
 			out[i].First, out[i].Last = cmp.Or(out[i].First, m.First), cmp.Or(out[i].Last, m.Last)
+		}
+	}
+	for _, column := range slices.Sorted(maps.Keys(repeating)) {
+		if i := slices.IndexFunc(out, func(o Measured) bool { return o.Column == column }); i >= 0 {
+			out[i].Repeats = repeating[column].Repeats
+		} else {
+			out = append(out, repeating[column])
 		}
 	}
 	return out, gone
