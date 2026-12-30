@@ -188,7 +188,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	log.Debug().Int("count", len(catalogs)).Msg("Discovered catalogs")
 
 	var unread []unreadPart
-	var notRead []pluginsdk.NotRead
+	// withoutColumns are the tables whose columns could not be read, without which the SQL of a view doesn't tell that it reads them.
+	var notRead, withoutColumns []pluginsdk.NotRead
 	for _, catalogName := range catalogs {
 		connector := s.catalogConnectors[catalogName]
 		if reason := s.config.unmappedReason(catalogName, connector); reason != "" {
@@ -222,7 +223,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			log.Debug().Str("catalog", catalogName).Str("schema", schemaName).Int("count", len(tableAssets)).Msg("Discovered tables")
 
 			if s.config.IncludeColumns && len(tableAssets) > 0 {
-				s.attachColumns(ctx, catalogName, schemaName, tableAssets)
+				if err := s.attachColumns(ctx, catalogName, schemaName, tableAssets); err != nil {
+					log.Warn().Err(err).Str("catalog", catalogName).Str("schema", schemaName).Msg("Failed to query columns")
+					for _, assetType := range []string{"Table", "View"} {
+						withoutColumns = append(withoutColumns, linksNotRead(tableAssets, assetType, "columns of the schema "+catalogName+"."+schemaName)...)
+					}
+				}
 			}
 
 			s.attachDDL(ctx, catalogName, schemaName, tableAssets)
@@ -248,6 +254,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	// Views can read tables in other catalogs, so they are parsed once
 	// every catalog is in.
 	lineages = append(lineages, viewLineage(ctx, assets, viewSQL)...)
+	if len(viewSQL) > 0 {
+		notRead = append(notRead, withoutColumns...)
+	}
 
 	if s.config.IncludeStats {
 		s.collectStats(ctx, assets)
@@ -463,7 +472,7 @@ func (s *Source) discoverTables(ctx context.Context, catalog, schema, connector 
 	return assets, nil
 }
 
-func (s *Source) attachColumns(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset) {
+func (s *Source) attachColumns(ctx context.Context, catalog, schema string, assets []pluginsdk.Asset) error {
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -478,8 +487,7 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 
 	rows, err := s.db.QueryContext(queryCtx, query)
 	if err != nil {
-		log.Warn().Err(err).Str("catalog", catalog).Str("schema", schema).Msg("Failed to query columns")
-		return
+		return err
 	}
 	defer rows.Close()
 
@@ -501,10 +509,6 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 		columnMap[tableName] = append(columnMap[tableName], col)
 	}
 
-	if err := rows.Err(); err != nil {
-		log.Warn().Err(err).Msg("Error iterating column rows")
-	}
-
 	for i := range assets {
 		tName, ok := assets[i].Metadata["table_name"].(string)
 		if !ok {
@@ -522,6 +526,7 @@ func (s *Source) attachColumns(ctx context.Context, catalog, schema string, asse
 			assets[i].Schema["columns"] = string(jsonBytes)
 		}
 	}
+	return rows.Err()
 }
 
 func (s *Source) attachTableComments(ctx context.Context, catalog string, assets []pluginsdk.Asset) {
