@@ -34,7 +34,7 @@ func DefaultReplyTokens(base string) int {
 }
 
 // noChat matches the names of models that hold no conversation. A list says nothing of what a model does, and a name left out by mistake can still be typed.
-var noChat = regexp.MustCompile(`(?i)(^|[-_/.:])(embed|embedding|embeddings|whisper|tts|transcribe|transcription|moderation|realtime|dall-e|image|audio|live|translate|sora|babbage|davinci)([-_/.:@]|$)|^gpt-3\.5-turbo-instruct`)
+var noChat = regexp.MustCompile(`(?i)(^|[-_/.:])(embed|embedding|embeddings|whisper|tts|transcribe|transcription|moderation|realtime|dall-e|image|imagen|imagine|ocr|veo|audio|live|translate|sora|babbage|davinci)([-_/.:@]|$)|^gpt-3\.5-turbo-instruct`)
 
 // ownOpenAI reports whether base is OpenAI's own API, in any of its regions, rather than one like it.
 func ownOpenAI(base string) bool {
@@ -48,10 +48,7 @@ func ownOpenAI(base string) bool {
 }
 
 // ownDeepSeek reports whether base is DeepSeek's own API.
-func ownDeepSeek(base string) bool {
-	u, err := url.Parse(base)
-	return err == nil && strings.EqualFold(u.Hostname(), "api.deepseek.com")
-}
+func ownDeepSeek(base string) bool { return ownHost(base, "api.deepseek.com") }
 
 // suggestOpenAI marks the first of openAIModels that found has, and fills in what the API leaves out.
 func suggestOpenAI(found []OfferedModel) []OfferedModel {

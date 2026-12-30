@@ -39,7 +39,7 @@ func TestSuggestOpenAI(t *testing.T) {
 }
 
 func TestModelsThatHoldNoConversation(t *testing.T) {
-	for _, id := range []string{"text-embedding-3-large", "omni-moderation-latest", "whisper-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-transcribe", "gpt-image-2.6-flare", "chatgpt-image-latest", "gpt-realtime-2.1", "gpt-live-1.2", "gpt-audio-1.5", "davinci-002", "babbage-002", "gpt-3.5-turbo-instruct", "nomic-embed-text:latest", "openai/whisper-large-v3"} {
+	for _, id := range []string{"text-embedding-3-large", "omni-moderation-latest", "whisper-1", "tts-1-hd", "gpt-4o-mini-tts", "gpt-transcribe", "gpt-image-2.6-flare", "chatgpt-image-latest", "gpt-realtime-2.1", "gpt-live-1.2", "gpt-audio-1.5", "davinci-002", "babbage-002", "gpt-3.5-turbo-instruct", "nomic-embed-text:latest", "openai/whisper-large-v3", "mistral-ocr-latest", "imagen-4.0-generate", "models/veo-3.1", "grok-imagine-video"} {
 		assert.True(t, noChat.MatchString(id), id)
 	}
 	for _, id := range []string{"gpt-5.6-terra", "gpt-6-luna", "o3", "chat-latest", "gpt-oss:20b", "llama-3.1-8b-instruct", "qwen3:8b", "claude-x", "mistralai/mixtral-8x7b-instruct", "olive-7b", "liveness"} {

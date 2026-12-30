@@ -344,7 +344,7 @@ func build(c Connection, key string, maxOutput int) (llm.ChatModel, error) {
 	}
 	switch c.Protocol {
 	case ProtocolOpenAI:
-		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, APIKey: key, Model: c.Model, MaxOutputTokens: int64(maxOutput), Effort: c.Effort})
+		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, APIKey: key, Model: c.Model, MaxOutputTokens: int64(maxOutput), Effort: c.Effort, Connection: c.ID})
 	case ProtocolAnthropic:
 		cfg := llm.AnthropicConfig{APIKey: key, Model: c.Model, BaseURL: c.BaseURL, MaxOutputTokens: int64(maxOutput), Effort: c.Effort}
 		if w := c.WorkloadIdentity; w != nil {

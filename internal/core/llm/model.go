@@ -44,8 +44,13 @@ type Chat interface {
 	// content, or false to leave it. A result keeps its place and its call,
 	// so every tool call in the history is still answered. Claude loses the
 	// thinking it did after a result that is shortened, which it is bound to.
+	// One replaced by Withheld takes along what an OpenAI-compatible
+	// provider sent of the model's thinking after it.
 	TrimResults(trim func(PastResult) (string, bool))
 }
+
+// Withheld stands in for a result that the model may no longer be given.
+const Withheld = "This result was not sent to you, because this model may not receive what it may hold. Say so if the person asks about it."
 
 // PastResult is a tool result in a conversation's history.
 type PastResult struct {

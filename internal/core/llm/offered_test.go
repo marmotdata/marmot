@@ -49,6 +49,8 @@ func TestOfferedByAnotherServer(t *testing.T) {
 		{"and keeps in a folder that sounds like no chat model", `{"data":[{"id":"C:\\Users\\Ada\\embeddings\\a.gguf","owned_by":"llamacpp"}]}`, []OfferedModel{{ID: "a.gguf", Suggested: true}}, false},
 		{"several of llama.cpp's, which are asked for by their names", `{"data":[{"id":"/a/q.gguf","owned_by":"llamacpp"},{"id":"org/q.gguf","owned_by":"llamacpp"}]}`, []OfferedModel{{ID: "/a/q.gguf"}, {ID: "org/q.gguf"}}, false},
 		{"several that nothing tells apart", `{"data":[{"id":"a","context_length":1000000},{"id":"b"},{"id":""}]}`, []OfferedModel{{ID: "a", ContextTokens: 1000000}, {ID: "b"}}, false},
+		{"Mistral's, which says what each can do", `{"data":[{"id":"a","max_context_length":262144,"capabilities":{"completion_chat":true,"ocr":false}},{"id":"b","max_context_length":16384,"capabilities":{"completion_chat":false,"classification":true}},{"id":"c"}]}`, []OfferedModel{{ID: "a", ContextTokens: 262144}, {ID: "c"}}, false},
+		{"capabilities of another shape", `{"data":[{"id":"a","capabilities":["chat"]},{"id":"b","capabilities":{"reasoning_effort":["low"]}},{"id":"c","capabilities":null}]}`, []OfferedModel{{ID: "a"}, {ID: "b"}, {ID: "c"}}, false},
 		{"none", `{"data":[]}`, []OfferedModel{}, false},
 		{"something else", `{"status":"ok"}`, nil, true},
 		{"a page", `<html>`, nil, true},

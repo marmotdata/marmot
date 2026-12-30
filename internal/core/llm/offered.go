@@ -88,9 +88,12 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 		Data []struct {
 			ID      string `json:"id"`
 			OwnedBy string `json:"owned_by"`
-			// vLLM and OpenRouter each say the window in their own way
-			MaxModelLen   int `json:"max_model_len"`
-			ContextLength int `json:"context_length"`
+			// vLLM, OpenRouter and Mistral each say the window in their own way
+			MaxModelLen      int `json:"max_model_len"`
+			ContextLength    int `json:"context_length"`
+			MaxContextLength int `json:"max_context_length"`
+			// Capabilities is Mistral's, and has another shape elsewhere
+			Capabilities json.RawMessage `json:"capabilities"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 8<<20)).Decode(&list); err != nil {
@@ -108,8 +111,14 @@ func listOpenAI(ctx context.Context, base, key string) ([]OfferedModel, error) {
 				m.ID = llamaName(m.ID)
 			}
 		}
+		var can struct {
+			Chat *bool `json:"completion_chat"`
+		}
+		if json.Unmarshal(m.Capabilities, &can) == nil && can.Chat != nil && !*can.Chat {
+			continue
+		}
 		if m.ID != "" && len(out) < maxOffered && !noChat.MatchString(m.ID) {
-			out = append(out, OfferedModel{ID: m.ID, ContextTokens: max(m.MaxModelLen, m.ContextLength, 0)})
+			out = append(out, OfferedModel{ID: m.ID, ContextTokens: max(m.MaxModelLen, m.ContextLength, m.MaxContextLength, 0)})
 		}
 	}
 	return out, nil

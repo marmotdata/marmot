@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -49,6 +50,8 @@ type OpenAIConfig struct {
 	MaxOutputTokens int64
 	// Effort is low, medium or high, sent as reasoning_effort to models that reason. Empty sends none.
 	Effort string
+	// Connection names the connection among those of this Marmot. What a provider needs back goes to no other.
+	Connection string
 	// HTTPClient makes the requests. Nil means the shared one, which has no timeout of its own since every call carries modelRequestTimeout, and which refuses link-local and metadata addresses and redirects to another server.
 	HTTPClient *http.Client
 }
@@ -125,6 +128,9 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 				c.messages[i].Reasoned = ""
 			}
 		}
+		if stored.From != m.origin() {
+			c.messages, _ = bareMessages(c.messages)
+		}
 		// A history kept before arguments were made an object is brought up to that rule, or its conversation could never go on
 		for _, m := range c.messages {
 			for i := range m.ToolCalls {
@@ -175,7 +181,9 @@ func (m *openAIModel) Seed(scope, system string, tools []ToolDef, past []Exchang
 }
 
 type openAIHistory struct {
-	Protocol string          `json:"protocol"`
+	Protocol string `json:"protocol"`
+	// From is the connection the messages' carried fields came from (openAIModel.origin).
+	From     string          `json:"from,omitempty"`
 	Messages []openAIMessage `json:"messages"`
 }
 
@@ -190,6 +198,7 @@ type openAIMessage struct {
 	Reasoned string `json:"reasoning_content,omitempty"`
 	// thought is the reasoning a reply came with in a field its server takes back. It is held in memory only: never stored, shown or logged, and never sent to another model.
 	thought thought
+	carried
 }
 
 // thought is a model's reasoning and the field it came in, which is the one it goes back in.
@@ -224,12 +233,29 @@ type openAIWireMessage struct {
 	ReasoningContent string `json:"reasoning_content,omitempty"`
 }
 
+type plainWireMessage openAIWireMessage
+
+// MarshalJSON writes a message whose content came in parts with those as its content.
+func (m openAIWireMessage) MarshalJSON() ([]byte, error) {
+	parts := m.Parts
+	m.Parts = nil
+	if len(parts) == 0 {
+		return json.Marshal(plainWireMessage(m))
+	}
+	return json.Marshal(struct {
+		plainWireMessage
+		Content []json.RawMessage `json:"content"`
+	}{plainWireMessage(m), parts})
+}
+
 type openAIToolCall struct {
 	// Index orders the parts of a streamed call; it is never sent.
 	Index    *int               `json:"index,omitempty"`
 	ID       string             `json:"id,omitempty"`
 	Type     string             `json:"type,omitempty"`
 	Function openAIFunctionCall `json:"function"`
+	// Extra is what the provider put on the call beside these, by field.
+	Extra map[string]json.RawMessage `json:"-"`
 }
 
 type openAIFunctionCall struct {
@@ -277,8 +303,10 @@ type openAIUsage struct {
 }
 
 type openAIChoiceMessage struct {
-	Content   string           `json:"content"`
-	ToolCalls []openAIToolCall `json:"tool_calls"`
+	Content          openAIContent    `json:"content"`
+	ToolCalls        []openAIToolCall `json:"tool_calls"`
+	ExtraContent     json.RawMessage  `json:"extra_content"`
+	ReasoningDetails json.RawMessage  `json:"reasoning_details"`
 	// Reasoning arrives as reasoning_content (llama.cpp, DeepSeek, older vLLM) or reasoning (Ollama, OpenRouter, vLLM); it is never part of the answer. What is sent back is for thoughtIn to say.
 	ReasoningContent string `json:"reasoning_content"`
 	Reasoning        string `json:"reasoning"`
@@ -343,7 +371,7 @@ type openAIConversation struct {
 }
 
 func (c *openAIConversation) History() (json.RawMessage, error) {
-	raw, err := json.Marshal(openAIHistory{Protocol: openAIHistoryProtocol, Messages: c.messages})
+	raw, err := json.Marshal(openAIHistory{Protocol: openAIHistoryProtocol, From: c.model.origin(), Messages: c.messages})
 	if err != nil {
 		return nil, fmt.Errorf("writing the conversation's history: %w", err)
 	}
@@ -359,6 +387,7 @@ func (c *openAIConversation) TrimResults(trim func(PastResult) (string, bool)) {
 	}
 	age := 0
 	inGroup := false
+	withheld := len(c.messages)
 	for i := len(c.messages) - 1; i >= 0; i-- {
 		m := &c.messages[i]
 		if m.Role != "tool" {
@@ -375,8 +404,13 @@ func (c *openAIConversation) TrimResults(trim func(PastResult) (string, bool)) {
 		}
 		if next, change := trim(PastResult{CallID: m.ToolCallID, Tool: tools[m.ToolCallID], Content: content, IsError: m.IsError, Age: age}); change {
 			m.Content = &next
+			if next == Withheld {
+				withheld = i
+			}
 		}
 	}
+	kept, _ := bareMessages(c.messages[withheld:])
+	c.messages = append(slices.Clone(c.messages[:withheld]), kept...)
 }
 
 // next is the history with turn appended, not yet kept.
@@ -418,7 +452,7 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 	}
 	req := openAIRequest{
 		Model:           c.model.cfg.Model,
-		Messages:        wire,
+		Messages:        c.model.asDocumented(wire),
 		Tools:           c.tools,
 		MaxTokens:       c.model.maxOutput,
 		ReasoningEffort: c.model.cfg.Effort,
@@ -428,7 +462,8 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 	if c.model.deepSeek && len(c.tools) > 0 && slices.ContainsFunc(messages, func(m openAIMessage) bool { return m.Role == "assistant" && m.Reasoned == "" }) {
 		req.Thinking = &deepSeekThinking{Type: "disabled"}
 	}
-	if stream {
+	// Mistral's specification has no such field and allows no other, and sends the count unasked
+	if stream && !ownHost(c.model.endpoint, mistralHost) {
 		req.StreamOptions = &struct {
 			IncludeUsage bool `json:"include_usage"`
 		}{IncludeUsage: true}
@@ -440,9 +475,6 @@ func (c *openAIConversation) request(messages []openAIMessage, stream bool) open
 //
 // It takes at most half of what is left free for a reply, the oldest going first, since whoever fits a conversation to the model's window goes by History, which does not hold it.
 func (c *openAIConversation) withThoughts(req openAIRequest, messages []openAIMessage) (openAIRequest, bool) {
-	if c.refusesThoughts {
-		return req, false
-	}
 	wire := slices.Clone(req.Messages)
 	added := false
 	left := c.model.maxOutput / 2 * 7 / 2
@@ -451,7 +483,7 @@ func (c *openAIConversation) withThoughts(req openAIRequest, messages []openAIMe
 		if left -= int64(utf8.RuneCountInString(thought.text)); left < 0 {
 			break
 		}
-		if thought.text == "" {
+		if thought.text == "" || messages[i].ReasoningDetails != nil {
 			continue
 		}
 		added = true
@@ -466,16 +498,23 @@ func (c *openAIConversation) withThoughts(req openAIRequest, messages []openAIMe
 	return req, added
 }
 
-// ask sends messages, with the model's reasoning where it goes, and returns the request that was answered. A request with reasoning that the server refuses is sent once more without: servers have no common word for a field they do not take, and one that is too long may fit then.
+// ask sends messages, with the model's reasoning and what else its provider put on them, and returns the request that was answered. One with any of that which the server refuses is sent once more without: servers have no common word for a field they do not take, and one that is too long may fit then.
 func (c *openAIConversation) ask(ctx context.Context, messages []openAIMessage, stream bool) (openAIRequest, *http.Response, error) {
-	plain := c.request(messages, stream)
-	req, thoughts := c.withThoughts(plain, messages)
+	bare, more := bareMessages(messages)
+	plain := c.request(bare, stream)
+	req, thoughts := plain, false
+	if !c.refusesThoughts {
+		if more {
+			req = c.request(messages, stream)
+		}
+		req, thoughts = c.withThoughts(req, messages)
+	}
 	resp, err := c.model.post(ctx, req)
-	if thoughts && (refusesRequest(err) || failsOnReasoning(err, req)) {
+	if (thoughts || more && !c.refusesThoughts) && (refusesRequest(err) || failsOnReasoning(err, req)) {
 		req = plain
 		if resp, err = c.model.post(ctx, req); err == nil {
 			c.refusesThoughts = true
-			log.Info().Str("model", c.model.cfg.Model).Msg("The model's server refused a request that held the model's reasoning and took it without, so this conversation sends none back")
+			log.Info().Str("model", c.model.cfg.Model).Msg("The model's server refused a request that held the model's reasoning or signatures and took it without, so this conversation sends none back")
 		}
 	}
 	if err != nil {
@@ -538,7 +577,9 @@ func (c *openAIConversation) sendOnce(ctx context.Context, turn Turn) (*Reply, e
 	if choice.FinishReason != nil {
 		finish = *choice.FinishReason
 	}
-	reply := c.keep(messages, answeredBy(resp, out.Model), choice.Message.Content, c.thoughtIn(resp, choice.Message), choice.Message.ToolCalls, finish, out.Usage)
+	said := choice.Message
+	brought := carried{Parts: said.Content.parts, ExtraContent: given(said.ExtraContent), ReasoningDetails: given(said.ReasoningDetails)}
+	reply := c.keep(messages, answeredBy(resp, out.Model), said.Content.text, c.thoughtIn(resp, said), brought, said.ToolCalls, finish, out.Usage)
 	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
 	return reply, nil
 }
@@ -558,6 +599,7 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 	var (
 		text      strings.Builder
 		reasoned  strings.Builder
+		parts     streamedParts
 		inContent bool
 		calls     []openAIToolCall
 		finish    string
@@ -606,7 +648,10 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 			reasoned.WriteString(part.text)
 			inContent = part.content
 		}
-		if d := choice.Delta.Content; d != "" {
+		if err := parts.add(choice.Delta); err != nil {
+			return nil, cutShort(fmt.Errorf("chat completions api: reading the streamed reply: %w", err), usage.tokens())
+		}
+		if d := choice.Delta.Content.text; d != "" {
 			text.WriteString(d)
 			if onText != nil {
 				if s := visible.Write(d); s != "" {
@@ -626,7 +671,7 @@ func (c *openAIConversation) streamOnce(ctx context.Context, turn Turn, onText f
 	if rest, _ := visible.Close(); rest != "" && onText != nil {
 		onText(rest)
 	}
-	reply := c.keep(messages, answeredBy(resp, model), text.String(), thought{reasoned.String(), inContent}, calls, finish, usage)
+	reply := c.keep(messages, answeredBy(resp, model), text.String(), thought{reasoned.String(), inContent}, parts.carried(), calls, finish, usage)
 	reply.CutFrom = c.model.cutFrom(req, reply.Usage.Input)
 	return reply, nil
 }
@@ -679,17 +724,20 @@ func (c *openAIConversation) failed(err error) error {
 	return err
 }
 
-// mergeCallDeltas adds the parts of tool calls in one streamed chunk to those already read. A part names its call by index; servers that leave the index out send each call whole, so a part with no index and a new id starts a call of its own.
+// mergeCallDeltas adds the parts of tool calls in one streamed chunk to those already read. A part names its call by index; servers that leave the index out send each call whole, so a part with no index and a new id starts a call of its own. So does a named one with a new id under an index already taken, since some servers give all calls the same.
 func mergeCallDeltas(calls []openAIToolCall, deltas []openAIToolCall) []openAIToolCall {
 	for _, d := range deltas {
 		i := -1
 		switch {
 		case d.Index != nil:
-			for j := range calls {
+			for j := len(calls) - 1; j >= 0; j-- {
 				if calls[j].Index != nil && *calls[j].Index == *d.Index {
 					i = j
 					break
 				}
+			}
+			if i >= 0 && d.Function.Name != "" && d.ID != "" && calls[i].ID != "" && d.ID != calls[i].ID {
+				i = -1
 			}
 		case d.ID == "" && len(calls) > 0:
 			i = len(calls) - 1
@@ -703,12 +751,18 @@ func mergeCallDeltas(calls []openAIToolCall, deltas []openAIToolCall) []openAITo
 		}
 		calls[i].Function.Name += d.Function.Name
 		calls[i].Function.Arguments += d.Function.Arguments
+		if len(d.Extra) > 0 {
+			if calls[i].Extra == nil {
+				calls[i].Extra = map[string]json.RawMessage{}
+			}
+			maps.Copy(calls[i].Extra, d.Extra)
+		}
 	}
 	return calls
 }
 
-// keep adds an answered turn and its reply to the history and builds the Reply. Reasoning written into content is not kept: replayed there, it leads models such as gpt-oss to write their next reasoning into the answer. reasoned, which came in a field of its own, is kept beside a call, for the requests that go on from it.
-func (c *openAIConversation) keep(messages []openAIMessage, model, content string, reasoned thought, raw []openAIToolCall, finish string, usage *openAIUsage) *Reply {
+// keep adds an answered turn and its reply to the history and builds the Reply. Reasoning written into content is not kept: replayed there, it leads models such as gpt-oss to write their next reasoning into the answer. reasoned, which came in a field of its own, is kept beside a call, for the requests that go on from it, and so are reasoning_details. The rest of brought is kept with any reply.
+func (c *openAIConversation) keep(messages []openAIMessage, model, content string, reasoned thought, brought carried, raw []openAIToolCall, finish string, usage *openAIUsage) *Reply {
 	answer, unclosed := StripReasoning(content)
 	if unclosed {
 		log.Debug().Str("model", c.model.cfg.Model).Msg("Dropped reasoning the model left unclosed at the end of its reply")
@@ -723,9 +777,12 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 		name := toolName(call.Function.Name, c.names)
 		input := callInput(call.Function.Arguments)
 		reply.Calls = append(reply.Calls, ToolCall{ID: id, Name: name, Input: input})
-		kept = append(kept, openAIToolCall{ID: id, Type: "function", Function: openAIFunctionCall{Name: name, Arguments: string(objectInput(input))}})
+		kept = append(kept, openAIToolCall{ID: id, Type: "function", Function: openAIFunctionCall{Name: name, Arguments: string(objectInput(input))}, Extra: call.Extra})
 	}
-	assistant := openAIMessage{Role: "assistant", ToolCalls: kept}
+	if len(kept) == 0 {
+		brought.ReasoningDetails = nil
+	}
+	assistant := openAIMessage{Role: "assistant", ToolCalls: kept, carried: brought}
 	if answer != "" || len(kept) == 0 {
 		assistant.Content = &answer
 	}
@@ -735,7 +792,10 @@ func (c *openAIConversation) keep(messages []openAIMessage, model, content strin
 		assistant.thought = thought{PlainMarkers(Scrub(reasoned.text)), reasoned.content}
 	}
 	c.seed = nil
-	c.messages = append(messages, assistant) //nolint:gocritic // messages is c.messages plus this turn, kept only now that it was answered
+	c.messages = bounded(append(messages, assistant)) // messages is c.messages plus this turn, kept only now that it was answered
+	if c.refusesThoughts {
+		c.messages, _ = bareMessages(c.messages)
+	}
 
 	reply.Usage = usage.tokens()
 	switch finish {

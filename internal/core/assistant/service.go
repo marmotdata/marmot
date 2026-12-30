@@ -2060,7 +2060,7 @@ func (s *Service) forgetThread(ctx context.Context, q *question) {
 }
 
 // notSent is what the model hears in place of a result it may not have.
-const notSent = "This result was not sent to you, because this model may not receive what it may hold. Say so if the person asks about it."
+const notSent = llm.Withheld
 
 // withheldFrom is what the model is still owed after a refusal. What it may not have is not kept for it, or every later message would be refused for it too.
 func withheldFrom(ctx context.Context, chat modelconn.Session, results []modelconn.Result) []held {
