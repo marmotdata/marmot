@@ -12,6 +12,8 @@ export class Learning {
 	/** What is read out: each phase once in a stretch of work, and the end of it. */
 	said = $state('');
 	#told: string[] = [];
+	/** Settled here. The server keeps its answers for a while, so the next may still bring them. */
+	#settled: string[] = [];
 	#onthings: () => void;
 	#onlearned: () => void;
 	#text = '';
@@ -35,7 +37,7 @@ export class Learning {
 		const was = this.now;
 		this.asked = true;
 		if (text) {
-			if (text !== this.#text) this.now = JSON.parse(text) as Learned;
+			if (text !== this.#text) this.now = this.#open(JSON.parse(text) as Learned);
 		} else {
 			// What is known stays, but nobody can say now that something runs
 			this.now = was && res?.status !== 403 ? { ...was, working: false, now: [] } : null;
@@ -51,6 +53,16 @@ export class Learning {
 		if ((was.working && !working) || (!was.things && things)) this.#onlearned();
 		else if (was.things !== things) this.#onthings();
 	};
+
+	/** Takes away what somebody has settled, by its line. */
+	settle(line: string): void {
+		this.#settled.push(line);
+		if (this.now) this.now = this.#open(this.now);
+	}
+
+	#open(l: Learned): Learned {
+		return { ...l, to_confirm: l.to_confirm.filter((q) => !this.#settled.includes(q.line ?? '')) };
+	}
 
 	#tell(): void {
 		const phase = this.now ? phaseNow(this.now) : '';

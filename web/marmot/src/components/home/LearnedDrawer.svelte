@@ -23,20 +23,17 @@
 		onclose
 	}: {
 		learned: Learned;
-		/** Something was settled, so the numbers are others. */
-		onsettled: () => void;
+		/** Something was settled, by its line, so it is not asked again. */
+		onsettled: (line: string) => void;
 		onclose: () => void;
 	} = $props();
 
-	let busy = $state('');
+	let busy = $state(false);
 	let failed = $state(false);
 	let said = $state('');
-	/** Settled here. An answer that was under way may still bring them. */
-	let settled = $state<string[]>([]);
 	let body: HTMLElement;
 
-	const keyOf = (l: Question) => l.line ?? `${l.mrn} ${l.with_mrn} ${l.what} ${l.columns}`;
-	const asks = $derived(learned.to_confirm.filter((q) => !settled.includes(keyOf(q))));
+	const asks = $derived(learned.to_confirm);
 
 	/** What was counted, by the line it is about. Nobody is asked to settle what they can't see the grounds of. */
 	let grounds = $state.raw<Record<string, RepeatedRows>>({});
@@ -70,23 +67,21 @@
 	};
 
 	async function settle(q: Question, right: boolean) {
-		const key = keyOf(q);
 		const at = asks.indexOf(q);
-		busy = key;
+		busy = true;
 		failed = false;
 		said = '';
 		const line = `/assets/table-facts/${encodeURIComponent(q.id!)}/${encodeURIComponent(q.line!)}`;
 		const res = await (
 			right ? fetchApi(`${line}/right`, { method: 'PUT' }) : fetchApi(line, { method: 'DELETE' })
 		).catch(() => null);
-		busy = '';
+		busy = false;
 		if (!res?.ok) {
 			failed = true;
 			return;
 		}
-		settled.push(key);
 		said = m.home_learned_ask_done();
-		onsettled();
+		onsettled(q.line!);
 		await tick();
 		// The button that was pressed is gone: on to the next one, or to what comes after
 		const next = body.querySelectorAll<HTMLElement>('[data-ask]');
@@ -130,7 +125,7 @@
 										size="sm"
 										icon="check"
 										data-ask
-										disabled={!!busy}
+										disabled={busy}
 										onclick={() => settle(q, true)}
 									>
 										{m.schema_known_right()}
@@ -139,7 +134,7 @@
 										size="sm"
 										variant="ghost"
 										icon="close"
-										disabled={!!busy}
+										disabled={busy}
 										onclick={() => settle(q, false)}
 									>
 										{m.schema_known_not_right()}

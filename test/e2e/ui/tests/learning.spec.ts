@@ -37,8 +37,7 @@ async function home(page: Page, learned: Json, body: object = company()) {
 	await page.route('**/api/v1/assets/table-facts/**', (route) => {
 		seen.sent.push(`${route.request().method()} ${new URL(route.request().url()).pathname.split('/table-facts')[1]}`);
 		if (seen.refuse) return route.fulfill({ status: 500, json: { error: 'broken' } });
-		const line = seen.sent.at(-1)!;
-		seen.learned = { ...seen.learned, to_confirm: (seen.learned.to_confirm as { line: string }[]).filter((q) => !line.includes(q.line)) };
+		// The answer stays the old one, as the server keeps it for a while
 		return route.fulfill({ json: {} });
 	});
 	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));

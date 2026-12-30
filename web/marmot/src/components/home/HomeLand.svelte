@@ -210,7 +210,7 @@
 {#if reading && learned}
 	<LearnedDrawer
 		{learned}
-		onsettled={() => void learning.look()}
+		onsettled={(line) => learning.settle(line)}
 		onclose={() => (reading = false)}
 	/>
 {/if}
