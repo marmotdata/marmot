@@ -37,9 +37,9 @@ GRANT app_owner TO marmot_writer;
 
 ## Which database queries run in
 
-A PostgreSQL connection reads one database, while the pipeline catalogues every database on the server. Without **Query Database**, queries run in the only database that holds a table or view the pipeline catalogues. The `postgres` database comes first: when it holds any table or view, queries stay there.
+A PostgreSQL connection reads one database, while the pipeline catalogues every database on the server. Without **Query Database**, each query runs in the database that holds the tables it names. When databases have tables of the same name, write the database too, as in `billing.public.orders`. A name alone then means the table in `postgres`, where that has one.
 
-When several databases hold tables, queries run in `postgres` until you set **Query Database**. Set it as well when a second database may be added later, because the choice then no longer depends on what the server holds. To query two databases, create a pipeline for each.
+One query can't join tables of two databases. To keep queries to one database, set **Query Database**. When you serve the plugin from outside Marmot, queries still run in one database, so set **Query Database** there.
 
 When Marmot [counts what the tables hold](https://marmotdata.io/docs/what-marmot-works-out), it counts in every database on the server, or only in **Query Database** when you set one.
 

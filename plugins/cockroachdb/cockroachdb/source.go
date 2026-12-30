@@ -44,7 +44,7 @@ type Config struct {
 	IncludeStatistics   bool `json:"include_statistics" group:"Advanced" description:"Whether to include row counts, column counts and table sizes" default:"true"`
 
 	// QueryDatabase is the database data queries connect to. It defaults to Database when discovery is scoped to one database, or to the one queryConfig finds when discovery spans the whole cluster.
-	QueryDatabase string `json:"query_database,omitempty" group:"Discovery" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the database discovery is limited to, or the only one that holds tables. With tables in several databases, set it, or queries run against defaultdb."`
+	QueryDatabase string `json:"query_database,omitempty" group:"Discovery" label:"Query Database" description:"Keeps data queries to this database. Leave empty to use the database discovery is limited to, or else the one that holds the tables of each query."`
 
 	// queryDatabaseSet is whether the config settles the query database, by naming it or by limiting discovery to one, which then always wins over the one found on the server.
 	queryDatabaseSet bool

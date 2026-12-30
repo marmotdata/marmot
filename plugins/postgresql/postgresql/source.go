@@ -69,7 +69,7 @@ type Config struct {
 	ExcludeSystemSchemas bool `json:"exclude_system_schemas" group:"Discovery" description:"Whether to exclude system schemas (pg_*)" default:"true"`
 
 	// Data query configuration
-	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries. Leave empty to use the only database that holds tables. With tables in several databases, set it, or queries run against postgres."`
+	QueryDatabase string `json:"query_database" label:"Query Database" description:"Keeps data queries to this database. Leave empty to use the one that holds the tables of each query."`
 
 	// queryDatabaseSet is whether the config names the query database, which then always wins over the one found on the server.
 	queryDatabaseSet bool
