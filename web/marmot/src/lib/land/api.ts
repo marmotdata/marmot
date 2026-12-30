@@ -18,6 +18,8 @@ export const worthDrawing = (file: LandFile): boolean =>
 /** Reads the levels of the land and keeps the ones read last, as going in needs the way there too. */
 export class LandReader {
 	#files = new Map<string, LandFile>();
+	/** What the server called each answer, to be told when it is still the same. */
+	#tags = new Map<string, string>();
 	/** Whether this person sees more than places are worked out for. */
 	tooMany = false;
 
@@ -28,7 +30,11 @@ export class LandReader {
 		const way = at ? await this.read(above(at)) : null;
 		if (at && !way) return null;
 		const id = at.split('/').at(-1);
-		const res = await fetchApi(id ? `/land/${encodeURIComponent(id)}?limit=18` : '/land');
+		const tag = known && this.#tags.get(at);
+		const res = await fetchApi(id ? `/land/${encodeURIComponent(id)}?limit=18` : '/land', {
+			headers: tag ? { 'If-None-Match': tag } : {}
+		});
+		if (known && res.status === 304) return known;
 		if (res.status === 404) return null;
 		if (!res.ok) throw new Error(res.statusText);
 		const body = (await res.json()) as LandBody;
@@ -41,6 +47,7 @@ export class LandReader {
 			})
 		);
 		this.#files.set(at, file);
+		this.#tags.set(at, res.headers.get('ETag') ?? '');
 		return file;
 	}
 }

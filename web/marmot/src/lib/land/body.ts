@@ -17,7 +17,7 @@ export interface LandBody {
 	unsorted?: number;
 	members?: ThingBody[];
 	reads?: { health?: boolean; need?: boolean };
-	ties?: [string, string, number][];
+	ties?: LandFile['ties'];
 	reach?: Record<string, [string, number][]>;
 	out?: Record<string, [string, number][]>;
 }
@@ -121,7 +121,13 @@ export function* filing(
 function piecesOf(body: LandBody, words: Rest): Piece[] {
 	const { more, unsorted, members = [] } = body;
 	if (body.places.length === 0)
-		return members.map((t) => ({ ...t, things: 1, places: [], single: true }));
+		return members.map((t) => ({
+			...t,
+			things: 1,
+			known: t.fog === undefined ? undefined : 1 - t.fog,
+			places: [],
+			single: true
+		}));
 	const out: Piece[] = [...body.places];
 	if (more?.places)
 		out.push({ id: MORE, name: words.more(more.places), things: more.things, single: true });

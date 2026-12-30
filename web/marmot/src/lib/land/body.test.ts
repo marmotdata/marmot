@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileOf, UNSORTED } from './body.ts';
+import { glowFrom } from './glow.ts';
 import { HALF, shapeGround } from './ground.ts';
 import { bare, company, insideOf } from './testing/made.ts';
+import { unknownIn } from './words.ts';
 
 const words = { more: (n: number) => `${n} more`, unsorted: 'none' };
 
@@ -62,4 +64,27 @@ test('a place too full to draw says how many are left out', () => {
 	assert.equal(file.rest, 10);
 	assert.equal(file.places[0].open, false);
 	assert.equal(file.places[0].type, 'Table');
+});
+
+test('a thing tells whether it is understood only where the server does', () => {
+	const members = [1, 0, undefined].map((fog, i) => ({
+		id: `t${i}`,
+		name: `t${i}`,
+		type: 'Table',
+		mrn: `t${i}`,
+		fog
+	}));
+	const file = fileOf({ id: 'x', name: 'x', things: 3, places: [], members }, 'x', null, words);
+	assert.deepEqual(file.places.map(unknownIn), [1, 0, undefined]);
+});
+
+test('a way is dotted where links only say what is installed by what', () => {
+	const body = company();
+	const [[a, b]] = body.ties!;
+	const way = (ties: typeof body.ties) => {
+		const ground = shapeGround(fileOf({ ...body, ties }, '', null, words), HALF, 60, 40);
+		return glowFrom(ground, { from: a, to: [[b, 3]] })?.ways[0].dotted;
+	};
+	assert.equal(way([[a, b, 0.5, 2, 'install']]), true);
+	assert.equal(way([[b, a, 0.5, 2]]), false);
 });

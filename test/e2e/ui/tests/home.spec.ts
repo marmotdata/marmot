@@ -11,7 +11,8 @@ async function land(page: Page, body: ReturnType<typeof company> | object | null
 		const id = /land\/([^?]+)/.exec(route.request().url())?.[1];
 		if (!id) seen.asked++;
 		const found = id && seen.body ? insideOf(seen.body, decodeURIComponent(id)) : seen.body;
-		return found ? route.fulfill({ json: found }) : route.fulfill({ status: 404, json: { error: 'Place not found' } });
+		if (!id && route.request().headers()['if-none-match'] === '"as it was"') return route.fulfill({ status: 304 });
+		return found ? route.fulfill({ json: found, headers: { ETag: '"as it was"' } }) : route.fulfill({ status: 404, json: { error: 'Place not found' } });
 	});
 	// The setup list is no part of what is tested
 	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));
@@ -134,6 +135,7 @@ test('the land asks again while it is looked at, and never under a hand or besid
 	await page.mouse.move(2, 2);
 	await page.clock.runFor('02:00');
 	await expect.poll(() => seen.asked).toBe(asked + 1);
+	await expect(place(page, 'Orders')).toBeVisible();
 	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
 	await page.clock.runFor('05:00');
 	expect(seen.asked).toBe(asked + 1);

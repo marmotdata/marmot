@@ -35,8 +35,10 @@
 		return line ? { line, step: report?.state === 'not_read' ? healthStep : null } : null;
 	});
 
-	/** What the open answer names, and where it lies. */
-	const named = $derived(assistant.open ? namedLast(assistant.messages).join() : '');
+	/** What the open answer names, and where it lies, which is asked once the answer is whole. */
+	const named = $derived(
+		assistant.open && !assistant.running ? namedLast(assistant.messages).join() : ''
+	);
 	let lying = $state.raw<Lying[]>([]);
 	$effect(() => {
 		const ids = showing === 'land' ? named : '';

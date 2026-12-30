@@ -1,4 +1,4 @@
-import { placeOf } from './file.ts';
+import { placeOf, type LandFile } from './file.ts';
 import type { Cell, Ground, Lying } from './ground.ts';
 
 /** The grid the light is kept on: when it arrives, how bright, and where it comes from. */
@@ -17,8 +17,6 @@ export interface Light {
 	to: [at: string, things: number][];
 	/** Places outside this level, as spots at its edge. */
 	away?: { x: number; z: number; things: number }[];
-	/** Only the order in which things are installed: a dotted way. */
-	order?: boolean;
 	/** The ways to draw where they don't all start at `from`. */
 	ways?: [from: string, to: string, things: number][];
 	/** Lights what an answer names, one after another in its order. Nothing flies or is drawn between them, as the order says nothing of what leads to what. */
@@ -148,6 +146,14 @@ export function glowFrom(ground: Ground, light: Light): Glow | null {
 	};
 }
 
+/** Whether all that links two places says only what is installed by or after what, which a dotted way tells. */
+const installs = (ties: LandFile['ties'], a: string, b: string): boolean =>
+	ties.some(
+		([one, other, , , only]) =>
+			only === 'install' &&
+			((one === placeOf(a) && other === placeOf(b)) || (one === placeOf(b) && other === placeOf(a)))
+	);
+
 function waysOf(
 	ground: Ground,
 	light: Light,
@@ -177,7 +183,7 @@ function waysOf(
 			to,
 			width: 1 + 0.35 * tens,
 			bend: i % 2 ? -0.1 : 0.1,
-			dotted: !!light.order,
+			dotted: installs(ground.file.ties, light.from, at),
 			start: d * 0.35 + (later ? 0.9 : 0)
 		};
 	});

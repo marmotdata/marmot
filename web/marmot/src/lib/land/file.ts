@@ -12,8 +12,8 @@ export interface LandFile {
 	/** What the sources say at all. Without health nothing is ever red, without need no height is known. */
 	reads: { health: boolean; need: boolean };
 	places: LandPlace[];
-	/** Two places, how near they belong from 0 to 1. */
-	ties: [string, string, number][];
+	/** Two places, how near they belong from 0 to 1, and in which step of ten their links are. The last is there when these only say what is installed by or after what. */
+	ties: [string, string, near: number, step?: number, only?: 'install'][];
 	/** For each place what depends on it: a place, or a part as place/part, and how many things. */
 	reach: Record<string, [string, number][]>;
 	/** The same outside this level, as a path from the top. */
