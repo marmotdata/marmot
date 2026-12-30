@@ -49,7 +49,8 @@ func TestLinks(t *testing.T) {
 	held, have := settled(t, c)
 	save(t, "links.json", held)
 	v := w.Truth.Judge(held, have.known)
-	t.Logf("what Marmot holds, of %d links read:\n%s", len(held), v)
+	// In a test of its own, since what a failing test says is held against expected_failures.json
+	t.Run("Counted", func(t *testing.T) { t.Logf("what Marmot holds, of %d links read:\n%s", len(held), v) })
 	saveCases(t, w.Truth.Questions)
 
 	t.Run("NoneIsWrong", func(t *testing.T) {

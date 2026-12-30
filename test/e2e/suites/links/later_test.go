@@ -189,6 +189,10 @@ func (f *filled) halfHidden(t *testing.T) {
 	if len(shown(said)) == 0 {
 		t.Error("the person it came from is shown the fact nowhere, so that nobody else is shows nothing")
 	}
+	page := "/api/v1/knowledge/entries/" + entry.ID + "?suggested=true"
+	if mine, theirs := said.Do(t, http.MethodGet, page, nil).Status, other.Do(t, http.MethodGet, page, nil).Status; mine != http.StatusOK || theirs != http.StatusNotFound {
+		t.Fatalf("the fact's own page answers %d to the person it came from and %d to somebody else, so it isn't hidden from one of them only", mine, theirs)
+	}
 	if where := shown(other); len(where) > 0 {
 		t.Errorf("somebody else is shown it in %v", where)
 	}
@@ -204,7 +208,7 @@ func placesLinksShow(t *testing.T, c *harness.Client, id string) map[string]stri
 	t.Helper()
 	out := map[string]string{}
 	for place, path := range map[string]string{
-		"the asset": "/api/v1/assets/" + id, "its lineage": "/api/v1/lineage/assets/" + id + "?limit=5&direction=both", "what is known about it": "/api/v1/knowledge/about/" + id, "the search": "/api/v1/search?q=lantern",
+		"the asset": "/api/v1/assets/" + id, "its lineage": "/api/v1/lineage/assets/" + id + "?limit=5&direction=both", "what is known about it": "/api/v1/knowledge/about/" + id, "what is suggested about it": "/api/v1/knowledge/about/" + id + "?suggested=true", "the search": "/api/v1/search?q=lantern",
 	} {
 		r := c.Do(t, http.MethodGet, path, nil)
 		if r.Status != http.StatusOK {

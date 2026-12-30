@@ -2021,7 +2021,7 @@
         "grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2 # grafana/grafana:13.4.0"
       ],
       "needs_plugins": ["kubernetes", "grafana"],
-      "notes": "what Marmot links across two clusters and a Grafana, judged by a truth written by code, with traps; the Grafana is published on port 19146, which stack.env has Marmot use as its proxy for plain HTTP; about twelve minutes, most of it waiting for the links to settle; suites/links/README.md"
+      "notes": "what Marmot links across two clusters and a Grafana, judged by a truth written by code, with traps; the Grafana is published on port 19146, which stack.env has Marmot use as its proxy for plain HTTP; twelve minutes, or up to thirty on a busy machine, most of it waiting for the links to settle; suites/links/README.md"
     },
     "plugin-tools": {
       "group": "tools",
