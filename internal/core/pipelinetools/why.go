@@ -62,6 +62,8 @@ type Why struct {
 	Plugin string
 	// Err is the reason a pipeline cannot have tools, an ErrNotEligible.
 	Err error
+	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
+	Served bool
 
 	hidden, may bool
 }
@@ -104,6 +106,9 @@ func (w *Why) Error() string {
 		}
 		return fmt.Sprintf("%q reads nothing yet for pipeline %s, since %q is empty. %sadd to it in the pipeline's settings.", w.Tool, name, w.List, who)
 	case CauseQueriesOff:
+		if w.Served {
+			return "Pipeline " + name + " is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs."
+		}
 		return "Queries are switched off for pipeline " + name + ". " + who + "switch them on in its settings."
 	case CauseNoQueries:
 		return "The " + w.Plugin + " plugin of pipeline " + name + " does not answer queries. Look in the catalog for what is known of it."
@@ -136,7 +141,9 @@ func (w *Why) For(by auth.Principal) *Why {
 	told := *w
 	manages := by != nil && by.HasPermission("ingestion", "manage")
 	switch w.Cause {
-	case CauseQueriesOff, CauseNoPlugin:
+	case CauseQueriesOff:
+		told.may = !w.Served && manages && (by.IsAdmin() || by.HasPermission("access", "manage"))
+	case CauseNoPlugin:
 		told.may = manages
 	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoQueries, CauseEmptyList:
 		told.may = manages && by.HasPermission("tool", "manage")
@@ -289,17 +296,17 @@ func WhyNoQueries(name string, schedule *runs.Schedule) *Why {
 		w.Cause = CauseMissing
 		return w
 	}
-	w.Plugin = schedule.PluginID
+	w.ID, w.Plugin, w.Served = schedule.ID, schedule.PluginID, schedule.Served()
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err == nil && entry.Meta.Name != "" {
 		w.Plugin = safetext.Truncate(strings.Join(strings.Fields(entry.Meta.Name), " "), 60)
 	}
 	switch {
-	case err == nil && !entry.Meta.SupportsQuery && !schedule.Served():
+	case err == nil && !entry.Meta.SupportsQuery:
 		w.Cause = CauseNoQueries
 	case !schedule.Queryable:
 		w.Cause = CauseQueriesOff
-	case err != nil && !schedule.Served():
+	case err != nil && !w.Served:
 		w.Cause = CauseNoPlugin
 	default:
 		return nil

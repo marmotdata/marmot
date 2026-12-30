@@ -22,6 +22,8 @@ type who struct {
 	may []string
 }
 
+func (who) IsAdmin() bool { return false }
+
 func (w who) HasPermission(resource, action string) bool {
 	for _, p := range w.may {
 		if p == resource+":"+action {
@@ -33,7 +35,7 @@ func (w who) HasPermission(resource, action string) bool {
 
 var (
 	viewer  = who{may: []string{"ingestion:view"}}
-	manager = who{may: []string{"ingestion:view", "ingestion:manage", "tool:manage"}}
+	manager = who{may: []string{"ingestion:view", "ingestion:manage", "tool:manage", "access:manage"}}
 	narrow  = who{}
 )
 
@@ -54,7 +56,8 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		"a connection": {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}})},
 			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. An administrator can use an access token instead.`,
 			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. You can use an access token instead.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
-		"queries off": {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"queries off":           {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"queries off elsewhere": {Why{Cause: CauseQueriesOff, Served: true}, `Pipeline "x" is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 	} {
 		tc.why.Pipeline = "x"
 		if tc.may == "" {
@@ -72,6 +75,8 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		assert.False(t, tc.why.For(viewer).CanSwitchOn() || tc.why.For(narrow).CanSwitchOn(), name)
 		assert.NotContains(t, tc.why.For(manager).Error(), "tools.", name)
 	}
+	editor := who{may: []string{"ingestion:view", "ingestion:manage", "tool:manage"}}
+	assert.Contains(t, (&Why{Cause: CauseQueriesOff, Pipeline: "x"}).For(editor).Error(), "An administrator can", "who edits pipelines may not decide which answer queries")
 	hidden := (&Why{Cause: CauseNotEligible, Pipeline: "x", ID: "7", Err: ErrNotEligible}).For(narrow)
 	assert.NotErrorIs(t, hidden, ErrNotEligible, "that it exists is not in the error either")
 	assert.Empty(t, hidden.ID)
@@ -122,16 +127,21 @@ func TestWhyNoQueries(t *testing.T) {
 	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "asks", Name: "Asks", SupportsQuery: true}, nil))
 	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "asksnot", Name: "Asks Not"}, nil))
 	t.Cleanup(func() { registry.RemoveCore("asks"); registry.RemoveCore("asksnot") })
+	id := "7"
 	for name, tc := range map[string]struct {
 		schedule *runs.Schedule
 		says     string
 		is       error
 	}{
-		"missing":       {nil, "There is no pipeline", dataquery.ErrSourceNotFound},
-		"off":           {&runs.Schedule{PluginID: "asks"}, "Queries are switched off", dataquery.ErrSourceNotFound},
-		"cannot":        {&runs.Schedule{PluginID: "asksnot"}, "The Asks Not plugin", dataquery.ErrQueryUnsupported},
-		"not installed": {&runs.Schedule{PluginID: "gone", Queryable: true}, "is not installed", dataquery.ErrQueryUnsupported},
-		"nothing":       {&runs.Schedule{PluginID: "asks", Queryable: true}, "", nil},
+		"missing":                {nil, "There is no pipeline", dataquery.ErrSourceNotFound},
+		"off":                    {&runs.Schedule{PluginID: "asks"}, "Queries are switched off", dataquery.ErrSourceNotFound},
+		"cannot":                 {&runs.Schedule{PluginID: "asksnot"}, "The Asks Not plugin", dataquery.ErrQueryUnsupported},
+		"not installed":          {&runs.Schedule{PluginID: "gone", Queryable: true}, "is not installed", dataquery.ErrQueryUnsupported},
+		"off elsewhere":          {&runs.Schedule{PluginID: "asks", ServedByID: &id}, "whoever runs it can switch them on where it runs", dataquery.ErrSourceNotFound},
+		"off, unknown elsewhere": {&runs.Schedule{PluginID: "gone", ServedByID: &id}, "If its plugin supports them", dataquery.ErrSourceNotFound},
+		"cannot, elsewhere":      {&runs.Schedule{PluginID: "asksnot", ServedByID: &id}, "does not answer queries", dataquery.ErrQueryUnsupported},
+		"nothing, elsewhere":     {&runs.Schedule{PluginID: "gone", ServedByID: &id, Queryable: true}, "", nil},
+		"nothing":                {&runs.Schedule{PluginID: "asks", Queryable: true}, "", nil},
 	} {
 		w := WhyNoQueries("x", tc.schedule)
 		if tc.is == nil {
