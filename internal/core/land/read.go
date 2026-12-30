@@ -3,6 +3,7 @@ package land
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -111,11 +112,17 @@ func (r *reader) readAll(ctx context.Context, sees func(ids []string) (map[strin
 	if ground > limit {
 		return false, nil
 	}
-	if err := r.edges(ctx, `SELECT source_mrn, target_mrn, type = '`+installs+`' FROM lineage_edges WHERE type IN ('`+contains+`', '`+installs+`') AND origin <> 'observed'`); err != nil {
+	if err := r.edges(ctx, `SELECT source_mrn, target_mrn, type = '`+installs+`' FROM `+linksOf+` e WHERE type IN ('`+contains+`', '`+installs+`') AND origin <> 'observed'`, r.mrns()); err != nil {
 		return false, err
 	}
 	return true, r.readProducts(ctx, `SELECT m.asset_id, d.id::text, d.name FROM data_product_memberships m JOIN data_products d ON d.id = m.data_product_id`)
 }
+
+// linksOf are the links that start at the things with the MRNs in $1. Going from those is what keeps somebody who sees little from waiting for all links to be read.
+const linksOf = `(SELECT l.* FROM (SELECT DISTINCT unnest($1::text[]) AS mrn) m CROSS JOIN LATERAL (SELECT * FROM lineage_edges WHERE source_mrn = m.mrn OFFSET 0) l)`
+
+// mrns are those of the things read. They are never nil, which elsewhere stands for everything.
+func (r *reader) mrns() []string { return slices.AppendSeq([]string{}, maps.Keys(r.byMRN)) }
 
 // edges joins things by the links a query returns: both ends, and whether the first installs the second rather than contains it.
 func (r *reader) edges(ctx context.Context, sql string, args ...any) error {
@@ -323,8 +330,8 @@ func (r *reader) links(ctx context.Context, things []*item) error {
 		}
 		r.linked = true
 		rows, err := r.db.Query(ctx, `
-			SELECT source_mrn, target_mrn FROM lineage_edges e WHERE type IN (`+quote(sourceNames)+`) AND origin <> 'observed'
-			UNION SELECT target_mrn, source_mrn FROM lineage_edges e WHERE type IN (`+quote(targetNames)+`) AND origin <> 'observed' AND NOT `+inOrder)
+			SELECT source_mrn, target_mrn FROM `+linksOf+` e WHERE type IN (`+quote(sourceNames)+`) AND origin <> 'observed'
+			UNION SELECT target_mrn, source_mrn FROM `+linksOf+` e WHERE type IN (`+quote(targetNames)+`) AND origin <> 'observed' AND NOT `+inOrder, r.mrns())
 		if err != nil {
 			return fmt.Errorf("reading what names what: %w", err)
 		}

@@ -176,7 +176,11 @@ func (w *web) lie(p *place, thing uint32) int32 {
 }
 
 func (w *web) readLinks(ctx context.Context, db querier, only []string, numbers map[string]uint32) error {
-	rows, err := db.Query(ctx, `SELECT source_mrn, target_mrn, COALESCE(type, '') FROM lineage_edges WHERE origin <> 'observed' AND ($1::text[] IS NULL OR source_mrn = ANY($1) AND target_mrn = ANY($1))`, only)
+	from, args := "lineage_edges", []any(nil)
+	if only != nil {
+		from, args = linksOf, []any{only}
+	}
+	rows, err := db.Query(ctx, `SELECT source_mrn, target_mrn, COALESCE(type, '') FROM `+from+` e WHERE origin <> 'observed'`, args...)
 	if err != nil {
 		return fmt.Errorf("reading links: %w", err)
 	}

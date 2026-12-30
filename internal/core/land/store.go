@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -481,6 +480,10 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 	}
 	p := &part{land: &place{rung: rungLand, state: live}, places: map[string]*place{}}
 	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		// A plan made for any number of MRNs reads every link there is
+		if _, err := tx.Exec(ctx, `SET LOCAL plan_cache_mode = force_custom_plan`); err != nil {
+			return err
+		}
 		r := newReader(tx)
 		r.newID = func(k *place) string {
 			var path []string
@@ -514,8 +517,7 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 			}
 			return k
 		}
-		// Never nil, which would read everything
-		w, err := readWeb(ctx, tx, slices.AppendSeq([]string{}, maps.Keys(r.byMRN)), func(m, _, _ string, _ bool) (bool, bool, *place, *place) {
+		w, err := readWeb(ctx, tx, r.mrns(), func(m, _, _ string, _ bool) (bool, bool, *place, *place) {
 			t := r.byMRN[m]
 			in, inside := shown(t.seat.in), shown(t.inner.in)
 			if in == nil {
