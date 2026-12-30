@@ -166,6 +166,8 @@ type Run struct {
 	UpdateTime *float64   `json:"updateTime"`
 	Tags       []Tag      `json:"tags"`
 	StepStats  []StepStat `json:"stepStats"`
+	// Error is what the run's event log says of its failure, read only for the newest failed runs.
+	Error string `json:"-"`
 }
 
 // AssetKey is the multi-part key that identifies a software-defined asset.

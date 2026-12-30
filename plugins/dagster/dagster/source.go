@@ -7,6 +7,7 @@ package dagster
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/url"
@@ -277,6 +278,7 @@ func (s *Source) discoverJobs(ctx context.Context, repo Repository, names map[st
 				log.Warn().Err(err).Str("job", job.Name).Msg("Failed to read job runs")
 			} else {
 				runs = fetched
+				s.readRunErrors(ctx, job.Name, runs)
 			}
 		}
 
@@ -716,13 +718,15 @@ func runHistoryFor(pipelineMRN, jobName string, runs []Run) pluginsdk.AssetRunHi
 			continue
 		}
 
+		ended := maps.Clone(facets)
+		withRunError(ended, run.Error)
 		events = append(events, pluginsdk.RunHistoryEvent{
 			RunID:        run.RunID,
 			JobNamespace: "dagster",
 			JobName:      jobName,
 			EventType:    eventType,
 			EventTime:    end,
-			RunFacets:    facets,
+			RunFacets:    ended,
 		})
 	}
 
