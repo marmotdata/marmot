@@ -295,13 +295,26 @@ func TestARequestToActOnALiveSystemSaysWhatIsTrue(t *testing.T) {
 
 func TestAQuestionThatNeedsLiveDataIsSentToTheToolsThatReadIt(t *testing.T) {
 	for text, want := range map[string]bool{
-		"Show me the error logs of checkout":      true,
+		"Which alerts are firing?":                true,
+		"Is Kafka down?":                          true,
 		"Are any alerts firing?":                  true,
 		"Is the checkout service down right now?": true,
-		"Which open tickets mention orders?":      true,
-		"Who owns the orders table?":              false,
-		"Is the orders table deprecated?":         false,
-		"What is in the login table?":             false,
+		// The words alone do not tell these from questions for the catalog
+		"Which dashboards show our sales metrics?":          false,
+		"Who owns the audit logs table?":                    false,
+		"What does the word metrics mean in our glossary?":  false,
+		"Which tables hold application logs?":               false,
+		"List the metrics tables owned by the finance team": false,
+		"Are there open issues with the orders table?":      false,
+		"Show me errors in the checkout service":            false,
+		"Is the revenue table up to date now?":              false,
+		"Who is on the data team?":                          false,
+		"What is the lineage of orders?":                    false,
+		"What does firing mean in our glossary?":            false,
+		"Are any of our pipelines failing?":                 false,
+		"Is the orders table healthy?":                      false,
+		"Who owns the orders table?":                        false,
+		"What is in the login table?":                       false,
 	} {
 		if got := strings.Contains(liveNote(text, true), toolFindActions); got != want {
 			t.Errorf("%q: noted = %v", text, got)

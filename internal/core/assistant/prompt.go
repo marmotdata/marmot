@@ -398,14 +398,17 @@ const toolFindActions = "find_actions"
 // actsOnLive is a request to act on a running system.
 var actsOnLive = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|can you|could you|would you|go ahead and|how (?:do|can) (?:i|we))\W+)*(?:un)?(?:pause|resume|restart|trigger|rerun|re-run|retry|scale|stop|purge|drain|kill|cancel|roll ?back)\b`)
 
-// asksForLive is a question whose answer is in a running system rather than the catalog.
-var asksForLive = regexp.MustCompile(`(?i)\b(?:(?:logs?|metrics|alerts?|firing|incidents?|(?:open|new|unresolved) (?:tickets?|issues?)|errors? (?:in|from|on|of|today|now))\b|(?:is|are) .{1,80} (?:down|up|healthy|unhealthy|running|failing|crashing)(?: (?:right )?now)?\W*$)`)
+// asksForLive is a question that surely asks how a system is at this moment. Words such as logs, metrics and incidents also name tables, terms and dashboards of the catalog, so a question that only has them in it goes without: the reason comes when a read is tried.
+var asksForLive = regexp.MustCompile(`(?i)\b(?:is|are) (?:.{1,80} )?(?:down|up|healthy|unhealthy|running|failing|crashing|firing)(?: (?:right )?now| at the moment)?\W*$`)
+
+// ofTheCatalog are things whose state Marmot itself knows.
+var ofTheCatalog = regexp.MustCompile(`(?i)\b(?:pipelines?|runs?|agents?|tables?|columns?|datasets?|checks?|tests?)\b`)
 
 // liveNote is added to a request to act on a running system, by whether the person is offered the tools for it: gpt-oss said that nobody can pause an Airflow DAG from Marmot and gave an address of its own making for Airflow, while an agent could pause it.
 func liveNote(text string, offered bool) string {
 	switch {
 	case !actsOnLive.MatchString(text):
-		if offered && asksForLive.MatchString(text) {
+		if offered && asksForLive.MatchString(text) && !ofTheCatalog.MatchString(text) {
 			return "\n\n(This may need live data from a running system. Call find_actions with the asset or the pipeline first.)"
 		}
 		return ""
