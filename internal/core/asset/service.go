@@ -17,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/taglist"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -60,12 +61,15 @@ type Asset struct {
 	// PreviousMRNs carries the MRNs a plugin gave this asset before; input only, like Terms.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.
-	AttachOnly    bool      `json:"attach_only,omitempty"`
-	HasRunHistory bool      `json:"has_run_history"`
-	CreatedAt     time.Time `json:"created_at,omitempty"`
-	UpdatedAt     time.Time `json:"updated_at,omitempty"`
-	LastSyncAt    time.Time `json:"last_sync_at,omitempty"`
-	CreatedBy     string    `json:"created_by,omitempty"`
+	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt carry what a discovered asset is reached by and what it names. They are read only on what a pipeline's run found.
+	AnswersTo     []pluginsdk.Identifier `json:"answers_to,omitempty" swaggerignore:"true"`
+	PointsAt      []pluginsdk.Pointer    `json:"points_at,omitempty" swaggerignore:"true"`
+	HasRunHistory bool                   `json:"has_run_history"`
+	CreatedAt     time.Time              `json:"created_at,omitempty"`
+	UpdatedAt     time.Time              `json:"updated_at,omitempty"`
+	LastSyncAt    time.Time              `json:"last_sync_at,omitempty"`
+	CreatedBy     string                 `json:"created_by,omitempty"`
 } // @name Asset
 
 type Environment struct {

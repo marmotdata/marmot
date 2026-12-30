@@ -71,6 +71,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	assetruleService "github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/assistant"
@@ -445,6 +446,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	ownEndpoints, ownPorts, ownDirs := communityApprovals.OwnAddresses(config)
 	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, ListenDSN: config.BuildDirectDSN(), Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
 	runsSvc.SetCommunityApprovals(communityPlugins)
+	links := assetlinks.New(db, nil)
+	runsSvc.SetIdentifiers(links)
+	links.Start(context.Background())
 	if pluginVersions != nil {
 		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.
 		pluginVersions.OnCommunityBlocks(communityPlugins.ApplyBlocks)
@@ -946,7 +950,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured),

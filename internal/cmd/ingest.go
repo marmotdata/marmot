@@ -100,6 +100,8 @@ type BatchCreateRequest struct {
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source the plugin could not read, which the server keeps.
 	NotRead []plugin.NotRead `json:"not_read,omitempty"`
+	// ReachedAt are the addresses the plugin reached the source at. A server that predates them and the identifiers of assets ignores both.
+	ReachedAt []pluginsdk.Identifier `json:"reached_at,omitempty"`
 	// ReadInFull says that whatever is missing, apart from NotRead, is really gone from the source.
 	ReadInFull bool `json:"read_in_full,omitempty"`
 	// RemoveAll removes everything earlier runs of the pipeline sent.
@@ -133,7 +135,10 @@ type CreateAssetRequest struct {
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset, so the server moves it rather than replacing it.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly adds the asset's details only to an asset the server already holds, which never creates it. A server that predates it ignores it and creates the asset.
-	AttachOnly  bool                   `json:"attach_only,omitempty"`
+	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt are what the asset is reached by and what it names.
+	AnswersTo   []pluginsdk.Identifier `json:"answers_to,omitempty"`
+	PointsAt    []pluginsdk.Pointer    `json:"points_at,omitempty"`
 	Type        string                 `json:"type"`
 	Providers   []string               `json:"providers"`
 	Description *string                `json:"description"`
@@ -934,6 +939,8 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 			MRN:           asset.MRN,
 			PreviousMRNs:  asset.PreviousMRNs,
 			AttachOnly:    asset.AttachOnly,
+			AnswersTo:     asset.AnswersTo,
+			PointsAt:      asset.PointsAt,
 			Type:          asset.Type,
 			Providers:     asset.Providers,
 			Description:   asset.Description,
@@ -1011,6 +1018,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		GlossaryTerms: glossaryTerms,
 		ZoneBindings:  result.ZoneBindings,
 		NotRead:       result.NotRead,
+		ReachedAt:     result.ReachedAt,
 		ReadInFull:    plugin.SaysNotRead(meta),
 		Config:        maskedConfig,
 		PipelineName:  pipeline,

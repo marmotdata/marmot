@@ -2859,6 +2859,130 @@
                 }
             }
         },
+        "/api/v1/assets/links/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get the assets of other sources this one is linked to: one of the two names the other by an exact address or identifier that only the other answers to. A link shows only to somebody who may view both assets. For people who manage pipelines, the answer also has the identifiers that more than one asset answers to, and where the source of the asset may run.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Get links of an asset",
+                "operationId": "getAssetsLinksID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssetLinks"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assets/links/{id}/place": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Say which place the source of an asset runs in, such as the cluster its Grafana is in, when nothing shows it. Names and addresses that only mean something in that place are then linked. It holds for everything the same pipeline finds, until it is taken back with an empty scope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Say where a source runs",
+                "operationId": "putAssetsLinksIDPlace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Where the source runs",
+                        "name": "place",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SayPlaceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssetLinks"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/assets/lookup": {
             "get": {
                 "security": [
@@ -27024,6 +27148,123 @@
                 }
             }
         },
+        "AssetLink": {
+            "type": "object",
+            "properties": {
+                "asset": {
+                    "$ref": "#/definitions/LinkedAsset"
+                },
+                "evidence": {
+                    "description": "Evidence says where the one that points names the other, from a closed list, such as address.",
+                    "type": "string"
+                },
+                "identifier": {
+                    "description": "Identifier is what the one names and the other answers to. It is left out for visitors.",
+                    "type": "string"
+                },
+                "outgoing": {
+                    "description": "Outgoing is set when the asset asked about is the one that points.",
+                    "type": "boolean"
+                },
+                "relation": {
+                    "description": "Relation says how the asset that points relates to the one that answers, from a closed list, such as served_by.",
+                    "type": "string"
+                },
+                "seen_at": {
+                    "type": "string"
+                },
+                "since": {
+                    "description": "Since is when the link was made, and SeenAt when both ends were last read.",
+                    "type": "string"
+                }
+            }
+        },
+        "AssetLinkAnswer": {
+            "type": "object",
+            "properties": {
+                "asset": {
+                    "$ref": "#/definitions/LinkedAsset"
+                },
+                "pipelines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "AssetLinkDoubt": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssetLinkAnswer"
+                    }
+                },
+                "identifier": {
+                    "type": "string"
+                },
+                "shared_mrn": {
+                    "description": "SharedMRN is set when there is no link because the asset or one that answers stands for two things a source has under the same MRN.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "AssetLinkPlace": {
+            "type": "object",
+            "properties": {
+                "pipelines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
+        "AssetLinks": {
+            "type": "object",
+            "properties": {
+                "doubts": {
+                    "description": "Doubts, Places and Said are only for whoever manages pipelines.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssetLinkDoubt"
+                    }
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssetLink"
+                    }
+                },
+                "more": {
+                    "type": "boolean"
+                },
+                "places": {
+                    "description": "Places are where something answers to what the asset points at, if its source runs there. Nobody has said so yet, and nothing shows it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AssetLinkPlace"
+                    }
+                },
+                "said": {
+                    "description": "Said is where somebody said the source runs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssetLinkPlace"
+                        }
+                    ]
+                },
+                "total": {
+                    "description": "Total counts the links this person may see, and More is set when there are more than it says.",
+                    "type": "integer"
+                }
+            }
+        },
         "AssetOwnerMessageResponse": {
             "type": "object",
             "properties": {
@@ -28394,6 +28635,13 @@
                 },
                 "pipeline_name": {
                     "type": "string"
+                },
+                "reached_at": {
+                    "description": "ReachedAt are the addresses the run reached its source at, which show where the source runs.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.Identifier"
+                    }
                 },
                 "read_in_full": {
                     "description": "ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.",
@@ -33843,6 +34091,29 @@
                 }
             }
         },
+        "LinkedAsset": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "ListJobRunsResponse": {
             "type": "object",
             "properties": {
@@ -37372,6 +37643,13 @@
         "RunCreateAssetRequest": {
             "type": "object",
             "properties": {
+                "answers_to": {
+                    "description": "AnswersTo is what the asset is reached or named by, up to 200. Where exactly one asset answers to what another points at, Marmot links them. Only what whoever started the run sends is kept.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.Identifier"
+                    }
+                },
                 "attach_only": {
                     "description": "AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.",
                     "type": "boolean"
@@ -37398,6 +37676,13 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "points_at": {
+                    "description": "PointsAt is what the asset names that another asset may answer to, up to 200.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.Pointer"
+                    }
                 },
                 "previous_mrns": {
                     "description": "PreviousMRNs are MRNs earlier versions of the plugin gave the asset.",
@@ -37850,6 +38135,15 @@
                     "type": "string"
                 },
                 "sql": {
+                    "type": "string"
+                }
+            }
+        },
+        "SayPlaceRequest": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "description": "Scope is one of the places the links of the asset came with, or empty to take back what was said.",
                     "type": "string"
                 }
             }
@@ -43525,6 +43819,27 @@
                 }
             }
         },
+        "pluginsdk.Evidence": {
+            "type": "string",
+            "enum": [
+                "address",
+                "setting",
+                "query",
+                "inventory",
+                "record",
+                "label",
+                "contents"
+            ],
+            "x-enum-varnames": [
+                "EvidenceAddress",
+                "EvidenceSetting",
+                "EvidenceQuery",
+                "EvidenceInventory",
+                "EvidenceRecord",
+                "EvidenceLabel",
+                "EvidenceContents"
+            ]
+        },
         "pluginsdk.FederatedSignIn": {
             "type": "object",
             "properties": {
@@ -43628,6 +43943,38 @@
                     "type": "string"
                 }
             }
+        },
+        "pluginsdk.Identifier": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "$ref": "#/definitions/pluginsdk.IdentifierKind"
+                },
+                "scope": {
+                    "description": "Scope is the place the value means something in, as \"\u003csystem\u003e:\u003cits own stable id\u003e\", such as \"kubernetes:\" and the UID of the namespace kube-system. A name inside a cluster, a private address and every object need one to be answered to. Whoever points at one and doesn't know the place leaves it out, and Marmot works out where the source runs. The objects of a community plugin are always in \"plugin:\" and the ID of the plugin.",
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "pluginsdk.IdentifierKind": {
+            "type": "string",
+            "enum": [
+                "host",
+                "repository",
+                "image",
+                "volume",
+                "object"
+            ],
+            "x-enum-varnames": [
+                "IdentifierHost",
+                "IdentifierRepository",
+                "IdentifierImage",
+                "IdentifierVolume",
+                "IdentifierObject"
+            ]
         },
         "pluginsdk.NetworkRule": {
             "type": "object",
@@ -43757,6 +44104,52 @@
                     }
                 }
             }
+        },
+        "pluginsdk.Pointer": {
+            "type": "object",
+            "properties": {
+                "evidence": {
+                    "$ref": "#/definitions/pluginsdk.Evidence"
+                },
+                "kind": {
+                    "$ref": "#/definitions/pluginsdk.IdentifierKind"
+                },
+                "relation": {
+                    "$ref": "#/definitions/pluginsdk.Relation"
+                },
+                "scope": {
+                    "description": "Scope is the place the value means something in, as \"\u003csystem\u003e:\u003cits own stable id\u003e\", such as \"kubernetes:\" and the UID of the namespace kube-system. A name inside a cluster, a private address and every object need one to be answered to. Whoever points at one and doesn't know the place leaves it out, and Marmot works out where the source runs. The objects of a community plugin are always in \"plugin:\" and the ID of the plugin.",
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "pluginsdk.Relation": {
+            "type": "string",
+            "enum": [
+                "served_by",
+                "watches",
+                "deployed_from",
+                "runs",
+                "built_from",
+                "reached_at",
+                "same_as",
+                "stored_on",
+                "links_to"
+            ],
+            "x-enum-varnames": [
+                "RelationServedBy",
+                "RelationWatches",
+                "RelationDeployedFrom",
+                "RelationRuns",
+                "RelationBuiltFrom",
+                "RelationReachedAt",
+                "RelationSameAs",
+                "RelationStoredOn",
+                "RelationLinksTo"
+            ]
         },
         "pluginsdk.Resources": {
             "type": "object",

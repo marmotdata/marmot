@@ -65,6 +65,8 @@ type DiscoveryResult struct {
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source this run could not read; what earlier runs sent of them is kept.
 	NotRead []NotRead `json:"not_read,omitempty"`
+	// ReachedAt are the addresses the plugin reached the source at.
+	ReachedAt []pluginsdk.Identifier `json:"reached_at,omitempty"`
 }
 
 // FeatureNotRead is the feature a plugin lists when it names in DiscoveryResult.NotRead every part of the source it could not read, so what is missing from its result is really gone.

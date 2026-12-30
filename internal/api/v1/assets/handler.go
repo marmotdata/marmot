@@ -3,11 +3,13 @@ package assets
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
+	"slices"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -40,6 +42,7 @@ type Handler struct {
 	signals          *assetsignal.Service
 	db               *pgxpool.Pool
 	search           search.Service
+	links            *assetlinks.Service
 }
 
 func NewHandler(
@@ -407,6 +410,13 @@ func (h *Handler) Routes() []common.Route {
 
 	if h.details != nil {
 		routes = append(routes, h.detailRoutes()...)
+	}
+
+	if h.links != nil {
+		routes = append(routes,
+			common.Route{Path: "/api/v1/assets/links/{id}", Method: http.MethodGet, Handler: h.getLinks, Middleware: view},
+			common.Route{Path: "/api/v1/assets/links/{id}/place", Method: http.MethodPut, Handler: h.putPlace, Middleware: append(slices.Clone(view), common.RequirePermission(h.userService, "ingestion", "manage"))},
+		)
 	}
 
 	if h.signals != nil {

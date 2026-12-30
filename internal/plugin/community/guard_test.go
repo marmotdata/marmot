@@ -111,6 +111,30 @@ func TestOnlyBindingsForReachedHostsAreKept(t *testing.T) {
 	assert.Equal(t, []string{"db.example.com:6543", "other.internal"}, gone)
 }
 
+// A community plugin's hosts count only when the plugin connected to them in this run, and its own word of where the source is does not count at all.
+func TestOnlyReachedHostsAnswer(t *testing.T) {
+	id := func(address string) pluginsdk.Identifier {
+		i, ok := pluginsdk.HostIdentifier(address)
+		require.True(t, ok, address)
+		return i
+	}
+	object, ok := pluginsdk.ObjectIdentifier("board", "7")
+	require.True(t, ok)
+	mine, other, dirty := id("app.example.com:443"), id("loki.example.com:3100"), pluginsdk.Identifier{Kind: pluginsdk.IdentifierHost, Value: "http://u:hunter2@app.example.com:443"}
+	r := &pluginsdk.DiscoveryResult{
+		ReachedAt: []pluginsdk.Identifier{mine},
+		Assets: []pluginsdk.Asset{{
+			AnswersTo: []pluginsdk.Identifier{mine, other, dirty, id("app.example.com"), object},
+			PointsAt:  []pluginsdk.Pointer{other.As(pluginsdk.RelationLinksTo, pluginsdk.EvidenceSetting)},
+		}},
+	}
+	KeepReachedAnswers(r, []string{"APP.example.com:443"})
+	assert.Empty(t, r.ReachedAt)
+	assert.Equal(t, []pluginsdk.Identifier{mine, object}, r.Assets[0].AnswersTo)
+	assert.Equal(t, []pluginsdk.Pointer{other.As(pluginsdk.RelationLinksTo, pluginsdk.EvidenceSetting)}, r.Assets[0].PointsAt)
+	KeepReachedAnswers(nil, nil)
+}
+
 func TestPacerKeepsTheMinimumInterval(t *testing.T) {
 	var p Pacer
 	start := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)

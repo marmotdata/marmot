@@ -1,0 +1,255 @@
+// Package assetlinks links assets of different sources by what they say of themselves: one is reached or named by an exact identifier, another points at it, and where exactly one answers there is a link. Links are kept apart from lineage, which also decides how changes are approved and what agents hear of.
+package assetlinks
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+)
+
+// Standing ranks who says what an asset answers to. Only the best there is counts, so nobody of a lower standing can put a link in doubt.
+type Standing int
+
+const (
+	// RanHere is a run this server executed with a core plugin.
+	RanHere Standing = 1
+	// Pushed is a run whose results were sent to this server, such as by the command line.
+	Pushed Standing = 2
+	// Community is a run of a community plugin, wherever it ran.
+	Community Standing = 3
+)
+
+const (
+	// MaxPerAsset is how many identifiers a run may give an asset to answer to, and how many to point at.
+	MaxPerAsset = 200
+	// maxReached is how many addresses of its source a run may name.
+	maxReached = 20
+	// assetsAtOnce is how many assets are written in one transaction.
+	assetsAtOnce = 500
+	// pluginScope begins the scope of the objects a community plugin names, which nobody else may answer in.
+	pluginScope = "plugin:"
+)
+
+// Said is what a run says of one asset.
+type Said struct {
+	AssetID   string
+	AnswersTo []pluginsdk.Identifier
+	PointsAt  []pluginsdk.Pointer
+	// Shared is set when the run found two things under the MRN of the asset. What they say is kept but links nothing.
+	Shared bool
+}
+
+// Run is what one run says of the assets it found, all of which its writer contributes to.
+type Run struct {
+	Writer   string
+	Standing Standing
+	// Here is set when this server executed the run, so that what its host checked holds.
+	Here bool
+	// Plugin is the ID of a community plugin.
+	Plugin string
+	// ReachedAt are the addresses the run reached its source at.
+	ReachedAt []pluginsdk.Identifier
+	Assets    []Said
+}
+
+type row struct {
+	asset, relation, evidence, kind, value, scope string
+	unplaced, shared                              bool
+	standing                                      int
+}
+
+// key is what makes a row another one.
+func (r row) key() row {
+	r.evidence, r.unplaced, r.shared, r.standing = "", false, false, 0
+	return r
+}
+
+// answers returns the identifiers an asset of this run may answer to.
+func (r Run) answers(sent []pluginsdk.Identifier) []pluginsdk.Identifier {
+	clean := pluginsdk.CleanIdentifiers(sent)
+	if r.Standing == Community {
+		for n, i := range clean {
+			if i.Kind == pluginsdk.IdentifierObject {
+				clean[n].Scope = pluginScope + r.Plugin
+			}
+		}
+	}
+	return slices.DeleteFunc(clean, func(i pluginsdk.Identifier) bool {
+		if i.NeedsScope() && i.Scope == "" {
+			return true
+		}
+		if r.Standing != Community {
+			return strings.HasPrefix(i.Scope, pluginScope)
+		}
+		switch i.Kind {
+		case pluginsdk.IdentifierObject:
+			return false
+		case pluginsdk.IdentifierHost:
+			// Its host has kept only those it reached, which nobody can tell of a run that happened elsewhere.
+			return !r.Here || i.Scope != ""
+		}
+		return true
+	})
+}
+
+// rows are what is stored of an asset, and how many identifiers were too many.
+func (r Run) rows(said Said) (rows []row, dropped int) {
+	answers, pointers := r.answers(said.AnswersTo), pluginsdk.CleanPointers(said.PointsAt)
+	dropped = max(0, len(answers)-MaxPerAsset) + max(0, len(pointers)-MaxPerAsset)
+	seen := map[row]bool{}
+	add := func(n row) {
+		n.asset, n.standing, n.shared = said.AssetID, int(r.Standing), said.Shared
+		if !seen[n.key()] {
+			seen[n.key()] = true
+			rows = append(rows, n)
+		}
+	}
+	for _, i := range answers[:min(len(answers), MaxPerAsset)] {
+		add(row{kind: string(i.Kind), value: i.Value, scope: i.Scope})
+	}
+	for _, p := range pointers[:min(len(pointers), MaxPerAsset)] {
+		add(row{relation: string(p.Relation), evidence: string(p.Evidence), kind: string(p.Kind), value: p.Value, scope: p.Scope, unplaced: p.NeedsScope() && p.Scope == ""})
+	}
+	return rows, dropped
+}
+
+// Record keeps what a run says of its assets in place of what the same writer said before, and returns how many identifiers were left out because an asset had too many. It says nothing of links, which would tell whoever sends a run what others' assets answer to.
+func (s *Service) Record(ctx context.Context, run Run) (int, error) {
+	dropped, wanted := 0, map[string][]row{}
+	ids := make([]string, 0, len(run.Assets))
+	some := false
+	for _, said := range run.Assets {
+		if _, twice := wanted[said.AssetID]; twice || said.AssetID == "" {
+			continue
+		}
+		rows, over := run.rows(said)
+		dropped += over
+		some = some || len(rows) > 0
+		wanted[said.AssetID] = rows
+		ids = append(ids, said.AssetID)
+	}
+	if err := s.recordPlace(ctx, run); err != nil {
+		return dropped, err
+	}
+	defer s.Wake()
+	if !some {
+		// Most sources name nothing, and then there is rarely anything to take away.
+		var had bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_identifiers WHERE writer = $1)`, run.Writer).Scan(&had); err != nil {
+			return dropped, fmt.Errorf("looking for identifiers: %w", err)
+		}
+		if !had {
+			return dropped, nil
+		}
+	}
+	slices.Sort(ids)
+	for chunk := range slices.Chunk(ids, assetsAtOnce) {
+		if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return replace(ctx, tx, run.Writer, chunk, wanted) }); err != nil {
+			return dropped, fmt.Errorf("storing identifiers: %w", err)
+		}
+	}
+	return dropped, nil
+}
+
+// replace changes only the rows that differ, so that a link whose ends stay the same keeps its day.
+func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wanted map[string][]row) error {
+	rows, err := tx.Query(ctx, `SELECT id, asset_id, relation, evidence, kind, value, scope, unplaced, standing, shared FROM asset_identifiers WHERE writer = $1 AND asset_id = ANY($2)`, writer, assets)
+	if err != nil {
+		return err
+	}
+	type stored struct {
+		id int64
+		row
+	}
+	was := map[row]stored{}
+	var n stored
+	if _, err := pgx.ForEachRow(rows, []any{&n.id, &n.asset, &n.relation, &n.evidence, &n.kind, &n.value, &n.scope, &n.unplaced, &n.standing, &n.shared}, func() error {
+		was[n.key()] = n
+		return nil
+	}); err != nil {
+		return err
+	}
+	var add [][]any
+	var gone []int64
+	for _, id := range assets {
+		for _, r := range wanted[id] {
+			old, there := was[r.key()]
+			delete(was, r.key())
+			if there && old.row == r {
+				continue
+			}
+			if there {
+				gone = append(gone, old.id)
+			}
+			add = append(add, []any{r.asset, r.relation, r.evidence, r.kind, r.value, r.scope, r.unplaced, r.standing, r.shared})
+		}
+	}
+	for _, old := range was {
+		gone = append(gone, old.id)
+	}
+	if len(gone) > 0 {
+		slices.Sort(gone)
+		if _, err := tx.Exec(ctx, `DELETE FROM asset_identifiers WHERE id = ANY($1)`, gone); err != nil {
+			return err
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	columns := make([][]any, len(add[0]))
+	for _, values := range add {
+		for i, v := range values {
+			columns[i] = append(columns[i], v)
+		}
+	}
+	args := []any{writer}
+	for _, c := range columns {
+		args = append(args, c)
+	}
+	// An asset may have gone, or been merged into another, since the run wrote it.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO asset_identifiers (asset_id, writer, relation, evidence, kind, value, scope, unplaced, standing, shared)
+		SELECT c.asset_id, c.writer, n.relation, n.evidence, n.kind, n.value, n.scope, n.unplaced, n.standing, n.shared
+		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[], $9::int[], $10::boolean[]) n(asset_id, relation, evidence, kind, value, scope, unplaced, standing, shared)
+		JOIN (SELECT asset_id, writer FROM asset_contributions WHERE writer = $1 AND asset_id = ANY($2) FOR KEY SHARE) c ON c.asset_id = n.asset_id
+		ON CONFLICT ON CONSTRAINT asset_identifiers_once DO NOTHING`, args...)
+	return err
+}
+
+// recordPlace keeps the addresses a run reached its source at. What a community plugin says of itself doesn't place it, and a source that takes on another pipeline name keeps what somebody said of it.
+func (s *Service) recordPlace(ctx context.Context, run Run) error {
+	reached := []string{}
+	if run.Standing != Community {
+		for _, i := range pluginsdk.CleanIdentifiers(run.ReachedAt) {
+			if i.Kind == pluginsdk.IdentifierHost && len(reached) < maxReached {
+				reached = append(reached, i.Value)
+			}
+		}
+	}
+	slices.Sort(reached)
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if at := strings.LastIndex(run.Writer, "#schedule:"); at >= 0 {
+			if _, err := tx.Exec(ctx, `UPDATE source_places p SET writer = $1 WHERE p.writer <> $1 AND right(p.writer, length($2)) = $2 AND NOT EXISTS (SELECT 1 FROM source_places WHERE writer = $1)`, run.Writer, run.Writer[at:]); err != nil {
+				return err
+			}
+		}
+		// Whoever is named by one of these addresses decides where the source runs, so a change of them is a change like any other.
+		_, err := tx.Exec(ctx, `
+			WITH was AS (SELECT reached_at FROM source_places WHERE writer = $1),
+			kept AS (
+				INSERT INTO source_places AS p (writer, reached_at) SELECT $1, $2::text[] WHERE cardinality($2::text[]) > 0 OR EXISTS (SELECT 1 FROM was)
+				ON CONFLICT (writer) DO UPDATE SET reached_at = EXCLUDED.reached_at WHERE p.reached_at <> EXCLUDED.reached_at
+				RETURNING reached_at)
+			INSERT INTO asset_identifier_changes (kind, value)
+			SELECT DISTINCT 'host', v FROM (SELECT unnest(reached_at) v FROM kept UNION ALL SELECT unnest(reached_at) FROM was WHERE EXISTS (SELECT 1 FROM kept)) u`, run.Writer, reached)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("storing where a source was reached: %w", err)
+	}
+	return nil
+}

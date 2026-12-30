@@ -3,6 +3,7 @@ package community
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -168,6 +169,27 @@ func KeepReachedZoneBindings(r *pluginsdk.DiscoveryResult, reached []string) (dr
 	}
 	r.ZoneBindings = kept
 	return dropped
+}
+
+// KeepReachedAnswers leaves an asset the hosts the plugin connected to in this run among those it says the asset answers to, and drops the rest without a word. Where the plugin says it reached its source is dropped too, since only its own word stands for it.
+func KeepReachedAnswers(r *pluginsdk.DiscoveryResult, reached []string) {
+	if r == nil {
+		return
+	}
+	r.ReachedAt = nil
+	hosts := map[string]bool{}
+	for _, t := range reached {
+		if host, ok := pluginsdk.HostIdentifier(t); ok {
+			hosts[host.Value] = true
+		}
+	}
+	for i := range r.Assets {
+		a := &r.Assets[i]
+		a.AnswersTo = slices.DeleteFunc(pluginsdk.CleanIdentifiers(a.AnswersTo), func(id pluginsdk.Identifier) bool {
+			return id.Kind == pluginsdk.IdentifierHost && !hosts[id.Value]
+		})
+		a.PointsAt = pluginsdk.CleanPointers(a.PointsAt)
+	}
 }
 
 // Pacer keeps a minimum interval between the starts of two runs of one pipeline, so a plugin's triggers or a scheduler gone wrong cannot run it back to back.

@@ -853,6 +853,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 			MRN:           a.MRN,
 			PreviousMRNs:  a.PreviousMRNs,
 			AttachOnly:    a.AttachOnly,
+			AnswersTo:     a.AnswersTo,
+			PointsAt:      a.PointsAt,
 			Type:          a.Type,
 			Providers:     a.Providers,
 			Description:   a.Description,
@@ -929,10 +931,10 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if err := w.runsService.RecordZoneBindings(ctx, pluginRun.RunID, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
-	processCtx, nothing := ctx, ""
+	processCtx, nothing := executedHere(ctx, result.ReachedAt), ""
 	if entry, err := w.registry.Get(schedule.PluginID); err == nil {
 		if plugin.SaysNotRead(entry.Meta) {
-			processCtx = ReadInFull(ctx)
+			processCtx = ReadInFull(processCtx)
 		}
 		nothing = redact(plugin.FoundNothing(entry.Meta, validatedConfig, result, leftOut))
 	}

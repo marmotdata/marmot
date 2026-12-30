@@ -17,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -63,6 +64,8 @@ type BatchCreateRequest struct {
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
 	NotRead []plugin.NotRead `json:"not_read,omitempty"`
+	// ReachedAt are the addresses the run reached its source at, which show where the source runs.
+	ReachedAt []pluginsdk.Identifier `json:"reached_at,omitempty"`
 	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.
 	ReadInFull bool `json:"read_in_full,omitempty"`
 	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.
@@ -144,7 +147,11 @@ type CreateAssetRequest struct {
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.
-	AttachOnly    bool                   `json:"attach_only,omitempty"`
+	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo is what the asset is reached or named by, up to 200. Where exactly one asset answers to what another points at, Marmot links them. Only what whoever started the run sends is kept.
+	AnswersTo []pluginsdk.Identifier `json:"answers_to,omitempty"`
+	// PointsAt is what the asset names that another asset may answer to, up to 200.
+	PointsAt      []pluginsdk.Pointer    `json:"points_at,omitempty"`
 	Type          string                 `json:"type"`
 	Providers     []string               `json:"providers"`
 	Description   *string                `json:"description"`
@@ -379,6 +386,8 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 			MRN:           asset.MRN,
 			PreviousMRNs:  asset.PreviousMRNs,
 			AttachOnly:    asset.AttachOnly,
+			AnswersTo:     asset.AnswersTo,
+			PointsAt:      asset.PointsAt,
 			Type:          asset.Type,
 			Providers:     asset.Providers,
 			Description:   asset.Description,
@@ -445,6 +454,9 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.RemoveAll {
 		ctx = runs.RemoveAll(ctx)
+	}
+	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+		ctx = runs.SentBy(ctx, runs.OwnerOf(principal), req.ReachedAt)
 	}
 	if h.scheduleSvc != nil {
 		defer h.scheduleSvc.KeepIngest(r.Context(), req.RunID)()

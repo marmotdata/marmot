@@ -1,0 +1,293 @@
+package assetlinks
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
+)
+
+const (
+	// joinLock is held by the one server that makes links.
+	joinLock = 0x6c696e6b73
+	// changesAtOnce is how many changed identifiers are joined in one transaction, which takes at most joinTime.
+	changesAtOnce = 2000
+	joinTime      = "20s"
+	lockTime      = "5s"
+	// putOff is how long an identifier waits that could not be joined by itself in that time.
+	putOff = "1 hour"
+	// lookEvery is how often changes are looked for that no run told of, such as an asset somebody deleted.
+	lookEvery = time.Minute
+	// tidyEvery is how often places are forgotten whose source is gone.
+	tidyEvery = time.Hour
+)
+
+// Service keeps what assets answer to and point at, makes the links and reads them.
+type Service struct {
+	db   *pgxpool.Pool
+	sees Sees
+	wake chan struct{}
+}
+
+// New returns a service. sees says which assets somebody may view, or is nil where whoever may view assets may view them all.
+func New(db *pgxpool.Pool, sees Sees) *Service {
+	if sees == nil {
+		sees = seesAll
+	}
+	return &Service{db: db, sees: sees, wake: make(chan struct{}, 1)}
+}
+
+// Start makes links from now on, until ctx ends. Every server of an instance runs it, and one works at a time.
+func (s *Service) Start(ctx context.Context) {
+	go func() {
+		look, tidy := time.NewTicker(lookEvery), time.NewTicker(tidyEvery)
+		defer look.Stop()
+		defer tidy.Stop()
+		for {
+			if err := fault.Try(nil, "Linking assets failed", func() error { return s.Join(ctx) }); err != nil && ctx.Err() == nil {
+				log.Warn().Err(err).Msg("Could not link assets, trying again")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.wake:
+			case <-look.C:
+			case <-tidy.C:
+				if err := fault.Try(nil, "Forgetting where sources ran failed", func() error {
+					_, err := s.db.Exec(ctx, `DELETE FROM source_places p WHERE NOT EXISTS (SELECT 1 FROM asset_contributions c WHERE c.writer = p.writer)`)
+					return err
+				}); err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Msg("Could not forget where sources ran that are gone")
+				}
+			}
+		}
+	}()
+}
+
+// Wake has links made soon.
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Join makes the links of every identifier that changed. A batch that fails is tried in smaller parts, and an identifier that fails alone waits, so that one named by very many holds nothing else up.
+func (s *Service) Join(ctx context.Context) error {
+	limit := changesAtOnce
+	for {
+		taken, err := s.joinSome(ctx, limit)
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil && limit > 1:
+			limit = max(1, limit/10)
+		case err != nil:
+			log.Warn().Err(err).Msg("Could not link what one identifier names, trying it again later")
+			if _, err := s.db.Exec(ctx, `UPDATE asset_identifier_changes SET not_before = NOW() + INTERVAL '`+putOff+`' WHERE id = (SELECT min(id) FROM asset_identifier_changes WHERE not_before <= NOW())`); err != nil {
+				return fmt.Errorf("putting off an identifier: %w", err)
+			}
+		case taken == 0:
+			return nil
+		default:
+			limit = min(changesAtOnce, limit*2)
+		}
+	}
+}
+
+func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		for _, setting := range []string{
+			`SET LOCAL lock_timeout = '` + lockTime + `'`,
+			`SET LOCAL statement_timeout = '` + joinTime + `'`,
+			fmt.Sprintf(`SELECT pg_advisory_xact_lock(%d)`, joinLock),
+		} {
+			if _, err := tx.Exec(ctx, setting); err != nil {
+				return err
+			}
+		}
+		rows, err := tx.Query(ctx, `DELETE FROM asset_identifier_changes WHERE id IN (SELECT id FROM asset_identifier_changes WHERE not_before <= NOW() ORDER BY id LIMIT $1) RETURNING kind, value`, limit)
+		if err != nil {
+			return err
+		}
+		seen := map[[2]string]bool{}
+		var kinds, values []string
+		var kind, value string
+		if _, err := pgx.ForEachRow(rows, []any{&kind, &value}, func() error {
+			taken++
+			if k := [2]string{kind, value}; !seen[k] {
+				seen[k] = true
+				kinds, values = append(kinds, kind), append(values, value)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if taken == 0 {
+			return nil
+		}
+		if err := findPlaces(ctx, tx, kinds, values); err != nil {
+			return fmt.Errorf("working out where sources run: %w", err)
+		}
+		if _, err := tx.Exec(ctx, join, kinds, values); err != nil {
+			return fmt.Errorf("linking: %w", err)
+		}
+		return nil
+	})
+	return taken, err
+}
+
+// heads are, for each changed identifier in each scope, the assets of the best standing that answer to it: the first and the last by id, which are the same one when there is only one. An asset that stands for two things counts as two. It is worked out once, since a table that just grew can make the planner do so for every pointer.
+const heads = `
+	changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),
+	heads AS MATERIALIZED (
+		SELECT kind, value, scope, standing, min(asset_id) AS first, max(asset_id) || CASE WHEN bool_or(shared) THEN '+' ELSE '' END AS last, min(id) AS answer
+		FROM (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = '') a
+		WHERE standing = best GROUP BY kind, value, scope, standing)`
+
+// placeOf is, in SQL, the scope of a pointer p of a source at place pl, or nothing where that isn't known.
+const placeOf = `COALESCE(NULLIF(p.scope, ''), NULLIF(pl.said_scope, ''), pl.found_scope, '')`
+
+// join links every pointer at a changed identifier to the one asset of the best standing that answers to it, everywhere or in the pointer's place, and takes away the links that no longer hold.
+const join = `
+	WITH ` + heads + `,
+	pointers AS MATERIALIZED (
+		SELECT p.id, p.asset_id, p.kind, p.value, p.shared, ` + placeOf + ` AS place
+		FROM asset_identifiers p JOIN changed USING (kind, value) LEFT JOIN source_places pl ON pl.writer = p.writer WHERE p.relation <> ''),
+	answers AS (
+		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
+		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) WHERE NOT p.shared),
+	single AS (
+		SELECT id, min(answer) AS answer FROM answers WHERE standing = best
+		GROUP BY id, asset_id HAVING min(first) = max(last) AND min(first) <> asset_id),
+	gone AS (
+		DELETE FROM asset_links l USING pointers p WHERE l.pointer_id = p.id AND NOT EXISTS (SELECT 1 FROM single s WHERE s.id = p.id))
+	INSERT INTO asset_links AS l (pointer_id, answer_id) SELECT id, answer FROM single
+	ON CONFLICT (pointer_id) DO UPDATE SET answer_id = EXCLUDED.answer_id,
+		made_at = CASE WHEN (SELECT asset_id FROM asset_identifiers WHERE id = l.answer_id) = (SELECT asset_id FROM asset_identifiers WHERE id = EXCLUDED.answer_id) THEN l.made_at ELSE NOW() END
+	WHERE l.answer_id <> EXCLUDED.answer_id`
+
+// findPlaces works out anew where the sources run that were reached at a changed address, and has their pointers joined anew where that changed.
+func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
+	hosts := []string{}
+	for i, kind := range kinds {
+		if kind == string(pluginsdk.IdentifierHost) {
+			hosts = append(hosts, values[i])
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT writer, reached_at, found_scope FROM source_places WHERE reached_at && $1::text[] ORDER BY writer FOR UPDATE`, hosts)
+	if err != nil {
+		return err
+	}
+	type source struct {
+		Writer  string
+		Reached []string
+		Scope   string
+	}
+	sources, err := pgx.CollectRows(rows, pgx.RowToStructByPos[source])
+	if err != nil {
+		return err
+	}
+	for _, src := range sources {
+		hosts := make([]string, len(src.Reached))
+		for i := range hosts {
+			hosts[i] = string(pluginsdk.IdentifierHost)
+		}
+		rows, err := tx.Query(ctx, `WITH `+heads+` SELECT value, scope, standing, first, last FROM heads WHERE scope <> ''`, hosts, src.Reached)
+		if err != nil {
+			return err
+		}
+		found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[head])
+		if err != nil {
+			return err
+		}
+		scope := placeFrom(src.Reached, found)
+		if scope == src.Scope {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE source_places SET found_scope = $2 WHERE writer = $1`, src.Writer, scope); err != nil {
+			return err
+		}
+		if err := joinAgain(ctx, tx, src.Writer); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// joinAgain has the pointers of a source joined anew that depend on where it runs.
+func joinAgain(ctx context.Context, tx pgx.Tx, writer string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO asset_identifier_changes (kind, value) SELECT DISTINCT kind, value FROM asset_identifiers WHERE writer = $1 AND relation <> '' AND scope = ''`, writer)
+	return err
+}
+
+// head is one row of heads.
+type head struct {
+	Value, Scope string
+	Standing     int
+	First, Last  string
+}
+
+// placeFrom says in which scope a source runs that was reached at these addresses: the only one, of the best standing, where one thing answers to every IP address and, for a name that means another thing elsewhere, to that name too. A name alone shows nothing, since the same name can be somebody else's in the cluster that is connected.
+func placeFrom(reached []string, found []head) string {
+	var needed []string
+	addressed := false
+	for _, value := range reached {
+		if isAddress(value) {
+			addressed = true
+		} else if !(pluginsdk.Identifier{Kind: pluginsdk.IdentifierHost, Value: value}).NeedsScope() {
+			continue
+		}
+		needed = append(needed, value)
+	}
+	if !addressed {
+		return ""
+	}
+	byScope := map[string]map[string]head{}
+	for _, h := range found {
+		if h.First != h.Last {
+			continue
+		}
+		if byScope[h.Scope] == nil {
+			byScope[h.Scope] = map[string]head{}
+		}
+		byScope[h.Scope][h.Value] = h
+	}
+	place, best, tied := "", Community+1, false
+	for scope, answers := range byScope {
+		standing := RanHere
+		same := !slices.ContainsFunc(needed, func(v string) bool {
+			h, ok := answers[v]
+			standing = max(standing, Standing(h.Standing))
+			return !ok || h.First != answers[needed[0]].First
+		})
+		switch {
+		case !same || standing > best:
+		case standing == best:
+			tied = true
+		default:
+			place, best, tied = scope, standing, false
+		}
+	}
+	if tied {
+		return ""
+	}
+	return place
+}
+
+func isAddress(value string) bool {
+	if a, err := netip.ParseAddrPort(value); err == nil {
+		return a.IsValid()
+	}
+	_, err := netip.ParseAddr(strings.Trim(value, "[]"))
+	return err == nil
+}

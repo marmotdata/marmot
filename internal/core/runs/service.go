@@ -15,6 +15,7 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/metrics"
@@ -62,6 +63,9 @@ type CreateAssetInput struct {
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
 	// AttachOnly adds this contribution only to an asset the catalog already holds from another source; an asset it does not hold is skipped, never created.
 	AttachOnly bool `json:"attach_only,omitempty"`
+	// AnswersTo and PointsAt are what the asset is reached by and what it names. They are no part of its details, so a change of them alone is no update.
+	AnswersTo []pluginsdk.Identifier `json:"-"`
+	PointsAt  []pluginsdk.Pointer    `json:"-"`
 }
 
 // GlossaryTermInput is one business term a run discovered. Identity is
@@ -216,6 +220,8 @@ type Service interface {
 	SetFinishObserver(observer FinishObserver)
 	// SetCommunityApprovals sets where the approvals of community plugins are read from; without it every community plugin's run is refused.
 	SetCommunityApprovals(approvals CommunityApprovals)
+	// SetIdentifiers sets where what assets answer to and point at is kept; without it runs drop that.
+	SetIdentifiers(identifiers Identifiers)
 }
 
 // RunCompletionObserver is notified when runs complete.
@@ -257,6 +263,7 @@ type service struct {
 	completionObserver RunCompletionObserver
 	finishObserver     FinishObserver
 	communityApprovals CommunityApprovals
+	identifiers        Identifiers
 }
 
 func NewService(repo Repository, assetService asset.Service, lineageService lineage.Service, glossaryService GlossarySyncer, docStore DocumentationStore, metricsRecorder metrics.Recorder) Service {
@@ -507,6 +514,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	currentMRNs := make([]string, 0, len(assets))
+	said, together := make([]assetlinks.Said, 0, len(assets)), saidTogether(assets, identities)
 	found := make([]string, 0, len(assets))
 	marked := 0
 	// arrived are those that got their MRN in this run.
@@ -722,6 +730,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if status != StatusFailed && status != StatusSkipped {
 			currentMRNs = append(currentMRNs, assetMRN)
 			found = append(found, assetID)
+			says := together[assetMRN]
+			says.AssetID = assetID
+			said = append(said, says)
 		}
 
 		// How much is closed is not the run's to show. What the pipeline had of it shows as removed.
@@ -871,6 +882,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.
 		s.warnOfEarlierZones(ctx, run, response)
 	}
+
+	s.recordIdentifiers(ctx, run, writer, community, said, response)
 
 	if community != nil {
 		stats = s.ownedStatistics(ctx, community, owned, stats, response)

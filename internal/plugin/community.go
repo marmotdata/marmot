@@ -336,6 +336,7 @@ func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) 
 		}
 		log.Warn().Str("plugin", s.meta.ID).Strs("hosts", hosts).Msg("Dropped zone bindings for hosts the community plugin did not connect to in this run")
 	}
+	community.KeepReachedAnswers(sdkResult, run.ReachedHosts())
 	return convertDiscoveryResult(sdkResult)
 }
 
