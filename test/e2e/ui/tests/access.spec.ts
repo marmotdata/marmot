@@ -34,11 +34,15 @@ async function awayWhile(page: Page, change: () => Promise<unknown>): Promise<vo
 	await look(page, 'visible');
 }
 
-// Waits for the server's answer, so that what stays on the page has outlived it.
+// Waits for the server's answer, so that what stays on the page has outlived it. It is the answer to what the page asks once the role is gone: one it asked for as it opened may still be on its way.
 async function takeAway(page: Page, left = 'user'): Promise<void> {
-	const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/users/me'));
-	await awayWhile(page, () => setRoles([left]));
-	expect(((await (await answer).json()) as { roles: { name: string }[] }).roles.map((r) => r.name)).toEqual([left]);
+	await look(page, 'hidden');
+	await setRoles([left]);
+	const asked = page.waitForRequest((r) => r.url().endsWith('/api/v1/users/me'));
+	await page.clock.fastForward('00:11');
+	await look(page, 'visible');
+	const answer = await (await asked).response();
+	expect(((await answer!.json()) as { roles: { name: string }[] }).roles.map((r) => r.name)).toEqual([left]);
 }
 
 async function openAnew(page: Page, name: string): Promise<void> {
@@ -117,7 +121,8 @@ test('SQL being written stays when the role is taken away, and the page is close
 	await page.clock.install();
 	await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
 	await page.goto('/query');
-	const editor = page.locator('mm-sql-editor').getByRole('textbox');
+	// Until the editor has loaded, a stand-in with the same role takes the focus but no typing.
+	const editor = page.locator('mm-sql-editor .cm-content');
 	await editor.click();
 	await editor.pressSequentially('select 42 as half_written');
 	const token = await mark(page);
