@@ -4,20 +4,23 @@
 	import { resolve } from '$app/paths';
 	import { columnList, sameIn, valueText } from '#components/schema/columnFacts.ts';
 	import { fetchApi } from '#lib/api.ts';
+	import { ignoreSuggestion } from '#lib/connect/suggestions.ts';
 	import type { Asset, RepeatedRows } from '#lib/assets/types.ts';
 	import {
 		ago,
 		doubtWords,
 		lessonWords,
+		wouldHelpWords,
 		type Learned,
 		type Lesson,
-		type Question
+		type Question,
+		type WouldHelp
 	} from '#lib/home/learning.ts';
 	import { assetRouteParams } from '#lib/mrn.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatRelativeTime } from '#lib/utils/format.ts';
+	import { formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
 
-	// What Marmot learned lately, and above it the guesses that only a person can settle, in the words and with the buttons of a table's own page.
+	// What Marmot learned lately, and above it what only a person can settle: a source worth connecting, and guesses in the words and with the buttons of a table's own page.
 	let {
 		learned,
 		onsettled,
@@ -35,6 +38,7 @@
 	let body: HTMLElement;
 
 	const asks = $derived(learned.to_confirm);
+	const help = $derived(learned.would_help);
 
 	/** What was counted, by the line it is about. Nobody is asked to settle what they can't see the grounds of. */
 	let grounds = $state.raw<Record<string, RepeatedRows>>({});
@@ -69,22 +73,40 @@
 		return route ? resolve('/discover/[type]/[service]/[name]', route) : '';
 	};
 
-	async function settle(q: Question, right: boolean) {
-		const at = asks.indexOf(q);
+	const settle = (q: Question, right: boolean) => {
+		const line = `/assets/table-facts/${encodeURIComponent(q.id!)}/${encodeURIComponent(q.line!)}`;
+		return answer(
+			q.line!,
+			asks.indexOf(q) + (help ? 1 : 0),
+			m.home_learned_ask_done(),
+			async () => {
+				const res = await (right
+					? fetchApi(`${line}/right`, { method: 'PUT' })
+					: fetchApi(line, { method: 'DELETE' }));
+				return res.ok;
+			}
+		);
+	};
+
+	const refuse = (w: WouldHelp) =>
+		answer(w.id, 0, m.found_sources_ignored({ name: w.name }), async () => {
+			await ignoreSuggestion(w.id);
+			return true;
+		});
+
+	/** Sends an answer to what stands `at` that place among those with an answer, and goes on to the next. */
+	async function answer(line: string, at: number, done: string, send: () => Promise<boolean>) {
 		busy = true;
 		failed = false;
 		said = '';
-		const line = `/assets/table-facts/${encodeURIComponent(q.id!)}/${encodeURIComponent(q.line!)}`;
-		const res = await (
-			right ? fetchApi(`${line}/right`, { method: 'PUT' }) : fetchApi(line, { method: 'DELETE' })
-		).catch(() => null);
+		const sent = await send().catch(() => false);
 		busy = false;
-		if (!res?.ok) {
+		if (!sent) {
 			failed = true;
 			return;
 		}
-		said = m.home_learned_ask_done();
-		onsettled(q.line!);
+		said = done;
+		onsettled(line);
 		await tick();
 		// The button that was pressed is gone: on to the next one, or to what comes after
 		const next = body.querySelectorAll<HTMLElement>('[data-ask]');
@@ -105,10 +127,41 @@
 		{#if failed}
 			<mm-callout tone="danger">{m.home_learned_failed()}</mm-callout>
 		{/if}
-		{#if asks.length > 0}
+		{#if asks.length > 0 || help}
 			<section aria-labelledby="learned-ask">
 				<h3 id="learned-ask">{m.home_learned_ask()}</h3>
 				<ul>
+					{#if help}
+						<li>
+							<p>{wouldHelpWords(help)}</p>
+							<p class="from">
+								{m.home_learned_point_help({
+									name: help.name,
+									readable: formatNumber(help.readable)
+								})}
+							</p>
+							<div class="answers">
+								<mm-button
+									size="sm"
+									icon="link"
+									data-ask
+									disabled={busy}
+									href={`${resolve('/pipelines/new')}?plugin=${encodeURIComponent(help.plugin_id)}`}
+								>
+									{m.home_learned_connect()}
+								</mm-button>
+								<mm-button
+									size="sm"
+									variant="ghost"
+									icon="close"
+									disabled={busy}
+									onclick={() => refuse(help)}
+								>
+									{m.home_learned_suggest_not()}
+								</mm-button>
+							</div>
+						</li>
+					{/if}
 					{#each asks as q, i (i)}
 						{@const ground = q.line ? grounds[q.line] : undefined}
 						{@const may = !!q.may_confirm && !!q.id && (q.what === 'join' || !!ground)}
@@ -173,7 +226,7 @@
 					{/each}
 				</ul>
 			</section>
-		{:else if asks.length === 0}
+		{:else if asks.length === 0 && !help}
 			<p class="from">{m.home_learned_none()}</p>
 		{/if}
 	</div>

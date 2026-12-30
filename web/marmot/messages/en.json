@@ -3230,6 +3230,7 @@
 	"home_jump_viewed": "{kind} · Viewed {when}",
 	"home_learned_ask": "Only a person can tell",
 	"home_learned_ask_done": "Settled.",
+	"home_learned_connect": "Connect",
 	"home_learned_counts_up": "The values match, but both columns only count up, so it could be chance",
 	"home_learned_counts_up_all": "All {formatted} values match, but both columns only count up, so it could be chance",
 	"home_learned_counts_up_some": "{found} of {formatted} values match, but both columns only count up, so it could be chance",
@@ -3269,6 +3270,10 @@
 	],
 	"home_learned_join_some": "{of} joins to {other} by {columns}, {found} of {formatted} values match",
 	"home_learned_link": "{of} is linked to {other}",
+	"home_learned_point": "{things} things link to {hosts}",
+	"home_learned_point_from": "{things} things from {from} link to {hosts}",
+	"home_learned_point_help": "Connect {name} and Marmot can read up to {readable} of what they point at",
+	"home_learned_suggest_not": "Don't suggest",
 	"home_learned_replaces": "{of} replaces {other}",
 	"home_learned_span": "{of}: {said}",
 	"home_learned_repeats": "{of} may hold the same thing twice, by {columns}",
@@ -3317,6 +3322,7 @@
 			}
 		}
 	],
+	"home_learning_would_help": "{formatted} would help",
 	"home_learning_working": "Learning from what it read",
 	"home_learning_writing": "Writing down what is in {name}",
 	"home_needs_admin": "An administrator needs to do this step.",

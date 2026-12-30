@@ -8,6 +8,7 @@ import {
 	pace,
 	phaseNow,
 	worthTelling,
+	wouldHelpWords,
 	type Learned,
 	type Lesson,
 	type Now
@@ -145,4 +146,29 @@ test('a join that may be chance is said to be likely, with what leaves it open',
 	assert.match(doubtWords({ ...q, doubt: 'few', values: 1, values_found: 1 }), /^The only value /);
 	const personal = { ...q, values: undefined, values_found: undefined };
 	assert.doesNotMatch(doubtWords(personal) + doubtWords({ ...personal, doubt: 'few' }), /\d/);
+});
+
+test('a source that would help is told with where the things are from, and counted in the line', () => {
+	const help = {
+		id: 'x',
+		plugin_id: 'googledrive',
+		name: 'Google Drive',
+		things: 1340,
+		hosts: ['docs.google.com'],
+		readable: 212
+	};
+	assert.equal(
+		wouldHelpWords({ ...help, from: ['Jira'] }),
+		'1,340 things from Jira link to docs.google.com'
+	);
+	assert.equal(
+		wouldHelpWords({ ...help, from: ['Confluence', 'Jira'] }),
+		'1,340 things from Confluence and Jira link to docs.google.com'
+	);
+	assert.equal(
+		wouldHelpWords({ ...help, hosts: ['docs.google.com', 'drive.google.com'] }),
+		'1,340 things link to docs.google.com and drive.google.com'
+	);
+	assert.deepEqual(known({ ...nothing, would_help: help }), ['1 would help']);
+	assert.equal(worthTelling({ ...nothing, would_help: help }), true);
 });

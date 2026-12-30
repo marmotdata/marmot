@@ -14,6 +14,8 @@ const guess = (of: string, may = true) => ({ what: 'repeats', of, id: of, mrn: t
 const some: Json = { ...nothing, things: 1204, links: 214, joins: { proved: 12 }, last_learned_at: ago(2 * 60 * 60), newest: [join, { ...join, what: 'replaces', of: 'parts_new', with: 'parts_old', standing: 'likely', at: ago(3 * 60 * 60) }] };
 const comparing = { doing: 'joining', of: 'parts', id: 'a', mrn: table('parts'), with: 'colours', with_id: 'b', with_mrn: table('colours') };
 
+const drive = { id: 'd1', plugin_id: 'googledrive', name: 'Google Drive', things: 1340, from: ['Jira'], hosts: ['docs.google.com'], readable: 212 };
+
 async function home(page: Page, learned: Json, body: object = company()) {
 	const seen = { learned, asked: 0, where: [] as string[], sent: [] as string[], refuse: false };
 	await page.route('**/api/v1/health-statements*', (route) => route.fulfill({ json: { state: 'not_read', statements: [], total: 0 } }));
@@ -33,6 +35,10 @@ async function home(page: Page, learned: Json, body: object = company()) {
 		const of = route.request().url().split('/').at(-1);
 		const repeats = [{ id: `line-${of}`, value: { value: 'everything' }, same: [{ column: 'value', periods: 15, of: 15 }], grain: 'year', guess: true, checked_at: ago(90), source: 'kelp' }];
 		return route.fulfill({ json: { id: of, name: of, column_facts: [{ id: 'f', column: 'kind', rows: 720, empty: 0, checked_at: ago(90), source: 'kelp', repeats }] } });
+	});
+	await page.route('**/api/v1/ingestion/suggestions/*', (route) => {
+		seen.sent.push(`${route.request().method()} ${new URL(route.request().url()).pathname.split('/ingestion')[1]}`);
+		return seen.refuse ? route.fulfill({ status: 500, json: { error: 'broken' } }) : route.fulfill({ status: 204 });
 	});
 	await page.route('**/api/v1/assets/table-facts/**', (route) => {
 		seen.sent.push(`${route.request().method()} ${new URL(route.request().url()).pathname.split('/table-facts')[1]}`);
@@ -243,6 +249,54 @@ test('somebody who may not settle it is shown it without a button', async ({ pag
 	expect((await pageText(page)).match(permissionPattern) ?? []).toEqual([]);
 });
 
+test('a source that would help stands first, and leads to connecting it', async ({ page }) => {
+	await home(page, { ...some, to_confirm: [guess('readings')], would_help: drive });
+	await page.goto('/');
+	await expect(line(page)).toContainText('1 to confirm');
+	await expect(line(page)).toContainText('1 would help');
+	await line(page).click();
+	const first = drawer(page).getByRole('listitem').first();
+	await expect(first).toContainText('1,340 things from Jira link to docs.google.com');
+	await expect(first).toContainText('Connect Google Drive and Marmot can read up to 212 of what they point at');
+	await expect(first.getByRole('button', { name: "Don't suggest" })).toBeVisible();
+	await checkA11y(page, '/ with a source that would help');
+	await first.getByText('Connect', { exact: true }).click();
+	await expect(page).toHaveURL(/\/pipelines\/new\?plugin=googledrive$/);
+});
+
+test('a source that is refused goes at once and stays gone', async ({ page }) => {
+	const seen = await home(page, { ...some, to_confirm: [guess('readings')], would_help: { ...drive, from: undefined } });
+	await page.goto('/');
+	await line(page).click();
+	const open = drawer(page);
+	const about = open.getByText('1,340 things link to docs.google.com');
+	await expect(about).toBeVisible();
+	seen.refuse = true;
+	await open.getByRole('button', { name: "Don't suggest" }).click();
+	await expect(open.getByText('That could not be saved. Try again.')).toBeVisible();
+	await expect(about).toBeVisible();
+	seen.refuse = false;
+	await open.getByRole('button', { name: "Don't suggest" }).click();
+	await expect(about).toHaveCount(0);
+	await expect(open.getByRole('button', { name: "That's right" })).toBeFocused();
+	expect(seen.sent).toEqual(['DELETE /suggestions/d1', 'DELETE /suggestions/d1']);
+	// The server still gives the old answer
+	const asked = seen.asked;
+	await expect.poll(() => seen.asked, { timeout: 15_000 }).toBeGreaterThan(asked);
+	await expect(about).toHaveCount(0);
+	await expect(line(page)).not.toContainText('would help');
+});
+
+test('a source that would help is all there is, and asks for nothing', async ({ page }) => {
+	await home(page, { ...nothing, would_help: drive });
+	await page.goto('/');
+	await expect(line(page)).toContainText('1 would help');
+	await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+	await line(page).click();
+	await drawer(page).getByRole('button', { name: "Don't suggest" }).click();
+	await expect(line(page)).toHaveCount(0);
+});
+
 test('inside a place the way back and the line stand side by side', async ({ page }) => {
 	await home(page, { ...some, working: true, now: [comparing] });
 	await page.goto('/?land=p0');
@@ -269,5 +323,16 @@ test.describe('on a phone', () => {
 		await line(page).click();
 		await expect(drawer(page).getByRole('button', { name: "That's right" })).toBeInViewport({ ratio: 1 });
 		await checkA11y(page, '/ with what Marmot learned, on a phone');
+	});
+
+	test('a source that would help fits, with both of its buttons', async ({ page }) => {
+		await home(page, { ...some, would_help: { ...drive, from: ['Confluence', 'Jira'], hosts: ['docs.google.com', 'drive.google.com'] } });
+		await page.goto('/');
+		await expect(line(page)).toContainText('1 would help');
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+		await line(page).click();
+		await expect(drawer(page).getByText('1,340 things from Confluence and Jira link to docs.google.com and drive.google.com')).toBeInViewport({ ratio: 1 });
+		await expect(drawer(page).getByRole('button', { name: "Don't suggest" })).toBeInViewport({ ratio: 1 });
+		await checkA11y(page, '/ with a source that would help, on a phone');
 	});
 });

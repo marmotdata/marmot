@@ -167,6 +167,21 @@ test('the Docker that Marmot was given is no source yet, and a source that faile
 	await expect(open(page).getByRole('link', { name: 'See why' })).toHaveAttribute('href', '/runs/p1');
 });
 
+test('while Marmot is set up no other source is suggested', async ({ page }) => {
+	const state = await fake(page);
+	state.pipelines = [shop];
+	const help = { id: 'd1', plugin_id: 'googledrive', name: 'Google Drive', things: 340, from: ['Jira'], hosts: ['docs.google.com'], readable: 212 };
+	state.learned = { ...state.learned, things: 1204, links: 214, last_learned_at: ago(60), would_help: help };
+	await page.goto('/');
+	const line = page.locator('.working').getByRole('button');
+	await expect(line).toContainText('214 links');
+	await expect(line).not.toContainText('would help');
+	await skip(page).click();
+	await skip(page).click();
+	await expect(steps(page)).toHaveCount(0);
+	await expect(line).toContainText('1 would help');
+});
+
 test('a model that runs on the machine is connected with one press', async ({ page }) => {
 	const state = await fake(page);
 	state.pipelines = [shop];

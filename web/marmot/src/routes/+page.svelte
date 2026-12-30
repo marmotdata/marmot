@@ -644,6 +644,7 @@
 		<HomeLand
 			{healthStep}
 			connected={!blank || source !== 'none'}
+			{settingUp}
 			onlearned={load}
 			bind:asking={toConfirm}
 		/>

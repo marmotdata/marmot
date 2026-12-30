@@ -1,6 +1,6 @@
 import { columnList } from '#components/schema/columnFacts.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatNumber, formatRelativeTime } from '../utils/format.ts';
+import { formatList, formatNumber, formatRelativeTime } from '../utils/format.ts';
 
 export type Doing = 'reading' | 'writing' | 'counting' | 'joining' | 'linking' | 'placing';
 
@@ -25,6 +25,21 @@ export interface Learned {
 	last_learned_at?: string;
 	newest: Lesson[];
 	to_confirm: Question[];
+	/** Only for somebody who may connect a source, and only while there is one. */
+	would_help?: WouldHelp;
+}
+
+/** A source that what is in the catalog points at and nobody has connected. */
+export interface WouldHelp {
+	id: string;
+	plugin_id: string;
+	name: string;
+	things: number;
+	/** What those are from, where that is one or two sources. */
+	from?: string[];
+	hosts: string[];
+	/** The most of what they point at that connecting it can bring. */
+	readable: number;
 }
 
 /** One thing that Marmot has learned. */
@@ -59,7 +74,10 @@ export interface Question extends Lesson {
 
 /** Whether there is anything to tell. */
 export const worthTelling = (l: Learned): boolean =>
-	l.working || !!l.last_learned_at || l.links + l.joins.proved + l.to_confirm.length > 0;
+	l.working ||
+	!!l.last_learned_at ||
+	l.links + l.joins.proved + l.to_confirm.length > 0 ||
+	!!l.would_help;
 
 /** What is being done now, of the first thing named, or nothing where nothing runs. */
 export function doingNow(l: Learned): string {
@@ -109,7 +127,8 @@ export function known(l: Learned): string[] {
 	return [
 		l.links ? m.home_learning_links(count(l.links)) : '',
 		l.joins.proved ? m.home_learning_joins(count(l.joins.proved)) : '',
-		l.to_confirm.length ? m.home_learning_to_confirm(count(l.to_confirm.length)) : ''
+		l.to_confirm.length ? m.home_learning_to_confirm(count(l.to_confirm.length)) : '',
+		l.would_help ? m.home_learning_would_help({ formatted: formatNumber(1) }) : ''
 	].filter(Boolean);
 }
 
@@ -139,6 +158,14 @@ export function lessonWords(l: Lesson): Piece[] {
 			if (text === WITH) return [{ text: l.with ?? '', mrn: l.with_mrn }];
 			return text ? [{ text }] : [];
 		});
+}
+
+/** What points at a source that nobody has connected. */
+export function wouldHelpWords(w: WouldHelp): string {
+	const said = { things: formatNumber(w.things), hosts: formatList(w.hosts) };
+	return w.from?.length
+		? m.home_learned_point_from({ ...said, from: formatList(w.from) })
+		: m.home_learned_point(said);
 }
 
 /** Why a join is only a guess: what matches, and why that may be chance. */

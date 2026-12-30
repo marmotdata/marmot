@@ -54,14 +54,19 @@ export class Learning {
 		else if (was.things !== things) this.#onthings();
 	};
 
-	/** Takes away what somebody has settled, by its line. */
+	/** Takes away what somebody has settled, by its line or, where it is a source that would help, by its id. */
 	settle(line: string): void {
 		this.#settled.push(line);
 		if (this.now) this.now = this.#open(this.now);
 	}
 
 	#open(l: Learned): Learned {
-		return { ...l, to_confirm: l.to_confirm.filter((q) => !this.#settled.includes(q.line ?? '')) };
+		const open = {
+			...l,
+			to_confirm: l.to_confirm.filter((q) => !this.#settled.includes(q.line ?? ''))
+		};
+		if (this.#settled.includes(l.would_help?.id ?? '')) delete open.would_help;
+		return open;
 	}
 
 	#tell(): void {

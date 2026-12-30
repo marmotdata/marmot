@@ -23,12 +23,20 @@
 		healthStep?: { label: string; href: string } | null;
 		/** Whether anything is connected, so that there may soon be something to tell of. */
 		connected?: boolean;
+		/** While Marmot is being set up nothing else is asked for. */
+		settingUp?: boolean;
 		/** Marmot has done with what it was at, so the page has more to show. */
 		onlearned?: () => void;
 		/** Whether something waits that this person can settle, and nothing until that is known. */
 		asking?: boolean;
 	}
-	let { healthStep = null, connected = false, onlearned, asking = $bindable() }: Props = $props();
+	let {
+		healthStep = null,
+		connected = false,
+		settingUp = false,
+		onlearned,
+		asking = $bindable()
+	}: Props = $props();
 
 	const AGAIN = 2 * 60 * 1000;
 	/** How soon the land is asked for again while it is still being made. */
@@ -71,7 +79,11 @@
 			void again();
 		}
 	);
-	const learned = $derived(learning.now && worthTelling(learning.now) ? learning.now : null);
+	const learned = $derived.by(() => {
+		let now = learning.now;
+		if (now?.would_help && settingUp) now = { ...now, would_help: undefined };
+		return now && worthTelling(now) ? now : null;
+	});
 	let reading = $state(false);
 	$effect(() => {
 		if (learning.asked) asking = !!learned?.to_confirm.some((q) => q.may_confirm);
