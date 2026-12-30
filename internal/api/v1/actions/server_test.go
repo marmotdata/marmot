@@ -808,6 +808,8 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		{"GET", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, "", []string{"tool:use", "ingestion:view"}},
 		{"PUT", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, `{"tools":["put_count"],"triggers":{}}`, []string{"tool:manage", "ingestion:manage"}},
 		{"POST", "/api/v1/pipeline-tools/check", "/api/v1/pipeline-tools/check", `{"plugin_id":"faketools"}`, []string{"ingestion:manage"}},
+		{"GET", "/api/v1/pipeline-tools/{pipeline}/repositories", "/api/v1/pipeline-tools/" + pipeline + "/repositories", "", []string{"tool:manage", "ingestion:manage"}},
+		{"POST", "/api/v1/pipeline-tools/repositories", "/api/v1/pipeline-tools/repositories", `{"connection":"none"}`, []string{"tool:manage", "ingestion:manage"}},
 		{"GET", "/api/v1/local-runner", "/api/v1/local-runner", "", []string{"tool:manage"}},
 	}
 	listed := map[string]bool{}
@@ -842,6 +844,10 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		want := http.StatusOK
 		if strings.Contains(n.path+n.body, id) {
 			want = http.StatusNotFound
+		}
+		if n.pattern == "/api/v1/pipeline-tools/{pipeline}/repositories" {
+			// It does not sign in through a connection.
+			want = http.StatusConflict
 		}
 		if n.permissions == nil {
 			// Nobody without permission to approve is told whether there is such a change.
