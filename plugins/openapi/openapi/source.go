@@ -165,7 +165,9 @@ func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document],
 	var servers []string
 	if spec.Model.Servers != nil {
 		for _, server := range spec.Model.Servers {
-			servers = append(servers, server.URL)
+			if address := cleanAddress(server.URL, true); address != "" {
+				servers = append(servers, address)
+			}
 		}
 	}
 
