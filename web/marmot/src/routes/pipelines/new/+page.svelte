@@ -62,6 +62,7 @@
 	import { addressIn, freeName, readLink, settingsIn } from '#components/runs/link.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { checkPipelineTools, letRead, type Option } from '#lib/changes/api.ts';
+	import { setupBegun, setupOver } from '#lib/stores/setup.svelte.ts';
 	import { serverIdentities } from '#lib/integrations/signIn.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
@@ -936,7 +937,8 @@
 					);
 			}
 
-			goto(created.id ? resolve('/runs/[id]', { id: created.id }) : resolve('/runs'));
+			if (settingUp) goto(resolve('/'));
+			else goto(created.id ? resolve('/runs/[id]', { id: created.id }) : resolve('/runs'));
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.pipelines_error_create();
 		} finally {
@@ -970,7 +972,12 @@
 		loaded = Promise.all([fetchPlugins(), fetchExisting()]);
 	}
 
-	afterNavigate(({ type, to }) => {
+	// Someone setting up a new Marmot goes back to the next step, and to what is being read
+	let fromHome = $state(false);
+	let settingUp = $derived(fromHome && setupBegun.value && !setupOver.value);
+
+	afterNavigate(({ type, from, to }) => {
+		if (from?.route.id !== '/pipelines/new') fromHome = from?.route.id === '/';
 		// Without access there is nothing to load, and the address is cleaned all the same
 		if (!to || (canManage && !loaded)) return;
 		if (to.url.href === cleaned) {
@@ -1306,7 +1313,9 @@
 
 				<hr class="mm-rule" />
 				<div class="mm-cluster">
-					<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
+					<mm-button variant="ghost" href={settingUp ? resolve('/') : resolve('/runs')}>
+						{m.common_cancel()}
+					</mm-button>
 					<span class="mm-push"></span>
 					<span class="mm-caption" role="status">
 						{checking === 'foot' ? m.pipelines_checking_connection() : ''}

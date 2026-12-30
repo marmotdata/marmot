@@ -311,8 +311,8 @@
 		!!location || (asksLocation && !!address && !guessing && !(unheard && onLocalhost(baseURL)))
 	);
 
-	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. */
-	export function open(conn: ModelConnection | null) {
+	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. A model picked elsewhere from those found is used as if pressed here. */
+	export function open(conn: ModelConnection | null, picked?: FoundModel) {
 		const number = (n: number | undefined) => (n == null ? '' : String(n));
 		editing = conn;
 		name = conn?.name ?? '';
@@ -341,6 +341,7 @@
 		dialog?.show();
 		if (conn) askNow();
 		look();
+		if (picked) void use(picked);
 	}
 
 	function price(value: string): number | undefined {

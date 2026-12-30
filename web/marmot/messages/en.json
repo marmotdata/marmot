@@ -3215,7 +3215,6 @@
 	"home_jump_ran": "Saved query · Run {when}",
 	"home_jump_saved": "Saved query · Saved {when}",
 	"home_jump_viewed": "{kind} · Viewed {when}",
-	"home_more_actions": "More actions",
 	"home_needs_admin": "An administrator needs to do this step.",
 	"home_needs_heading": "Needs you",
 	"home_needs_kind_changes": "changes to approve",
@@ -3272,7 +3271,8 @@
 	"home_needs_named_team": "Your team is named to approve it",
 	"home_needs_none": "Nothing waits for you.",
 	"home_needs_nothing_connected": "Nothing is connected yet.",
-	"home_needs_nothing_to_see": "Nothing here that you can see yet.",
+	"home_needs_nothing_connected_ask": "Nothing is connected yet. Ask an administrator to connect a source.",
+	"home_needs_nothing_to_see": "Nothing here that you can see yet. Ask an administrator to connect a source or give you access.",
 	"home_needs_open": "Open",
 	"home_needs_owned": "You own it",
 	"home_needs_owned_team": "Your team owns it",
@@ -3285,50 +3285,84 @@
 	"home_needs_unread_some": "Couldn't be read: {things}.",
 	"home_no_access_thing": "the catalog",
 	"home_page_title": "Home - Marmot",
-	"home_pipelines_empty": "No pipelines yet. Add a data source to create one.",
-	"home_pipelines_heading": "Pipelines",
-	"home_pipelines_link": "View all pipelines",
-	"home_pipelines_no_access_thing": "pipelines",
-	"home_pipelines_strip_label": "Recent runs of {name}",
 	"home_retry": "Try again",
 	"home_setup_done": "Done",
-	"home_setup_heading": "Set up your catalog",
-	"home_setup_hide": "Hide setup",
-	"home_setup_more": "More setup options",
-	"home_setup_progress_label": "Setup progress",
-	"home_setup_progress_unit": "steps done",
-	"home_setup_remove": "Don't show setup again",
-	"home_setup_remove_body": "The setup checklist will not come back in this browser.",
-	"home_setup_remove_confirm": "Remove setup checklist",
-	"home_setup_remove_title": "Remove the setup checklist?",
-	"home_setup_show": "Show setup",
-	"home_setup_skip": "Skip step",
+	"home_setup_heading": "Set up Marmot",
+	"home_setup_place": "{at} of {of}",
+	"home_setup_skip": "Skip",
 	"home_setup_skipped": "Skipped",
-	"home_setup_step_more": "More options for {step}",
-	"home_setup_todo": "To do",
-	"home_setup_unskip": "Don't skip",
-	"home_step_agent_action": "Connect a client",
-	"home_step_agent_done": "An AI client has connected.",
 	"home_step_agent_title": "Connect an AI client",
-	"home_step_agent_todo": "Claude, Cursor or another AI app outside Marmot, so it can use your catalog.",
-	"home_step_context_done": "A glossary term or data product is defined.",
-	"home_step_context_glossary": "Define a term",
-	"home_step_context_title": "Add context",
-	"home_step_context_todo": "A glossary term or a data product.",
-	"home_step_query_action": "Query data",
-	"home_step_query_done": "Your first query has run.",
-	"home_step_query_title": "Run a query",
-	"home_step_query_todo": "Read from a source that allows queries.",
-	"home_step_source_action": "Add a data source",
-	"home_step_source_done": "Assets are in the catalog.",
+	"home_step_model_config": "Models are set in Marmot's configuration, which names none yet.",
+	"home_step_model_other": "Use another model",
+	"home_step_model_title": "Connect a model",
+	"home_step_source_all": "See all sources",
+	"home_step_source_body": "Once one is connected, Marmot works out the rest by itself.",
+	"home_step_source_failed": "{name} couldn't be read.",
+	"home_step_source_failed_open": "See why",
+	"home_step_source_other": "Connect another source",
+	"home_step_source_search": "Paste an address, or search for a source",
 	"home_step_source_title": "Connect a source",
-	"home_step_source_todo": "A database, warehouse or stream.",
-	"home_step_team_action": "Invite people",
-	"home_step_team_done": "Your team has joined.",
-	"home_step_team_title": "Invite your team",
-	"home_step_team_todo": "The people who own these sources.",
 	"home_unreachable_body": "Check that the Marmot server and its PostgreSQL database are running, then try again.",
 	"home_unreachable_heading": "Home could not be loaded.",
+	"home_working_connecting": "Connecting to {name}.",
+	"home_working_counting": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Now counting what is in its tables: {formatted} query so far.",
+				"countPlural=other": "Now counting what is in its tables: {formatted} queries so far."
+			}
+		}
+	],
+	"home_working_found": [
+		{
+			"declarations": [
+				"input name",
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{name} is read: {formatted} thing found.",
+				"countPlural=other": "{name} is read: {formatted} things found."
+			}
+		}
+	],
+	"home_working_links": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} link between them.",
+				"countPlural=other": "{formatted} links between them."
+			}
+		}
+	],
+	"home_working_others": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} more source is being read.",
+				"countPlural=other": "{formatted} more sources are being read."
+			}
+		}
+	],
+	"home_working_read": "{name} is read.",
+	"home_working_reading": "Reading {name}.",
+	"home_working_so_far": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} thing in Marmot so far.",
+				"countPlural=other": "{formatted} things in Marmot so far."
+			}
+		}
+	],
+	"home_working_writing": "Writing down what is in {name}.",
 	"icons_category_cloud_devops": "Cloud & DevOps",
 	"icons_category_data_infra": "Data & Infra",
 	"icons_category_general": "General",

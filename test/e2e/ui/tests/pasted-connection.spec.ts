@@ -27,6 +27,8 @@ async function newVisit(page: Page) {
 
 /** Everything the browser sends or keeps, looked through for the password. */
 async function fake(page: Page, { offers, plugin, refused, silent }: { offers?: string; plugin?: object; refused?: number; silent?: boolean } = {}) {
+	// On a new Marmot its setup stands where the question box will be
+	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(`${r.method()} ${r.url()} ${r.postData() ?? ''} ${JSON.stringify(r.headers())}`));
 	const logged: string[] = [];

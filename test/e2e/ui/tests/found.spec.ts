@@ -46,14 +46,25 @@ test('Add plugin shows what was found, moves only the page and opens the form on
 
 test('Home says what was found, and nothing once there is nothing', async ({ page }) => {
 	const state = await fake(page, ['kelp-db', 'kelp-two', 'kelp-three']);
+	// A source is connected already and no model is, so the setup stands at its second step
+	await page.route('**/api/v1/assets/summary', (r) => r.fulfill({ json: { types: { Table: { count: 3 } }, providers: { PostgreSQL: 3 } } }));
+	await page.route('**/api/v1/assistant/status', (r) => r.fulfill({ json: { available: false, reason: 'no_model' } }));
+	await page.addInitScript(() => {
+		if (sessionStorage.getItem('new')) return;
+		for (const key of Object.keys(localStorage)) if (key.startsWith('marmot.home.')) localStorage.removeItem(key);
+		sessionStorage.setItem('new', 'yes');
+	});
 	await page.goto('/');
 	await expect(page.getByText('Found, not connected: kelp-db and 2 more')).toBeVisible();
 	state.names = ['kelp-db'];
 	await page.reload();
 	await expect(page.getByText('Found, not connected: kelp-db', { exact: true })).toBeVisible();
-	// Once the setup list is put away it stands under what needs attention
-	await page.getByRole('button', { name: 'Hide setup' }).click();
-	await expect(page.getByText('Set up your catalog')).toHaveCount(0);
+	// Once the setup is over it stands under what needs attention
+	await expect(page.getByText('Set up Marmot')).toBeVisible();
+	await page.getByRole('button', { name: 'Skip' }).click();
+	await expect(page.getByRole('heading', { name: 'Connect an AI client' })).toBeVisible();
+	await page.getByRole('button', { name: 'Skip' }).click();
+	await expect(page.getByText('Set up Marmot')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Found, not connected: kelp-db' })).toBeVisible();
 	state.names = [];
 	await page.reload();

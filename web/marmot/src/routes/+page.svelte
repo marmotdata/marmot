@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import { greetingName } from '#lib/home/greeting.ts';
-	import '@marmotdata/elements/run-strip.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import ConnectDrawer, { type ConnectTab } from '#components/home/ConnectDrawer.svelte';
-	import SetupChecklist, { type SetupStep } from '#components/home/SetupChecklist.svelte';
+	import SetupSteps from '#components/home/SetupSteps.svelte';
+	import WorkingOut from '#components/home/WorkingOut.svelte';
 	import AskMarmot from '#components/assistant/AskMarmot.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import NeedsYou from '#components/home/NeedsYou.svelte';
@@ -15,10 +14,12 @@
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { kindOfType, knowledgeKinds } from '#lib/knowledge/kinds.ts';
-	import { onAccessChange } from '#lib/iam/myAccess.ts';
+	import { holdsAtRoot, myAccess, onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
-	import { setupHidden, setupRemoved, skippedSteps } from '#lib/stores/setup.svelte.ts';
+	import { setupBegun, setupOver } from '#lib/stores/setup.svelte.ts';
+	import { nextStep, sourceState, type SetupStep } from '#lib/home/setup.ts';
+	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import { listSuggestions, nameOf } from '#lib/connect/suggestions.ts';
 	import { listObservedAgents } from '#lib/agents/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,9 +29,6 @@
 	import { assetRouteParams } from '#lib/dataquery/format.ts';
 	import { listRecent, listStaleAssets, type RecentItem, type StaleAsset } from '#lib/home/api.ts';
 	import { listSavedQueries, savedQueryHref, type SavedQuery } from '#lib/savedqueries/api.ts';
-
-	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
-	void loadPluginIcons();
 
 	interface AssetSummary {
 		types: Record<string, { count?: number }>;
@@ -69,8 +67,9 @@
 		id: string;
 		name: string;
 		plugin_id: string;
-		last_run_at?: string;
 		last_run_status?: string;
+		created_by?: string;
+		managed_by?: string;
 	}
 
 	setCrumbs([{ label: m.nav_home() }]);
@@ -78,7 +77,7 @@
 	const canQuery = $derived(auth.hasPermission('assets', 'query'));
 	const canManageIngestion = $derived(auth.hasPermission('ingestion', 'manage'));
 	const canViewIngestion = $derived(canManageIngestion || auth.hasPermission('ingestion', 'view'));
-	const isAdmin = $derived(auth.hasRole('admin'));
+	const canManageModels = $derived(holdsAtRoot($myAccess, 'models:manage'));
 
 	let loading = $state(true);
 	let unreachable = $state(false);
@@ -86,12 +85,7 @@
 	let summary = $state<AssetSummary>({ types: {}, providers: {} });
 	let myAssets = $state<MyAsset[]>([]);
 	let viewed = $state<ViewedAsset[]>([]);
-	let glossaryTotal = $state(0);
-	let productsTotal = $state(0);
-	let usersTotal = $state(1);
-	let queriesTotal = $state(0);
-	let agentQueries = $state(0);
-	let clientAgents = $state(0);
+	let clientSeen = $state(false);
 	let pipelines = $state<Pipeline[]>([]);
 	let runs = $state<PipelineRun[]>([]);
 	let recents = $state<RecentItem[]>([]);
@@ -101,7 +95,6 @@
 	let staleTotal = $state(0);
 
 	let connect = $state<ConnectTab | null>(null);
-	let confirmRemove = $state(false);
 
 	// Agent assets are cataloged from agents themselves, so they do not count as a connected source
 	let sourceAssets = $derived(
@@ -111,25 +104,28 @@
 		)
 	);
 
+	let source = $derived(sourceState(pipelines, summary));
 	let done = $derived<Record<SetupStep, boolean>>({
-		source: sourceAssets > 0,
-		// A client counts once an agent that runs elsewhere is in the catalog or any query has come through MCP or the CLI, which is how coding agents reach Marmot. Marmot's own agents and Ask Marmot are not clients
-		agent: clientAgents > 0 || agentQueries > 0,
-		query: queriesTotal > 0,
-		context: glossaryTotal + productsTotal > 0,
-		team: usersTotal > 1
+		source: source === 'connected',
+		model: assistant.ready,
+		agent: clientSeen
 	});
-	let setupComplete = $derived(
-		(Object.keys(done) as SetupStep[]).every((k) => done[k] || skippedSteps.steps.includes(k))
+	// Only what this person may do is asked of them, and a model only where Marmot could be asked at all
+	let steps = $derived<SetupStep[]>([
+		...(canManageIngestion ? (['source'] as const) : []),
+		...(canManageModels && (assistant.ready || isNoModelReason(assistant.availability))
+			? (['model'] as const)
+			: []),
+		'agent'
+	]);
+	const maySetUp = $derived(canManageIngestion || canManageModels);
+	let settingUp = $derived(
+		!loading && !unreachable && !noAccess && maySetUp && setupBegun.value && !setupOver.value
 	);
-	// Setup and Pipelines show only before the catalog is in use; the guide goes when hidden, removed or settled
-	let onboarding = $derived(
-		!loading &&
-			!unreachable &&
-			!noAccess &&
-			!setupHidden.value &&
-			!setupRemoved.value &&
-			!setupComplete
+	// The box waits for the first load only in a browser that may have to set Marmot up first
+	let asks = $derived(!settingUp && (!loading || !maySetUp || setupOver.value));
+	let failedSource = $derived(
+		source === 'failed' ? (pipelines.find((p) => p.last_run_status === 'failed') ?? null) : null
 	);
 	let blank = $derived(sourceAssets === 0);
 
@@ -289,7 +285,8 @@
 	// Somebody who may not see pipelines cannot tell a Marmot without any from one that shows them nothing
 	let nothingThere = $derived.by(() => {
 		if (loading || unreachable || noAccess || !blank || pipelines.length > 0) return '';
-		return canViewIngestion ? m.home_needs_nothing_connected() : m.home_needs_nothing_to_see();
+		if (canManageIngestion) return '';
+		return canViewIngestion ? m.home_needs_nothing_connected_ask() : m.home_needs_nothing_to_see();
 	});
 
 	interface Attention {
@@ -361,26 +358,6 @@
 			: [])
 	]);
 
-	// Each pipeline with its recent runs, oldest first, for the run strip
-	let pipelineRows = $derived(
-		pipelines.map((p) => ({
-			...p,
-			strip: runs
-				.filter((r) => r.schedule_id === p.id)
-				.slice(0, 20)
-				.reverse()
-				.map((r) => ({
-					id: r.id,
-					status: stripStatus(r.status),
-					startedAt: r.started_at ?? r.created_at,
-					durationMs:
-						r.started_at && r.finished_at
-							? new Date(r.finished_at).getTime() - new Date(r.started_at).getTime()
-							: undefined
-				}))
-		}))
-	);
-
 	/** Only a Grafana pipeline tells Marmot which alerts fire, once its tool for that is switched on. */
 	let healthStep = $derived.by(() => {
 		if (!canManageIngestion) return null;
@@ -419,12 +396,6 @@
 		return m.home_greeting_evening_anonymous();
 	});
 
-	function stripStatus(s: RunState): 'succeeded' | 'failed' | 'running' | 'queued' | 'skipped' {
-		if (s === 'succeeded' || s === 'failed' || s === 'running') return s;
-		if (s === 'cancelled') return 'skipped';
-		return 'queued';
-	}
-
 	function myAssetParams(a: MyAsset) {
 		return assetRouteParamsFor(a);
 	}
@@ -448,66 +419,81 @@
 		found = suggestions.length > 0 ? { first: nameOf(suggestions[0]), total } : null;
 	}
 
+	/** An AI client counts once it has signed in, a query has come through MCP or the CLI, which is how coding agents reach Marmot, or an agent that runs elsewhere is in the catalog. Marmot's own agents and Ask Marmot are not clients. */
+	async function lookForClient() {
+		if (clientSeen || !maySetUp || setupOver.value) return;
+		const [apps, queries, agents] = await Promise.all([
+			json<{ apps?: { client_name?: string }[] }>('/users/me/connected-apps'),
+			canQuery
+				? listQueryHistory({ client: 'mcp,cli', limit: 1 }).catch(() => null)
+				: Promise.resolve(null),
+			summary.types['Agent']?.count ? listObservedAgents().catch(() => []) : Promise.resolve([])
+		]);
+		clientSeen =
+			!!apps?.apps?.some((a) => a.client_name !== 'marmot-cli') ||
+			!!queries?.total ||
+			agents.length > 0;
+	}
+
+	/** Decides once in each browser whether there is anything to set up, so that nobody who has used Marmot for a while is asked. */
+	function beginSetup() {
+		if (setupBegun.value || setupOver.value || !maySetUp || noAccess || unreachable) return;
+		if (assistant.availability === 'failed') return;
+		if (
+			nextStep(
+				steps.filter((s) => s !== 'agent'),
+				done,
+				[]
+			)
+		)
+			setupBegun.set(true);
+		else setupOver.set(true);
+	}
+
+	async function endSetup() {
+		setupOver.set(true);
+		await tick();
+		await tick();
+		// They came to ask something
+		document.querySelector<HTMLElement>('.hero mm-composer')?.focus();
+	}
+
 	async function load() {
 		let refused = false;
 		const now = new Date();
 		const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
-		const [
-			sum,
-			mine,
-			top,
-			glossary,
-			products,
-			users,
-			hist,
-			schedules,
-			latestRuns,
-			agentHistory,
-			recentViews,
-			saved,
-			staleAssets
-		] = await Promise.all([
-			json<AssetSummary>('/assets/summary', () => (refused = true)),
-			json<{ assets?: MyAsset[] }>('/assets/my-assets?limit=5'),
-			json<ViewedAsset[] | { assets?: ViewedAsset[] }>(
-				`/metrics/top-assets?start=${monthAgo.toISOString()}&end=${now.toISOString()}&limit=5`
-			),
-			json<{ total: number }>('/glossary/list?limit=1'),
-			json<{ total: number }>('/products/list?limit=1'),
-			json<{ total: number }>('/users?limit=1'),
-			canQuery
-				? listQueryHistory({ without_marmot: true, limit: 1 }).catch(() => null)
-				: Promise.resolve(null),
-			json<{ schedules?: Pipeline[] }>('/ingestion/schedules?limit=5'),
-			json<{ runs?: PipelineRun[] }>('/ingestion/runs?limit=100'),
-			canQuery
-				? listQueryHistory({ client: 'mcp,cli', limit: 1 }).catch(() => null)
-				: Promise.resolve(null),
-			listRecent(10).catch(() => []),
-			canQuery ? listSavedQueries(20).catch(() => null) : Promise.resolve(null),
-			listStaleAssets(STALE_SHOWN).catch(() => null),
-			loadFound()
-		]);
+		const [sum, mine, top, schedules, latestRuns, recentViews, saved, staleAssets] =
+			await Promise.all([
+				json<AssetSummary>('/assets/summary', () => (refused = true)),
+				json<{ assets?: MyAsset[] }>('/assets/my-assets?limit=5'),
+				json<ViewedAsset[] | { assets?: ViewedAsset[] }>(
+					`/metrics/top-assets?start=${monthAgo.toISOString()}&end=${now.toISOString()}&limit=5`
+				),
+				json<{ schedules?: Pipeline[] }>('/ingestion/schedules?limit=5'),
+				json<{ runs?: PipelineRun[] }>('/ingestion/runs?limit=100'),
+				listRecent(10).catch(() => []),
+				canQuery ? listSavedQueries(20).catch(() => null) : Promise.resolve(null),
+				listStaleAssets(STALE_SHOWN).catch(() => null),
+				loadFound(),
+				// A model connected since, in Settings or in another tab, counts at once
+				assistant.availability !== null && !assistant.ready
+					? assistant.refresh()
+					: assistant.check()
+			]);
 		// The asset summary backs every view, so without it Home shows nothing, and the API is taken to be unreachable unless it said no
 		noAccess = refused;
 		unreachable = sum === null && !refused;
 		summary = { types: sum?.types ?? {}, providers: sum?.providers ?? {} };
 		myAssets = mine?.assets ?? [];
 		viewed = Array.isArray(top) ? top : (top?.assets ?? []);
-		glossaryTotal = glossary?.total ?? 0;
-		productsTotal = products?.total ?? 0;
-		usersTotal = users?.total ?? 1;
-		queriesTotal = hist?.total ?? 0;
-		agentQueries = agentHistory?.total ?? 0;
-		// Only the setup list asks, and only while no query has answered it, as this reads the agents themselves
-		if (!agentQueries && summary.types['Agent']?.count && !setupHidden.value && !setupRemoved.value)
-			clientAgents = (await listObservedAgents().catch(() => [])).length;
 		pipelines = schedules?.schedules ?? [];
 		runs = latestRuns?.runs ?? [];
 		recents = recentViews;
 		savedQueries = saved?.queries ?? [];
 		stale = staleAssets?.assets ?? [];
 		staleTotal = staleAssets?.total ?? 0;
+		await lookForClient();
+		beginSetup();
 		loading = false;
 	}
 
@@ -578,89 +564,51 @@
 	</mm-panel>
 {/snippet}
 
-{#snippet pipelinesPanel()}
-	{#if !canViewIngestion}
-		<mm-panel heading={m.home_pipelines_heading()} icon="extension" empty>
-			<div slot="empty">
-				<NoAccess compact thing={m.home_pipelines_no_access_thing()} />
-			</div>
-		</mm-panel>
-	{:else if pipelineRows.length === 0}
-		<mm-panel heading={m.home_pipelines_heading()} icon="extension" padding="default">
-			<mm-text variant="dense" tone="secondary" block>{m.home_pipelines_empty()}</mm-text>
-		</mm-panel>
-	{:else}
-		<mm-panel
-			heading={m.home_pipelines_heading()}
-			icon="extension"
-			link-href={resolve('/runs')}
-			link-label={m.home_pipelines_link()}
-		>
-			<mm-list>
-				{#each pipelineRows as p (p.id)}
-					<mm-list-item
-						href={resolve('/runs/[id]', { id: p.id })}
-						secondary={p.last_run_at ? formatRelativeTime(p.last_run_at) : ''}
-					>
-						<mm-provider-logo
-							slot="start"
-							provider={pluginLogo(p.plugin_id, $pluginIcons[p.plugin_id])}
-							size="20"
-							decorative
-						></mm-provider-logo>
-						{p.name}
-						<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-3); flex-wrap: nowrap">
-							{#if p.strip.length > 0}
-								<span class="hidden @min-[40rem]:inline">
-									<mm-run-strip
-										runs={p.strip}
-										label={m.home_pipelines_strip_label({ name: p.name })}
-										live={p.last_run_status === 'running'}
-									></mm-run-strip>
-								</span>
-							{/if}
-							{#if p.last_run_status === 'failed'}
-								<mm-status-pill state="failed"></mm-status-pill>
-							{:else if p.last_run_status === 'running'}
-								<mm-status-pill state="running" live></mm-status-pill>
-							{/if}
-						</span>
-					</mm-list-item>
-				{/each}
-			</mm-list>
-		</mm-panel>
-	{/if}
-{/snippet}
-
 <div class="mm-stack">
 	<div class="head">
 		<mm-button icon="link" onclick={() => (connect = 'agent')}>{m.home_connect_button()}</mm-button>
-		{#if setupHidden.value && !setupComplete && !setupRemoved.value}
-			<mm-menu-button icon="more-horiz" icon-only label={m.home_more_actions()}>
-				<mm-menu onmm-select={() => setupHidden.set(false)}>
-					<mm-menu-item value="setup" icon="checklist">{m.home_setup_show()}</mm-menu-item>
-				</mm-menu>
-			</mm-menu-button>
-		{/if}
 	</div>
 
-	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
+	<!-- The box is kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
 	<section class="hero">
 		<h1>{greeting}</h1>
-		{#if assistant.ready}
-			<p>{m.assistant_home_intro()}</p>
+		{#if asks}
+			{#if assistant.ready}
+				<p>{m.assistant_home_intro()}</p>
+			{/if}
+			<AskMarmot
+				gettingStarted={blank}
+				connected={!blank || source !== 'none'}
+				ownQuestions={canQuery && !blank}
+				failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
+				assets={askAssets}
+				settling={loading}
+			/>
+		{:else if settingUp}
+			<div class="setup">
+				<SetupSteps
+					{steps}
+					{done}
+					failed={failedSource}
+					found={foundLine}
+					onmodel={() => assistant.refresh()}
+					onlook={lookForClient}
+					onend={endSetup}
+				/>
+			</div>
 		{/if}
-		<AskMarmot
-			gettingStarted={onboarding}
-			connected={!blank}
-			ownQuestions={canQuery && !blank}
-			failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
-			assets={askAssets}
-			settling={loading}
-		/>
+		{#if !loading && setupBegun.value && canViewIngestion}
+			<WorkingOut {canQuery} onread={load} />
+		{/if}
 	</section>
 
-	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
+	{#if asks && !loading && canManageIngestion && source === 'none' && !noAccess && !unreachable}
+		<p class="unconnected">
+			{m.home_needs_nothing_connected()}
+			<mm-link href={resolve('/pipelines/new')}>{m.home_step_source_title()}</mm-link>
+		</p>
+	{/if}
+	<NeedsYou {nothingThere} quiet={blank && !nothingThere} />
 
 	{#if loading}
 		<div class="mm-split">
@@ -676,43 +624,19 @@
 				{m.home_retry()}
 			</mm-button>
 		</mm-callout>
-	{:else if onboarding}
-		<div class="setup">
-			<SetupChecklist
-				{done}
-				onConnectAgent={() => (connect = 'agent')}
-				onHide={() => setupHidden.set(true)}
-				onRemove={() => (confirmRemove = true)}
-				{canManageIngestion}
-				found={foundLine}
-				{canQuery}
-				{isAdmin}
-				emphasiseNext={!assistant.ready}
-			/>
-		</div>
-		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
-		{#if !blank}
-			<HomeLand {healthStep} />
-			{@render pipelinesPanel()}
-		{/if}
 	{:else}
-		<HomeLand {healthStep} />
-		<div class:mm-split={attention.length > 0}>
-			{@render jumpBackIn()}
-			{#if attention.length > 0}{@render needsAttention()}{/if}
-		</div>
+		<!-- Before the catalog is in use, a panel that can only say "nothing yet" stays hidden -->
+		{#if !blank}<HomeLand {healthStep} />{/if}
+		{#if !settingUp && (jumpItems.length > 0 || !blank)}
+			<div class:mm-split={attention.length > 0}>
+				{@render jumpBackIn()}
+				{#if attention.length > 0}{@render needsAttention()}{/if}
+			</div>
+		{:else if !settingUp && attention.length > 0}
+			{@render needsAttention()}
+		{/if}
 	{/if}
 </div>
-
-<mm-confirm-dialog
-	open={confirmRemove}
-	heading={m.home_setup_remove_title()}
-	body={m.home_setup_remove_body()}
-	confirm-label={m.home_setup_remove_confirm()}
-	tone="default"
-	onmm-confirm={() => setupRemoved.set(true)}
-	onmm-close={() => (confirmRemove = false)}
-></mm-confirm-dialog>
 
 {#if connect}
 	<ConnectDrawer tab={connect} onClose={() => (connect = null)} />
@@ -732,8 +656,13 @@
 		padding-block: var(--space-4);
 	}
 	.setup {
-		align-self: center;
 		inline-size: min(47.5rem, 100%);
+	}
+	.unconnected {
+		margin: 0;
+		font: var(--text-caption);
+		color: var(--mm-text-2);
+		text-align: center;
 	}
 	.hero h1 {
 		margin: 0;
@@ -742,7 +671,7 @@
 		text-align: center;
 		text-wrap: balance;
 	}
-	.hero p {
+	.hero > p {
 		margin: calc(-1 * var(--space-3)) 0 0;
 		color: var(--mm-text-2);
 		text-align: center;

@@ -43,14 +43,9 @@ Open **Plugins**, pick your system under **Add a source** and run the pipeline. 
   </Step>
   <Step title="Check Home">
 
-**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an AI client or inviting your team:
+On a new Marmot **Home** shows **Set up Marmot**, one step at a time: connect a source, connect a model to ask questions with, and connect an AI client such as Claude or Cursor. Marmot leads with the sources and models it found on its own machine. What is set already, such as a model in the configuration, isn't asked.
 
-<ThemedImg
-  lightSrc="/img/guide-home-checklist-light.png"
-  darkSrc="/img/guide-home-checklist-dark.png"
-  alt="Home for an admin, with Set up your catalog at 3 of 5 steps done: Connect a source, Add context and Invite your team are done, and Connect an AI client and Run a query are still to do"
-  size="window"
-/>
+Select **Skip** to leave a step out. When every step is done or skipped, the question box takes their place. Each person's browser remembers this, and only people who can manage pipelines or models see the steps.
 
   </Step>
   <Step title="Check Settings">
@@ -67,7 +62,7 @@ Open **Plugins**, pick your system under **Add a source** and run the pipeline. 
   </Step>
 </Steps>
 
-When **Set up your catalog** shows **Connect a source** and **Invite your team** as done, people can sign in and find your first source on **Discover**.
+When the first run ends, people can sign in and find your first source on **Discover**.
 
 ## Next steps
 
