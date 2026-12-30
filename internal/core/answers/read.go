@@ -1,0 +1,209 @@
+package answers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+)
+
+// errLate is a read that ran out of the time an answer has. What was read before it still stands.
+var errLate = errors.New("out of time")
+
+// node is an asset as a walk needs it.
+type node struct {
+	id, mrn, name, kind string
+	providers           []string
+	// partitioned is set on a table that contains its partitions
+	partitioned bool
+}
+
+const nodeColumns = `a.id, a.mrn, COALESCE(a.name, ''), a.type, COALESCE(a.providers, '{}'), a.type = 'Table' AND COALESCE(a.metadata ? 'partition_key', false)`
+
+func (n *node) columns() []any {
+	return []any{&n.id, &n.mrn, &n.name, &n.kind, &n.providers, &n.partitioned}
+}
+
+// reader reads what one viewer may see, in one snapshot and until its time is up.
+type reader struct {
+	tx     pgx.Tx
+	viewer auth.Principal
+	sees   func(ctx context.Context, ids []string) (map[string]bool, error)
+	// all is set for a viewer no asset is closed to, who need not be asked about
+	all bool
+	// agents is set for a viewer who may see agents
+	agents bool
+	// visitor is set when nobody has signed in
+	visitor bool
+	until   time.Time
+	limits  limits
+}
+
+// open is the SQL for what may be told of at all, by the alias of the asset: no fact that nobody has confirmed, and no asset that stands for an agent to those who may not see agents. It is a part of every read, so that a limit counts only what is told.
+func (r *reader) open(alias string) string {
+	sql := fmt.Sprintf(`NOT (%[1]s.is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = %[1]s.id AND unconfirmed.confirm_by IS NOT NULL))`, alias)
+	if !r.agents {
+		sql += fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM tasks standing WHERE standing.asset_id = %s.id)`, alias)
+	}
+	return sql
+}
+
+// query runs one read for no longer than the time that is left. It has a savepoint of its own, so that one that takes too long ends itself and not the answer. Every read starts from a few known things and stops at a limit, so it joins by index: the other joins would read whole tables first.
+func (r *reader) query(ctx context.Context, sql string, args []any, scan []any, each func()) error {
+	left := time.Until(r.until)
+	if left < time.Millisecond {
+		return errLate
+	}
+	err := pgx.BeginFunc(ctx, r.tx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('statement_timeout', $1, true), set_config('enable_hashjoin', 'off', true), set_config('enable_mergejoin', 'off', true)`, strconv.FormatInt(max(left.Milliseconds(), 1), 10)); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		_, err = pgx.ForEachRow(rows, scan, func() error {
+			each()
+			return nil
+		})
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "57014" && ctx.Err() == nil {
+		return errLate
+	}
+	return err
+}
+
+// visible keeps the nodes the viewer sees, in the order they have.
+func (r *reader) visible(ctx context.Context, nodes []node) (map[string]bool, error) {
+	seen := make(map[string]bool, len(nodes))
+	ids := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		seen[n.id] = r.all
+		ids = append(ids, n.id)
+	}
+	if r.all || len(ids) == 0 {
+		return seen, nil
+	}
+	return r.sees(ctx, ids)
+}
+
+// link is a link as it was met: from a thing the walk stands on to the one at its other end.
+type link struct {
+	near, far node
+	relation  string
+}
+
+// side is which end of a link a walk stands on.
+type side bool
+
+const (
+	fromSource side = true
+	fromTarget side = false
+)
+
+const relationOf = `upper(btrim(COALESCE(e.type, 'DIRECT')))`
+
+// links reads the links of some relations from some things to the ones the viewer sees, a page at a time and always in the same order, until each says to stop. Each link is read by the index of its near end, so a page of a thing with very many reads no more than the page. The COALESCE is there for the planner, which takes a comparison of a worked out text to hold for next to no rows and would then read and sort them all.
+func (r *reader) links(ctx context.Context, at []node, from side, relations []string, unlisted bool, each func(link) bool) error {
+	near, far := "source_mrn", "target_mrn"
+	if from == fromTarget {
+		near, far = far, near
+	}
+	in := "= ANY($2)"
+	if unlisted {
+		in = "<> ALL($2)"
+	}
+	sql := fmt.Sprintf(`
+		SELECT s.n, e.id::text, e.%[2]s, e.relation, `+strings.ReplaceAll(nodeColumns, "a.", "e.a_")+`
+		FROM unnest($1::text[]) WITH ORDINALITY AS s(mrn, n) CROSS JOIN LATERAL (
+			SELECT e.id, e.%[2]s, %[3]s AS relation, a.id AS a_id, a.mrn AS a_mrn, a.name AS a_name, a.type AS a_type, a.providers AS a_providers, a.metadata AS a_metadata
+			FROM lineage_edges e JOIN assets a ON a.mrn = e.%[2]s
+			WHERE e.%[1]s = s.mrn AND e.%[2]s <> e.%[1]s AND COALESCE(%[3]s %[4]s, false) AND e.%[2]s >= CASE s.n WHEN 1 THEN $3 ELSE '' END AND (s.n > 1 OR (e.%[2]s, e.id) > ($3, $4::uuid)) AND %[5]s
+			ORDER BY e.%[2]s, e.id LIMIT $5
+		) e ORDER BY s.n, e.%[2]s, e.id LIMIT $5`, near, far, relationOf, in, r.open("a"))
+	mrns := make([]string, len(at))
+	for i, n := range at {
+		mrns[i] = n.mrn
+	}
+	after, afterID := "", "00000000-0000-0000-0000-000000000000"
+	for len(at) > 0 {
+		var (
+			n    int
+			name string
+			got  node
+			page []link
+			last int
+		)
+		scan := append([]any{&n, &afterID, &after, &name}, got.columns()...)
+		if err := r.query(ctx, sql, []any{mrns, relations, after, afterID, r.limits.page}, scan, func() {
+			page, last = append(page, link{at[n-1], got, name}), n
+			got.providers = nil
+		}); err != nil {
+			return fmt.Errorf("reading links: %w", err)
+		}
+		nodes := make([]node, len(page))
+		for i, l := range page {
+			nodes[i] = l.far
+		}
+		seen, err := r.visible(ctx, nodes)
+		if err != nil {
+			return err
+		}
+		for _, l := range page {
+			if seen[l.far.id] && !each(l) {
+				return nil
+			}
+		}
+		if len(page) < r.limits.page {
+			return nil
+		}
+		at, mrns = at[last-1:], mrns[last-1:]
+	}
+	return nil
+}
+
+// totals counts the parts of some containers that the viewer sees, of each up to a limit.
+func (r *reader) totals(ctx context.Context, of []node, relation string) (map[string]Count, error) {
+	out := map[string]Count{}
+	if len(of) == 0 {
+		return out, nil
+	}
+	if r.all {
+		mrns := make([]string, len(of))
+		for i, n := range of {
+			mrns[i] = n.mrn
+		}
+		var (
+			mrn string
+			n   int
+		)
+		err := r.query(ctx, fmt.Sprintf(`
+			SELECT s.mrn, (SELECT count(*) FROM (
+				SELECT DISTINCT e.target_mrn FROM lineage_edges e JOIN assets a ON a.mrn = e.target_mrn
+				WHERE e.source_mrn = s.mrn AND e.target_mrn <> s.mrn AND %s = $2 AND %s LIMIT $3) parts)
+			FROM unnest($1::text[]) AS s(mrn)`, relationOf, r.open("a")), []any{mrns, relation, r.limits.things + 1}, []any{&mrn, &n}, func() {
+			out[mrn] = Count{N: min(n, r.limits.things), More: n > r.limits.things}
+		})
+		return out, err
+	}
+	for _, c := range of {
+		parts := map[string]bool{}
+		if err := r.links(ctx, []node{c}, fromSource, []string{relation}, false, func(l link) bool {
+			parts[l.far.mrn] = true
+			return len(parts) <= r.limits.things
+		}); err != nil {
+			return out, err
+		}
+		out[c.mrn] = Count{N: min(len(parts), r.limits.things), More: len(parts) > r.limits.things}
+	}
+	return out, nil
+}

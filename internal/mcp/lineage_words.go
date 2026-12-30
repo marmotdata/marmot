@@ -6,9 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/marmotdata/plugin-sdk/mrn"
-
 	"github.com/marmotdata/marmot/internal/core/agent"
+	"github.com/marmotdata/marmot/internal/core/answers"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -32,16 +31,7 @@ const (
 func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.TrimSpace(e.Type)) }
 
 // movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
-func movesData(e lineage.LineageEdge) bool {
-	switch edgeTypeOf(e) {
-	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes, edgeDeployedAs, edgeBuiltInto, edgeLeadsTo, edgeSameAs:
-		return false
-	case edgeRuns:
-		// A job runs a pipeline, whose tables are then its work. A workload runs an image and gives it nothing.
-		return !isWorkload(e.Source)
-	}
-	return true
-}
+func movesData(e lineage.LineageEdge) bool { return answers.MovesData(e.Type, e.Source) }
 
 // doesWork reports whether an edge says what something does to another, and not only that it holds or names it.
 func doesWork(e lineage.LineageEdge) bool {
@@ -50,14 +40,6 @@ func doesWork(e lineage.LineageEdge) bool {
 		return false
 	}
 	return true
-}
-
-// workloads are the types that run images.
-var workloads = []string{"container", "cronjob", "daemonset", "deployment", "pod", "replicaset", "statefulset"}
-
-func isWorkload(assetMRN string) bool {
-	m, err := mrn.ParseMRN(assetMRN)
-	return err == nil && (slices.Contains(workloads, m.Type) || m.Type == "job" && m.Provider == "kubernetes")
 }
 
 // edgeSentence says what an edge means with its source and target named, such as "orders has a foreign key to customers".

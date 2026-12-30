@@ -386,6 +386,9 @@ func bareURL(url string) (scheme, rest string) {
 	return scheme, rest[strings.LastIndex(rest, "@")+1:]
 }
 
+// ShownURL is an address fit to show: without a user, a password, a query or a fragment.
+func ShownURL(url string) string { return shownURL(url) }
+
 func shownURL(url string) string {
 	scheme, rest := bareURL(url)
 	if scheme != "" {
