@@ -55,7 +55,7 @@ var evidenceWords = map[pluginsdk.Evidence]string{
 	pluginsdk.EvidenceContents:  "what is stored there",
 }
 
-// linkSection says what an asset is linked to in other sources, in sentences of the server's own with every name in quotes.
+// linkSection says what an asset is linked to in other sources, in sentences of the server's own with everything a source wrote in quotes.
 func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
 	if tc.links == nil {
 		return ""
@@ -75,11 +75,11 @@ func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
 		if !l.Outgoing {
 			way, who = words[1], "The other"
 		}
-		fmt.Fprintf(&b, "\n- "+way, fmt.Sprintf("%s (%s in %s) %s", named(l.Asset.Name), oneLine(l.Asset.Type), oneLine(strings.Join(l.Asset.Providers, ", ")), oneLine(l.Asset.MRN)))
+		fmt.Fprintf(&b, "\n- "+way, fmt.Sprintf("%s (%s in %s, MRN %s)", named(l.Asset.Name), named(l.Asset.Type), named(strings.Join(l.Asset.Providers, ", ")), named(l.Asset.MRN)))
 		if by, ok := evidenceWords[pluginsdk.Evidence(l.Evidence)]; ok {
 			fmt.Fprintf(&b, ". %s says so in %s", who, by)
 			if l.Identifier != "" {
-				b.WriteString(", " + oneLine(l.Identifier))
+				b.WriteString(", " + named(l.Identifier))
 			}
 		}
 		fmt.Fprintf(&b, ". Last read %s.", l.SeenAt.UTC().Format("2 January 2006"))
@@ -92,11 +92,19 @@ func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
 		for _, answer := range d.Answers {
 			names = append(names, named(answer.Asset.Name))
 		}
-		if d.SharedMRN {
-			fmt.Fprintf(&b, "\n- Not linked: %s is named, but a source has two things with the same MRN, so which one is meant can't be told.", oneLine(d.Identifier))
+		if len(d.Unnamed) > 0 {
+			var pipelines []string
+			for _, p := range d.Unnamed {
+				pipelines = append(pipelines, named(p))
+			}
+			fmt.Fprintf(&b, "\n- Not linked: %s is named, but the pipelines %s read different things under one MRN. What each of them reads needs a name of its own in its pipeline, such as the name of the cluster.", named(d.Identifier), strings.Join(pipelines, " and "))
 			continue
 		}
-		fmt.Fprintf(&b, "\n- Not linked: %s answer to %s, so which one is meant can't be told.", strings.Join(names, " and "), oneLine(d.Identifier))
+		if d.SharedMRN {
+			fmt.Fprintf(&b, "\n- Not linked: %s is named, but a source has two things with the same MRN, so which one is meant can't be told.", named(d.Identifier))
+			continue
+		}
+		fmt.Fprintf(&b, "\n- Not linked: %s answer to %s, so which one is meant can't be told.", strings.Join(names, " and "), named(d.Identifier))
 	}
 	if len(links.Places) > 0 && links.Said == nil {
 		b.WriteString("\n- Not placed: it uses an address that only means something inside one network, and nothing shows where its source runs. Somebody who manages pipelines can say so on its page.")
