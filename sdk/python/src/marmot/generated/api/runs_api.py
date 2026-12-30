@@ -1182,7 +1182,7 @@ class RunsApi:
     ) -> BatchCreateResponse:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1218,6 +1218,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1242,7 +1245,7 @@ class RunsApi:
     ) -> ApiResponse[BatchCreateResponse]:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1278,6 +1281,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1302,7 +1308,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1338,6 +1344,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "BatchCreateResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -1789,7 +1798,7 @@ class RunsApi:
     ) -> dict[str, str]:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1825,6 +1834,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1849,7 +1861,7 @@ class RunsApi:
     ) -> ApiResponse[dict[str, str]]:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1885,6 +1897,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -1909,7 +1924,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Complete run
 
-        Complete a run with results
+        Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 
         :param complete_run_request: Complete run request (required)
         :type complete_run_request: CompleteRunRequest
@@ -1945,6 +1960,9 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "400": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -2111,7 +2129,7 @@ class RunsApi:
     ) -> dict[str, str]:
         """Renew run
 
-        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
 
         :param renew_run_request: Renew run request (required)
         :type renew_run_request: RenewRunRequest
@@ -2147,6 +2165,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "ErrorResponse",
         }
@@ -2171,7 +2190,7 @@ class RunsApi:
     ) -> ApiResponse[dict[str, str]]:
         """Renew run
 
-        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
 
         :param renew_run_request: Renew run request (required)
         :type renew_run_request: RenewRunRequest
@@ -2207,6 +2226,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "ErrorResponse",
         }
@@ -2231,7 +2251,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Renew run
 
-        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+        Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
 
         :param renew_run_request: Renew run request (required)
         :type renew_run_request: RenewRunRequest
@@ -2267,6 +2287,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "Dict[str, str]",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "409": "ErrorResponse",
         }

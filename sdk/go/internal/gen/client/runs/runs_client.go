@@ -310,7 +310,7 @@ func (a *Client) GetRunsIDEntitiesContext(ctx context.Context, params *GetRunsID
 
 // PostRunsAssetsBatch batches create assets.
 //
-// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started..
+// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -329,7 +329,7 @@ func (a *Client) PostRunsAssetsBatch(params *PostRunsAssetsBatchParams, authInfo
 
 // PostRunsAssetsBatchContext batches create assets.
 //
-// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started..
+// Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended..
 //
 // Do not use the deprecated [PostRunsAssetsBatchParams.Context] with this method: it would be ignored.
 func (a *Client) PostRunsAssetsBatchContext(ctx context.Context, params *PostRunsAssetsBatchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsAssetsBatchOK, error) {
@@ -444,7 +444,7 @@ func (a *Client) PostRunsCleanupContext(ctx context.Context, params *PostRunsCle
 
 // PostRunsComplete completes run.
 //
-// Complete a run with results.
+// Complete a run with results. Only whoever started the run can complete it, with any key of the same account..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -463,7 +463,7 @@ func (a *Client) PostRunsComplete(params *PostRunsCompleteParams, authInfo runti
 
 // PostRunsCompleteContext completes run.
 //
-// Complete a run with results.
+// Complete a run with results. Only whoever started the run can complete it, with any key of the same account..
 //
 // Do not use the deprecated [PostRunsCompleteParams.Context] with this method: it would be ignored.
 func (a *Client) PostRunsCompleteContext(ctx context.Context, params *PostRunsCompleteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsCompleteOK, error) {
@@ -511,7 +511,7 @@ func (a *Client) PostRunsCompleteContext(ctx context.Context, params *PostRunsCo
 
 // PostRunsRenew renews run.
 //
-// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
+// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -530,7 +530,7 @@ func (a *Client) PostRunsRenew(params *PostRunsRenewParams, authInfo runtime.Cli
 
 // PostRunsRenewContext renews run.
 //
-// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
+// Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't..
 //
 // Do not use the deprecated [PostRunsRenewParams.Context] with this method: it would be ignored.
 func (a *Client) PostRunsRenewContext(ctx context.Context, params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error) {

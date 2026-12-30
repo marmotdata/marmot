@@ -28,6 +28,12 @@ func (o *PostRunsRenewReader) ReadResponse(response runtime.ClientResponse, cons
 			return nil, err
 		}
 		return result, nil
+	case 403:
+		result := NewPostRunsRenewForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewPostRunsRenewNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -105,6 +111,74 @@ func (o *PostRunsRenewOK) readResponse(response runtime.ClientResponse, consumer
 
 	// response payload
 	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsRenewForbidden creates a PostRunsRenewForbidden with default headers values
+func NewPostRunsRenewForbidden() *PostRunsRenewForbidden {
+	return &PostRunsRenewForbidden{}
+}
+
+// PostRunsRenewForbidden describes a response with status code 403, with default header values.
+//
+// Somebody else started the run
+type PostRunsRenewForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs renew forbidden response has a 2xx status code
+func (o *PostRunsRenewForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs renew forbidden response has a 3xx status code
+func (o *PostRunsRenewForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs renew forbidden response has a 4xx status code
+func (o *PostRunsRenewForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs renew forbidden response has a 5xx status code
+func (o *PostRunsRenewForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs renew forbidden response a status code equal to that given
+func (o *PostRunsRenewForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post runs renew forbidden response
+func (o *PostRunsRenewForbidden) Code() int {
+	return 403
+}
+
+func (o *PostRunsRenewForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/renew][%d] postRunsRenewForbidden %s", 403, payload)
+}
+
+func (o *PostRunsRenewForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/renew][%d] postRunsRenewForbidden %s", 403, payload)
+}
+
+func (o *PostRunsRenewForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsRenewForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
 

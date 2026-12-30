@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
 // PostRunsCompleteReader is a Reader for the PostRunsComplete structure.
@@ -26,6 +28,24 @@ func (o *PostRunsCompleteReader) ReadResponse(response runtime.ClientResponse, c
 			return nil, err
 		}
 		return result, nil
+	case 400:
+		result := NewPostRunsCompleteBadRequest()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 403:
+		result := NewPostRunsCompleteForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
+	case 404:
+		result := NewPostRunsCompleteNotFound()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[POST /api/v1/runs/complete] postRunsComplete", response, response.Code())
 	}
@@ -91,6 +111,210 @@ func (o *PostRunsCompleteOK) readResponse(response runtime.ClientResponse, consu
 
 	// response payload
 	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsCompleteBadRequest creates a PostRunsCompleteBadRequest with default headers values
+func NewPostRunsCompleteBadRequest() *PostRunsCompleteBadRequest {
+	return &PostRunsCompleteBadRequest{}
+}
+
+// PostRunsCompleteBadRequest describes a response with status code 400, with default header values.
+//
+// Bad Request
+type PostRunsCompleteBadRequest struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs complete bad request response has a 2xx status code
+func (o *PostRunsCompleteBadRequest) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs complete bad request response has a 3xx status code
+func (o *PostRunsCompleteBadRequest) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs complete bad request response has a 4xx status code
+func (o *PostRunsCompleteBadRequest) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs complete bad request response has a 5xx status code
+func (o *PostRunsCompleteBadRequest) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs complete bad request response a status code equal to that given
+func (o *PostRunsCompleteBadRequest) IsCode(code int) bool {
+	return code == 400
+}
+
+// Code gets the status code for the post runs complete bad request response
+func (o *PostRunsCompleteBadRequest) Code() int {
+	return 400
+}
+
+func (o *PostRunsCompleteBadRequest) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteBadRequest %s", 400, payload)
+}
+
+func (o *PostRunsCompleteBadRequest) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteBadRequest %s", 400, payload)
+}
+
+func (o *PostRunsCompleteBadRequest) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsCompleteBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsCompleteForbidden creates a PostRunsCompleteForbidden with default headers values
+func NewPostRunsCompleteForbidden() *PostRunsCompleteForbidden {
+	return &PostRunsCompleteForbidden{}
+}
+
+// PostRunsCompleteForbidden describes a response with status code 403, with default header values.
+//
+// Somebody else started the run
+type PostRunsCompleteForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs complete forbidden response has a 2xx status code
+func (o *PostRunsCompleteForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs complete forbidden response has a 3xx status code
+func (o *PostRunsCompleteForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs complete forbidden response has a 4xx status code
+func (o *PostRunsCompleteForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs complete forbidden response has a 5xx status code
+func (o *PostRunsCompleteForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs complete forbidden response a status code equal to that given
+func (o *PostRunsCompleteForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post runs complete forbidden response
+func (o *PostRunsCompleteForbidden) Code() int {
+	return 403
+}
+
+func (o *PostRunsCompleteForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteForbidden %s", 403, payload)
+}
+
+func (o *PostRunsCompleteForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteForbidden %s", 403, payload)
+}
+
+func (o *PostRunsCompleteForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsCompleteForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostRunsCompleteNotFound creates a PostRunsCompleteNotFound with default headers values
+func NewPostRunsCompleteNotFound() *PostRunsCompleteNotFound {
+	return &PostRunsCompleteNotFound{}
+}
+
+// PostRunsCompleteNotFound describes a response with status code 404, with default header values.
+//
+// Not Found
+type PostRunsCompleteNotFound struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post runs complete not found response has a 2xx status code
+func (o *PostRunsCompleteNotFound) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post runs complete not found response has a 3xx status code
+func (o *PostRunsCompleteNotFound) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post runs complete not found response has a 4xx status code
+func (o *PostRunsCompleteNotFound) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post runs complete not found response has a 5xx status code
+func (o *PostRunsCompleteNotFound) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post runs complete not found response a status code equal to that given
+func (o *PostRunsCompleteNotFound) IsCode(code int) bool {
+	return code == 404
+}
+
+// Code gets the status code for the post runs complete not found response
+func (o *PostRunsCompleteNotFound) Code() int {
+	return 404
+}
+
+func (o *PostRunsCompleteNotFound) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteNotFound %s", 404, payload)
+}
+
+func (o *PostRunsCompleteNotFound) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/runs/complete][%d] postRunsCompleteNotFound %s", 404, payload)
+}
+
+func (o *PostRunsCompleteNotFound) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostRunsCompleteNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
 
