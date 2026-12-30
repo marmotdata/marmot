@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -202,4 +203,26 @@ func (s stubQuery) ListSources(_ context.Context, f dataquery.SourceFilter) ([]*
 // Admits mirrors the OSS authorizer, which lets in anyone holding assets:query.
 func (stubQuery) Admits(_ context.Context, p auth.Principal) bool {
 	return p != nil && (p.IsAdmin() || p.HasPermission("assets", "query"))
+}
+
+type whyless struct {
+	stubQuery
+	err error
+}
+
+func (w whyless) Query(context.Context, auth.Principal, dataquery.QueryInput, string) (*dataquery.QueryResult, error) {
+	return nil, w.err
+}
+
+func TestAWrongSourceNameLeadsToTheRightOnes(t *testing.T) {
+	for cause, back := range map[pipelinetools.Cause]bool{pipelinetools.CauseMissing: true, pipelinetools.CauseQueriesOff: false} {
+		tc := &ToolContext{queryService: whyless{err: &pipelinetools.Why{Cause: cause, Pipeline: "wharehouse"}}, principal: stubPrincipal{admin: true}}
+		for _, ctx := range []context.Context{t.Context(), origin.WithAssistant(t.Context())} {
+			res, _, err := tc.queryData(ctx, nil, QueryDataInput{Source: "wharehouse", Statement: "SELECT 1"})
+			require.NoError(t, err)
+			said := res.Content[0].(*mcpsdk.TextContent).Text
+			assert.Contains(t, said, "wharehouse")
+			assert.Equal(t, back, strings.Contains(said, "Call list_queryable_sources"), said)
+		}
+	}
 }

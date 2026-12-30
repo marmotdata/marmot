@@ -166,7 +166,11 @@ func (tc *ToolContext) queryFailed(ctx context.Context, args QueryDataInput, err
 	)
 	switch {
 	case errors.As(err, &why):
-		return toolError(whyCodes[why.Cause], oneLine(why.Error()))
+		said := oneLine(why.Error())
+		if why.Cause == pipelinetools.CauseMissing {
+			said += "\n\nCall list_queryable_sources to see the sources you can query."
+		}
+		return toolError(whyCodes[why.Cause], said)
 	case errors.Is(err, dataquery.ErrDenied):
 		caution.Add(ctx, caution.Denied, "")
 		res = tc.errorWithGuidance(
