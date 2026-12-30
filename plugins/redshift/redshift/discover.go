@@ -56,6 +56,13 @@ var (
 	sqlViewDefinitions = `/* marmot:view_definitions */ SELECT schemaname, viewname, definition FROM pg_views` +
 		` WHERE schemaname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY schemaname, viewname`
 
+	// The dependencies Redshift records for a view, whose definition leaves out the schemas on the login's search path. A late-binding view has none.
+	sqlViewReads = `/* marmot:view_reads */ SELECT DISTINCT vn.nspname, v.relname, rn.nspname, r.relname FROM pg_catalog.pg_rewrite w` +
+		` JOIN pg_catalog.pg_class v ON v.oid = w.ev_class JOIN pg_catalog.pg_namespace vn ON vn.oid = v.relnamespace` +
+		` JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass` +
+		` JOIN pg_catalog.pg_class r ON r.oid = d.refobjid JOIN pg_catalog.pg_namespace rn ON rn.oid = r.relnamespace` +
+		` WHERE r.oid <> v.oid AND vn.nspname NOT IN (` + sqlList(systemSchemas) + `) ORDER BY 1, 2, 3, 4`
+
 	sqlLateBindingColumns = `/* marmot:late_binding_columns */ SELECT view_schema, view_name, col_name, col_type, col_num` +
 		` FROM pg_get_late_binding_view_cols() cols(view_schema name, view_name name, col_name name, col_type varchar, col_num int)` +
 		` ORDER BY view_schema, view_name, col_num`
@@ -105,7 +112,9 @@ type object struct {
 	comment   string
 	// definition is a view's SQL.
 	definition string
-	mrn        string
+	// reads are the tables Redshift recorded that a view reads, or none if it recorded nothing.
+	reads []objectKey
+	mrn   string
 	// tableID is the table's oid in its database, which query history names tables by.
 	tableID int64
 }
@@ -394,6 +403,9 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 					o.metadata["object_type"] = "late_binding_view"
 				}
 			}
+		}
+		if err := d.viewReads(ctx, database, objects); err != nil {
+			log.Warn().Err(err).Str("database", database).Msg("The dependencies of views could not be read, so their lineage follows their SQL alone")
 		}
 	}
 
