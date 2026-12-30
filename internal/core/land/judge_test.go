@@ -96,6 +96,11 @@ func object(typ, namespace, name string) thing {
 	return thing{mrn.Asset(typ, "Kubernetes", full).String(), typ, "Kubernetes", full, map[string]any{"cluster": "prod", "namespace": namespace, "name": name}, false}
 }
 
+// cluster holds the namespaces and is no thing in them.
+func cluster() thing {
+	return thing{mrn.Asset("Cluster", "Kubernetes", "prod").String(), "Cluster", "Kubernetes", "prod", map[string]any{"name": "prod"}, false}
+}
+
 func namespace(name string) thing {
 	full := "prod/" + name
 	return thing{mrn.Asset("Namespace", "Kubernetes", full).String(), "Namespace", "Kubernetes", full, map[string]any{"cluster": "prod", "name": name}, false}
@@ -175,9 +180,11 @@ func (w *world) add(things ...thing) {
 		switch {
 		case t.typ == "Table" && t.provider == "PostgreSQL":
 			holder = database()
-		case t.provider == "Kubernetes" && t.typ != "Namespace":
+		case t.provider == "Kubernetes" && t.typ != "Namespace" && t.typ != "Cluster":
 			ns, _ := t.meta["namespace"].(string)
 			holder = namespace(ns)
+		case t.typ == "Namespace":
+			holder = cluster()
 		}
 		if _, there := w.made[holder.id()]; there && holder.mrn != "" {
 			from, to = append(from, holder.mrn), append(to, t.mrn)
@@ -364,7 +371,7 @@ func (w *world) stays(before, after seen, but ...thing) {
 // company has more than one source, and containers that split it.
 func company() (all []thing, payments []thing) {
 	payments = deployments("payments", 14)
-	all = append(all, database(), namespace("payments"), namespace("monitoring"), namespace("media"))
+	all = append(all, database(), cluster(), namespace("payments"), namespace("monitoring"), namespace("media"))
 	for _, more := range [][]thing{tables("sales", "%s", 30), tables("Billing", "%s", 20), tables("hr", "%s", 12), payments, deployments("monitoring", 12), deployments("media", 9)} {
 		all = append(all, more...)
 	}
