@@ -11,6 +11,7 @@
 	import MrnValue from '#components/shared/MrnValue.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
 	import RunWarning from '#components/runs/RunWarning.svelte';
+	import MissingNotice from '#components/runs/MissingNotice.svelte';
 	import PipelineTools from '#components/runs/PipelineTools.svelte';
 	import CommunityRunNotice from '#components/runs/CommunityRunNotice.svelte';
 	import {
@@ -123,7 +124,9 @@
 	let durationDelta = $derived(halfChange(durations));
 	// What a first run warns of, and that a run found nothing, is said here and not only in the run
 	let unsettled = $derived(
-		latest?.status === 'succeeded' && (latest.found_nothing || recent.length === 1)
+		latest?.status === 'succeeded' &&
+			(latest.found_nothing || recent.length === 1) &&
+			latest.missing?.warning !== 0
 			? latest.warnings?.[0]
 			: undefined
 	);
@@ -354,6 +357,12 @@
 		}, 400);
 	}
 
+	// What a person had removed also changes how many assets the pipeline has
+	function onRemoved() {
+		loadPipeline();
+		scheduleRefresh();
+	}
+
 	function onRunEvent(event: JobRunEvent) {
 		if (event.payload.schedule_id !== id) return;
 		scheduleRefresh();
@@ -478,6 +487,9 @@
 		{/if}
 		{#if unsettled}
 			<mm-callout tone="warning"><RunWarning text={unsettled} /></mm-callout>
+		{/if}
+		{#if latest?.status === 'succeeded' && latest.missing && !latest.missing.removed_at}
+			<MissingNotice run={latest} latest onremoved={onRemoved} />
 		{/if}
 		<CommunityRunNotice
 			{pipeline}
@@ -721,7 +733,14 @@
 	</div>
 {/if}
 
-<RunDrawer run={selectedRun} open={drawerOpen} {pluginName} onclose={() => (drawerOpen = false)} />
+<RunDrawer
+	run={selectedRun}
+	open={drawerOpen}
+	{pluginName}
+	latest={selectedRun?.id === latest?.id}
+	onremoved={onRemoved}
+	onclose={() => (drawerOpen = false)}
+/>
 
 <mm-confirm-dialog
 	open={deleteOpen}

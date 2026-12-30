@@ -618,6 +618,8 @@
 	pluginName={selectedRun
 		? pluginNames[pipelines.find((p) => p.id === selectedRun?.schedule_id)?.plugin_id ?? '']
 		: undefined}
+	latest={!!selectedRun && strips[selectedRun.schedule_id ?? '']?.at(-1)?.id === selectedRun.id}
+	onremoved={() => selectedRun && openRun(selectedRun.id)}
 	onclose={() => (drawerOpen = false)}
 />
 

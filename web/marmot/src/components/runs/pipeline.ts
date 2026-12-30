@@ -253,6 +253,14 @@ export interface JobRun {
 	warnings?: string[];
 	/** The first of the warnings says that the run found nothing. */
 	found_nothing?: boolean;
+	/** What the run kept because it found none of its type though there were several. */
+	missing?: {
+		types: { type: string; count: number }[];
+		/** The place among the warnings of the one that tells this, or -1. */
+		warning: number;
+		removed_by?: string;
+		removed_at?: string;
+	};
 	/** The run stopped because the source showed a certificate that is not trusted. */
 	certificate_not_trusted?: boolean;
 	/** The run signed in with Marmot's identity and the source does not trust the pipeline. */

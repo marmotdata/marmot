@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParams } from '#lib/mrn.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
+	import MissingNotice from './MissingNotice.svelte';
 	import {
 		formatRunDuration,
 		formatStamp,
@@ -33,10 +34,14 @@
 		run: JobRun | null;
 		open: boolean;
 		pluginName?: string;
+		/** Whether it is the pipeline's latest run. */
+		latest?: boolean;
+		/** Called after a person had what the run did not find removed. */
+		onremoved?: () => void;
 		onclose: () => void;
 	}
 
-	let { run, open, pluginName, onclose }: Props = $props();
+	let { run, open, pluginName, latest = false, onremoved, onclose }: Props = $props();
 
 	// A run reads as what happened: the outcome and why, the phases it reached, what it changed and its log; machine details fold away
 	const ENTITY_PAGE = 10;
@@ -162,6 +167,7 @@
 		created: m.plugins_entity_added,
 		updated: m.plugins_entity_changed,
 		deleted: m.plugins_entity_removed,
+		kept: m.plugins_entity_kept,
 		unchanged: m.plugins_entity_unchanged,
 		waiting: m.plugins_entity_waiting,
 		failed: m.runs_status_failed
@@ -209,6 +215,11 @@
 		loadEntities(id, 1);
 	});
 
+	function reread() {
+		if (run) loadEntities(run.id, entitiesPage);
+		onremoved?.();
+	}
+
 	function downloadLog() {
 		if (!run?.log) return;
 		const url = URL.createObjectURL(new Blob([run.log], { type: 'text/plain' }));
@@ -244,10 +255,15 @@
 			</div>
 
 			{#each run.warnings ?? [] as warning, i (i)}
-				<mm-callout tone="warning" compact>
-					<RunWarning text={warning} />
-				</mm-callout>
+				{#if i !== run.missing?.warning}
+					<mm-callout tone="warning" compact>
+						<RunWarning text={warning} />
+					</mm-callout>
+				{/if}
 			{/each}
+			{#if run.missing}
+				<MissingNotice {run} {latest} onremoved={reread} />
+			{/if}
 
 			<mm-timeline orientation="horizontal" label={m.plugins_run_phases_label()}>
 				{#each phases as phase (phase.heading)}

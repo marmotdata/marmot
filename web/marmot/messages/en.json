@@ -4737,6 +4737,7 @@
 	"plugins_encryption_missing_heading": "Pipeline credentials cannot be stored because the server has no encryption key.",
 	"plugins_entity_added": "Added",
 	"plugins_entity_changed": "Changed",
+	"plugins_entity_kept": "Kept",
 	"plugins_entity_removed": "Removed",
 	"plugins_entity_not_in_catalog": "Not in the catalog",
 	"plugins_entity_type_asset": "Asset",
@@ -5484,6 +5485,43 @@
 	"runs_history_strip_label": "Recent runs of this asset",
 	"runs_history_view_all": "View all runs",
 	"runs_kpi_half_context": "on the earlier runs",
+	"runs_missing_body": "None of a type came back, which also happens when the login may no longer list it. If they are gone from the source, remove them.",
+	"runs_missing_confirm": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Remove {count} asset?",
+				"countPlural=other": "Remove {count} assets?"
+			}
+		}
+	],
+	"runs_missing_confirm_body": "The run didn't find these: {types}. If a later run finds one again, it comes back.",
+	"runs_missing_confirm_button": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Remove {count} asset",
+				"countPlural=other": "Remove {count} assets"
+			}
+		}
+	],
+	"runs_missing_error": "Could not remove them",
+	"runs_missing_heading": "Marmot kept what this run didn't find: {types}",
+	"runs_missing_remove": "Remove them",
+	"runs_missing_removed_by": "{by} removed what this run didn't find: {types}",
+	"runs_missing_removed_toast": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Removed {count} asset.",
+				"countPlural=other": "Removed {count} assets."
+			}
+		}
+	],
+	"runs_missing_type": "{type} ({count})",
 	"runs_no_pipelines_hint_readonly": "No pipelines have been configured yet",
 	"runs_no_runs_filtered_hint": "No runs match this status",
 	"runs_operator_managed_short": "Operator-managed",
