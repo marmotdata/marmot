@@ -60,6 +60,7 @@ class TestPipelineTools(unittest.TestCase):
                         empty_list = '',
                         inverse = '',
                         name = '',
+                        off_setting = '',
                         true = True,
                         params = [
                             marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(

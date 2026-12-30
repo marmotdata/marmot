@@ -40,7 +40,7 @@ const (
 	CauseNotRunning
 	// CauseAway is a pipeline a runner outside Marmot serves, with no such runner there.
 	CauseAway
-	// CauseEmptyList is a read that is on and may see nothing until a list in the pipeline's settings has an entry.
+	// CauseEmptyList is a read that is on and may see nothing until a list in the pipeline's settings has an entry or a setting is on.
 	CauseEmptyList
 	CauseQueriesOff
 	CauseNoQueries
@@ -54,8 +54,8 @@ type Why struct {
 	Tool     string
 	// ID is the pipeline's id, empty for someone who may not see it.
 	ID string
-	// List is the label of the empty list.
-	List string
+	// ReadGap is what the settings lack for a read, by their labels.
+	plugin.ReadGap
 	// Reads are the titles of what could be read if tools were on.
 	Reads []string
 	// Plugin is the plugin's name.
@@ -101,10 +101,16 @@ func (w *Why) Error() string {
 	case CauseAway:
 		return "The runner that serves pipeline " + name + " from outside Marmot is not connected. Whoever runs it can start it."
 	case CauseEmptyList:
-		if w.List == "" {
-			return fmt.Sprintf("%q reads nothing yet for pipeline %s. %sadd what it may read in the pipeline's settings.", w.Tool, name, who)
+		reads := fmt.Sprintf("%q reads nothing yet for pipeline %s", w.Tool, name)
+		switch {
+		case w.List != "" && w.Switch != "":
+			return fmt.Sprintf("%s, since %q is empty and %q is off. %schange both in the pipeline's settings.", reads, w.List, w.Switch, who)
+		case w.Switch != "":
+			return fmt.Sprintf("%s, since %q is off. %sswitch it on in the pipeline's settings.", reads, w.Switch, who)
+		case w.List != "":
+			return fmt.Sprintf("%s, since %q is empty. %sadd to it in the pipeline's settings.", reads, w.List, who)
 		}
-		return fmt.Sprintf("%q reads nothing yet for pipeline %s, since %q is empty. %sadd to it in the pipeline's settings.", w.Tool, name, w.List, who)
+		return fmt.Sprintf("%s. %sadd what it may read in the pipeline's settings.", reads, who)
 	case CauseQueriesOff:
 		if w.Served {
 			return "Pipeline " + name + " is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs."
@@ -154,7 +160,7 @@ func (w *Why) For(by auth.Principal) *Why {
 			// Err goes too, since it says why
 			told = Why{Cause: CauseMissing, Pipeline: w.Pipeline, hidden: true}
 		case CauseEmptyList:
-			told.ID, told.List = "", ""
+			told.ID, told.ReadGap = "", plugin.ReadGap{}
 		case CauseToolOff, CauseNoTool, CauseStarting, CauseNotRunning:
 			// Something there is for them already
 		}

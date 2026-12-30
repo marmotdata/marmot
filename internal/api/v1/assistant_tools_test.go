@@ -165,7 +165,7 @@ type standing struct {
 	off      []string
 	refused  error
 	starting bool
-	list     string
+	gap      plugin.ReadGap
 }
 
 func (r *chatRig) ToolOn(_ context.Context, pipeline, tool string) (bool, error) {
@@ -207,10 +207,10 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 			err = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ingestion_schedules s JOIN pipeline_tools t ON t.schedule_id = s.id WHERE s.name = $1 AND s.served_by_id IS NULL AND cardinality(t.tools) > 0)`, pipeline).Scan(&on)
 			return on, r.state[pipeline].starting, err
 		},
-		EmptyList: func(ctx context.Context, id, _ string) (string, error) {
+		ReadGap: func(ctx context.Context, id, _ string) (plugin.ReadGap, error) {
 			var name string
 			err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name)
-			return r.state[name].list, err
+			return r.state[name].gap, err
 		},
 		ChatApprovals: func(context.Context) (bool, error) { return r.fromChat, nil }})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
@@ -686,7 +686,7 @@ func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
 func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 	r := newChatRig(t)
 	r.narrowKey()
-	for _, name := range []string{"off", "refused", "away", "starting", "stopped", "list"} {
+	for _, name := range []string{"off", "refused", "away", "starting", "stopped", "list", "both"} {
 		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'kubernetes', '')`, name)
 		if name != "off" {
 			r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = $1`, name)
@@ -696,7 +696,7 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 	r.runner.away = map[string]bool{"none": true, "refused": true, "away": true, "starting": true, "stopped": true}
 	_, _, community := pipelinetools.Eligible(&runs.Schedule{PluginID: "alice/thing"})
 	r.state = map[string]standing{
-		"off": {off: []string{"status", "scale", "delete"}}, "prod": {off: []string{"scale"}}, "starting": {starting: true}, "list": {list: "Jira projects tools may use"}, "refused": {off: []string{"status"}, refused: community},
+		"off": {off: []string{"status", "scale", "delete"}}, "prod": {off: []string{"scale"}}, "starting": {starting: true}, "list": {gap: plugin.ReadGap{List: "Jira projects tools may use"}}, "both": {gap: plugin.ReadGap{List: "Groups tools may use", Switch: "Read tickets"}}, "refused": {off: []string{"status"}, refused: community},
 	}
 	nothing := func(name string) string {
 		return `There is no pipeline "` + name + `" that you can use. Check its name, or ask an administrator.`
@@ -711,6 +711,8 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 		"not running":          {"stopped", "status", `The runner for pipeline "stopped" is not running. An administrator can see what it needs in Settings > Plugins.`, ""},
 		"an empty list": {"list", "status", `"status" reads nothing yet for pipeline "list", since "Jira projects tools may use" is empty. An administrator can add to it in the pipeline's settings.`,
 			`"status" reads nothing yet for pipeline "list". An administrator can add what it may read in the pipeline's settings.`},
+		"an empty list and a switch": {"both", "status", `"status" reads nothing yet for pipeline "both", since "Groups tools may use" is empty and "Read tickets" is off. An administrator can change both in the pipeline's settings.`,
+			`"status" reads nothing yet for pipeline "both". An administrator can add what it may read in the pipeline's settings.`},
 	} {
 		if tc.key == "" {
 			tc.key = tc.person

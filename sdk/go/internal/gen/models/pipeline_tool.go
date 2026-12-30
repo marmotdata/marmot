@@ -38,6 +38,9 @@ type PipelineTool struct {
 	// name
 	Name string `json:"name,omitempty"`
 
+	// OffSetting is the label of the setting that has to be on before a read sees anything. Absent when it is on, or when there is no such setting.
+	OffSetting string `json:"off_setting,omitempty"`
+
 	// on
 	On bool `json:"on,omitempty"`
 

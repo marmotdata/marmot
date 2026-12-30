@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -76,19 +77,19 @@ func (s *Service) explain(ctx context.Context, pipeline, tool string) (*pipeline
 
 // mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing, whatever it asks for.
 func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) error {
-	if s.deps.EmptyList == nil || p.PipelineID == "" {
+	if s.deps.ReadGap == nil || p.PipelineID == "" {
 		return nil
 	}
-	list, err := s.deps.EmptyList(ctx, p.PipelineID, p.Action)
+	gap, err := s.deps.ReadGap(ctx, p.PipelineID, p.Action)
 	if err != nil {
 		// The plugin still says it, only less well
 		log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not read what a pipeline's tools may read")
 		return nil
 	}
-	if list == "" {
+	if gap == (plugin.ReadGap{}) {
 		return nil
 	}
-	return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, List: list}
+	return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, ReadGap: gap}
 }
 
 // notServed says why nothing serves a pipeline's tools, as far as that can be told.

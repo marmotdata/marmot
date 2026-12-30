@@ -283,12 +283,23 @@
 							{/if}
 							<span slot="secondary" class="about">
 								<span>{visible(tool.description)}</span>
-								{#if tool.empty_list}
+								{#if tool.empty_list || tool.off_setting}
 									<span>
-										{m.changes_tools_reads_nothing({ list: visible(tool.empty_list) })}
+										{#if tool.empty_list && tool.off_setting}
+											{m.changes_tools_reads_nothing_both({
+												list: visible(tool.empty_list),
+												setting: visible(tool.off_setting)
+											})}
+										{:else if tool.empty_list}
+											{m.changes_tools_reads_nothing({ list: visible(tool.empty_list) })}
+										{:else}
+											{m.changes_tools_reads_nothing_off({ setting: visible(tool.off_setting ?? '') })}
+										{/if}
 										{#if data.can_switch_on.allowed}
 											<mm-link href={resolve('/pipelines/[id]/edit', { id: pipelineId })}>
-												{m.changes_tools_reads_nothing_add()}
+												{tool.off_setting
+													? m.changes_tools_reads_nothing_change()
+													: m.changes_tools_reads_nothing_add()}
 											</mm-link>
 										{/if}
 									</span>

@@ -46,6 +46,10 @@ class PipelineTool(BaseModel):
         description="Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.",
     )
     name: StrictStr | None = None
+    off_setting: StrictStr | None = Field(
+        default=None,
+        description="OffSetting is the label of the setting that has to be on before a read sees anything. Absent when it is on, or when there is no such setting.",
+    )
     var_true: StrictBool | None = Field(default=None, alias="true")
     params: list[PluginsdkToolParam] | None = None
     read_only: StrictBool | None = None
@@ -64,6 +68,7 @@ class PipelineTool(BaseModel):
         "empty_list",
         "inverse",
         "name",
+        "off_setting",
         "true",
         "params",
         "read_only",
@@ -148,6 +153,7 @@ class PipelineTool(BaseModel):
                 "empty_list": obj.get("empty_list"),
                 "inverse": obj.get("inverse"),
                 "name": obj.get("name"),
+                "off_setting": obj.get("off_setting"),
                 "true": obj.get("true"),
                 "params": [PluginsdkToolParam.from_dict(_item) for _item in obj["params"]]
                 if obj.get("params") is not None

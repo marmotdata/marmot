@@ -381,13 +381,13 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 	return entry.Meta, external.Binary(), nil
 }
 
-// EmptyList is the label of the list setting that keeps a tool from reading anything on a pipeline Marmot runs itself, empty when none does.
-func EmptyList(schedule *runs.Schedule, tool string) string {
+// ReadGap is what the settings of a pipeline Marmot runs itself lack for a tool to read anything, empty when nothing does.
+func ReadGap(schedule *runs.Schedule, tool string) plugin.ReadGap {
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err != nil || schedule.Served() {
-		return ""
+		return plugin.ReadGap{}
 	}
-	return plugin.EmptyToolList(schedule.PluginID, tool, schedule.Config, entry.Meta.ConfigSpec)
+	return plugin.ReadGapOf(schedule.PluginID, tool, schedule.Config, entry.Meta.ConfigSpec)
 }
 
 // ToolOn reports whether a tool may be asked for on the pipeline that has a name. For one a runner outside Marmot serves the answer is always yes, since that runner's own policy file says which tools are on and its report leaves out the rest. Otherwise someone must have switched the tool on, and the local runner must still be able to serve the pipeline.

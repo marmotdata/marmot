@@ -34862,6 +34862,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "off_setting": {
+                    "description": "OffSetting is the label of the setting that has to be on before a read sees anything. Absent when it is on, or when there is no such setting.",
+                    "type": "string"
+                },
                 "on": {
                     "type": "boolean"
                 },

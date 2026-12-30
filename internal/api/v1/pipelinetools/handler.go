@@ -122,6 +122,8 @@ type Tool struct {
 	Approvals *int `json:"approvals,omitempty"`
 	// EmptyList is the label of the list in the pipeline's settings that has to have an entry before a read sees anything. Absent when it does, or when there is no such list.
 	EmptyList string `json:"empty_list,omitempty"`
+	// OffSetting is the label of the setting that has to be on before a read sees anything. Absent when it is on, or when there is no such setting.
+	OffSetting string `json:"off_setting,omitempty"`
 } // @name PipelineTool
 
 // Trigger is one kind of event a pipeline's plugin can watch for.
@@ -425,7 +427,8 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 			t.Approvals = &p.Approvals
 		}
 		if t.ReadOnly {
-			t.EmptyList = line(core.EmptyList(schedule, spec.Name), 200)
+			gap := core.ReadGap(schedule, spec.Name)
+			t.EmptyList, t.OffSetting = line(gap.List, 200), line(gap.Switch, 200)
 		}
 		out.Tools = append(out.Tools, t)
 	}

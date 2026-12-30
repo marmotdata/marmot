@@ -35,6 +35,10 @@ func TestEveryToolListIsInItsPlugin(t *testing.T) {
 				require.True(t, ok && group == "tools", path)
 				assert.Regexp(t, `\[\]string\s+`+"`"+`json:"`+regexp.QuoteMeta(name)+`,omitempty"`, src, "%s has no list %s", id, path)
 			}
+			if list.Switch != "" {
+				assert.Regexp(t, `bool\s+`+"`"+`json:"`+strings.TrimPrefix(list.Switch, "tools.")+`,omitempty"`, src, "%s has no switch %s", id, list.Switch)
+				assert.NotContains(t, ToolListSettings(id), list.Switch, "a switch takes the secret again")
+			}
 			for _, tool := range list.Tools {
 				assert.Contains(t, src, `"`+tool+`"`, "%s has no tool %s", id, tool)
 			}
@@ -98,17 +102,40 @@ func TestASecretIsKeptWhenOnlyAToolListChanged(t *testing.T) {
 	}
 }
 
-func TestEmptyToolList(t *testing.T) {
+func TestReadGapOf(t *testing.T) {
 	spec := pluginsdk.GenerateConfigSpec(&listedConfig{})
 	in := func(v interface{}) map[string]interface{} {
 		return map[string]interface{}{"tools": map[string]interface{}{"jira_projects": v}}
 	}
 	const label = "Jira projects tools may use"
 	for _, empty := range []map[string]interface{}{nil, {}, in(nil), in([]interface{}{}), in([]interface{}{" "})} {
-		assert.Equal(t, label, EmptyToolList("atlassian", "search_issues", empty, spec))
+		assert.Equal(t, ReadGap{List: label}, ReadGapOf("atlassian", "search_issues", empty, spec))
 	}
-	assert.Empty(t, EmptyToolList("atlassian", "search_issues", in([]interface{}{"ENG"}), spec))
-	assert.Empty(t, EmptyToolList("atlassian", "add_comment", nil, spec), "a write has its own words")
-	assert.Empty(t, EmptyToolList("alice/atlassian", "search_issues", nil, spec))
-	assert.Empty(t, EmptyToolList("atlassian", "search_issues", nil, nil), "a version without the setting")
+	assert.Empty(t, ReadGapOf("atlassian", "search_issues", in([]interface{}{"ENG"}), spec))
+	assert.Empty(t, ReadGapOf("atlassian", "add_comment", nil, spec), "a write has its own words")
+	assert.Empty(t, ReadGapOf("alice/atlassian", "search_issues", nil, spec))
+	assert.Empty(t, ReadGapOf("atlassian", "search_issues", nil, nil), "a version without the setting")
+}
+
+func TestAReadThatNeedsASwitchAsWell(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&struct {
+		Tools struct {
+			ReadTickets bool     `json:"read_tickets,omitempty" label:"Read tickets"`
+			Groups      []string `json:"groups,omitempty" label:"Groups tools may use"`
+			Brands      []string `json:"brands,omitempty" label:"Brands tools may use"`
+		} `json:"tools,omitempty" group:"Tools"`
+	}{})
+	some := []interface{}{"7"}
+	for name, tc := range map[string]struct {
+		tools map[string]interface{}
+		want  ReadGap
+	}{
+		"neither":         {nil, ReadGap{List: "Groups tools may use", Switch: "Read tickets"}},
+		"only a group":    {map[string]interface{}{"groups": some}, ReadGap{Switch: "Read tickets"}},
+		"switched off":    {map[string]interface{}{"brands": some, "read_tickets": false}, ReadGap{Switch: "Read tickets"}},
+		"only the switch": {map[string]interface{}{"read_tickets": true}, ReadGap{List: "Groups tools may use"}},
+		"both":            {map[string]interface{}{"brands": some, "read_tickets": true}, ReadGap{}},
+	} {
+		assert.Equal(t, tc.want, ReadGapOf("zendesk", "get_ticket", map[string]interface{}{"tools": tc.tools}, spec), name)
+	}
 }

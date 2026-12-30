@@ -392,13 +392,13 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	}, nil
 }
 
-// EmptyList is the label of the list setting that keeps a tool of a pipeline from reading anything, empty when none does.
-func (r *Runner) EmptyList(ctx context.Context, pipelineID, tool string) (string, error) {
+// ReadGap is what the settings of a pipeline lack for a tool to read anything, empty when nothing does.
+func (r *Runner) ReadGap(ctx context.Context, pipelineID, tool string) (plugin.ReadGap, error) {
 	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
 	if err != nil {
-		return "", err
+		return plugin.ReadGap{}, err
 	}
-	return pipelinetools.EmptyList(schedule, tool), nil
+	return pipelinetools.ReadGap(schedule, tool), nil
 }
 
 // bindingKeyPurpose names what the key that hashes pipelines' settings is for.
