@@ -54,10 +54,11 @@ type Catalogue struct {
 	// Hidden are what a second person may not see
 	Hidden []string
 	byMRN  map[string]*Thing
+	linked map[[2]*Thing]bool
 }
 
 func newCatalogue(name string, now time.Time) *Catalogue {
-	return &Catalogue{Name: name, Now: now, Since: now.AddDate(0, 0, -3), byMRN: map[string]*Thing{}}
+	return &Catalogue{Name: name, Now: now, Since: now.AddDate(0, 0, -3), byMRN: map[string]*Thing{}, linked: map[[2]*Thing]bool{}}
 }
 
 // FirstRead is when a source's first run was.
@@ -91,6 +92,11 @@ func (c *Catalogue) add(t *Thing) *Thing {
 }
 
 func (c *Catalogue) link(from, to *Thing, relation string, means meaning) {
+	// The catalogue holds one declared link from a thing to another, so a second would take the first one's place
+	if means != unsaid && c.linked[[2]*Thing{from, to}] {
+		panic("linked twice: " + from.MRN + " and " + to.MRN)
+	}
+	c.linked[[2]*Thing{from, to}] = means != unsaid
 	c.Links = append(c.Links, Link{From: from, To: to, Relation: relation, means: means})
 }
 

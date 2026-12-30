@@ -232,7 +232,7 @@ func Mixed(now time.Time) *Catalogue {
 	// Read for the first time since the day asked about, so none of it is news
 	c.fresh(func() {
 		dag := c.thing("Airflow", "DAG", "beacon")
-		c.link(dag, c.in(dag, "Task", "beacon.light"), "CREATES", needs)
+		c.in(dag, "Task", "beacon.light")
 	})
 	return c
 }
@@ -276,10 +276,10 @@ func Veiled(now time.Time) *Catalogue {
 	c.feeds(well, pipe, ditch)
 	c.feeds(pipe, pond, trough)
 	c.feeds(ditch, trough)
-	c.link(well, pipe, "WHISPERS", unheard)
 	// A hidden container with a visible part, and a visible one with none that shows
 	c.in(shut, "Table", "attic.shut.locker")
 	secret := c.in(bare, "Table", "attic.bare.strongbox")
+	c.link(well, secret, "WHISPERS", unheard)
 	// Two hundred and one parts, two of them hidden and both lost with the well
 	many := c.in(db, "Schema", "attic.many")
 	var parts []*Thing
