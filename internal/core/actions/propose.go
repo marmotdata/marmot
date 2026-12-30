@@ -359,7 +359,7 @@ func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why 
 // hubRefusal words an error from the hub for people and the model. With a receipt the words are the plugin's, so they are not taken for the runner's or Marmot's own.
 func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err error) error {
 	if isOldPlugin(p.Origin, err) {
-		return pluginOutdated(p.Source)
+		return pluginOutdated(p.Source, p.binding == nil)
 	}
 	msg := status.Convert(err).Message()
 	forReader := dataquery.WithoutNames(msg)

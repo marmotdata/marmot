@@ -47,6 +47,9 @@ const refusedByProcess = "refused by the serving process: "
 
 const oldPluginMessage = "The installed version of this plugin runs its tools only for agents, not from chat or MCP. An agent can make this change."
 
+// oldRunnerMessage is that for a plugin served from outside Marmot, whose version is that of its runner.
+const oldRunnerMessage = "The runner for this pipeline is of a version that runs tools only for agents, not from chat or MCP. Whoever runs it can update it, and an agent can make this change."
+
 // ErrPluginOutdated is what a refusal is when the pipeline's plugin was built before chat and MCP could run tools. errors.As with a PluginOutdatedError says which pipeline.
 var ErrPluginOutdated = errors.New("the plugin's version only runs tools for agents")
 
@@ -55,12 +58,18 @@ type PluginOutdatedError struct {
 	Refusal
 	// Pipeline is the pipeline's name.
 	Pipeline string
+	// Runner is set when a runner outside Marmot has the plugin, whose version is not Marmot's to change.
+	Runner bool
 }
 
 func (e *PluginOutdatedError) Unwrap() []error { return []error{&e.Refusal, ErrPluginOutdated} }
 
-func pluginOutdated(pipeline string) error {
-	return &PluginOutdatedError{Refusal: Refusal{Denied: true, Message: oldPluginMessage}, Pipeline: pipeline}
+func pluginOutdated(pipeline string, runner bool) error {
+	message := oldPluginMessage
+	if runner {
+		message = oldRunnerMessage
+	}
+	return &PluginOutdatedError{Refusal: Refusal{Denied: true, Message: message}, Pipeline: pipeline, Runner: runner}
 }
 
 // isOldPlugin reports whether err is that answer to origin and nothing more. The same words within some other failure say nothing about the plugin's age, and may come after it changed something. No plugin refuses a task run this way.

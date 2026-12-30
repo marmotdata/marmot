@@ -399,6 +399,7 @@ func TestRefusalsOfTheActionTools(t *testing.T) {
 		want string
 	}{
 		"an old plugin": {&actions.PluginOutdatedError{Refusal: actions.Refusal{Denied: true, Message: "This plugin only runs tools for agents."}, Pipeline: "prod"}, `The "Kubernetes" plugin of pipeline "prod" runs its tools only for agents`},
+		"an old runner": {&actions.PluginOutdatedError{Refusal: actions.Refusal{Denied: true, Message: "x"}, Pipeline: "prod", Runner: true}, `The runner for pipeline "prod" is of a version that runs the tools of the "Kubernetes" plugin only for agents. Nothing was run, and asking again gives the same answer. Whoever runs it can update it`},
 		"paused":        {fmt.Errorf("x: %w", actions.ErrPaused), "Error (unavailable): Every agent and change is stopped for now."},
 		"no tools":      {fmt.Errorf("%w: its plugin kubernetes is not installed", pipelinetools.ErrNotEligible), "Error (unavailable): Tools cannot be switched on for this pipeline: its plugin kubernetes is not installed. Tell the user."},
 		"no pipeline":   {fmt.Errorf("there is no such pipeline: %w", actions.ErrNoPipeline), "Error (not_found): There is no such pipeline: pipeline not found."},

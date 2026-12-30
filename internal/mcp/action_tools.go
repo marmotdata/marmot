@@ -728,6 +728,10 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 			if name := a.sources.Plugin(ctx, pipeline); name != "" {
 				which = "The " + named(name) + " plugin"
 			}
+			var old *actions.PluginOutdatedError
+			if errors.As(err, &old) && old.Runner {
+				return toolError(codeRefused, fmt.Sprintf("The runner for pipeline %s is of a version that runs the tools of t%s only for agents. Nothing was run, and asking again gives the same answer. Whoever runs it can update it: tell the user that. Until then an agent can run the tool, which they run themselves and whose change they approve. Do not say that the tool is switched off.", named(pipeline), which[1:]))
+			}
 			return toolError(codeRefused, fmt.Sprintf("%s of pipeline %s runs its tools only for agents, in the version that is installed. Nothing was run, and asking again gives the same answer. The tool is switched on and an agent can run it: tell the user that, and that they can have an agent do it, which they run themselves and whose change they approve. Do not say that the tool is switched off or that updating the plugin helps: nothing here says so.", which, named(pipeline)))
 		}
 		if r.Denied && !r.Declined {

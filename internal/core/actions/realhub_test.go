@@ -275,7 +275,7 @@ func TestRealRunnerWithAnOldPlugin(t *testing.T) {
 	r := newRealHarness(t)
 	for _, tool := range []string{"scale", "workload_status"} {
 		_, err := r.Propose(t.Context(), r.request("bob", tool))
-		require.EqualError(t, err, oldPluginMessage, tool)
+		require.EqualError(t, err, oldRunnerMessage, tool)
 	}
 	assert.Zero(t, r.tools.ran())
 }

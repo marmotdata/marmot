@@ -519,6 +519,20 @@ func TestWhatAPluginWroteIsCleanedAndAlwaysRecorded(t *testing.T) {
 	assert.Equal(t, StatusSucceeded, got.Status, "a NUL in the answer does not lose the outcome")
 }
 
+func TestAnOldRunnerOutsideMarmotIsNamedAndNotOnlyItsPlugin(t *testing.T) {
+	h := newHarness(t)
+	h.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = $1 WHERE name = $2`, h.users["alice"].ID, pipeline)
+	for name, code := range map[string]codes.Code{"refused by the serving process: ": codes.PermissionDenied, "": codes.InvalidArgument} {
+		req := h.request("bob", "scale")
+		h.hub.planErr = status.Error(code, name+strings.Replace(oldPluginChatAnswer, "chat_turn:1", req.Origin, 1))
+		_, err := h.Propose(t.Context(), req)
+		require.EqualError(t, err, oldRunnerMessage)
+		var outdated *PluginOutdatedError
+		require.ErrorAs(t, err, &outdated)
+		assert.True(t, outdated.Runner)
+	}
+}
+
 const oldPluginChatAnswer = `origin "chat_turn:1" is not a task run: tools are only run by tasks, as task_run:<id>`
 
 // Whatever words are in a plugin's answer, a change that reached it never reads as one it was too old to be asked for.
