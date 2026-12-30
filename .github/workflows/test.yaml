@@ -117,7 +117,8 @@ jobs:
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "ALTER SYSTEM SET synchronous_commit = off" -c "ALTER SYSTEM SET max_connections = 500"
           docker restart "$POSTGRES"
-          timeout 60 sh -c 'until docker exec "$POSTGRES" pg_isready -h 127.0.0.1 -U marmot; do sleep 1; done'
+          for _ in $(seq 60); do docker exec "$POSTGRES" pg_isready -h 127.0.0.1 -U marmot && exit 0; sleep 1; done
+          exit 1
         env:
           POSTGRES: ${{ job.services.postgres.id }}
 
