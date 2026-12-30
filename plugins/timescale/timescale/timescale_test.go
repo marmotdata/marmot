@@ -7,6 +7,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	sqllineage "github.com/marmotdata/plugin-sdk/lineage/sql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -401,7 +402,8 @@ func linesOf(objects []object, ts *timescaleInfo, recorded map[string][]string) 
 			reads.views = append(reads.views, viewRead{name: agg.direct, sql: agg.Definition, relations: idsOf(recorded["direct "+key])})
 		}
 	}
-	return viewLineage(context.Background(), "shop", assets, ts, reads)
+	edges, _ := viewLineage(context.Background(), "shop", assets, ts, reads)
+	return edges
 }
 
 func TestViewLineage_LinksAPlainViewToItsTables(t *testing.T) {
@@ -675,4 +677,20 @@ func statisticsByName(statistics []pluginsdk.Statistic) map[string]float64 {
 		byName[statistic.MetricName] = statistic.Value
 	}
 	return byName
+}
+
+func TestAViewThatTakesTooLongKeepsItsTables(t *testing.T) {
+	usual := viewLimit
+	t.Cleanup(func() { viewLimit = usual })
+	viewLimit = time.Nanosecond
+
+	table, view := schemaTable{"public", "orders"}, schemaTable{"public", "recent"}
+	assets := map[schemaTable]sqllineage.ExtractSource{table: {MRN: "mrn://orders"}, view: {MRN: "mrn://recent"}}
+	reads := &viewReads{
+		views:     []viewRead{{name: view, sql: "SELECT id FROM public.orders", relations: []uint32{1}}},
+		relations: map[uint32]*readRelation{1: {source: sqllineage.ExtractSource{MRN: "mrn://orders", Schema: "public", Table: "orders", Columns: map[string]string{"id": "integer"}}}},
+	}
+	edges, unread := viewLineage(context.Background(), "shop", assets, nil, reads)
+	assert.Equal(t, []pluginsdk.LineageEdge{{Source: "mrn://orders", Target: "mrn://recent", Type: "VIEW_OF"}}, edges)
+	assert.Equal(t, []unreadView{{"mrn://recent", "shop.public.recent"}}, unread)
 }

@@ -173,6 +173,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
+	var notRead []pluginsdk.NotRead
 
 	assets = append(assets, databaseAssets...)
 
@@ -193,6 +194,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		assets = append(assets, result.Assets...)
 		lineages = append(lineages, result.Lineage...)
 		statistics = append(statistics, result.Statistics...)
+		notRead = append(notRead, result.NotRead...)
 	}
 	if gone := s.droppedMeanwhile(ctx, bootstrap, unread); len(gone) > 0 {
 		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
@@ -209,6 +211,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
@@ -233,13 +236,18 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 
 	// TimescaleDB is an extension, so an instance can hold databases that do
 	// not have it installed. Those are discovered as plain PostgreSQL.
-	ts, err := s.readTimescale(ctx)
-	if err != nil {
-		log.Warn().Err(err).Str("database", dbName).Msg("Failed to read the TimescaleDB catalog, continuing with PostgreSQL metadata only")
+	ts, tsErr := s.readTimescale(ctx)
+	if tsErr != nil {
+		log.Warn().Err(tsErr).Str("database", dbName).Msg("Failed to read the TimescaleDB catalog, continuing with PostgreSQL metadata only")
 		ts = nil
 	}
 
 	assets := s.buildAssets(objects, ts)
+	var notRead []pluginsdk.NotRead
+	if tsErr != nil {
+		// A continuous aggregate reads a hidden table, and only the TimescaleDB catalog says which one a person knows.
+		notRead = linksNotRead(assets, "View", "TimescaleDB catalog", dbName, tsErr)
+	}
 
 	var lineages []pluginsdk.LineageEdge
 	for i := range assets {
@@ -250,16 +258,19 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 		})
 	}
 
-	viewLineages, err := s.discoverViewLineage(ctx, dbName, objects, ts)
+	viewLineages, late, err := s.discoverViewLineage(ctx, dbName, objects, ts)
 	if err != nil {
 		log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view lineage")
+		notRead = append(notRead, linksNotRead(assets, "View", "views", dbName, err)...)
 	}
 	lineages = append(lineages, viewLineages...)
+	notRead = append(notRead, viewsNotRead(late)...)
 
 	if s.config.DiscoverForeignKeys {
 		fkLineages, keys, err := s.discoverForeignKeys(ctx, dbName)
 		if err != nil {
 			log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(assets, "Table", "foreign keys", dbName, err)...)
 		} else {
 			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
@@ -276,6 +287,7 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 	}, nil
 }
 

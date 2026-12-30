@@ -52,8 +52,9 @@ func viewsReadWhatPostgreSQLRecorded(t *testing.T, dsn, path string) {
 	s := connected(t, pluginsdk.RawConfig{"host": cc.Host, "port": int(cc.Port), "user": cc.User, "password": cc.Password, "ssl_mode": "disable"}, database)
 	objects, err := s.discoverObjects(ctx, database)
 	require.NoError(t, err)
-	edges, err := s.discoverViewLineage(ctx, database, objects, nil)
+	edges, unread, err := s.discoverViewLineage(ctx, database, objects, nil)
 	require.NoError(t, err)
+	assert.Empty(t, unread)
 
 	// recorded is view, table and column, and once without the column.
 	recorded := map[[3]string]bool{}

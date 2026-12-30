@@ -3,6 +3,7 @@ package timescale
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -735,27 +736,30 @@ func formatOrderBy(column string, asc, nullsFirst bool) string {
 	return out + " NULLS LAST"
 }
 
-func (s *Source) discoverViewLineage(ctx context.Context, dbName string, objects []object, ts *timescaleInfo) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverViewLineage(ctx context.Context, dbName string, objects []object, ts *timescaleInfo) ([]pluginsdk.LineageEdge, []unreadView, error) {
 	reads, err := readAgain(func() (*viewReads, error) { return fetchViewReads(ctx, s.pool, s.config.ExcludeSystemSchemas) })
 	if err != nil {
-		return nil, fmt.Errorf("fetching what the views read: %w", err)
+		return nil, nil, fmt.Errorf("fetching what the views read: %w", err)
 	}
 	assets := viewAssets(s.config, objects)
 	if err := reads.describe(ctx, s.pool, dbName, assets); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return viewLineage(ctx, dbName, assets, ts, reads), nil
+	edges, unread := viewLineage(ctx, dbName, assets, ts, reads)
+	return edges, unread, nil
 }
 
-// viewLineage links every view to the tables PostgreSQL recorded that it reads, with the column lineage the SQL extractor derives from the definition; a view whose definition the extractor cannot parse keeps its table-level edges.
-func viewLineage(ctx context.Context, dbName string, assets map[schemaTable]sqllineage.ExtractSource, ts *timescaleInfo, reads *viewReads) []pluginsdk.LineageEdge {
+// viewLineage links every view to the tables PostgreSQL recorded that it reads, with the column lineage the SQL extractor derives from the definition; a view whose definition the extractor cannot parse keeps its table-level edges. It names the views whose SQL could not be read in time.
+func viewLineage(ctx context.Context, dbName string, assets map[schemaTable]sqllineage.ExtractSource, ts *timescaleInfo, reads *viewReads) ([]pluginsdk.LineageEdge, []unreadView) {
 	byName := make(map[schemaTable]viewRead, len(reads.views))
 	for _, v := range reads.views {
 		byName[v.name] = v
 	}
 
 	var lineages []pluginsdk.LineageEdge
+	var unread []unreadView
 	for _, v := range reads.views {
+		name := v.name
 		view, ok := assets[v.name]
 		if !ok {
 			continue
@@ -776,8 +780,12 @@ func viewLineage(ctx context.Context, dbName string, assets map[schemaTable]sqll
 		for mrn := range reads.linkable(v) {
 			sources[mrn] = true
 		}
-		columns, err := reads.lineage(ctx, dbName, v)
-		if err != nil {
+		columns, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+			return reads.lineage(ctx, dbName, v)
+		})
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			unread = append(unread, unreadView{view.MRN, dbName + "." + name.String()})
+		} else if err != nil {
 			log.Debug().Err(err).Str("view", v.name.String()).Msg("View column lineage extract failed; falling back to table-only")
 		}
 
@@ -786,7 +794,7 @@ func viewLineage(ctx context.Context, dbName string, assets map[schemaTable]sqll
 			lineages = append(lineages, pluginsdk.LineageEdge{Source: source, Target: view.MRN, Type: "VIEW_OF", ColumnLineage: columns[source]})
 		}
 	}
-	return lineages
+	return lineages, unread
 }
 
 // viewAssets describes every discovered object to the extractor, with the columns object discovery found for it.
