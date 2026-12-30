@@ -131,17 +131,23 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 	} else if !there {
 		return nil, ErrNotFound
 	}
+	// A link may wait long to be taken away while others send much, so each is only told while it holds now.
 	rows, err := s.db.Query(ctx, `
-		SELECT DISTINCT ON (outgoing, relation, a.name, a.id) l.outgoing, l.relation, l.evidence, l.value, l.made_at, LEAST(pc.last_seen_at, ac.last_seen_at), a.id, a.mrn, a.name, a.type, a.providers
-		FROM (
-			(SELECT true AS outgoing, p.relation, p.evidence, p.value, l.made_at, p.asset_id AS pointing, p.writer AS pointer, i.asset_id AS answering, i.writer AS answerer
+		WITH stored AS MATERIALIZED (
+			(SELECT p.id, true AS outgoing, p.kind, p.relation, p.evidence, p.value, l.made_at, p.asset_id AS pointing, p.writer AS pointer, i.asset_id AS answering, i.writer AS answerer
 				FROM asset_identifiers p JOIN asset_links l ON l.pointer_id = p.id JOIN asset_identifiers i ON i.id = l.answer_id WHERE p.asset_id = $1 AND p.relation <> '' AND `+bestPointer+` ORDER BY p.id LIMIT $2)
 			UNION ALL
-			(SELECT false, p.relation, p.evidence, p.value, p.made_at, p.asset_id, p.writer, i.asset_id, i.writer
+			(SELECT p.id, false, p.kind, p.relation, p.evidence, p.value, p.made_at, p.asset_id, p.writer, i.asset_id, i.writer
 				FROM asset_identifiers i CROSS JOIN LATERAL (
 					SELECT p.*, l.made_at FROM (SELECT * FROM asset_links WHERE answer_id = i.id ORDER BY pointer_id OFFSET 0) l JOIN asset_identifiers p ON p.id = l.pointer_id WHERE `+bestPointer+` ORDER BY l.pointer_id LIMIT $2) p
-				WHERE i.asset_id = $1 AND i.relation = '' ORDER BY p.id LIMIT $2)
-		) l
+				WHERE i.asset_id = $1 AND i.relation = '' ORDER BY p.id LIMIT $2)),
+		changed AS (SELECT DISTINCT kind, value FROM stored),`+headsOfChanged+`,
+		pointers AS MATERIALIZED (
+			SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR `+twoThings("p")+` AS shared, `+placeOfPointer+` AS place
+			FROM asset_identifiers p LEFT JOIN source_places pl ON pl.writer = p.writer WHERE p.id IN (SELECT id FROM stored)),
+		`+singleAnswer+`
+		SELECT DISTINCT ON (outgoing, relation, a.name, a.id) l.outgoing, l.relation, l.evidence, l.value, l.made_at, LEAST(pc.last_seen_at, ac.last_seen_at), a.id, a.mrn, a.name, a.type, a.providers
+		FROM stored l JOIN single ON single.id = l.id AND single.answering = l.answering
 		JOIN assets a ON a.id = CASE WHEN l.outgoing THEN l.answering ELSE l.pointing END AND NOT a.is_stub
 		JOIN asset_contributions pc ON pc.asset_id = l.pointing AND pc.writer = l.pointer
 		JOIN asset_contributions ac ON ac.asset_id = l.answering AND ac.writer = l.answerer

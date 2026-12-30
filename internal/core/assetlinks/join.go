@@ -181,7 +181,9 @@ func twoThings(r string) string {
 
 // heads are, for each changed identifier in each scope, the assets of the best standing that answer to it: the first and the last by id, which are the same one when there is only one. An asset that stands for two things counts as two, which is only looked at where it is the only one. It is worked out once, since a table that just grew can make the planner do so for every pointer.
 var heads = `
-	changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),
+	changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),` + headsOfChanged
+
+var headsOfChanged = `
 	heads AS MATERIALIZED (
 		SELECT kind, value, scope, standing, first, last || CASE WHEN first = last AND EXISTS (
 			SELECT 1 FROM asset_identifiers a WHERE a.asset_id = h.first AND a.relation = '' AND a.kind = h.kind AND a.value = h.value AND a.scope = h.scope AND a.standing = h.standing AND (a.shared OR ` + twoThings("a") + `)) THEN '+' ELSE '' END AS last, answer
@@ -204,6 +206,15 @@ var unlink = `
 			OR EXISTS (SELECT 1 FROM heads h WHERE h.kind = i.kind AND h.value = i.value AND h.scope = '' AND h.standing <= i.standing AND (h.first <> i.asset_id OR h.last <> i.asset_id))))
 	DELETE FROM asset_links l USING wrong WHERE l.answer_id = wrong.id`
 
+// singleAnswer is, for each of the pointers, the one asset of the best standing that answers to it, everywhere or in its place.
+const singleAnswer = `
+	answers AS (
+		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
+		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) WHERE NOT p.shared),
+	single AS (
+		SELECT id, min(answer) AS answer, min(first) AS answering FROM answers WHERE standing = best
+		GROUP BY id, asset_id HAVING min(first) = max(last) AND min(first) <> asset_id)`
+
 // join links the next pointers at a changed identifier, up to $4 after the one $3 names, to the one asset of the best standing that answers to it, everywhere or in the pointer's place, takes away the links that no longer hold, and leaves a change behind for the pointers that are left.
 var join = `
 	WITH ` + heads + `,
@@ -214,12 +225,7 @@ var join = `
 		LEFT JOIN source_places pl ON pl.writer = p.writer),
 	left_over AS (
 		INSERT INTO asset_identifier_changes (kind, value, after_pointer) SELECT kind, value, max(id) FROM pointers GROUP BY kind, value HAVING count(*) = $4),
-	answers AS (
-		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
-		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) WHERE NOT p.shared),
-	single AS (
-		SELECT id, min(answer) AS answer FROM answers WHERE standing = best
-		GROUP BY id, asset_id HAVING min(first) = max(last) AND min(first) <> asset_id),
+	` + singleAnswer + `,
 	gone AS (
 		DELETE FROM asset_links l USING pointers p WHERE l.pointer_id = p.id AND NOT EXISTS (SELECT 1 FROM single s WHERE s.id = p.id))
 	INSERT INTO asset_links AS l (pointer_id, answer_id) SELECT id, answer FROM single
