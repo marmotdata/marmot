@@ -132,6 +132,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	log.Debug().Str("path", s.config.Path).Msg("Starting DuckDB discovery")
 
+	var notRead []pluginsdk.NotRead
 	tableAssets, err := s.discoverTablesAndViews(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables and views: %w", err)
@@ -149,6 +150,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
+			notRead = linksNotRead(tableAssets, "Table", "foreign keys")
 		} else {
 			keys.attach(assets)
 			lineages = append(lineages, fkLineages...)
@@ -166,6 +168,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 	}, nil
 }
 
