@@ -110,12 +110,7 @@ func TestViewLineage_PostgresDialectRegistered(t *testing.T) {
 	require.True(t, sqllineage.Supported("postgres"))
 
 	mrn := "mrn://asset/table/postgresql/shop.public.orders"
-	assetIdx := map[schemaTable]*pluginsdk.Asset{
-		{schema: "public", table: "orders"}: {
-			MRN:    &mrn,
-			Schema: map[string]string{"columns": `[{"column_name":"customer_id","data_type":"integer"},{"column_name":"total","data_type":"numeric"}]`},
-		},
-	}
+	columns := `[{"column_name":"customer_id","data_type":"integer"},{"column_name":"total","data_type":"numeric"}]`
 
 	var extractor sqllineage.Extractor
 	got, err := extractor.Extract(context.Background(), sqllineage.ExtractRequest{
@@ -123,7 +118,7 @@ func TestViewLineage_PostgresDialectRegistered(t *testing.T) {
 		Dialect:         "postgres",
 		DefaultDatabase: "shop",
 		DefaultSchema:   "public",
-		Sources:         buildExtractSources(assetIdx, "shop"),
+		Sources:         []sqllineage.ExtractSource{{MRN: mrn, Database: "shop", Schema: "public", Table: "orders", Columns: decodeColumns(columns)}},
 	})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []pluginsdk.ColumnEdge{

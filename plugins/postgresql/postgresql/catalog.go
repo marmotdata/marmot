@@ -29,6 +29,11 @@ func shown(definition string) string { return onPath("marmot.shown_path", defini
 // visible wraps a question about what a name means to the login, on exactly the search path it has. It goes the way shown does.
 func visible(question string) string { return onPath("marmot.search_path", question) }
 
+// inFull wraps a definition the way shown does, for a reader that must know which table is meant: every name but PostgreSQL's own carries its schema.
+func inFull(definition string) string {
+	return `CASE WHEN pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true) IS NOT NULL THEN ` + definition + ` END`
+}
+
 func onPath(setting, expression string) string {
 	return `CASE WHEN pg_catalog.set_config('search_path', pg_catalog.current_setting('` + setting + `'), true) IS NOT NULL THEN ` + expression + ` END`
 }

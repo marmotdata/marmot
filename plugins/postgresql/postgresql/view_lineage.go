@@ -40,41 +40,36 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 	}
 	addViewSQL(assetIdx, viewDefs)
 
-	sources := buildExtractSources(assetIdx, dbName)
-	if len(sources) == 0 {
-		return nil, nil
+	reads, err := readAgain(func() (*viewReads, error) { return fetchViewReads(ctx, s.pool, s.config.ExcludeSystemSchemas) })
+	if err != nil {
+		return nil, fmt.Errorf("fetching what the views read: %w", err)
+	}
+	sources := make(map[schemaTable]sqllineage.ExtractSource, len(assetIdx))
+	for st, a := range assetIdx {
+		if a.MRN != nil {
+			sources[st] = sqllineage.ExtractSource{MRN: *a.MRN, Columns: decodeColumns(a.Schema["columns"])}
+		}
+	}
+	if err := reads.describe(ctx, s.pool, dbName, sources); err != nil {
+		return nil, err
 	}
 
-	known := newViewSources(sources)
-	var extractor sqllineage.Extractor
 	var edges []pluginsdk.LineageEdge
-
-	for st, sql := range viewDefs {
-		viewAsset, ok := assetIdx[st]
+	for _, v := range reads.views {
+		view, ok := sources[v.name]
 		if !ok {
 			continue
 		}
-		result, err := extractor.Extract(ctx, sqllineage.ExtractRequest{
-			SQL:             sql,
-			Dialect:         "postgres",
-			DefaultDatabase: dbName,
-			DefaultSchema:   st.schema,
-			Sources:         known.of(sql, st.schema),
-		})
+		result, err := reads.lineage(ctx, dbName, v)
 		if err != nil {
-			log.Info().Err(err).Str("view", st.String()).Msg("view lineage extract failed; falling back to table-only")
+			log.Info().Err(err).Str("view", v.name.String()).Msg("The view's SQL could not be read, so it has no lineage")
 			continue
 		}
-		for sourceMRN, colEdges := range result {
-			if sourceMRN == *viewAsset.MRN {
+		for source, columns := range result {
+			if source == view.MRN {
 				continue
 			}
-			edges = append(edges, pluginsdk.LineageEdge{
-				Source:        sourceMRN,
-				Target:        *viewAsset.MRN,
-				Type:          "DEPENDS_ON",
-				ColumnLineage: colEdges,
-			})
+			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view.MRN, Type: "DEPENDS_ON", ColumnLineage: columns})
 		}
 	}
 
@@ -97,10 +92,6 @@ func addViewSQL(assets map[schemaTable]*pluginsdk.Asset, definitions map[schemaT
 	}
 }
 
-type schemaTable struct{ schema, table string }
-
-func (s schemaTable) String() string { return s.schema + "." + s.table }
-
 func schemaTableOf(a *pluginsdk.Asset) (schemaTable, bool) {
 	schema, ok := a.Metadata["schema"].(string)
 	if !ok {
@@ -111,24 +102,6 @@ func schemaTableOf(a *pluginsdk.Asset) (schemaTable, bool) {
 		return schemaTable{}, false
 	}
 	return schemaTable{schema: schema, table: table}, true
-}
-
-func buildExtractSources(assetIdx map[schemaTable]*pluginsdk.Asset, dbName string) []sqllineage.ExtractSource {
-	sources := make([]sqllineage.ExtractSource, 0, len(assetIdx))
-	for st, a := range assetIdx {
-		if a.MRN == nil {
-			continue
-		}
-		cols := decodeColumns(a.Schema["columns"])
-		sources = append(sources, sqllineage.ExtractSource{
-			MRN:      *a.MRN,
-			Database: dbName,
-			Schema:   st.schema,
-			Table:    st.table,
-			Columns:  cols,
-		})
-	}
-	return sources
 }
 
 // decodeColumns pulls (name → type) out of the JSON blob the postgres
