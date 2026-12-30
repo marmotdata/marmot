@@ -290,8 +290,8 @@ func (s *Source) discoverDatasets(ctx context.Context, created map[string]struct
 	log.Debug().Int("count", len(datasets)).Msg("Found datasets")
 
 	for _, dataset := range datasets {
-		uri := cleanAddressesIn(dataset.URI)
-		if uri == "" {
+		uri := addressName(dataset.URI)
+		if uri == "" && dataset.URI != "" {
 			log.Warn().Int("producers", len(dataset.ProducingTasks)).Int("consumers", len(dataset.ConsumingDags)).Msg("Skipping a dataset whose URI cannot be read")
 			continue
 		}

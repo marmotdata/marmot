@@ -50,7 +50,7 @@ func parseDataSourceURI(uri string) (dataSourceRef, bool) {
 		return parseJDBCURI(rest)
 	}
 
-	if _, rest, hasScheme = strings.Cut(cleanAddressesIn(uri), ":"); !hasScheme {
+	if _, rest, hasScheme = strings.Cut(addressName(uri), ":"); !hasScheme {
 		return dataSourceRef{}, false
 	}
 
@@ -61,9 +61,11 @@ func parseDataSourceURI(uri string) (dataSourceRef, bool) {
 		}
 		// An abfss URI is container@account.dfs.core.windows.net; the
 		// container is what Marmot's Azure Blob plugin names its assets after.
-		if at := strings.Index(bucket, "@"); at > 0 {
-			bucket = bucket[:at]
+		container, _, hasContainer := strings.Cut(bucket, "@")
+		if ref.Provider == "AzureBlob" && strings.Contains(uri, "@") && !hasContainer {
+			return dataSourceRef{}, false
 		}
+		bucket = container
 		ref.Path = []string{bucket}
 		return ref, true
 	}
