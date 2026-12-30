@@ -50,6 +50,10 @@ func parseDataSourceURI(uri string) (dataSourceRef, bool) {
 		return parseJDBCURI(rest)
 	}
 
+	if _, rest, hasScheme = strings.Cut(cleanAddressesIn(uri), ":"); !hasScheme {
+		return dataSourceRef{}, false
+	}
+
 	if ref, ok := objectStoreSchemes[scheme]; ok {
 		bucket := authorityOf(rest)
 		if bucket == "" {

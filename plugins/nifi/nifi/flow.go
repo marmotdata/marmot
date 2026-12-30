@@ -479,6 +479,9 @@ func simpleTypeName(fullType string) string {
 // maskedValue replaces every sensitive property value.
 const maskedValue = "****"
 
+// parameterMark stands for #{ while an address is cleaned.
+const parameterMark = "$${"
+
 // publicProperties returns the set properties with sensitive ones
 // masked. NiFi already hides those values before they leave the server,
 // but the descriptor is the authority, not the value.
@@ -492,7 +495,12 @@ func publicProperties(config processorConfig) map[string]any {
 			out[name] = maskedValue
 			continue
 		}
-		out[name] = *value
+		// A parameter is written #{name}, where an address has its fragment.
+		clean := strings.ReplaceAll(cleanAddressesIn(strings.ReplaceAll(*value, "#{", parameterMark)), parameterMark, "#{")
+		if clean == "" && *value != "" {
+			clean = maskedValue
+		}
+		out[name] = clean
 	}
 	return out
 }

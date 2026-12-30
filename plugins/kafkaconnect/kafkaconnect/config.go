@@ -84,7 +84,8 @@ func isSecretKey(key string) bool {
 }
 
 // sanitiseConfig copies a connector config with every credential value
-// masked, so the stored metadata never carries a secret.
+// masked and the user, password and settings cut from every address, so
+// the stored metadata never carries a secret.
 func sanitiseConfig(config map[string]string) map[string]any {
 	out := make(map[string]any, len(config))
 	for key, value := range config {
@@ -92,7 +93,10 @@ func sanitiseConfig(config map[string]string) map[string]any {
 			out[key] = maskedValue
 			continue
 		}
-		out[key] = value
+		out[key] = cleanAddressesIn(value)
+		if out[key] == "" && value != "" {
+			out[key] = maskedValue
+		}
 	}
 	return out
 }

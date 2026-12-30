@@ -290,6 +290,12 @@ func (s *Source) discoverDatasets(ctx context.Context, created map[string]struct
 	log.Debug().Int("count", len(datasets)).Msg("Found datasets")
 
 	for _, dataset := range datasets {
+		uri := cleanAddressesIn(dataset.URI)
+		if uri == "" {
+			log.Warn().Int("producers", len(dataset.ProducingTasks)).Int("consumers", len(dataset.ConsumingDags)).Msg("Skipping a dataset whose URI cannot be read")
+			continue
+		}
+		dataset.URI = uri
 		datasetAsset := s.createDatasetAsset(dataset)
 		assets = append(assets, datasetAsset)
 
@@ -818,7 +824,7 @@ func (s *Source) createDatasetAsset(dataset Dataset) pluginsdk.Asset {
 	}
 
 	for k, v := range dataset.Extra {
-		metadata[fmt.Sprintf("extra_%s", k)] = v
+		metadata[fmt.Sprintf("extra_%s", k)] = cleanValue(v)
 	}
 
 	cleanMetadata := s.cleanMetadata(metadata)
@@ -875,4 +881,25 @@ func zoneBindings(cfg *Config) []pluginsdk.ZoneBinding {
 		}
 	}
 	return []pluginsdk.ZoneBinding{{Provider: "Airflow", Host: net.JoinHostPort(strings.ToLower(u.Hostname()), port), Zone: cfg.Zone}}
+}
+
+// cleanValue cleans every address in a decoded JSON value.
+func cleanValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		return cleanAddressesIn(v)
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = cleanValue(v[i])
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k := range v {
+			out[k] = cleanValue(v[k])
+		}
+		return out
+	}
+	return value
 }

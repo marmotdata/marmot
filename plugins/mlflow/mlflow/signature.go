@@ -154,7 +154,7 @@ func (d *discovery) fetchMLModel(ctx context.Context, version *modelVersion, r *
 		}
 		path, ok := proxiedArtifactPath(logged.Info.ArtifactURI)
 		if !ok {
-			return nil, fmt.Errorf("logged model %s stores artifacts at %q, which the tracking server does not serve", modelID, logged.Info.ArtifactURI)
+			return nil, fmt.Errorf("logged model %s stores its artifacts where the tracking server does not serve them", modelID)
 		}
 		return d.client.proxiedArtifact(ctx, path+"/MLmodel")
 

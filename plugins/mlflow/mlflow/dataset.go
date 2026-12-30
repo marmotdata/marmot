@@ -108,22 +108,23 @@ func jsonOrString(value string) any {
 	}
 	var decoded any
 	if err := json.Unmarshal([]byte(value), &decoded); err != nil {
-		return value
+		return cleanAddressesIn(value)
 	}
-	return decoded
+	return cleanValue(decoded)
 }
 
 // datasetURI returns the location a dataset source points at. MLflow
 // records sources as a JSON object whose shape depends on the source
 // type; the ones that point at storage carry a uri or a path.
 func datasetURI(source string) string {
-	decoded, ok := jsonOrString(source).(map[string]any)
-	if !ok {
-		return strings.TrimSpace(source)
-	}
-	for _, key := range []string{"uri", "path", "url"} {
-		if s, ok := decoded[key].(string); ok && s != "" {
-			return s
+	switch decoded := jsonOrString(source).(type) {
+	case string:
+		return strings.TrimSpace(decoded)
+	case map[string]any:
+		for _, key := range []string{"uri", "path", "url"} {
+			if s, ok := decoded[key].(string); ok && s != "" {
+				return s
+			}
 		}
 	}
 	return ""
@@ -145,4 +146,25 @@ func bucketMRN(uri string) string {
 	default:
 		return ""
 	}
+}
+
+// cleanValue cleans every address in a decoded JSON value.
+func cleanValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		return cleanAddressesIn(v)
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = cleanValue(v[i])
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k := range v {
+			out[k] = cleanValue(v[k])
+		}
+		return out
+	}
+	return value
 }

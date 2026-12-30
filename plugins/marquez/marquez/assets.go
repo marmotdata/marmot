@@ -170,12 +170,12 @@ func jobAsset(j job, airflowDAG bool, zone string) pluginsdk.Asset {
 	}
 	location := ""
 	if j.Location != nil {
-		location = *j.Location
+		location = cleanAddress(*j.Location, true)
 		setString(metadata, "location", location)
 	}
 	if loc := facetMap(f, "sourceCodeLocation"); loc != nil {
-		setFacetString(metadata, "source_code_url", loc["url"])
-		setFacetString(metadata, "source_code_repo_url", loc["repoUrl"])
+		setString(metadata, "source_code_url", facetAddress(loc["url"]))
+		setString(metadata, "source_code_repo_url", facetAddress(loc["repoUrl"]))
 		setFacetString(metadata, "source_code_path", loc["path"])
 		setFacetString(metadata, "source_code_version", loc["version"])
 		setFacetString(metadata, "source_code_branch", loc["branch"])
@@ -313,6 +313,12 @@ func tagsFromFacet(tags map[string]interface{}) []string {
 		}
 	}
 	return out
+}
+
+// facetAddress is an address from a facet without anything in it that can hold a secret.
+func facetAddress(v any) string {
+	raw, _ := v.(string)
+	return cleanAddress(raw, true)
 }
 
 func setFacetString(m map[string]any, key string, v interface{}) {

@@ -896,16 +896,22 @@ func flattenMetadataEntry(entry MetadataEntry) (string, any, bool) {
 
 	switch entry.Typename {
 	case "TextMetadataEntry":
-		return key, entry.Text, entry.Text != ""
+		return cleaned(key, entry.Text)
 	case "UrlMetadataEntry":
-		return key, entry.URL, entry.URL != ""
+		return cleaned(key, entry.URL)
 	case "PathMetadataEntry":
-		return key, entry.Path, entry.Path != ""
+		return cleaned(key, entry.Path)
 	case "JsonMetadataEntry":
-		return key, entry.JSONString, entry.JSONString != ""
+		return cleaned(key, entry.JSONString)
 	default:
 		return "", nil, false
 	}
+}
+
+// cleaned is an entry's value without what its addresses may hold of a secret, and whether anything is left of it.
+func cleaned(key, value string) (string, any, bool) {
+	value = cleanAddressesIn(value)
+	return key, value, value != ""
 }
 
 // metadataKey turns a Dagster label into a metadata key. Labels are free text
