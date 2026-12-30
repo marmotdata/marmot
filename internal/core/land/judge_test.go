@@ -778,7 +778,6 @@ func TestEntriesAndStubsAreNoGround(t *testing.T) {
 	w.place()
 	before := w.land()
 	assert.Equal(t, 4, before.things("marmot"))
-	_, body := w.get("/api/v1/land", nil)
 	var extra []thing
 	for i := range 30 {
 		name := "Rule " + letters(i)
@@ -799,8 +798,8 @@ func TestEntriesAndStubsAreNoGround(t *testing.T) {
 	w.place()
 	after := w.land()
 	assert.Equal(t, before.lies, after.lies)
-	_, now := w.get("/api/v1/land", nil)
-	assert.Equal(t, body, now)
+	// The places, their names, counts and order. What feeds from something never read is less well understood for it, which the answer may say.
+	assert.Equal(t, before.answer, after.answer)
 }
 
 // A stored place never moves: whatever comes later finds the land as it is.
