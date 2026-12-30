@@ -46,6 +46,14 @@ stack/stack.sh down
 
 A question that both routes pass before anything is built says nothing about what is built later. It gives way to the next spare that fails, and `marks.txt` says which.
 
+## The baseline
+
+On 30 December 2026, before anything was built, none of the 54 links between systems was there. Two links inside a cluster were wrong: `media-tools/loki` and `media/tools-loki` read the same once joined and share one MRN.
+
+`claude-haiku-5-5` passed 1 of the first ten questions through Ask Marmot and 2 over MCP, by the marker. Only `links-09-image` passed on both routes, so it's a spare now and `links-11-photos-gone` has its place.
+
 ## What it doesn't show
+
+The marker can't tell a guess from something known. Over MCP the answer to `links-05-fires` passed while it called the dashboard a guess. It also fails a name in another spelling, such as Thanos Query for `thanos-query` in `links-07-deploys`.
 
 One made company, read once, with one model asked once for each question. The names are clean, the queries are short and all metrics come from a few exporters. A real installation is needed before anybody says how often links are right.

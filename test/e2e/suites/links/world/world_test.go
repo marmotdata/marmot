@@ -373,8 +373,8 @@ func TestTheMarker(t *testing.T) {
 
 func TestASpareTakesThePlaceOfWhatPasses(t *testing.T) {
 	tr := New().Truth
-	ten, replaced := tr.Ten(map[string]bool{"links-07-deploys": true, "links-11-photos-gone": true})
-	if len(ten) != 10 || fmt.Sprint(replaced) != "map[links-07-deploys:links-12-address]" {
+	ten, replaced := tr.Ten(map[string]bool{"links-07-deploys": true, "links-12-address": true})
+	if len(ten) != 10 || fmt.Sprint(replaced) != "map[links-07-deploys:links-13-old-store]" {
 		t.Errorf("%d questions, replaced %v", len(ten), replaced)
 	}
 }
