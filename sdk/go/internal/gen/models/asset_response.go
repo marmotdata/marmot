@@ -96,6 +96,9 @@ type AssetResponse struct {
 	// PreviousMRNs carries the MRNs a plugin gave this asset before; input only, like Terms.
 	PreviousMrns []string `json:"previous_mrns"`
 
+	// ProtectedByEarlier is true when Marmot put the tag sensitive on the asset for what somebody wrote on an earlier one with its MRN.
+	ProtectedByEarlier bool `json:"protected_by_earlier,omitempty"`
+
 	// providers
 	Providers []string `json:"providers"`
 

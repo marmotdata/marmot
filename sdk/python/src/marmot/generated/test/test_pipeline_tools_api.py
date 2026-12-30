@@ -23,6 +23,18 @@ class TestPipelineToolsApi(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.api.api_client.close()
 
+    async def test_check_pipeline_tools(self) -> None:
+        """Test case for check_pipeline_tools
+
+        Check whether a new pipeline can have tools
+        """
+
+    def test_check_pipeline_tools_sync(self) -> None:
+        """Test case for check_pipeline_tools (synchronous)
+
+        Check whether a new pipeline can have tools
+        """
+
     async def test_get_local_runner(self) -> None:
         """Test case for get_local_runner
 

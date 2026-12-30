@@ -1060,6 +1060,19 @@ definitions:
       field:
         type: string
     type: object
+  AssistantHeldModel:
+    properties:
+      location:
+        description: Location is where it runs, as someone declared it, and empty
+          when nobody has.
+        enum:
+        - local
+        - private
+        - external
+        type: string
+      name:
+        type: string
+    type: object
   AssistantMessage:
     properties:
       body:
@@ -1168,6 +1181,11 @@ definitions:
     type: object
   AssistantStatus:
     properties:
+      agents_held:
+        allOf:
+        - $ref: '#/definitions/AssistantHeldModel'
+        description: AgentsHeld is the model agents run on by default, when it is
+          one of them.
       available:
         description: 'Available is false when no message can be answered, and Reason
           says why: no_model when no language model is connected, no_default when
@@ -1177,6 +1195,14 @@ definitions:
         type: string
       limit_reached:
         type: boolean
+      location:
+        description: Location is where the model that answers runs, as someone declared
+          it, and empty when nobody has.
+        enum:
+        - local
+        - private
+        - external
+        type: string
       model:
         description: Model and Connection name the model that answers and the connection
           it comes from, empty when there is none.
@@ -1187,6 +1213,21 @@ definitions:
         type: integer
       tokens_this_month:
         type: integer
+      tool_results_fixed:
+        description: ToolResultsFixed is set when Marmot's configuration says which
+          models may be sent that, so nobody can allow it here.
+        type: boolean
+      tool_results_held:
+        description: ToolResultsHeld is set when the model that answers may not be
+          sent what tools return, and no other takes over, so an answer that needs
+          it stops.
+        type: boolean
+      tool_results_held_from:
+        description: ToolResultsHeldFrom are the ids of all model connections that
+          may not be sent it, for an agent that runs on one of them.
+        items:
+          type: string
+        type: array
       turns_per_day:
         type: integer
       turns_today:
@@ -1782,6 +1823,18 @@ definitions:
         items:
           $ref: '#/definitions/ChatWorkspace'
         type: array
+    type: object
+  CheckPipelineToolsRequest:
+    properties:
+      config:
+        additionalProperties: {}
+        description: Config is the plugin's settings. Which secrets are filled in
+          is all that counts of them, so send any other text in place of each.
+        type: object
+      plugin_id:
+        type: string
+    required:
+    - plugin_id
     type: object
   CheckPluginVersionsResponse:
     properties:
@@ -7172,9 +7225,22 @@ definitions:
     type: object
   QuerySourceTable:
     properties:
+      alike:
+        description: Alike is set when nothing matches the search and this table's
+          name is only spelt like it.
+        type: boolean
       asset_id:
         type: string
+      bare:
+        description: Bare is set for the table a query reads when it gives this name
+          without a schema or database, where the source's settings tell. Of several
+          tables with one name, at most one has it.
+        type: boolean
       description:
+        type: string
+      in:
+        description: In is the schema that a query may leave out or write whatever
+          the catalog has, such as main in SQLite.
         type: string
       mrn:
         type: string
@@ -8181,6 +8247,11 @@ definitions:
     type: object
   SetPipelineToolsRequest:
     properties:
+      reads_only:
+        description: ReadsOnly refuses the request when it would switch on a tool
+          that makes changes, or switch on or change a trigger. What is on already
+          may be sent back.
+        type: boolean
       tools:
         description: Tools are the names of the tools that are on.
         items:
@@ -22304,6 +22375,49 @@ paths:
       summary: Switch a pipeline's tools
       tags:
       - pipeline-tools
+  /api/v1/pipeline-tools/check:
+    post:
+      consumes:
+      - application/json
+      description: Say whether the person asking could switch on tools for a pipeline
+        with these settings, and why not. Nothing is started or stored.
+      operationId: checkPipelineTools
+      parameters:
+      - description: The plugin and its settings
+        in: body
+        name: pipeline
+        required: true
+        schema:
+          $ref: '#/definitions/CheckPipelineToolsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AllowedOption'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Check whether a new pipeline can have tools
+      tags:
+      - pipeline-tools
   /api/v1/pipelines/{pipelineName}:
     delete:
       description: Delete all resources ever created by a pipeline (across all sources)
@@ -24898,6 +25012,8 @@ paths:
     get:
       description: Lists the catalogued tables a queryable source can reach, busiest
         first, each with a statement that previews it in the source's own dialect.
+        When no name matches the search, at most five that are spelt like it are given
+        instead, each with alike set.
       parameters:
       - description: Source name
         in: path
@@ -25370,8 +25486,9 @@ paths:
         whatever the source sent in its previous run and no longer sends is removed,
         except from a container that is sent with nothing in it any more, unless read_in_full
         is set. A batch with no assets removes nothing, unless remove_all is set.
-        Only whoever started the run can send its batches, for the pipeline and source
-        it was started for.'
+        Only whoever started the run can send its batches, with any key of the same
+        account, for the pipeline and source it was started for, and only until the
+        run has ended.'
       operationId: postRunsAssetsBatch
       parameters:
       - description: Batch create request
@@ -25389,6 +25506,14 @@ paths:
             $ref: '#/definitions/BatchCreateResponse'
         "403":
           description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: The run has ended
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
@@ -25418,7 +25543,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Complete a run with results
+      description: Complete a run with results. Only whoever started the run can complete
+        it, with any key of the same account.
       operationId: postRunsComplete
       parameters:
       - description: Complete run request
@@ -25436,6 +25562,18 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -25448,9 +25586,10 @@ paths:
       - application/json
       description: 'Say that a run is still going. Marmot fails a run that gave such
         a sign once 15 minutes pass without another, so send one every minute from
-        the start on. A run that never gives one goes on until it is completed. Only
-        a run that sends all it finds should give signs: once it is failed, the next
-        run that gives signs removes what it sent and the next one doesn''t.'
+        the start on. Only whoever started the run can, with any key of the same account.
+        A run that never gives one goes on until it is completed. Only a run that
+        sends all it finds should give signs: once it is failed, the next run that
+        gives signs removes what it sent and the next one doesn''t.'
       operationId: postRunsRenew
       parameters:
       - description: Renew run request
@@ -25468,6 +25607,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "403":
+          description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -25568,6 +25711,15 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: 'Answer a listing without words in two requests: results leaves
+          out the total and the facets, counts leaves out the results. A search with
+          words always gives both'
+        enum:
+        - results
+        - counts
+        in: query
+        name: part
+        type: string
       produces:
       - application/json
       responses:

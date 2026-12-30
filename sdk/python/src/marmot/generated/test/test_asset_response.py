@@ -163,6 +163,7 @@ class TestAssetResponse(unittest.TestCase):
                 previous_mrns = [
                     ''
                     ],
+                protected_by_earlier = True,
                 providers = [
                     ''
                     ],

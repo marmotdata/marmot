@@ -92,6 +92,10 @@ class AssetResponse(BaseModel):
         default=None,
         description="PreviousMRNs carries the MRNs a plugin gave this asset before; input only, like Terms.",
     )
+    protected_by_earlier: StrictBool | None = Field(
+        default=None,
+        description="ProtectedByEarlier is true when Marmot put the tag sensitive on the asset for what somebody wrote on an earlier one with its MRN.",
+    )
     providers: list[StrictStr] | None = None
     query: StrictStr | None = None
     query_language: StrictStr | None = None
@@ -151,6 +155,7 @@ class AssetResponse(BaseModel):
         "pointed_from",
         "popularity",
         "previous_mrns",
+        "protected_by_earlier",
         "providers",
         "query",
         "query_language",
@@ -365,6 +370,7 @@ class AssetResponse(BaseModel):
                 else None,
                 "popularity": obj.get("popularity"),
                 "previous_mrns": obj.get("previous_mrns"),
+                "protected_by_earlier": obj.get("protected_by_earlier"),
                 "providers": obj.get("providers"),
                 "query": obj.get("query"),
                 "query_language": obj.get("query_language"),

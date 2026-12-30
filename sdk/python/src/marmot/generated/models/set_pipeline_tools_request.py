@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,11 +28,15 @@ class SetPipelineToolsRequest(BaseModel):
     SetPipelineToolsRequest
     """
 
+    reads_only: StrictBool | None = Field(
+        default=None,
+        description="ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.",
+    )
     tools: list[StrictStr] = Field(description="Tools are the names of the tools that are on.")
     triggers: dict[str, PipelineTriggerSettings] = Field(
         description="Triggers are the triggers that are on, by name."
     )
-    __properties: ClassVar[list[str]] = ["tools", "triggers"]
+    __properties: ClassVar[list[str]] = ["reads_only", "tools", "triggers"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -94,6 +98,7 @@ class SetPipelineToolsRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "reads_only": obj.get("reads_only"),
                 "tools": obj.get("tools"),
                 "triggers": dict(
                     (_k, PipelineTriggerSettings.from_dict(_v))

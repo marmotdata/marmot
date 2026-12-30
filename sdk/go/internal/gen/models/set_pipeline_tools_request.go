@@ -17,6 +17,9 @@ import (
 // swagger:model SetPipelineToolsRequest
 type SetPipelineToolsRequest struct {
 
+	// ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.
+	ReadsOnly bool `json:"reads_only,omitempty"`
+
 	// Tools are the names of the tools that are on.
 	// Required: true
 	Tools []string `json:"tools"`

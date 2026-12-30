@@ -1182,7 +1182,7 @@ class RunsApi:
     ) -> BatchCreateResponse:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1245,7 +1245,7 @@ class RunsApi:
     ) -> ApiResponse[BatchCreateResponse]:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -1308,7 +1308,7 @@ class RunsApi:
     ) -> RESTResponseType:
         """Batch create assets
 
-        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
+        Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 
         :param batch_create_request: Batch create request (required)
         :type batch_create_request: BatchCreateRequest
@@ -2486,6 +2486,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -2544,6 +2545,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -2602,6 +2604,7 @@ class RunsApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "PluginRun",
+            "400": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response

@@ -33,6 +33,7 @@ class TestSetPipelineToolsRequest(unittest.TestCase):
         model = SetPipelineToolsRequest()
         if include_optional:
             return SetPipelineToolsRequest(
+                reads_only = True,
                 tools = [
                     ''
                     ],

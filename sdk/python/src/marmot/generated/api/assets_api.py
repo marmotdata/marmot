@@ -1788,7 +1788,7 @@ class AssetsApi:
     ) -> Asset:
         """Remove tag from asset
 
-        Remove a tag from an existing asset
+        Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.
 
         :param id: Asset ID (required)
         :type id: str
@@ -1852,7 +1852,7 @@ class AssetsApi:
     ) -> ApiResponse[Asset]:
         """Remove tag from asset
 
-        Remove a tag from an existing asset
+        Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.
 
         :param id: Asset ID (required)
         :type id: str
@@ -1916,7 +1916,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Remove tag from asset
 
-        Remove a tag from an existing asset
+        Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.
 
         :param id: Asset ID (required)
         :type id: str

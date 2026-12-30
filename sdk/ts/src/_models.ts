@@ -110,6 +110,7 @@ export type ChatStatus = S["ChatStatus"];
 export type ChatTestRequest = S["ChatTestRequest"];
 export type ChatWorkspace = S["ChatWorkspace"];
 export type ChatWorkspaces = S["ChatWorkspaces"];
+export type CheckPipelineToolsRequest = S["CheckPipelineToolsRequest"];
 export type CheckPluginVersionsResponse = S["CheckPluginVersionsResponse"];
 export type CodedError = S["CodedError"];
 export type ColumnEdge = S["ColumnEdge"];

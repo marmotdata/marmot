@@ -181,6 +181,7 @@ __all__ = [
     "ChatTestRequest",
     "ChatWorkspace",
     "ChatWorkspaces",
+    "CheckPipelineToolsRequest",
     "CheckPluginVersionsResponse",
     "CodedError",
     "ColumnEdge",
@@ -1003,6 +1004,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.chat_test_request import ChatTestRequest as ChatTestRequest
     from marmot.generated.models.chat_workspace import ChatWorkspace as ChatWorkspace
     from marmot.generated.models.chat_workspaces import ChatWorkspaces as ChatWorkspaces
+    from marmot.generated.models.check_pipeline_tools_request import (
+        CheckPipelineToolsRequest as CheckPipelineToolsRequest,
+    )
     from marmot.generated.models.check_plugin_versions_response import (
         CheckPluginVersionsResponse as CheckPluginVersionsResponse,
     )
@@ -2216,6 +2220,7 @@ else:
         "ChatTestRequest": ".models.chat_test_request",
         "ChatWorkspace": ".models.chat_workspace",
         "ChatWorkspaces": ".models.chat_workspaces",
+        "CheckPipelineToolsRequest": ".models.check_pipeline_tools_request",
         "CheckPluginVersionsResponse": ".models.check_plugin_versions_response",
         "CodedError": ".models.coded_error",
         "ColumnEdge": ".models.column_edge",
