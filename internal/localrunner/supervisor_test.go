@@ -375,6 +375,23 @@ func TestAChangeRestartsOnceThingsSettle(t *testing.T) {
 	})
 }
 
+// A tool that is still running holds the new child up, and a call to what was just switched on waits for that child.
+func TestAChildThatFinishesBeforeItIsReplacedCountsAsStarting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{onStop: func() { time.Sleep(30 * time.Second) }}
+		s, b, stop := w.replica(t)
+		defer stop()
+		b.turnOn("a")
+		time.Sleep(time.Minute)
+		b.turnOn("b")
+		time.Sleep(pollInterval + changeLimit + time.Second)
+		_, starts, _ := w.counts()
+		require.Equal(t, 1, starts, "the first child still runs a tool")
+		require.False(t, s.current().Healthy)
+		assert.True(t, s.current().starting("b", time.Now()))
+	})
+}
+
 func TestAChildThatStaysDisconnectedIsReplaced(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := &world{behave: func(c *fakeChild) {

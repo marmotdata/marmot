@@ -285,7 +285,8 @@ func (s State) starting(pipeline string, now time.Time) bool {
 	case StatusWaiting:
 		return s.Message == "" && now.Sub(s.Since) < startLimit
 	case StatusLeading:
-		return s.Message == "" || strings.HasPrefix(s.Message, "starting") || s.Message == "reconnecting"
+		// A child that finishes what it runs is about to be replaced
+		return s.Message == "" || strings.HasPrefix(s.Message, "starting") || s.Message == "reconnecting" || s.Message == finishingMessage
 	}
 	return false
 }

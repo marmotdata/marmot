@@ -571,11 +571,14 @@ func (s *supervisor) later() {
 	s.retryAt = time.Now().Add(s.backoff)
 }
 
+// finishingMessage is what the state says while the child ends what it runs, before it is replaced or stops for good.
+const finishingMessage = "finishing what it is running before it stops"
+
 // stopChild stops the child, once what it is running has ended, and takes its credential away. Its credential has to last until then, or Marmot would cut the connection its tools run over.
 func (s *supervisor) stopChild(ctx context.Context, r *running) {
 	s.mu.Lock()
 	// It takes nothing new from here on.
-	r.connected, r.message, r.changedAt = false, "finishing what it is running before it stops", time.Now()
+	r.connected, r.message, r.changedAt = false, finishingMessage, time.Now()
 	s.mu.Unlock()
 	stopCtx, cut := context.WithCancel(ctx)
 	// Unguarded: it ends the panics of what it calls, and cut only cancels a context
