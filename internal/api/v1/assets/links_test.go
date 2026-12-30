@@ -66,7 +66,7 @@ func TestLinksOfAnAsset(t *testing.T) {
 	code, _ = call(reader, http.MethodGet, "/links/none", "")
 	assert.Equal(t, http.StatusNotFound, code)
 	_, body = call(manager, http.MethodGet, "/links/ds", "")
-	assert.Contains(t, body, `"places":[{"scope":"kubernetes:1","pipelines":["home"]}]`)
+	assert.Contains(t, body, `"places":[{"scope":"kubernetes:1","pipelines":["home"],"identifier":"loki.monitoring.svc:3100"}]`)
 
 	for _, p := range []auth.Principal{reader, stranger} {
 		code, _ = call(p, http.MethodPut, "/links/ds/place", `{"scope":"kubernetes:1"}`)
