@@ -42,7 +42,7 @@ function about(asset: AskAsset, label: (name: string) => string, ask: string): A
 	};
 }
 
-/** The questions under the box on Home, each about something this person has: a pipeline that failed, their own tables, then what they opened. */
+/** The questions under the box on Home, first about what this person has: a pipeline that failed, their own tables, then what they opened. */
 export function suggest(from: SuggestFrom): AskSuggestion[] {
 	const { failedRun, gettingStarted, assets } = from;
 	const found: AskSuggestion[] = [];
@@ -79,8 +79,10 @@ export function suggest(from: SuggestFrom): AskSuggestion[] {
 				m.assistant_suggest_owner_this()
 			)
 		);
-	} else if (found.length === 0) {
-		found.push({ text: m.assistant_suggest_capabilities(), icon: 'info' });
 	}
+	// The usual ones make up the number, so that there is always a choice
+	found.push({ text: m.assistant_suggest_attention(), icon: 'inbox' });
+	if (!failedRun) found.push({ text: m.assistant_suggest_failed_pipelines(), icon: 'error' });
+	found.push({ text: m.assistant_suggest_find(), icon: 'search' });
 	return found.slice(0, SHOWN);
 }

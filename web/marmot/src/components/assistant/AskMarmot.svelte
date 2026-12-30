@@ -15,7 +15,7 @@
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
-	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, then what they opened.
+	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, what they opened, then the usual ones.
 	interface Props {
 		/** While the catalog is still being set up, the usual ones are about getting started. */
 		gettingStarted?: boolean;
