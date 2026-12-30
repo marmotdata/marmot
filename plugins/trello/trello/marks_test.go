@@ -31,24 +31,64 @@ func marked(t *testing.T, result *pluginsdk.DiscoveryResult) []string {
 	return marks
 }
 
-func TestOnlyATextThatEverybodyAroundItMayReadIsMarked(t *testing.T) {
-	run := func(f *fake) []string { return marked(t, discover(t, f, map[string]any{"workspaces": []any{wsData}})) }
-	limited := "mrn://asset/board/trello/" + bInc
+// described returns the assets that carry a description, which search and models read.
+func described(result *pluginsdk.DiscoveryResult) []string {
+	out := []string{}
+	for _, a := range result.Assets {
+		if a.Description != nil {
+			out = append(out, *a.MRN)
+		}
+	}
+	return out
+}
+
+// Whoever names a workspace only narrows what is read, and only its members see what the whole of it may.
+func TestNamingAWorkspaceOpensNoText(t *testing.T) {
 	f := newFake(t)
-	assert.Contains(t, run(f), limited)
-	for name, limit := range map[string]any{"private": map[string]any{"permissionLevel": "private"}, "not sent": nil} {
-		f = newFake(t)
-		f.boards[0]["prefs"] = limit
-		assert.NotContains(t, run(f), limited, name)
+	r := discover(t, f, map[string]any{"workspaces": []any{wsData}})
+	assert.Empty(t, marked(t, r))
+	assert.Empty(t, described(r), "no part of a closed text stands in a description")
+	assert.Len(t, r.Documentation, 2)
+}
+
+func TestATextThatMoreThanTheWorkspaceMaySeeIsMarked(t *testing.T) {
+	for level, open := range map[string]bool{"public": true, "enterprise": true, "org": false, "something new": false} {
+		f := newFake(t)
+		f.boards[0]["prefs"] = map[string]any{"permissionLevel": level}
+		r := discover(t, f, nil)
+		if open {
+			assert.Equal(t, []string{mrnInc}, marked(t, r), level)
+			assert.Contains(t, described(r), mrnInc, level)
+		} else {
+			assert.Empty(t, marked(t, r), level)
+			assert.NotContains(t, described(r), mrnInc, level)
+		}
+	}
+	for level, open := range map[string]bool{"public": true, "private": false} {
+		f := newFake(t)
+		f.workspaces[0]["desc"] = "Pipelines.\nDatasets."
+		f.workspaces[0]["prefs"] = map[string]any{"permissionLevel": level}
+		r := discover(t, f, nil)
+		assert.Contains(t, f.requests[0].Query.Get("fields"), "prefs")
+		if open {
+			assert.Equal(t, []string{mrnDataWS}, marked(t, r), "its boards have levels of their own")
+			assert.Contains(t, described(r), mrnDataWS)
+		} else {
+			assert.Empty(t, marked(t, r))
+			assert.NotContains(t, described(r), mrnDataWS)
+		}
 	}
 }
 
-// A login belongs to workspaces of a few people too, and only the members of a workspace see what the whole of it may.
-func TestATextIsMarkedOnlyInAWorkspaceThatThePipelineNames(t *testing.T) {
+func TestIncludeLimitedOpensEveryTextAndCataloguesNothingMore(t *testing.T) {
 	f := newFake(t)
 	f.workspaces[0]["desc"] = "Pipelines.\nDatasets."
-	assert.Empty(t, marked(t, discover(t, f, nil)))
-	assert.ElementsMatch(t, []string{mrnDataWS, mrnInc}, marked(t, discover(t, f, map[string]any{"workspaces": []any{wsData}})))
-	f.boards[0]["prefs"] = map[string]any{"permissionLevel": "public"}
-	assert.Equal(t, []string{mrnInc}, marked(t, discover(t, f, nil)), "everybody may see a public board")
+	config := map[string]any{"include_limited": true}
+	r := discover(t, f, config)
+	assert.ElementsMatch(t, []string{mrnDataWS, mrnInc}, marked(t, r))
+	assert.ElementsMatch(t, []string{mrnDataWS, mrnInc, mrnCal}, described(r))
+	for name, limit := range map[string]any{"private": map[string]any{"permissionLevel": "private"}, "not sent": nil} {
+		f.boards[0]["prefs"] = limit
+		assert.False(t, hasAsset(discover(t, f, config), mrnInc), name)
+	}
 }

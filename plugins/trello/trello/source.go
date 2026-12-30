@@ -33,10 +33,11 @@ type Config struct {
 	APIKey string `json:"api_key" label:"API key" description:"The API key of a Trello Power-Up you own, from the Power-Up admin portal." validate:"required"`
 	Token  string `json:"token" label:"API token" description:"A token generated for that API key by the Trello user whose boards to catalog. It reads what its user can see." sensitive:"true" validate:"required"`
 
-	Workspaces    []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID or by the short name in the workspace's URL. Leave empty for every workspace the token's user belongs to. Search and models read the texts of the workspaces named here."`
+	Workspaces    []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID or by the short name in the workspace's URL. Leave empty for every workspace the token's user belongs to."`
 	IncludeClosed bool     `json:"include_closed" group:"Discovery" label:"Include closed boards" description:"Also catalog boards that are closed, Trello's archived state." default:"false"`
 	// IncludeMembers adds board members' display names. Usernames, email addresses and avatars are never kept.
 	IncludeMembers bool `json:"include_members" group:"Discovery" label:"Include board members" description:"Keep the display names of each board's members as metadata. Email addresses and usernames are never read." default:"false"`
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the descriptions of workspaces and boards to search and assistants although Trello does not say that everyone may see them. Turn it on when the account sees only what everyone may." default:"false"`
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Card preview" description:"Let people preview ten open cards of a board, with their list, labels, due date and custom fields. Discovery never reads cards either way." default:"false"`
 

@@ -16,7 +16,7 @@
         },
         "queryParameters": {
           "fields": {
-            "equalTo": "id,name,displayName,desc,url"
+            "equalTo": "id,name,displayName,desc,url,prefs"
           }
         }
       },
@@ -31,14 +31,14 @@
             "name": "dataplatform",
             "displayName": "Data Platform",
             "desc": "Pipelines, datasets and incidents.",
-            "url": "https://trello.com/w/dataplatform"
+            "url": "https://trello.com/w/dataplatform", "prefs": {"permissionLevel": "private"}
           },
           {
             "id": "5e2e00000000000000000002",
             "name": "marketing",
             "displayName": "Marketing",
             "desc": "",
-            "url": "https://trello.com/w/marketing"
+            "url": "https://trello.com/w/marketing", "prefs": {"permissionLevel": "private"}
           }
         ]
       }

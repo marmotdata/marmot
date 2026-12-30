@@ -109,19 +109,20 @@ func TestDiscover(t *testing.T) {
 	ws := assetByMRN(t, r, mrnDataWS)
 	assert.Equal(t, "Data Platform", *ws.Name)
 	assert.Equal(t, "Workspace", ws.Type)
-	assert.Equal(t, "Pipelines and datasets.", *ws.Description)
-	assert.Equal(t, map[string]any{"workspace_id": wsData, "workspace_name": "dataplatform", "url": "https://trello.com/w/dataplatform"}, ws.Metadata)
+	assert.Nil(t, ws.Description, "only its members may see it")
+	assert.Equal(t, map[string]any{"workspace_id": wsData, "workspace_name": "dataplatform", "url": "https://trello.com/w/dataplatform", "text_closed_reason": closedText}, ws.Metadata)
 	assert.Equal(t, []string{"trello"}, ws.Tags)
 	assert.Nil(t, assetByMRN(t, r, mrnMktWS).Description)
 
 	inc := assetByMRN(t, r, mrnInc)
 	assert.Equal(t, "Board", inc.Type)
-	assert.Equal(t, "Every pipeline incident. One card per incident.", *inc.Description)
+	assert.Nil(t, inc.Description, "only the workspace may see it")
+	assert.Equal(t, "Launch dates", *assetByMRN(t, r, mrnCal).Description, "everybody may see a public board")
 	assert.Equal(t, map[string]any{
 		"board_id": bInc, "closed": false, "workspace": "Data Platform", "workspace_id": wsData, "permission_level": "org",
 		"url":   "https://trello.com/b/AbCd1234/pipeline-incidents",
 		"lists": []string{"Triage", "Open", "Resolved"}, "labels": []string{"Bug", "Urgent"},
-		"text_closed_reason": "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read.",
+		"text_closed_reason": closedText,
 	}, inc.Metadata)
 	assert.Equal(t, []map[string]any{
 		{"column_name": "Priority", "data_type": "list", "is_nullable": true, "field_id": cfPrio, "options": []any{"High", "Low"}, "show_on_card_front": true},
@@ -141,9 +142,11 @@ func TestDiscover(t *testing.T) {
 		{Source: mrnDataWS, Target: mrnData, Type: "CONTAINS"},
 		{Source: mrnMktWS, Target: mrnCal, Type: "CONTAINS"},
 	}, r.Lineage)
-	require.Len(t, r.Documentation, 1)
-	assert.Equal(t, mrnInc, r.Documentation[0].MRN)
-	assert.Equal(t, "Every pipeline incident.\nOne card per incident.", r.Documentation[0].Content)
+	texts := map[string]string{}
+	for _, d := range r.Documentation {
+		texts[d.MRN] = d.Content
+	}
+	assert.Equal(t, map[string]string{mrnDataWS: "Pipelines and datasets.", mrnInc: "Every pipeline incident.\nOne card per incident."}, texts, "people still see what is closed to search and models")
 
 	// Idempotent: a second run over the same answers produces the same assets.
 	again := discover(t, f, map[string]any{"tags": []any{"trello"}})

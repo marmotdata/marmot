@@ -3,16 +3,16 @@
   "trace": [
     "plugins/trello/trello/client.go: GET https://api.trello.com/1<path> with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\"; neither goes in a URL",
     "source.go loadConfig: no workspaces filter, include_closed absent so false, include_members true (set by the test), enable_preview absent so false, tags [e2e]",
-    "discover.go listWorkspaces: GET /members/me/organizations fields=id,name,displayName,desc,url; 2 workspaces",
+    "discover.go listWorkspaces: GET /members/me/organizations fields=id,name,displayName,desc,url,prefs; 2 workspaces",
     "discover.go listBoards: GET /organizations/{id}/boards filter=open fields=id,name,desc,closed,idOrganization,url,prefs per workspace; Data Platform: Pipeline incidents, Datasets; Marketing: Campaign calendar",
     "discover.go readStructure per board: GET /boards/{id}/lists filter=open fields=id,name,pos,closed; /labels fields=id,name,color limit=1000; /customFields; /members fields=fullName (include_members). No request names cards, actions, checklists or attachments, and the fixture maps none, so any such read hits the proxy's catch-all",
-    "discover.go newBuilder: Workspace AssetMRN(Workspace, Trello, id); name displayName; description one line or null (Marketing's empty desc -> null); metadata workspace_id, workspace_name (short name), url",
+    "discover.go newBuilder: Workspace AssetMRN(Workspace, Trello, id); name displayName; description one line or null (Marketing's desc is empty; Data Platform's is for the workspace's members alone, so it goes to documentation with text_closed_reason); metadata workspace_id, workspace_name (short name), url",
     "discover.go Discover: a private board (Reorganisation) is left out before its lists are read",
-    "discover.go board: Board AssetMRN(Board, Trello, id); description one line (Pipeline incidents' two lines joined with a space; Datasets empty -> null); metadata board_id, closed (always), workspace (displayName), workspace_id, permission_level (prefs.permissionLevel), url",
+    "discover.go board: Board AssetMRN(Board, Trello, id); description one line when the board is public or open to the enterprise (Campaign calendar); Pipeline incidents is open to its workspace alone, so its description goes to documentation with text_closed_reason; Datasets empty -> null; metadata board_id, closed (always), workspace (displayName), workspace_id, permission_level (prefs.permissionLevel), url",
     "discover.go listNames: open lists sorted by pos (Pipeline incidents: Triage 8192, Open 16384, Resolved 32768.5); labelNames: named labels sorted, unnamed green dropped, at most 50 then labels_truncated (Campaign calendar has Channel 01..52 -> Channel 01..50); members: fullName only, deduped, absent when none (Campaign calendar)",
     "discover.go columns: custom fields sorted by pos (Priority 16384 before Severity 32768); column_name = name (top-level, else display.name for Datasets' Tier), data_type = type, is_nullable true, field_id; list options sorted by pos (High before Low; Gold before Silver); show_on_card_front only when display.cardFront is true (omitempty); Campaign calendar has no custom fields, so no columns",
     "discover.go lineage: CONTAINS workspace -> board for each board in a catalogued workspace; no board-to-board edges",
-    "documentation: Pipeline incidents' two-line description goes to documentation (not compared here)",
+    "documentation: the closed descriptions of Data Platform and Pipeline incidents (not compared here)",
     "counts: 5 assets (2 workspaces, 3 boards); 3 CONTAINS edges, all resolved",
     "privacy: members answers carry email e2e-trap@private.example and usernames e2etrap*; only fullName is decoded. Card descriptions E2E-TRAP-DESC exist only in fixture/preview, loaded for the preview call alone"
   ],
@@ -24,14 +24,15 @@
       "providers": [
         "Trello"
       ],
-      "description": "Pipelines, datasets and incidents.",
+      "description": null,
       "tags": [
         "e2e"
       ],
       "metadata": {
         "workspace_id": "5e2e00000000000000000001",
         "workspace_name": "dataplatform",
-        "url": "https://trello.com/w/dataplatform"
+        "url": "https://trello.com/w/dataplatform",
+        "text_closed_reason": "Only the members of the workspace may see it in Trello. Open it to more people there, or use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -58,12 +59,11 @@
       "providers": [
         "Trello"
       ],
-      "description": "Every pipeline incident. One card per incident.",
+      "description": null,
       "tags": [
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read.",
         "board_id": "6e2e00000000000000000001",
         "closed": false,
         "workspace": "Data Platform",
@@ -82,7 +82,8 @@
         "members": [
           "Ada Lovelace",
           "Grace Hopper"
-        ]
+        ],
+        "text_closed_reason": "Only the members of the workspace may see it in Trello. Open it to more people there, or use an account that sees only what everyone may and turn on include_limited."
       },
       "columns": [
         {

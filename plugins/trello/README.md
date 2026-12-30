@@ -2,7 +2,7 @@ The Trello plugin catalogues the structure of your Trello account: each workspac
 
 Discovery asks Trello for structure only and never reads a card, a comment, an attachment, a checklist or an email address. Private boards are left out, and closed boards are skipped unless you include them. Something limited later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. Board members appear by display name only, and only when you opt in. The card preview is off until you turn it on. When it is on, it shows the name, list, labels, due date and custom field values of ten open cards, and never a card's description or members. A board made private since the last run has no preview.
 
-A workspace is open to its members alone, however few they are, so search and models read the descriptions of workspaces and their boards only when `workspaces` names the workspace. Those of a public board, or one open to the whole enterprise, are always read.
+Search and assistants read the descriptions only of public workspaces and boards, and of boards open to the whole enterprise. A description that only a workspace's members may see is kept as documentation, which people still see in Marmot, and `text_closed_reason` says what opens it. If your account sees only what everyone may, turn on `include_limited` to open them all. Naming a workspace in `workspaces` only narrows what is read.
 
 ## Before you start
 

@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A private board is left out before. A workspace is open to its members alone, however few they are, so what the whole of one may see gets it only when the pipeline names workspaces.
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A private board is left out before. A workspace is open to its members alone, however few they are, so only what more than the workspace may see gets it, or every text when the pipeline says include_limited.
 	openStatistic = "marmot.text.open"
 	// closedReason is the metadata field that says why a text isn't marked.
 	closedReason = "text_closed_reason"
+	closedText   = "Only the members of the workspace may see it in Trello. Open it to more people there, or use an account that sees only what everyone may and turn on include_limited."
 )
 
 const (
@@ -43,7 +44,7 @@ const (
 
 // The field lists ask only for structure. None names a card, a comment, a checklist, an attachment or an email address, so discovery cannot read them.
 const (
-	workspaceFields = "id,name,displayName,desc,url"
+	workspaceFields = "id,name,displayName,desc,url,prefs"
 	boardFields     = "id,name,desc,closed,idOrganization,url,prefs"
 	listFields      = "id,name,pos,closed"
 	labelFields     = "id,name,color"
@@ -56,6 +57,17 @@ type workspace struct {
 	DisplayName string `json:"displayName"`
 	Desc        string `json:"desc"`
 	URL         string `json:"url"`
+	Prefs       *prefs `json:"prefs"`
+}
+
+// prefs holds who may see a workspace or a board.
+type prefs struct {
+	PermissionLevel string `json:"permissionLevel"`
+}
+
+// everybody reports whether Trello opens a workspace or board to more than the members of the workspace: to the whole enterprise or to anyone.
+func (p *prefs) everybody() bool {
+	return p != nil && slices.Contains([]string{"enterprise", "public"}, p.PermissionLevel)
 }
 
 type board struct {
@@ -65,9 +77,7 @@ type board struct {
 	Closed         bool   `json:"closed"`
 	IDOrganization string `json:"idOrganization"`
 	URL            string `json:"url"`
-	Prefs          *struct {
-		PermissionLevel string `json:"permissionLevel"`
-	} `json:"prefs"`
+	Prefs          *prefs `json:"prefs"`
 
 	lists        []list
 	labels       []label
@@ -337,8 +347,9 @@ func newBuilder(config *Config, workspaces []workspace) *builder {
 		setIf(md, "workspace_name", oneLine(w.Name))
 		setIf(md, "url", w.URL)
 		mrn := b.workspaceMRN(w.ID)
-		if b.add(workspaceType, name, mrn, describe(w.Desc), w.URL, md) {
-			b.document(mrn, w.Desc, md, false)
+		open := config.IncludeLimited || w.Prefs.everybody()
+		if b.add(workspaceType, name, mrn, describe(w.Desc, open), w.URL, md) {
+			b.document(mrn, w.Desc, md, open)
 		}
 	}
 	return b
@@ -392,7 +403,8 @@ func (b *builder) board(bd *board) error {
 		}
 		md["members"] = ms
 	}
-	if !b.add(boardType, name, mrn, describe(bd.Desc), bd.URL, md) {
+	open := b.config.IncludeLimited || bd.Prefs.everybody()
+	if !b.add(boardType, name, mrn, describe(bd.Desc, open), bd.URL, md) {
 		return nil
 	}
 	if cols := columns(bd.customFields); len(cols) > 0 {
@@ -400,7 +412,7 @@ func (b *builder) board(bd *board) error {
 			return fmt.Errorf("attaching the custom fields of Trello board %s: %w", bd.ID, err)
 		}
 	}
-	b.document(mrn, bd.Desc, md, bd.Prefs != nil && slices.Contains([]string{"enterprise", "public"}, bd.Prefs.PermissionLevel))
+	b.document(mrn, bd.Desc, md, open)
 	if inWorkspace {
 		b.result.Lineage = append(b.result.Lineage, pluginsdk.LineageEdge{Source: b.workspaceMRN(bd.IDOrganization), Target: mrn, Type: containsEdge})
 	}
@@ -518,24 +530,27 @@ func (b *builder) add(assetType, name, mrn, description, link string, metadata m
 	return true
 }
 
-// document keeps a description whole as documentation when the one-line description cannot hold it. wider says that more than the workspace may see it.
-func (b *builder) document(mrn, text string, metadata map[string]any, wider bool) {
+// document keeps a description whole as documentation when the one-line description cannot hold it, or may not.
+func (b *builder) document(mrn, text string, metadata map[string]any, open bool) {
 	text = strings.TrimSpace(stripControl(text))
-	if text == "" || text == describe(text) {
+	if text == "" || text == describe(text, open) {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, maxDocBytes), Source: provider,
 	})
-	if !wider && len(b.config.Workspaces) == 0 {
-		metadata[closedReason] = "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read."
+	if !open {
+		metadata[closedReason] = closedText
 		return
 	}
 	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
-// describe turns a description into one line.
-func describe(text string) string {
+// describe turns a description into one line. Search and models read the descriptions of assets, so one that isn't open to everybody goes to documentation alone.
+func describe(text string, open bool) string {
+	if !open {
+		return ""
+	}
 	return capText(oneLine(text), maxDescriptionBytes)
 }
 
