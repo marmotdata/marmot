@@ -543,9 +543,10 @@ func TestApprovingAReplacementRetiresTheOldEntry(t *testing.T) {
 
 func TestAnEntryIsFoundByWhatItsSourceHolds(t *testing.T) {
 	svc, ctx, db := seed(t)
-	_, err := db.Exec(ctx, `INSERT INTO documentation (mrn, source, content) VALUES
-		('mrn://asset/policy/marmot/retention-policy', 'run:docs/markdown|markdown', 'Invoices are shredded by the archive team'),
-		('mrn://asset/policy/marmot/pii-handling', 'run:docs/notion|notion', 'Invoices are shredded by nobody')`)
+	_, err := db.Exec(ctx, `INSERT INTO documentation (updated_at, open_as_of, mrn, source, content) VALUES
+		(now(), now(), 'mrn://asset/policy/marmot/retention-policy', 'run:docs/markdown|markdown', 'Invoices are shredded by the archive team'),
+		(now(), NULL, 'mrn://asset/policy/marmot/pii-handling', 'run:docs/notion|notion', 'Invoices are shredded by nobody'),
+		(now(), now() - interval '1 day', 'mrn://asset/policy/marmot/pii-handling', 'run:docs/atlassian|confluence', 'Invoices are shredded in secret')`)
 	require.NoError(t, err)
 	for query, want := range map[string]int{"invoices": 1, "shredded invoice": 1, "retention invoices": 1, "invoices nowhere": 0, "the": 0} {
 		found, total, err := svc.List(ctx, ListFilter{Query: query, Limit: 10})

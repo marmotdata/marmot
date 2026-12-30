@@ -240,8 +240,8 @@ type GlossarySyncer interface {
 
 // DocumentationStore keeps the documents runs send, one per asset and source. It is the asset documentation service narrowed to what a run needs.
 type DocumentationStore interface {
-	Upsert(ctx context.Context, mrn, source, content string) error
-	Ensure(ctx context.Context, mrn, source, content string) error
+	Upsert(ctx context.Context, mrn, source, content string, open bool) error
+	Confirm(ctx context.Context, mrn, source, content string, open bool) error
 	Delete(ctx context.Context, mrn, source string) (bool, error)
 }
 
@@ -423,6 +423,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 		cleanCommunityInputs(assets, lineage, docs, stats, terms)
 	}
+	stats, open := openTexts(stats)
 
 	notRead, err = checkNotRead(notRead, len(assets)+len(lineage)+len(docs)+len(terms))
 	if err != nil {
@@ -837,7 +838,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			Type:     doc.Type,
 			Status:   status,
 		}
-		if err := s.storeDocumentation(ctx, docAsset, documentationSource(pipelineName, sourceName, doc.Type), doc.Content, status); err != nil {
+		if err := s.storeDocumentation(ctx, docAsset, documentationSource(pipelineName, sourceName, doc.Type), doc.Content, status, open[doc.AssetMRN]); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to store documentation")
 			result.Status = StatusFailed
 			result.Error = "failed to store documentation"

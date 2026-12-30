@@ -26947,6 +26947,10 @@ const docTemplate = `{
                     "description": "Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.",
                     "type": "boolean"
                 },
+                "limited_reason": {
+                    "description": "LimitedReason is why the plugin can't tell who may see a limited document, in its own words.",
+                    "type": "string"
+                },
                 "mrn": {
                     "type": "string"
                 },

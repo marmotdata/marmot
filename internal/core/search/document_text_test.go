@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -21,7 +22,7 @@ func documented(t *testing.T, db *pgxpool.Pool, id, name, plugin, text string) {
 	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at)
 		VALUES ($1::text, $2, 'mrn://asset/issue/github/' || $1::text, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', now() - interval '1 day')`, id, name)
 	require.NoError(t, err)
-	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content, updated_at) VALUES ('mrn://asset/issue/github/' || $1::text, 'run:nightly/' || $2::text || '|github', $3, '2026-11-03')`, id, plugin, text)
+	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content, updated_at, open_as_of) VALUES ('mrn://asset/issue/github/' || $1::text, 'run:nightly/' || $2::text || '|github', $3, '2026-11-03', CASE WHEN $2::text !~ ':|notion|gitlab|sharepoint' THEN '2026-11-03'::timestamptz END)`, id, plugin, text)
 	require.NoError(t, err)
 }
 
@@ -293,8 +294,8 @@ func TestARareWordIsLookedUpInTheIndexRightAfterARun(t *testing.T) {
 	for _, sql := range []string{
 		`INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at)
 			SELECT 'n' || i, 'Issue ' || i, 'mrn://asset/issue/github/n' || i, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', now() FROM generate_series(1, 1000) i`,
-		`INSERT INTO documentation (mrn, source, content)
-			SELECT 'mrn://asset/issue/github/n' || i, 'run:nightly/github|github', (SELECT string_agg(md5((i * k % 5000)::text), ' ') FROM generate_series(1, 200) k) FROM generate_series(1, 1000) i`,
+		`INSERT INTO documentation (mrn, source, updated_at, open_as_of, content)
+			SELECT 'mrn://asset/issue/github/n' || i, 'run:nightly/github|github', now(), now(), (SELECT string_agg(md5((i * k % 5000)::text), ' ') FROM generate_series(1, 200) k) FROM generate_series(1, 1000) i`,
 		`VACUUM ANALYZE document_words`,
 		`UPDATE documentation SET content = content || ' again' WHERE mrn IN (SELECT 'mrn://asset/issue/github/n' || i FROM generate_series(1, 200) i)`,
 		`SET enable_seqscan = off`,
@@ -341,7 +342,7 @@ func TestACommonWordIsRankedInAWindowOnly(t *testing.T) {
 		SELECT 'p' || i, 'Note ' || i, 'mrn://asset/' || k || '/github/' || i, k, '{GitHub}', '{}'::text[], '{}'::jsonb, '{}'::jsonb, 'test', now()
 		FROM (SELECT i, CASE WHEN i > 1200 THEN 'Issue' ELSE 'Page' END k FROM generate_series(1, 1210) i) made`)
 	require.NoError(t, err)
-	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) SELECT mrn, 'run:nightly/github|github', 'orders' FROM assets`)
+	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content, updated_at, open_as_of) SELECT mrn, 'run:nightly/github|github', 'orders', now(), now() FROM assets`)
 	require.NoError(t, err)
 	repo := NewPostgresRepository(db, quietRecorder{})
 	repo.textLimit = time.Minute
@@ -447,4 +448,47 @@ func TestThePagesOfOpenPluginsAreFound(t *testing.T) {
 	resp, err := NewService(repo).Search(t.Context(), Filter{Query: "loyalty scheme"})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"By atlassian", "By outline", "By zendesk", "By linear"}, names(resp.Results))
+}
+
+// What a run did not mark may be limited at its source, so it is neither found nor quoted until a run marks it.
+func TestATextOpensWithTheRunThatMarksIt(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	documented(t, db, "c1", "Refund policy", "atlassian", loyalty)
+	_, err := db.Exec(t.Context(), `UPDATE documentation SET open_as_of = NULL`)
+	require.NoError(t, err)
+	store := assetdocs.NewPostgresRepository(db)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	svc := NewService(repo)
+	const mrn, source = "mrn://asset/issue/github/c1", "run:nightly/atlassian|github"
+	for _, step := range []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"no mark", func() error { return store.ConfirmDocumentation(t.Context(), mrn, source, loyalty, false) }, nil},
+		{"the mark of another text", func() error {
+			return store.ConfirmDocumentation(t.Context(), mrn, source, "something else", true)
+		}, nil},
+		{"the mark", func() error { return store.ConfirmDocumentation(t.Context(), mrn, source, loyalty, true) }, []string{"Refund policy"}},
+		{"the same again", func() error { return store.ConfirmDocumentation(t.Context(), mrn, source, loyalty, true) }, []string{"Refund policy"}},
+		{"a login that can't tell any more", func() error { return store.ConfirmDocumentation(t.Context(), mrn, source, loyalty, false) }, nil},
+		{"a new text with its mark", func() error {
+			return store.CreateDocumentation(t.Context(), assetdocs.Documentation{MRN: mrn, Source: source, Content: loyalty + "more", MarkedOpen: true})
+		}, []string{"Refund policy"}},
+		{"a server of the previous release, which knows no marks", func() error {
+			_, err := db.Exec(t.Context(), `UPDATE documentation SET content = $1, updated_at = now() WHERE mrn = $2`, loyalty, mrn)
+			return err
+		}, nil},
+	} {
+		require.NoError(t, step.do(), step.name)
+		resp, err := svc.Search(t.Context(), Filter{Query: "loyalty"})
+		require.NoError(t, err, step.name)
+		assert.ElementsMatch(t, step.want, names(resp.Results), step.name)
+		docs, err := store.GetDocumentation(t.Context(), mrn)
+		require.NoError(t, err, step.name)
+		require.Len(t, docs, 1, step.name)
+		assert.Equal(t, step.want != nil, docs[0].Open(), step.name)
+	}
 }

@@ -41,6 +41,7 @@ class TestAssetDocumentation(unittest.TestCase):
                     ],
                 id = '',
                 limited = True,
+                limited_reason = '',
                 mrn = '',
                 name = '',
                 read_at = '',

@@ -914,7 +914,7 @@ func (r *PostgresRepository) List(ctx context.Context, f ListFilter) ([]Summary,
 		// Entries never saved have no search text, so their title is matched directly.
 		// The text that a source holds of an entry is matched by the words kept for searches, looked up entry by entry, since a common word stands in far more documents than there are entries.
 		where = append(where, fmt.Sprintf(`(k.search_text @@ %s OR (k.asset_id IS NULL AND a.name ILIKE $%d)
-			OR (SELECT w.words @@ to_tsquery('english', $%d) FROM document_words w WHERE w.of_type = 'asset' AND w.of_id = a.id AND w.%s))`, queryExpr, len(args), len(args)-1, assetdocs.OpenSQL))
+			OR (SELECT w.words @@ to_tsquery('english', $%d) FROM document_words w WHERE w.of_type = 'asset' AND w.of_id = a.id AND %s))`, queryExpr, len(args), len(args)-1, assetdocs.OpenSQL("w")))
 	}
 	if f.ReviewDue {
 		where = append(where, reviewDueSQL)

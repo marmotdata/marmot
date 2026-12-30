@@ -57,8 +57,9 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	mrn := "mrn://asset/page/confluence/7"
 	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ('p7', 'Refunds', $1, 'Page', '{Confluence}', '{}', '{}', '{}', 'test')`, mrn)
 	require.NoError(t, err)
-	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/atlassian|confluence", "open words"))
-	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/notion|notion", "canary"))
+	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/atlassian|confluence", "open words", true))
+	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/notion|notion", "canary", false))
+	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:weekly/atlassian|confluence", "canary of old", false))
 	read := func(ctx context.Context) string {
 		rec := httptest.NewRecorder()
 		h.getAssetDocumentation(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil).WithContext(ctx))
@@ -73,10 +74,20 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	for _, d := range got {
 		limited[d.Name] = d.Limited
 	}
-	assert.Equal(t, map[string]bool{"Confluence": false, "notion": true}, limited, "the console leaves out what is limited")
+	// Both runs of Confluence come under one name
+	assert.True(t, limited["notion"])
+	for _, d := range got {
+		switch d.Source {
+		case "run:nightly/atlassian|confluence":
+			assert.False(t, d.Limited)
+		case "run:weekly/atlassian|confluence":
+			assert.True(t, d.Limited)
+		}
+	}
 	assert.NotContains(t, model, "canary")
 	assert.Contains(t, model, "open words")
 	assert.Contains(t, model, "can't tell who may see it")
+	assert.Contains(t, model, "after the next run with a newer plugin")
 
 	_, err = db.Exec(t.Context(), `UPDATE assets SET tags = '{pii}' WHERE id = 'p7'`)
 	require.NoError(t, err)

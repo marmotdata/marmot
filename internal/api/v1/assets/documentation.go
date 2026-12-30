@@ -51,6 +51,8 @@ type AssetDocumentation struct {
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
 	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.
 	Limited bool `json:"limited,omitempty"`
+	// LimitedReason is why the plugin can't tell who may see a limited document, in its own words.
+	LimitedReason string `json:"limited_reason,omitempty"`
 } // @name AssetDocumentation
 
 // @Summary Create asset documentation
@@ -170,7 +172,7 @@ func (h *Handler) documentationOf(ctx context.Context, mrn string) ([]AssetDocum
 				d.Content = t.NotShown()
 			}
 		}
-		out := AssetDocumentation{Documentation: d, Name: t.Name, URL: t.URL, ReadAt: at(t.ReadAt), ChangedAt: at(t.ChangedAt), Limited: !assetdocs.Open(d.Source)}
+		out := AssetDocumentation{Documentation: d, Name: t.Name, URL: t.URL, ReadAt: at(t.ReadAt), ChangedAt: at(t.ChangedAt), Limited: !d.Open(), LimitedReason: t.Reason}
 		if out.Name == "" {
 			out.Name = assetdocs.Name(d.Source)
 		}

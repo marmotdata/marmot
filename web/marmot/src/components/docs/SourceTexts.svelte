@@ -15,6 +15,7 @@
 		changed_at?: string;
 		updated_at: string;
 		limited?: boolean;
+		limited_reason?: string;
 	}
 
 	let { mrn, found = $bindable(false) }: { mrn: string; found?: boolean } = $props();
@@ -98,7 +99,9 @@
 		<div class="mm-stack" style="--mm-gap: var(--space-4); min-width: 0">
 			{#if t.limited}
 				<mm-text variant="dense" tone="secondary">
-					{m.asset_page_docs_source_limited_body({ name: t.name })}
+					{t.limited_reason
+						? m.asset_page_docs_source_limited_reason({ name: t.name, reason: t.limited_reason })
+						: m.asset_page_docs_source_limited_body({ name: t.name })}
 				</mm-text>
 			{:else}
 				{#if dates(t)}

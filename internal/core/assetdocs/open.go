@@ -2,15 +2,19 @@ package assetdocs
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 )
 
-// openPlugins are the plugins whose documents a model may read and a search looks through. A plugin belongs here once it is known to store no page that its source shows only to some of those who may open the space or repository it is in: any other, a community plugin included, counts as one that may bring limited pages, which a model would tell of to people who never went looking for them. Private repositories are in, as whoever set up the pipeline chose to bring them here for everybody who may view assets. Its documents are found from the moment its name is added, as the words of all are kept. The empty name stands for what somebody wrote through the API, which was put here for everybody to read.
-var openPlugins = []string{"", "asana", "atlassian", "discourse", "dropbox", "freshdesk", "gitea", "github", "linear", "markdown", "monday", "outline", "trello", "zendesk"}
+// OpenStatistic is the statistic, with the value 1, by which a plugin says of an asset that it knows who may see the texts it sends of it, and that everybody who may open the space or repository they are in may. Marmot takes it out of the statistics. A text without it is stored and neither searched nor read by a model, as a page only some people may see would be told of to people who never went looking for it. That goes for every plugin, so one whose source has no limits sends it for every text.
+const OpenStatistic = "marmot.text.open"
 
-// OpenSQL holds for a row of document_words when every document of the asset is from an open plugin.
-var OpenSQL = "plugins <@ '{\"" + strings.Join(openPlugins, `","`) + "\"}'::text[]"
+// ClosedReasonKey is where a plugin says in the metadata of an asset why it can't tell who may see its texts, such as a right that its login lacks.
+const ClosedReasonKey = "text_closed_reason"
+
+// OpenSQL holds for a row of document_words, under this name in the query, when every document of the asset is open. The row of an asset that no run has written to since the column came has none, and is open when people wrote all of it through the API.
+func OpenSQL(words string) string {
+	return "COALESCE(" + words + ".open, " + words + `.plugins <@ '{""}'::text[])`
+}
 
 var pluginInSource = regexp.MustCompile(`^run:[^|]*/([^/|]+)\|[^|]*$`)
 
@@ -25,8 +29,16 @@ func Plugin(source string) string {
 	return "?"
 }
 
-// Open reports whether a model may read a document from this source.
-func Open(source string) bool { return slices.Contains(openPlugins, Plugin(source)) }
+// mayMark reports whether a run may say that the documents it stores under this source are open. A community plugin, which has its author in its name, may not, as nobody here checked how it tells.
+func mayMark(source string) bool {
+	plugin := Plugin(source)
+	return plugin != "" && plugin != "?" && !strings.Contains(plugin, ":")
+}
+
+// Open reports whether a model may read the document. What somebody wrote through the API was put here for everybody to read.
+func (d *Documentation) Open() bool {
+	return Plugin(d.Source) == "" || d.MarkedOpen && mayMark(d.Source)
+}
 
 // Name is what a document's source is called: the provider a run stored it for, or the name somebody gave it through the API.
 func Name(source string) string {

@@ -20,7 +20,7 @@ type Repository interface {
 	CreateDocumentation(ctx context.Context, doc Documentation) error
 	CreateGlobalDocumentation(ctx context.Context, doc GlobalDocumentation) error
 	GetGlobalDocumentation(ctx context.Context, source string) (string, error)
-	EnsureDocumentation(ctx context.Context, mrn, source, content string) error
+	ConfirmDocumentation(ctx context.Context, mrn, source, content string, open bool) error
 	DeleteDocumentation(ctx context.Context, mrn, source string) (bool, error)
 }
 
@@ -34,7 +34,7 @@ func NewPostgresRepository(db *pgxpool.Pool) Repository {
 
 func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) ([]Documentation, error) {
 	query := `
-        SELECT id, mrn, content, source, global_docs, created_at, updated_at
+        SELECT id, mrn, content, source, global_docs, created_at, updated_at, COALESCE(open_as_of = updated_at, false)
         FROM documentation
         WHERE mrn = $1
         ORDER BY created_at DESC`
@@ -56,6 +56,7 @@ func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) (
 			&doc.GlobalDocs,
 			&doc.CreatedAt,
 			&doc.UpdatedAt,
+			&doc.MarkedOpen,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning documentation: %w", err)
@@ -72,13 +73,14 @@ func (r *PostgresRepository) GetDocumentation(ctx context.Context, mrn string) (
 
 func (r *PostgresRepository) CreateDocumentation(ctx context.Context, doc Documentation) error {
 	query := `
-        INSERT INTO documentation (mrn, content, source, global_docs, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $5)
+        INSERT INTO documentation (mrn, content, source, global_docs, created_at, updated_at, open_as_of)
+        VALUES ($1, $2, $3, $4, $5, $5, CASE WHEN $6 THEN $5::timestamptz END)
         ON CONFLICT (mrn, source) 
         DO UPDATE SET 
             content = EXCLUDED.content,
             global_docs = EXCLUDED.global_docs,
-            updated_at = EXCLUDED.updated_at`
+            updated_at = EXCLUDED.updated_at,
+            open_as_of = EXCLUDED.open_as_of`
 
 	_, err := r.db.Exec(ctx, query,
 		doc.MRN,
@@ -86,6 +88,7 @@ func (r *PostgresRepository) CreateDocumentation(ctx context.Context, doc Docume
 		doc.Source,
 		doc.GlobalDocs,
 		time.Now(),
+		doc.MarkedOpen && mayMark(doc.Source),
 	)
 
 	if err != nil {
@@ -94,15 +97,17 @@ func (r *PostgresRepository) CreateDocumentation(ctx context.Context, doc Docume
 	return nil
 }
 
-// EnsureDocumentation stores a document only when the asset has none from that source yet, and leaves one that is already there as it is.
-func (r *PostgresRepository) EnsureDocumentation(ctx context.Context, mrn, source, content string) error {
+// ConfirmDocumentation stores a document when the asset has none from that source yet. One that is there is opened or closed only if it says the same, as another owner's run may have written it, and a mark vouches for nothing but the text it came with.
+func (r *PostgresRepository) ConfirmDocumentation(ctx context.Context, mrn, source, content string, open bool) error {
 	_, err := r.db.Exec(ctx, `
-        INSERT INTO documentation (mrn, content, source, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $4)
-        ON CONFLICT (mrn, source) DO NOTHING`,
-		mrn, content, source, time.Now())
+        INSERT INTO documentation (mrn, content, source, created_at, updated_at, open_as_of)
+        VALUES ($1, $2, $3, $4, $4, CASE WHEN $5 THEN $4::timestamptz END)
+        ON CONFLICT (mrn, source) DO UPDATE SET open_as_of = CASE WHEN $5 THEN documentation.updated_at END
+        WHERE documentation.content = EXCLUDED.content
+          AND COALESCE(documentation.open_as_of = documentation.updated_at, false) <> $5`,
+		mrn, content, source, time.Now(), open && mayMark(source))
 	if err != nil {
-		return fmt.Errorf("ensuring documentation: %w", err)
+		return fmt.Errorf("confirming documentation: %w", err)
 	}
 	return nil
 }

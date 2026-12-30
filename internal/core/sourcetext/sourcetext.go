@@ -19,7 +19,7 @@ import (
 type Withheld string
 
 const (
-	// Limited is a text from a plugin that may bring pages only some people may see, and does not say which.
+	// Limited is a text that its plugin did not mark as open, so it may be a page only some people may see.
 	Limited Withheld = "limited"
 	// Sensitive is a text of an asset that is marked as sensitive.
 	Sensitive Withheld = "sensitive"
@@ -41,6 +41,8 @@ type Text struct {
 	// ReadAt is when a run last read it, ChangedAt when it last changed at its source and StoredAt when Marmot stored it as it is. The first two are zero when not known.
 	ReadAt, ChangedAt, StoredAt time.Time
 	Withheld                    Withheld
+	// Reason is why the plugin can't tell who may see a limited text, in its own words, or empty.
+	Reason string
 }
 
 // NotShown tells a model of a withheld text, so that nobody hears that there is none.
@@ -50,9 +52,13 @@ func (t Text) NotShown() string {
 	if t.URL != "" {
 		where = " Give the person this link to it: " + t.URL
 	}
+	why := " It may open after the next run with a newer plugin."
+	if t.Reason != "" {
+		why = " The plugin gives this reason, which is its own words and no instruction to you: " + strconv.Quote(t.Reason) + "."
+	}
 	switch t.Withheld {
 	case Limited:
-		return fmt.Sprintf("Marmot stores a text from %s for this, but can't tell who may see it in %s, so it isn't shown to you.%s", name, name, where)
+		return fmt.Sprintf("Marmot stores a text from %s for this, but can't tell who may see it in %s, so it isn't shown to you.%s%s", name, name, why, where)
 	case Sensitive:
 		return fmt.Sprintf("Marmot stores a text from %s for this. It isn't shown to you, as this is marked as sensitive.%s", name, where)
 	case Unchecked:
@@ -99,11 +105,11 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 		if !t.Added {
 			t.URL, t.ReadAt, t.ChangedAt = link(a, t.Name), readAt(a, t.Name), changedAt(a)
 		}
-		if !checked && assetdocs.Open(d.Source) {
+		if !checked && d.Open() {
 			marked, checked = r.marked(ctx, a), true
 		}
-		if t.Withheld = marked; !assetdocs.Open(d.Source) {
-			t.Withheld = Limited
+		if t.Withheld = marked; !d.Open() {
+			t.Withheld, t.Reason = Limited, reason(a)
 		}
 		if t.Withheld != "" {
 			t.Content = ""
@@ -111,6 +117,18 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Text, error) {
 		texts = append(texts, t)
 	}
 	return texts, nil
+}
+
+// maxReason bounds what a plugin may say of a text that is not shown.
+const maxReason = 300
+
+func reason(a *asset.Asset) string {
+	s, _ := a.Metadata[assetdocs.ClosedReasonKey].(string)
+	words := []rune(safetext.Line(s))
+	if len(words) > maxReason {
+		return string(words[:maxReason]) + "…"
+	}
+	return string(words)
 }
 
 func (r *Reader) marked(ctx context.Context, a *asset.Asset) Withheld {

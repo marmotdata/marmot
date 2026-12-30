@@ -38,6 +38,10 @@ class AssetDocumentation(BaseModel):
         default=None,
         description="Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.",
     )
+    limited_reason: StrictStr | None = Field(
+        default=None,
+        description="LimitedReason is why the plugin can't tell who may see a limited document, in its own words.",
+    )
     mrn: StrictStr | None = None
     name: StrictStr | None = Field(
         default=None,
@@ -56,6 +60,7 @@ class AssetDocumentation(BaseModel):
         "global_docs",
         "id",
         "limited",
+        "limited_reason",
         "mrn",
         "name",
         "read_at",
@@ -119,6 +124,7 @@ class AssetDocumentation(BaseModel):
                 "global_docs": obj.get("global_docs"),
                 "id": obj.get("id"),
                 "limited": obj.get("limited"),
+                "limited_reason": obj.get("limited_reason"),
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
                 "read_at": obj.get("read_at"),

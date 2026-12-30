@@ -64,7 +64,7 @@ func (r *PostgresRepository) findTexts(ctx context.Context, searchQuery string, 
 			SELECT of_id, %[7]s AS fit FROM found JOIN document_words USING (of_id), q WHERE of_type = 'asset' AND (asked = loose OR words @@ asked) LIMIT %[2]d
 		)
 		SELECT (SELECT count(*) FROM found) >= n OR EXISTS (SELECT 1 FROM instance_settings WHERE key = '%[8]s'), of_id, fit FROM most LEFT JOIN fits ON TRUE`,
-		fn, structuredResultWindow, phrases, from, assetdocs.OpenSQL, where, rank, documentsLeft), params, func(rows pgx.CollectableRow) error {
+		fn, structuredResultWindow, phrases, from, assetdocs.OpenSQL("document_words"), where, rank, documentsLeft), params, func(rows pgx.CollectableRow) error {
 		var id *string
 		var rank *float32
 		if err := rows.Scan(&full, &id, &rank); err != nil || id == nil {
@@ -190,7 +190,7 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 		SELECT id, source, updated_at, substr(content, greatest(1, at - $4), least(at - 1, $4)), piece
 		FROM (SELECT want.id, doc.*, ts_headline('english', doc.content, to_tsquery('english', $3), 'StartSel="", StopSel="", MinWords=20, MaxWords=30') AS piece
 		FROM unnest($1::text[], $2::text[]) want(id, query)
-		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+assetdocs.OpenSQL+`
+		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+assetdocs.OpenSQL("document_words")+`
 		JOIN assets a ON a.id = want.id
 		CROSS JOIN LATERAL (
 			SELECT CASE WHEN document_plugin(d.source) = '' THEN d.source ELSE split_part(d.source, '|', -1) END AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d

@@ -3,6 +3,8 @@ package runs
 import (
 	"context"
 	"strings"
+
+	"github.com/marmotdata/marmot/internal/core/assetdocs"
 )
 
 // RunDocumentationSourcePrefix starts the source of every document a pipeline run stores. The documentation API refuses it for documents people write, so a run only ever replaces or deletes its own documents.
@@ -23,16 +25,30 @@ func parseDocumentationCheckpointKey(key string) (docType, assetMRN string, ok b
 	return docType, assetMRN, found && assetMRN != ""
 }
 
-// storeDocumentation writes the content of a document a run sent. A created or updated document replaces the one stored, and an unchanged one is stored only if it is missing, which fills in documents that runs from before they were stored only checkpointed and leaves the rest untouched.
-func (s *service) storeDocumentation(ctx context.Context, assetMRN, source, content, status string) error {
+// openTexts takes the marks that a plugin sent of its texts out of the statistics and gives the assets they are about, by the MRN the run named them by.
+func openTexts(stats []StatisticInput) ([]StatisticInput, map[string]bool) {
+	open := map[string]bool{}
+	kept := stats[:0:0]
+	for _, stat := range stats {
+		if stat.MetricName != assetdocs.OpenStatistic {
+			kept = append(kept, stat)
+		} else if stat.Value == 1 {
+			open[stat.AssetMRN] = true
+		}
+	}
+	return kept, open
+}
+
+// storeDocumentation writes the content of a document a run sent, and whether the run marked it as open. A mark opens only the text it came with, whoever sent it: somebody who may push a run could as well put those words in a description, which is read already, and opens nothing that another run stored. A created or updated document replaces the one stored, and an unchanged one is stored only if it is missing, which fills in documents that runs from before they were stored only checkpointed.
+func (s *service) storeDocumentation(ctx context.Context, assetMRN, source, content, status string, open bool) error {
 	if s.docStore == nil {
 		return nil
 	}
 	switch status {
 	case StatusCreated, StatusUpdated:
-		return s.docStore.Upsert(ctx, assetMRN, source, content)
+		return s.docStore.Upsert(ctx, assetMRN, source, content, open)
 	case StatusUnchanged:
-		return s.docStore.Ensure(ctx, assetMRN, source, content)
+		return s.docStore.Confirm(ctx, assetMRN, source, content, open)
 	}
 	return nil
 }

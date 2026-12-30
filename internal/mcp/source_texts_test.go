@@ -56,7 +56,7 @@ func brought(typ, provider, plugin, text, page string) (*ToolContext, *asset.Ass
 	if plugin != "dbt" {
 		source = "run:nightly/" + plugin + "|" + strings.ToLower(provider)
 	}
-	tc.sourceTexts = sourcetext.New(stored{*a.MRN: {{Source: source, Content: text}}}, tc.assetService)
+	tc.sourceTexts = sourcetext.New(stored{*a.MRN: {{Source: source, Content: text, MarkedOpen: plugin != "notion" && plugin != "sharepoint"}}}, tc.assetService)
 	return tc, a
 }
 
