@@ -95,14 +95,11 @@ func TestAnEventSentAgainAfterItsDateIsStoredOnce(t *testing.T) {
 
 // All events of a run move by the same amount, so a run of ten seconds stays one, however far its clock is ahead and in whichever order its events come in.
 func TestARunDatedAheadKeepsItsDuration(t *testing.T) {
-	for name, by := range map[string]time.Duration{"an hour": time.Hour, "almost five minutes": 299 * time.Second, "in 70 years": 70 * 365 * 24 * time.Hour, "in 7000 years": 0} {
+	for name, by := range map[string]time.Duration{"an hour": time.Hour, "almost five minutes": 299 * time.Second, "almost a day": 24*time.Hour - time.Minute} {
 		for _, backwards := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
 				h := newHarness(t)
 				begin := time.Now().UTC().Truncate(time.Microsecond).Add(by)
-				if by == 0 {
-					begin = begin.AddDate(7000, 0, 0)
-				}
 				events := []map[string]any{}
 				for i, kind := range []string{"START", "RUNNING", "RUNNING", "COMPLETE"} {
 					events = append(events, timedEvent(kind, "r", begin.Add(time.Duration(i)*10*time.Second/3).Truncate(time.Microsecond).Format(time.RFC3339Nano), nil))
@@ -132,7 +129,7 @@ func TestALongRunDatedAheadKeepsItsDuration(t *testing.T) {
 	h.sendJSON(timedEvent("START", "s", "2026-01-01T00:00:00Z", nil))
 	run, err := h.runs.StartRunAs(h.ctx, "airflow", "airflow", "tester", "user:tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	begin := time.Now().UTC().AddDate(3, 0, 0).Truncate(time.Second)
+	begin := time.Now().UTC().Add(20 * time.Hour).Truncate(time.Second)
 	event := func(kind string, after time.Duration) runs.RunHistoryInput {
 		return runs.RunHistoryInput{AssetMRN: jobMRN("nightly"), RunID: "long", JobName: "nightly", EventType: kind, EventTime: begin.Add(after)}
 	}
@@ -151,7 +148,7 @@ func TestEventsOfARunAtOnce(t *testing.T) {
 	h.sendJSON(timedEvent("START", "s", "2026-01-01T00:00:00Z", nil))
 	run, err := h.runs.StartRunAs(h.ctx, "airflow", "airflow", "tester", "user:tester", plugin.RawPluginConfig{})
 	require.NoError(t, err)
-	begin := time.Now().UTC().AddDate(1, 0, 0).Truncate(time.Second)
+	begin := time.Now().UTC().Add(12 * time.Hour).Truncate(time.Second)
 	var all sync.WaitGroup
 	for i, kind := range []string{"START", "RUNNING", "OTHER", "COMPLETE"} {
 		all.Go(func() {
@@ -163,4 +160,46 @@ func TestEventsOfARunAtOnce(t *testing.T) {
 	moved := h.query(`SELECT count(*) AS n, count(DISTINCT sent_time - event_time) AS amounts FROM run_history WHERE run_id = 'once'`)[0]
 	assert.EqualValues(t, 4, moved["n"])
 	assert.EqualValues(t, 1, moved["amounts"])
+}
+
+// A date a day or more ahead says nothing of the clock, so only the event with it counts from when it came in, and the rest of the run stays where it is.
+func TestAnEventDatedFarAheadMovesNoOther(t *testing.T) {
+	for _, far := range []string{"9999-12-31T23:59:59Z", "5000-01-01T00:00:00Z", ahead(25 * time.Hour)} {
+		for _, farFirst := range []bool{false, true} {
+			t.Run(far, func(t *testing.T) {
+				h := newHarness(t)
+				start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+				events := []map[string]any{timedEvent("START", "r", start.Format(time.RFC3339), nil), timedEvent("COMPLETE", "r", far, nil), timedEvent("RUNNING", "r", far, nil)}
+				if farFirst {
+					slices.Reverse(events)
+				}
+				for range 2 {
+					for _, e := range events {
+						h.sendJSON(e)
+					}
+				}
+				assert.EqualValues(t, 3, h.query(`SELECT count(*) AS n FROM run_history`)[0]["n"])
+				run := h.runsOf(jobMRN("nightly"))[0]
+				require.NotNil(t, run.StartTime)
+				require.NotNil(t, run.EndTime)
+				assert.True(t, start.Equal(*run.StartTime), run.StartTime)
+				assert.WithinRange(t, *run.EndTime, time.Now().Add(-time.Minute), time.Now().Add(time.Second))
+			})
+		}
+	}
+}
+
+// The oldest date there is keeps its place when the run it is in moves, as does a far one stored before.
+func TestARunThatMovesLeavesTheOddestDates(t *testing.T) {
+	h := newHarness(t)
+	h.sendJSON(timedEvent("START", "r", "0001-01-01T00:00:00Z", nil))
+	h.exec(`INSERT INTO run_history (id, asset_id, run_id, job_namespace, job_name, event_type, event_time)
+		SELECT 'old', asset_id, run_id, job_namespace, job_name, 'OTHER', '9999-12-31Z' FROM run_history`)
+	h.sendJSON(timedEvent("RUNNING", "r", ahead(-time.Minute), nil))
+	h.sendJSON(timedEvent("COMPLETE", "r", ahead(time.Hour), nil))
+	h.sendJSON(timedEvent("RUNNING", "r", "0001-01-01T00:00:00Z", nil))
+	run := h.runsOf(jobMRN("nightly"))[0]
+	require.NotNil(t, run.StartTime)
+	assert.Equal(t, 1, run.StartTime.UTC().Year())
+	assert.EqualValues(t, 2, h.query(`SELECT count(*) AS n FROM run_history WHERE sent_time IS NOT NULL`)[0]["n"])
 }

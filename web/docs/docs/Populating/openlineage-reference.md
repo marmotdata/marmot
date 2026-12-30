@@ -26,7 +26,7 @@ Everything Marmot accepts from OpenLineage producers, following OpenLineage 1.55
 
 | Field | Required on | When it's missing or unusual |
 | --- | --- | --- |
-| `eventTime` | Every event | A time without an offset is read as UTC. A time more than five minutes ahead of the server counts as the time the event came in, and the run's other events move by the same amount |
+| `eventTime` | Every event | A time without an offset is read as UTC. A time more than five minutes ahead of the server counts as the time the event came in, and if it's less than a day ahead, the run's other events move by the same amount |
 | `run.runId` | RunEvent | Any string is accepted, not only a UUID |
 | `job.namespace`, `job.name` | RunEvent, JobEvent | |
 | `dataset.namespace`, `dataset.name` | DatasetEvent | |

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
 )
@@ -672,18 +671,18 @@ func (r *PostgresRepository) StoreRunHistory(ctx context.Context, entry *RunHist
 	return nil
 }
 
-// dateRunEvent says when an event of a run counts from, the date it was sent with when that is another, and whether the event is stored already. A run whose clock is ahead of the server's has all its events moved back by one amount, so their order and the run's duration hold.
+// dateRunEvent says when an event of a run counts from, the date it was sent with when that is another, and whether the event is stored already. A run whose clock is less than a day ahead of the server's has all its events moved back by one amount, so their order and the run's duration hold. A date further ahead is no clock's, so only the event with it counts from when it came in.
 func dateRunEvent(ctx context.Context, tx pgx.Tx, entry *RunHistoryEntry, received time.Time) (counts time.Time, sent *time.Time, known bool, err error) {
 	// Two events of a run at once would each choose their own amount.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ' ' || $2::text, 0))`, entry.AssetID, entry.RunID); err != nil {
 		return time.Time{}, nil, false, fmt.Errorf("locking the run: %w", err)
 	}
-	at := entry.EventTime.Truncate(time.Microsecond)
+	at, received := entry.EventTime.Truncate(time.Microsecond), received.Truncate(time.Microsecond)
 	var movedSent, movedTo *time.Time
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM run_history WHERE asset_id = $1 AND run_id = $2 AND event_type = $3 AND COALESCE(sent_time, event_time) = $4), moved.sent_time, moved.event_time
 		FROM (SELECT 1) one LEFT JOIN LATERAL (
-			SELECT sent_time, event_time FROM run_history WHERE asset_id = $1 AND run_id = $2 AND sent_time IS NOT NULL LIMIT 1
+			SELECT sent_time, event_time FROM run_history WHERE asset_id = $1 AND run_id = $2 AND sent_time - INTERVAL '24 hours' < event_time LIMIT 1
 		) moved ON true`, entry.AssetID, entry.RunID, entry.EventType, at).Scan(&known, &movedSent, &movedTo); err != nil {
 		return time.Time{}, nil, false, fmt.Errorf("reading the run's events: %w", err)
 	}
@@ -691,35 +690,43 @@ func dateRunEvent(ctx context.Context, tx pgx.Tx, entry *RunHistoryEntry, receiv
 		return time.Time{}, nil, true, nil
 	}
 
-	// In microseconds, as a time.Duration ends at 292 years.
-	var ahead int64
-	if movedSent != nil {
-		ahead = movedSent.UnixMicro() - movedTo.UnixMicro()
+	if !at.Before(received.Add(farAhead)) {
+		return received, &at, false, nil
 	}
-	counts = time.UnixMicro(at.UnixMicro() - ahead).UTC()
-	if counts.After(received.Add(clockSkew)) {
-		ahead = at.UnixMicro() - received.UnixMicro()
-		counts = time.UnixMicro(received.UnixMicro()).UTC()
-		if err := moveRun(ctx, tx, entry.AssetID, entry.RunID, ahead); err != nil {
+	if at.Before(firstMovable) {
+		return at, nil, false, nil
+	}
+	var by time.Duration
+	if movedSent != nil {
+		by = movedSent.Sub(*movedTo)
+	}
+	if at.Add(-by).After(received.Add(clockSkew)) {
+		by = at.Sub(received)
+		if err := moveRun(ctx, tx, entry.AssetID, entry.RunID, by, received); err != nil {
 			return time.Time{}, nil, false, err
 		}
 	}
-	if ahead == 0 {
+	if by == 0 {
 		return at, nil, false, nil
 	}
-	return counts, &at, false, nil
+	return at.Add(-by), &at, false, nil
 }
 
-// aThousandYears is in microseconds.
-const aThousandYears = 1000 * 365 * 24 * 3600 * 1_000_000
+// farAhead is from when on a date is taken for a mistake and not for a clock that is ahead.
+const farAhead = 24 * time.Hour
 
-// moveRun counts the stored events of a run from an amount of microseconds before the dates they were sent with.
-func moveRun(ctx context.Context, tx pgx.Tx, assetID, runID string, ahead int64) error {
+// firstMovable is the first date that can go back by farAhead and still be one JSON can say.
+var firstMovable = time.Date(1, 1, 2, 0, 0, 0, 0, time.UTC)
+
+// moveRun counts the stored events of a run from some time before the dates they were sent with, other than those dated far ahead.
+func moveRun(ctx context.Context, tx pgx.Tx, assetID, runID string, by time.Duration, received time.Time) error {
 	// By way of a time long ago, as one event may take the time another still has.
-	for _, by := range []int64{ahead + aThousandYears, ahead} {
+	for _, park := range []string{"1000 years", "0"} {
 		if _, err := tx.Exec(ctx, `
-			UPDATE run_history SET sent_time = COALESCE(sent_time, event_time), event_time = COALESCE(sent_time, event_time) - $3::interval
-			WHERE asset_id = $1 AND run_id = $2`, assetID, runID, pgtype.Interval{Microseconds: by, Valid: true}); err != nil {
+			UPDATE run_history SET sent_time = COALESCE(sent_time, event_time), event_time = COALESCE(sent_time, event_time) - $3::interval - $4::text::interval
+			WHERE asset_id = $1 AND run_id = $2 AND COALESCE(sent_time, event_time) >= $5 AND COALESCE(sent_time, event_time) < $6
+				AND (sent_time IS NULL OR sent_time - INTERVAL '24 hours' < event_time OR event_time < sent_time - INTERVAL '900 years')`,
+			assetID, runID, by, park, firstMovable, received.Add(farAhead)); err != nil {
 			return fmt.Errorf("moving the run's events: %w", err)
 		}
 	}
