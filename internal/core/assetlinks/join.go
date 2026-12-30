@@ -125,18 +125,19 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 		}
 		at := map[[2]string]int{}
 		var kinds, values []string
-		var afters []int64
+		// firsts are where those begin that came while an identifier was being joined in steps.
+		var afters, firsts []int64
 		var kind, value string
 		var after int64
 		if _, err := pgx.ForEachRow(rows, []any{&kind, &value, &after}, func() error {
 			taken++
 			k := [2]string{kind, value}
 			if i, ok := at[k]; ok {
-				afters[i] = min(afters[i], after)
+				firsts[i], afters[i] = min(firsts[i], after), max(afters[i], after)
 				return nil
 			}
 			at[k] = len(kinds)
-			kinds, values, afters = append(kinds, kind), append(values, value), append(afters, after)
+			kinds, values, afters, firsts = append(kinds, kind), append(values, value), append(afters, after), append(firsts, after)
 			return nil
 		}); err != nil {
 			return err
@@ -146,6 +147,13 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 		}
 		if err := findPlaces(ctx, tx, kinds, values); err != nil {
 			return fmt.Errorf("working out where sources run: %w", err)
+		}
+		// Steps go on to the last pointer before they begin again, or whoever names an identifier every few seconds would keep the rest from ever being joined.
+		if _, err := tx.Exec(ctx, `INSERT INTO asset_identifier_changes (kind, value, after_pointer) SELECT kind, value, first FROM unnest($1::text[], $2::text[], $3::bigint[], $4::bigint[]) c(kind, value, first, after) WHERE first < after`, kinds, values, firsts, afters); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, unlink, kinds, values); err != nil {
+			return fmt.Errorf("taking away links: %w", err)
 		}
 		if _, err := tx.Exec(ctx, join, kinds, values, afters, max(pointersLeast, pointersEach*limit)); err != nil {
 			return fmt.Errorf("linking: %w", err)
@@ -186,6 +194,15 @@ var heads = `
 const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 AND %[2]s.found_scope <> %[2]s.said_over THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
 
 var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
+
+// unlink takes away every link to an asset that is no longer the only one to answer, before any step, so that none is told while it waits for its turn. One that holds in some places and not in others waits for the step of its pointer.
+var unlink = `
+	WITH ` + heads + `,
+	wrong AS MATERIALIZED (
+		SELECT i.id FROM asset_identifiers i JOIN changed USING (kind, value)
+		WHERE i.relation = '' AND (NOT EXISTS (SELECT 1 FROM heads h WHERE h.kind = i.kind AND h.value = i.value AND h.scope = i.scope AND h.first = h.last AND h.first = i.asset_id)
+			OR EXISTS (SELECT 1 FROM heads h WHERE h.kind = i.kind AND h.value = i.value AND h.scope = '' AND h.standing <= i.standing AND (h.first <> i.asset_id OR h.last <> i.asset_id))))
+	DELETE FROM asset_links l USING wrong WHERE l.answer_id = wrong.id`
 
 // join links the next pointers at a changed identifier, up to $4 after the one $3 names, to the one asset of the best standing that answers to it, everywhere or in the pointer's place, takes away the links that no longer hold, and leaves a change behind for the pointers that are left.
 var join = `

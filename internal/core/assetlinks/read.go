@@ -272,6 +272,10 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 		if of[0].settled || len(answers) < 2 && !d.SharedMRN || len(out.Doubts) == maxDoubts {
 			return nil
 		}
+		// Two pipelines that read one asset point at the same.
+		if slices.ContainsFunc(out.Doubts, func(told Doubt) bool { return told.Identifier == d.Identifier }) {
+			return nil
+		}
 		d.Unnamed, err = s.pipelinesOf(ctx, clashing)
 		out.Doubts = append(out.Doubts, d)
 		return err

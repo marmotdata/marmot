@@ -220,7 +220,7 @@
 					<mm-text variant="dense">
 						{notLinked(d)}
 					</mm-text>
-					{#each d.unnamed ?? [] as p (p.id || p.name)}
+					{#each d.unnamed ?? [] as p (`${p.id ?? ''} ${p.name}`)}
 						{#if p.id}
 							<mm-link href={`${resolve('/pipelines/[id]/edit', { id: p.id })}?name=1`}>
 								{p.name}
