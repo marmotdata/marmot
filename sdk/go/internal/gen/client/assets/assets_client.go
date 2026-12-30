@@ -1009,7 +1009,7 @@ func (a *Client) GetAssetsCountsIDContext(ctx context.Context, params *GetAssets
 
 // GetAssetsDocumentation gets plugin sourced asset documentation query.
 //
-// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1028,7 +1028,7 @@ func (a *Client) GetAssetsDocumentation(params *GetAssetsDocumentationParams, au
 
 // GetAssetsDocumentationContext gets plugin sourced asset documentation query.
 //
-// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion..
 //
 // Do not use the deprecated [GetAssetsDocumentationParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error) {
@@ -1076,7 +1076,7 @@ func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetA
 
 // GetAssetsDocumentationMrn gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1095,7 +1095,7 @@ func (a *Client) GetAssetsDocumentationMrn(params *GetAssetsDocumentationMrnPara
 
 // GetAssetsDocumentationMrnContext gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetAssetsDocumentationMrnParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsDocumentationMrnContext(ctx context.Context, params *GetAssetsDocumentationMrnParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationMrnOK, error) {

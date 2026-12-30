@@ -3509,7 +3509,7 @@ class AssetsApi:
     ) -> list[AssetDocumentation]:
         """Get plugin-sourced asset documentation (query)
 
-        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -3570,7 +3570,7 @@ class AssetsApi:
     ) -> ApiResponse[list[AssetDocumentation]]:
         """Get plugin-sourced asset documentation (query)
 
-        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -3631,7 +3631,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Get plugin-sourced asset documentation (query)
 
-        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+        Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -3823,7 +3823,7 @@ class AssetsApi:
     ) -> list[AssetDocumentation]:
         """(Deprecated) Get plugin-sourced asset documentation
 
-        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
+        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -3888,7 +3888,7 @@ class AssetsApi:
     ) -> ApiResponse[list[AssetDocumentation]]:
         """(Deprecated) Get plugin-sourced asset documentation
 
-        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
+        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -3953,7 +3953,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """(Deprecated) Get plugin-sourced asset documentation
 
-        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
+        Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
 
         :param mrn: Asset MRN (required)
         :type mrn: str

@@ -29,7 +29,7 @@ type AssetDocumentation struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
-	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.
+	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it. Without permission to manage ingestion, its content is a notice that says so and links to the source.
 	Limited bool `json:"limited,omitempty"`
 
 	// LimitedReason is why the plugin can't tell who may see a limited document, in its own words.

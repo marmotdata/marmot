@@ -36,7 +36,7 @@ class AssetDocumentation(BaseModel):
     id: StrictStr | None = None
     limited: StrictBool | None = Field(
         default=None,
-        description="Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.",
+        description="Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it. Without permission to manage ingestion, its content is a notice that says so and links to the source.",
     )
     limited_reason: StrictStr | None = Field(
         default=None,
