@@ -4,9 +4,9 @@ import { pressSignIn } from './fixtures';
 
 const user = process.env.MARMOT_ADMIN_USER || 'admin';
 const password = process.env.MARMOT_ADMIN_PASSWORD ?? '';
-// The level-one heading the home page shows after sign-in, as a regular expression; the target env file can set it for a build whose home page differs.
+// The level-one heading the home page shows after sign-in, as a regular expression; the setup steps of a new Marmot stand under Home and greet nobody. The target env file can set it for a build whose home page differs.
 const homeHeading = (() => {
-	const pattern = process.env.MARMOT_E2E_HOME_HEADING || '^Good (morning|afternoon|evening)';
+	const pattern = process.env.MARMOT_E2E_HOME_HEADING || '^(Home$|Good (morning|afternoon|evening))';
 	try {
 		return new RegExp(pattern);
 	} catch (err) {
