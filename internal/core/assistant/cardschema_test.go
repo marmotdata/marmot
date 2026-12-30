@@ -23,9 +23,11 @@ func TestMessagesMatchTheirSchemas(t *testing.T) {
 			call("c2", toolCallAPI, map[string]any{"operation": "getTeamsID", "path_params": map[string]string{"id": "t1"}}),
 			call("c3", toolNavigate, map[string]any{"path": "/pipelines/new?plugin=kafka", "label": "Connect Kafka"}),
 			call("c4", toolNavigate, map[string]any{"path": "/pipelines"}),
+			call("c5", "answer", askedIn{Question: "why", About: "a1"}),
 		),
 		answer("Connect Kafka to see its topics."),
 	)
+	h.answersWith([]string{"a1"}, false)
 	e := &events{}
 	if err := h.svc.Send(t.Context(), h.alice, "", "How do I add Kafka?", nil, e); err != nil {
 		t.Fatal(err)
