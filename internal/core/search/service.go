@@ -133,8 +133,10 @@ type Filter struct {
 	EveryAsset bool `json:"-" validate:"-"`
 	// HiddenAssets are the ids of assets to leave out, set by the search service.
 	HiddenAssets []string `json:"-" validate:"-"`
-	fold         asset.Fold
-	texts        foundTexts
+	// Peek says that the last result asked for is only there to tell that another page exists, so it stays last.
+	Peek  bool `json:"-" validate:"-"`
+	fold  asset.Fold
+	texts foundTexts
 	// alike has names count that are only a little like the text.
 	alike bool
 }
@@ -216,13 +218,23 @@ type columnNamer interface {
 type service struct {
 	repo      Repository
 	validator *validator.Validate
+	reads     ReadCounts
 }
 
-func NewService(repo Repository) Service {
-	return &service{
-		repo:      repo,
-		validator: validator.New(),
+// Option sets what a search can do without.
+type Option func(*service)
+
+// WithReads has tables that nobody reads go after others of their name.
+func WithReads(reads ReadCounts) Option {
+	return func(s *service) { s.reads = reads }
+}
+
+func NewService(repo Repository, options ...Option) Service {
+	s := &service{repo: repo, validator: validator.New()}
+	for _, option := range options {
+		option(s)
 	}
+	return s
 }
 
 func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) {
@@ -250,7 +262,9 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 	if err != nil {
 		return nil, fmt.Errorf("searching: %w", err)
 	}
+	order := s.lookAlikes(ctx, filter, results)
 	s.EnrichResults(ctx, results)
+	order()
 
 	return &Response{
 		Results: results,

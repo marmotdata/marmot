@@ -483,8 +483,16 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
 	}
+	var shown []string
+	for _, a := range assets {
+		shown = append(shown, a.ID)
+	}
+	reads := tc.readsBeside(ctx, shown)
 	for _, a := range assets {
 		b.WriteString("\n" + assetLine(a, tc.rootURL))
+		if line := reads[a.ID]; line != "" {
+			b.WriteString("\n  " + line)
+		}
 		if n := partitions[a.ID]; n > 0 {
 			b.WriteString("\n  " + plural(n, "partition"))
 		}
@@ -682,6 +690,9 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 		}
 		if m, ok := r.Metadata["mrn"].(string); ok {
 			a.MRN = &m
+		}
+		if search.Deprecated(r) {
+			a.Tags = []string{"deprecated"}
 		}
 		switch providers := r.Metadata["providers"].(type) {
 		case []string:
@@ -1058,6 +1069,22 @@ func (tc *ToolContext) readsOf(ctx context.Context, a *asset.Asset) tablefacts.R
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is read")
 	}
 	return reads
+}
+
+// readsBeside is readsOf in short for the assets on a page of a search, by ID.
+func (tc *ToolContext) readsBeside(ctx context.Context, ids []string) map[string]string {
+	if common.IsVisitor(tc.principal) {
+		return nil
+	}
+	reads, err := tc.measured.ReadsOf(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read whether the tables a search found are read")
+	}
+	short := map[string]string{}
+	for id, is := range reads {
+		short[id] = is.Short()
+	}
+	return short
 }
 
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.

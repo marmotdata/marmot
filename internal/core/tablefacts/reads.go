@@ -3,6 +3,8 @@ package tablefacts
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -37,18 +39,20 @@ func (r Reads) Line() string {
 	if r.To.IsZero() {
 		return ""
 	}
-	months := "in " + r.To.Format("January 2006")
+	if r.None {
+		return "Its source counted no read of it " + r.months() + "."
+	}
+	return "Its source counted reads of it " + r.months() + ", which may be by people, jobs or updates."
+}
+
+func (r Reads) months() string {
 	switch {
 	case r.From.Equal(r.To):
+		return "in " + r.To.Format("January 2006")
 	case r.From.Year() == r.To.Year():
-		months = "from " + r.From.Format("January") + " to " + r.To.Format("January 2006")
-	default:
-		months = "from " + r.From.Format("January 2006") + " to " + r.To.Format("January 2006")
+		return "from " + r.From.Format("January") + " to " + r.To.Format("January 2006")
 	}
-	if r.None {
-		return "Its source counted no read of it " + months + "."
-	}
-	return "Its source counted reads of it " + months + ", which may be by people, jobs or updates."
+	return "from " + r.From.Format("January 2006") + " to " + r.To.Format("January 2006")
 }
 
 func monthOf(t time.Time) time.Time {
@@ -96,76 +100,148 @@ func (u use) reads(at time.Time) Reads {
 	return Reads{}
 }
 
+// Short says it beside a result of a search.
+func (r Reads) Short() string {
+	if r.To.IsZero() {
+		return ""
+	}
+	if r.None {
+		return "no read counted " + r.months()
+	}
+	return "reads counted " + r.months() + ", by people, jobs or updates"
+}
+
 // Reads says whether a table was read at its source, as far as its source counts that, or nothing. Everything that forbids it is looked at now, whatever the last run knew: marks and closed tables, the switch and what somebody turned off.
 func (r *Reader) Reads(ctx context.Context, a *asset.Asset) (Reads, error) {
 	if r == nil || r.countsOff || a == nil {
 		return Reads{}, nil
 	}
-	said, err := r.store.reads(ctx, a.ID, r.now())
-	if err != nil || said.To.IsZero() {
+	said, err := r.store.reads(ctx, []string{a.ID}, r.now())
+	if err != nil || len(said) == 0 {
 		return Reads{}, err
 	}
-	// The rows of a hypertable are in tables of their own, some of which count for no other
-	if hypertable, _ := a.Metadata["hypertable"].(bool); hypertable && said.None {
-		return Reads{}, nil
-	}
-	off, err := r.store.refused(ctx, a.ID)
-	if err != nil || off.has(readsID) {
-		return Reads{}, err
-	}
-	about, err := r.describe(ctx, a)
-	if err != nil || len(measurable(a, about)) == 0 {
-		return Reads{}, err
-	}
-	return said, nil
+	told, err := r.tellReads(ctx, said, []*asset.Asset{a})
+	return told[a.ID], err
 }
 
-// reads puts together what the sources of a table say. One read in any of them was read, and it was not only when every source that can be asked about it was watched and none counted any.
-func (s store) reads(ctx context.Context, assetID string, now time.Time) (Reads, error) {
+// ReadsOf is Reads for several tables, by ID, with as many reads of the database as for one. A table of which nothing is said is left out.
+func (r *Reader) ReadsOf(ctx context.Context, ids []string) (map[string]Reads, error) {
+	return r.readsOf(ctx, ids, false)
+}
+
+// NotRead are those of some tables that no read was counted of, as Reads would say it.
+func (r *Reader) NotRead(ctx context.Context, ids []string) (map[string]bool, error) {
+	told, err := r.readsOf(ctx, ids, true)
+	out := map[string]bool{}
+	for id := range told {
+		out[id] = true
+	}
+	return out, err
+}
+
+func (r *Reader) readsOf(ctx context.Context, ids []string, onlyNone bool) (map[string]Reads, error) {
+	if r == nil || r.countsOff || len(ids) == 0 {
+		return nil, nil
+	}
+	said, err := r.store.reads(ctx, ids, r.now())
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(said, func(_ string, is Reads) bool { return onlyNone && !is.None })
+	if len(said) == 0 {
+		return nil, nil
+	}
+	list, err := r.assets.GetByIDs(ctx, slices.Collect(maps.Keys(said)))
+	if err != nil {
+		return nil, fmt.Errorf("reading the tables that a source counts reads of: %w", err)
+	}
+	return r.tellReads(ctx, said, list)
+}
+
+// tellReads leaves of what the sources say what may be told of some tables.
+func (r *Reader) tellReads(ctx context.Context, said map[string]Reads, list []*asset.Asset) (map[string]Reads, error) {
+	var ids []string
+	for _, a := range list {
+		ids = append(ids, a.ID)
+	}
+	off, err := r.store.refusedOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	about, err := r.describeAll(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Reads{}
+	for _, a := range list {
+		is, known := said[a.ID]
+		// The rows of a hypertable are in tables of their own, some of which count for no other
+		hypertable, _ := a.Metadata["hypertable"].(bool)
+		if known && (!hypertable || !is.None) && !off[a.ID].has(readsID) && len(measurable(a, about[a.ID])) > 0 {
+			out[a.ID] = is
+		}
+	}
+	return out, nil
+}
+
+// reads puts together what the sources of some tables say, and leaves out those of which nothing is known.
+func (s store) reads(ctx context.Context, assetIDs []string, now time.Time) (map[string]Reads, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT u.read_at, u.quiet_since, u.quiet_before, u.last_read, u.read_before
+		SELECT link.asset_id, u.read_at, u.quiet_since, u.quiet_before, u.last_read, u.read_before
 		FROM asset_schedules link
 		JOIN ingestion_schedules s ON s.id = link.schedule_id
 		LEFT JOIN asset_use u ON u.schedule_id = s.id AND u.asset_id = link.asset_id AND s.plugin_id = ANY($2) AND `+runs.ChecksTablesSQL+`
-		WHERE link.asset_id = $1 AND (s.queryable OR s.plugin_id = ANY($2))`, assetID, dataquery.ScanningPlugins())
+		WHERE link.asset_id = ANY($1) AND (s.queryable OR s.plugin_id = ANY($2))`, assetIDs, dataquery.ScanningPlugins())
 	if err != nil {
-		return Reads{}, fmt.Errorf("reading whether a table is used: %w", err)
+		return nil, fmt.Errorf("reading whether tables are used: %w", err)
 	}
+	var id string
 	var at, quiet, before *time.Time
 	var u use
-	var some, none Reads
-	first, unknown := true, false
-	_, err = pgx.ForEachRow(rows, []any{&at, &quiet, &before, &u.lastRead, &u.readBefore}, func() error {
-		if at == nil || now.Sub(*at) > toldAge {
-			unknown = true
-			return nil
+	bySource := map[string][]Reads{}
+	_, err = pgx.ForEachRow(rows, []any{&id, &at, &quiet, &before, &u.lastRead, &u.readBefore}, func() error {
+		is := Reads{}
+		if at != nil && now.Sub(*at) <= toldAge {
+			u.quiet, u.quietBefore = *quiet, *before
+			is = u.reads(*at)
 		}
-		u.quiet, u.quietBefore = *quiet, *before
-		is := u.reads(*at)
-		if !is.None {
-			unknown = true
-			if is.To.After(some.To) {
-				some = is
-			}
-			return nil
-		}
-		if first {
-			none, first = is, false
-			return nil
-		}
-		if is.From.After(none.From) {
-			none.From = is.From
-		}
-		if is.To.Before(none.To) {
-			none.To = is.To
-		}
+		bySource[id] = append(bySource[id], is)
 		return nil
 	})
 	if err != nil {
-		return Reads{}, fmt.Errorf("reading whether a table is used: %w", err)
+		return nil, fmt.Errorf("reading whether tables are used: %w", err)
 	}
-	if unknown || first || none.From.After(none.To) {
-		return some, nil
+	out := map[string]Reads{}
+	for id, sources := range bySource {
+		if is := inAll(sources); !is.To.IsZero() {
+			out[id] = is
+		}
 	}
-	return none, nil
+	return out, nil
+}
+
+// inAll is what the sources of one table say together. One read in any of them was read, and it was not only when every source that can be asked about it was watched and none counted any.
+func inAll(sources []Reads) Reads {
+	var some, none Reads
+	all := true
+	for i, is := range sources {
+		if !is.None {
+			all = false
+			if is.To.After(some.To) {
+				some = is
+			}
+			continue
+		}
+		if i == 0 || is.From.After(none.From) {
+			none.From = is.From
+		}
+		if i == 0 || is.To.Before(none.To) {
+			none.To = is.To
+		}
+	}
+	if !all || none.From.After(none.To) {
+		return some
+	}
+	none.None = len(sources) > 0
+	return none
 }

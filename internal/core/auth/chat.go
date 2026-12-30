@@ -211,3 +211,8 @@ func (f *FlatAudience) Audience(ctx context.Context, teamID string) (Principal, 
 	a.admin = slices.Contains(a.roles, AdminRoleName)
 	return a, nil
 }
+
+// IsVisitor reports whether p is nobody or somebody without an account, whom anonymous access lets in.
+func IsVisitor(p Principal) bool {
+	return p == nil || p.AsUser() != nil && p.AsUser().Username == "anonymous"
+}

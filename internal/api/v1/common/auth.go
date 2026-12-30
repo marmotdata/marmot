@@ -85,7 +85,7 @@ func IsSyntheticUser(u *user.User) bool {
 
 // IsVisitor reports whether p is somebody without an account, whom anonymous access lets in.
 func IsVisitor(p auth.Principal) bool {
-	return p == nil || p.AsUser() != nil && p.AsUser().Username == "anonymous"
+	return auth.IsVisitor(p)
 }
 
 // PrincipalFromContext retrieves the authenticated Principal from the request context.

@@ -252,7 +252,7 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		filter.Limit, filter.Offset = 1, 0
 	case textSearch:
 		// One more than asked for tells whether another page exists.
-		filter.Limit = limit + 1
+		filter.Limit, filter.Peek = limit+1, true
 	}
 	// Asset filters only make sense for assets, so they narrow the search to them.
 	assetOnly := len(in.Types)+len(in.Providers)+len(in.Tags) > 0
@@ -343,11 +343,24 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		}
 	}
 	held := tc.held(ctx, entries)
+	var reads map[string]string
+	if !countsOnly {
+		var assets []string
+		for _, r := range results {
+			if r.Type == search.ResultTypeAsset {
+				assets = append(assets, r.ID)
+			}
+		}
+		reads = tc.readsBeside(ctx, assets)
+	}
 	out.Total = max(0, out.Total-len(held))
 	unowned := map[string]int{}
 	for _, r := range results {
 		if held[r.ID] == "" {
 			h := tc.hit(r)
+			if line := reads[r.ID]; line != "" {
+				h.Flags = append(h.Flags, line)
+			}
 			if quote := tc.quote(ctx, r); quote != "" {
 				// The description is the title of an issue, so it stays, in short
 				if h.Snippet != "" {
@@ -518,12 +531,8 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		if h.Partitions = r.Partitions; r.Partitions > 0 {
 			h.Flags = append(h.Flags, plural(r.Partitions, "partition"))
 		}
-		if tags, ok := r.Metadata["tags"].([]interface{}); ok {
-			for _, t := range tags {
-				if s, ok := t.(string); ok && strings.EqualFold(s, "deprecated") {
-					h.Flags = append(h.Flags, "deprecated")
-				}
-			}
+		if search.Deprecated(r) {
+			h.Flags = append(h.Flags, "deprecated")
 		}
 		if stub, ok := r.Metadata["is_stub"].(bool); ok && stub {
 			h.Flags = append(h.Flags, "placeholder")

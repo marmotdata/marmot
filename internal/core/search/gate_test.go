@@ -13,10 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-// holder is a person with exactly the permissions listed. Anything else a search asked of it would panic.
+// holder is a key with exactly the permissions listed. Anything else a search asked of it but whether it is a person would panic.
 type holder struct {
 	auth.Principal
 	permissions []string
@@ -30,6 +31,8 @@ func (h holder) HasPermission(resource, action string) bool {
 	}
 	return false
 }
+
+func (h holder) AsUser() *user.User { return nil }
 
 var (
 	mayView = holder{permissions: []string{"assets:view", "tasks:view"}}

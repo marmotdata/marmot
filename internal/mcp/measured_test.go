@@ -2,10 +2,12 @@ package mcp
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,8 +17,10 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
+	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -102,6 +106,75 @@ func TestWhetherATableIsReadIsOnItsCard(t *testing.T) {
 	assert.Empty(t, cautions)
 	text, _ = card(true)
 	assert.NotContains(t, text, "counted reads")
+}
+
+type unrecorded struct{ metrics.Recorder }
+
+func (unrecorded) RecordDBQuery(context.Context, string, time.Duration, bool) {}
+
+// The pair that use alone gets wrong: a right table read once a month beside a copy that a job reads every hour. Both were read, so neither moves, and only one of which nobody read a whole month does.
+func TestWhichOfTablesOfOneNameIsRead(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(context.Background(), statement, args...)
+		require.NoError(t, err)
+	}
+	month := time.Now().UTC().AddDate(0, 0, -1)
+	last := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -1, 0)
+	exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`)
+	var list []*asset.Asset
+	add := func(id string, age int, tags []string, seen int, quiet, before time.Time, read *time.Time) {
+		a := tableAsset(id, "orders", "Table", "PostgreSQL", tags...)
+		mrn := "mrn://asset/table/postgresql/" + id + ".orders"
+		a.MRN, a.Schema = &mrn, orderLines().Schema
+		list = append(list, a)
+		exec(`INSERT INTO assets (id, name, mrn, type, providers, tags, created_by, updated_at) VALUES ($1, 'orders', $2, 'Table', '{PostgreSQL}', $3, 't', now() - make_interval(days => $4))`, id, mrn, append([]string{}, tags...), age)
+		exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules`, id)
+		exec(`INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, seen, read_at, since, clean_at, mark, quiet_since, quiet_before, last_read) SELECT id, $1, $2::int, $2::int, $2::int, now(), $3, now(), 'm', $4, $5, $6 FROM ingestion_schedules`,
+			id, seen, last.AddDate(0, 0, -3), quiet, before, read)
+	}
+	start, during := last.AddDate(0, 0, -3), last.AddDate(0, 0, 10)
+	add("retired", 1, []string{"deprecated"}, 9000, time.Now(), time.Now(), &last)
+	add("unread", 2, nil, 0, start, start, nil)
+	add("right", 3, nil, 1, during, start, &last)
+	add("copy", 4, nil, 98765, time.Now(), time.Now(), &last)
+	add("new", 5, nil, 0, time.Now(), time.Now(), nil)
+
+	assets := &readAssets{assets: list}
+	tc := readContext(assets)
+	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
+	tc.searchService = search.NewService(search.NewPostgresRepository(db, unrecorded{}), search.WithReads(tc.measured))
+	order := func(text string) []string {
+		var ids []string
+		for _, found := range regexp.MustCompile(`mrn://asset/table/postgresql/(\w+)\.orders`).FindAllStringSubmatch(text, 5) {
+			ids = append(ids, found[1])
+		}
+		return ids
+	}
+	name, five := last.Format("January 2006"), 5
+	ask := func() []string {
+		return []string{
+			must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{Query: "orders", Limit: &five})),
+			must(t)(func() (*mcpsdk.CallToolResult, any, error) {
+				res, _, err := tc.search(context.Background(), nil, SearchInput{Query: "orders", Limit: &five})
+				return res, nil, err
+			}()),
+		}
+	}
+	tc.principal = stubPrincipal{permissions: map[string]bool{"assets:view": true}}
+	for _, text := range ask() {
+		assert.Equal(t, []string{"right", "copy", "new", "unread", "retired"}, order(text), text)
+		assert.Equal(t, 1, strings.Count(text, "no read counted in "+name), text)
+		assert.Equal(t, 3, strings.Count(text, "reads counted in "+name+", by people, jobs or updates"), text)
+		assert.Equal(t, 1, strings.Count(text, "deprecated"), text)
+		assert.NotContains(t, text, "98765")
+	}
+	tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
+	for _, text := range ask() {
+		assert.Equal(t, []string{"retired", "unread", "right", "copy", "new"}, order(text), text)
+		assert.NotContains(t, text, "counted")
+	}
 }
 
 // joined is a join Marmot counted between two tables, as it is kept.

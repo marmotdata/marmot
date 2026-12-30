@@ -283,7 +283,6 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, assetDocsSvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)
 	teamSvc := teamService.NewService(teamRepo)
-	searchSvc := searchService.NewService(searchRepo)
 	searchService.RegisterGate(searchService.ResultTypeTask, "tasks", "view")
 	dataProductSvc := dataproductService.NewService(dataProductRepo)
 	docsRepo := docsService.NewPostgresRepository(db)
@@ -683,6 +682,14 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	assetDetails := assetdetail.NewStore(db)
 
+	catalogue := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
+	classifier := sensitivity.NewClassifier(catalogue)
+	// Which tables are read is told only while data queries are on
+	reads := tablefacts.NewReader(db, assetSvc, assetdetail.NewStore(db), classifier)
+	if !config.Query.Enabled {
+		reads.WithoutCounts()
+	}
+	searchSvc := searchService.NewService(searchRepo, searchService.WithReads(reads))
 	var finalSearchSvc searchService.Service = searchSvc
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
@@ -834,8 +841,6 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
-	catalogue := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
-	classifier := sensitivity.NewClassifier(catalogue)
 	server.modelConnections.SetClassifier(classifier)
 	measured := measuredFacts(querySvc, db, assetSvc, classifier)
 	if measured == nil {
