@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { marked } from 'marked';
-	import { onMount, afterUpdate } from 'svelte';
+	import { afterUpdate } from 'svelte';
 	import Prism from 'prismjs';
+	import { markdownToHtml } from '#lib/markdown.ts';
 	import { sanitizeHtml } from '#lib/sanitize.ts';
 	import 'prism-themes/themes/prism-one-dark.css';
 	import 'prismjs/components/prism-json';
@@ -14,24 +14,18 @@
 
 	export let content: string;
 	export let className: string = '';
+	export let rawHtml: boolean = true;
 
 	let renderedHtml: string;
 	let containerElement: HTMLDivElement;
 
 	$: {
 		if (content) {
-			renderedHtml = sanitizeHtml(marked(content) as string);
+			renderedHtml = sanitizeHtml(markdownToHtml(content, { rawHtml }));
 		} else {
 			renderedHtml = '';
 		}
 	}
-
-	onMount(() => {
-		marked.setOptions({
-			breaks: true,
-			gfm: true
-		});
-	});
 
 	afterUpdate(() => {
 		if (containerElement) {
@@ -65,6 +59,9 @@
 		--tw-prose-captions: var(--mm-text-2);
 		color: var(--mm-text);
 		font: var(--text-body);
+	}
+	:global(.prose.prose-dense) {
+		font: var(--text-dense);
 	}
 	:global(.prose :where(h1, h2, h3, h4)) {
 		color: var(--mm-text);
