@@ -15,6 +15,8 @@ import (
 
 // Rows that repeat other rows make a sum too high by as much as they hold: a total kept beside its parts, or one thing filed twice under two names. Neither can be read off the names, so the sums of a table's numbers are compared, one category column at a time and period by period.
 //
+// Which columns are compared isn't left to their names, as there is no end of names for kinds: those named like one come first, then those with the fewest values in the first rows. The rule has to hold for whatever is compared.
+//
 // The rule, which was set before it was tried on any table and is not to be moved to suit one:
 //   - One value of the column is compared with all others together, and any two values with each other.
 //   - Only whole periods count in which both sides have rows with a number and not both come to 0. There are 8 at least, and each side has 5 rows at least.
@@ -22,7 +24,7 @@ import (
 //   - 9 of 10 periods agree at least, and 8 of those that do have sums unlike each other, so that one figure repeated each year counts once.
 //   - It could not well be chance. Take p, the odds that two unrelated sums agree in one period: how many places there are for a sum to fall on that would count as the same, over how far a sum strays from the middle of the period before it and the one after it. The odds of k agreements among n periods are at most C(n,k)·p^k, and only odds of 1 in 10^12 or less are told.
 //
-// That last bar comes from how much is compared and from nothing else. A column of 50 values gives 50 totals and 1225 pairs, with 5 such columns and 6 numbers 38 thousand comparisons a table, and 10 thousand tables 4·10^8. At 10^-12 each that is one false find in some 2500 catalogues of that size. Small counts, sums that hardly move and sums that follow a straight line get a p near 1 and are never told, however well they agree.
+// That last bar comes from how much is compared and from nothing else. A column of 50 values gives 50 totals and 1225 pairs, with 10 such columns and 6 numbers 77 thousand comparisons a table, and 10 thousand tables 8·10^8. At 10^-12 each that is one false find in some 1300 catalogues of that size. Were every one of those columns to have 200 values, the most that are compared, it would be 1.2 million a table and one in some 80 catalogues. Small counts, sums that hardly move and sums that follow a straight line get a p near 1 and are never told, however well they agree.
 //
 // What is told is what was counted, that sums are the same. Whether rows were filed twice is for a person to say.
 
@@ -36,7 +38,14 @@ const (
 	lastPeriods = 12
 	// maxNumbers is how many columns of a table are summed, and maxRepeats how many finds are kept of one column.
 	maxNumbers = 6
-	maxRepeats = 3
+	// maxCompared is the most values a column has whose sums are compared, as long as they and the periods make no more than maxCells rows.
+	maxCompared = 200
+	maxCells    = 10_000
+	// maxUnlisted is how many columns are compared that no name says hold kinds, of maxLooked that are looked at in the first headRows rows.
+	maxUnlisted = 5
+	maxLooked   = 20
+	headRows    = 10_000
+	maxRepeats  = 3
 	// readBytes is the most of a large table that is read for its last periods.
 	readBytes = 1 << 30
 	// noSums stands among the columns that are skipped for the sums beside a listing. No column that is counted has parentheses in its name.
@@ -88,6 +97,11 @@ var (
 
 // numbers are the columns of a table that can be summed, but for its keys and what points elsewhere.
 func numbers(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
+	out := summable(columns, t)
+	return out[:min(len(out), maxNumbers)]
+}
+
+func summable(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
 	keys := map[string]bool{}
 	for _, c := range t.Key {
 		keys[strings.ToLower(c)] = true
@@ -99,9 +113,6 @@ func numbers(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
 	}
 	var out []asset.SchemaColumn
 	for _, c := range columns {
-		if len(out) == maxNumbers {
-			break
-		}
 		words := slices.DeleteFunc(sensitivity.Words(c.Name), func(w string) bool { return strings.Trim(w, "0123456789") == "" })
 		if len(words) == 0 || keys[strings.ToLower(c.Name)] || !numberType.MatchString(c.Type) || words[0] == "is" || words[0] == "has" || slices.Contains(notSummed, words[len(words)-1]) {
 			continue
@@ -119,6 +130,76 @@ func numbers(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
 	return out
 }
 
+// someone are words of a column that may name people, whose values are not to stand in a sentence even when they add up alike.
+var someone = strings.Fields(`manager managers person people salesperson salesman saleswoman buyer author analyst engineer inspector officer captain pilot player athlete supervisor assignee assigned reporter requester requestor approver approved reviewer editor crew respondent judge lawyer attorney politician candidate winner surveyor auditor clerk cashier courier assistant director secretary comment comments remark remarks description text title note notes memo message address street email phone url path hash token`)
+
+// ofTime are how a column ends that is no kind either, though it may not name the table's period.
+var ofTime = strings.Fields(`year yr years month quarter week day days date time timestamp`)
+
+// mayCompare reports whether what the rows with each value of a column come to may be compared, whatever the column is called. What it holds isn't known, so its values are not listed, and one of them is told only when its rows add up to the same as others.
+func mayCompare(c asset.SchemaColumn) bool {
+	if _, ok := categoryRank(c); ok {
+		return true
+	}
+	kind, words := strings.ToLower(c.Type), sensitivity.Words(c.Name)
+	if len(words) == 0 || !strings.Contains(kind, "enum") && slices.ContainsFunc(otherTypes, func(t string) bool { return strings.Contains(kind, t) }) {
+		return false
+	}
+	if _, period := periodRank(c); period {
+		return false
+	}
+	if slices.Contains(ofTime, words[len(words)-1]) {
+		return false
+	}
+	return !slices.ContainsFunc(words, func(w string) bool {
+		// A fuel has a name and an id as people have
+		return w != "name" && w != "id" && slices.Contains(ofOnePerson, w) || slices.Contains(ofPerson, w) || slices.Contains(someone, w) || slices.Contains(peopleWords, w) ||
+			slices.ContainsFunc(slices.Concat(peopleParts, closedParts), func(p string) bool { return strings.Contains(w, p) })
+	})
+}
+
+// unlisted are the columns besides some whose values may be kinds by what they hold and not by what they are called. A number that is summed is none, nor is a key by itself.
+func unlisted(columns, besides []asset.SchemaColumn, t Table) []asset.SchemaColumn {
+	sums := summable(columns, t)
+	in := func(list []asset.SchemaColumn, c asset.SchemaColumn) bool {
+		return slices.ContainsFunc(list, func(o asset.SchemaColumn) bool { return o.Name == c.Name })
+	}
+	var out []asset.SchemaColumn
+	for _, c := range columns {
+		alone := len(t.Key) == 1 && strings.EqualFold(t.Key[0], c.Name)
+		if len(out) < maxLooked && !alone && mayCompare(c) && !in(besides, c) && !in(sums, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// kindly are those of some columns that hold few values, the fewest first, by how many different ones the first rows of the table have. That can rule a column out and never in: what the table's other rows hold shows when it is listed.
+func kindly(columns []asset.SchemaColumn, row []any, most int) []asset.SchemaColumn {
+	many := map[string]int64{}
+	var out []asset.SchemaColumn
+	for i, c := range columns {
+		if n, ok := number(row[i]); ok && n > 0 && n <= int64(most) {
+			// One alone may be all that a table in order starts with
+			if n == 1 {
+				n = maxCompared + 1
+			}
+			many[c.Name] = n
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b asset.SchemaColumn) int { return int(many[a.Name] - many[b.Name]) })
+	return out[:min(len(out), maxUnlisted)]
+}
+
+// compared is how many values of a column may be compared by a calendar, so that a listing stays small.
+func (c calendar) compared() int {
+	if c.by == "" {
+		return maxKinds
+	}
+	return max(maxKinds, min(maxCompared, maxCells/(c.most+3)))
+}
+
 // calendar is the periods of a table that sums are taken by.
 type calendar struct {
 	column asset.SchemaColumn
@@ -129,18 +210,17 @@ type calendar struct {
 	from, to time.Time
 	most     int
 	latest   bool
-	// dashed is whether the column writes a month or a day with dashes.
-	dashed bool
+	// like is a period as the column writes it.
+	like string
 }
 
 // calendarOf chooses the periods for a column with a span, or reports false when it has too few or too many. text says that days are text, as SQLite keeps them.
 func calendarOf(c asset.SchemaColumn, quoted, first, last string, now time.Time, text bool) (calendar, bool) {
-	from, ok := periodOf(first)
-	to, also := periodOf(last)
-	if !ok || !also {
+	from, to, ok := endsOf(c.Name, first, last)
+	if !ok {
 		return calendar{}, false
 	}
-	cal := calendar{column: c, by: quoted, grain: from.grain, from: from.from, to: to.to, dashed: strings.Contains(first, "-")}
+	cal := calendar{column: c, by: quoted, grain: from.grain, from: from.from, to: to.to, like: first}
 	// The period that now falls in may still get rows, wherever its time zone has it end
 	if today := now.Add(-aDay); cal.to.After(today) {
 		cal.to = today
@@ -172,6 +252,14 @@ func calendarIn(facts []fact, columns []asset.SchemaColumn, quote func(string) s
 		}
 	}
 	return calendar{}, false
+}
+
+// read is periodOf for a column of which it is known what its periods are.
+func (c calendar) read(s string) (period, bool) {
+	if c.grain == bySplit {
+		return splitOf(s)
+	}
+	return periodOf(s)
 }
 
 // partOf is the year or the month of a day as a statement writes it.
@@ -229,10 +317,7 @@ func (c calendar) latestOf(quoted string) (calendar, string) {
 	c.most = whole(c.grain, c.from, c.to)
 	low, high := byDay.written(c.from), byDay.written(c.to)
 	if c.by == quoted {
-		low, high = c.grain.written(c.from), c.grain.written(c.to)
-		if !c.dashed {
-			low, high = strings.ReplaceAll(low, "-", ""), strings.ReplaceAll(high, "-", "")
-		}
+		low, high = c.grain.writtenAs(c.from, c.like), c.grain.writtenAs(c.to, c.like)
 	}
 	if c.by != quoted || !numberType.MatchString(c.column.Type) {
 		low, high = "'"+low+"'", "'"+high+"'"
@@ -315,7 +400,7 @@ func grouped(rows [][]any, cal calendar, count int, kind string) (listed [][]any
 			by[key] = &sums{of: make([]map[time.Time]float64, count)}
 		}
 		listed[i][1] = listed[i][1].(int64) + n //nolint:forcetypeassert // put there above
-		p, isPeriod := periodOf(periodCell(row[1]))
+		p, isPeriod := cal.read(periodCell(row[1]))
 		if !isPeriod || p.grain != cal.grain || p.from.Before(cal.from) || p.to.After(cal.to) {
 			continue
 		}
@@ -354,7 +439,7 @@ func repeats(column string, by map[string]*sums, kept []Value, numbers []asset.S
 		return out
 	}
 	compare := func(a, b *sums, value Value, with *Value) (Repeat, bool) {
-		r := Repeat{ID: repeatID(column, value, with), Value: value, With: with, Period: cal.column.Name, Grain: [...]string{"day", "month", "quarter", "year"}[cal.grain], Latest: cal.latest}
+		r := Repeat{ID: repeatID(column, value, with), Value: value, With: with, Period: cal.column.Name, Grain: [...]string{"day", "month", "quarter", "year", "year"}[cal.grain], Latest: cal.latest}
 		if a == nil || b == nil || a.rows < minRows || b.rows < minRows {
 			return r, false
 		}
@@ -425,6 +510,18 @@ func agree(a, b map[time.Time]float64, least int, chance float64) (same, of int,
 	for i, at := range periods {
 		xs[i], ys[i] = a[at], b[at]
 	}
+	alike := func(i int) bool {
+		size := max(math.Abs(xs[i]), math.Abs(ys[i]))
+		return math.Abs(xs[i]-ys[i]) <= max(min(1, size/1000), size/1e6)*(1+1e-9)
+	}
+	for i := range xs {
+		if alike(i) {
+			same++
+		}
+	}
+	if 10*(of-same) > of {
+		return same, of, different
+	}
 	step := stepOf(append(slices.Clone(xs), ys...))
 	var agreed []float64
 	widest := 0.0
@@ -435,13 +532,9 @@ func agree(a, b map[time.Time]float64, least int, chance float64) (same, of int,
 		if step > 0 {
 			widest = max(widest, (2*math.Floor(room/step*(1+1e-9))+1)*step)
 		}
-		if math.Abs(x-ys[i]) <= room*(1+1e-9) {
-			same++
+		if alike(i) {
 			agreed = append(agreed, x)
 		}
-	}
-	if 10*(of-same) > of {
-		return same, of, different
 	}
 	// Those that differ by no more than two that count as the same are one
 	slices.Sort(agreed)
@@ -655,7 +748,7 @@ func repeatsOf(f fact, about *table, columns []asset.SchemaColumn, may func(asse
 		return i >= 0 && columns[i].Type == f.counted.Types[column] && may(columns[i])
 	}
 	i := slices.IndexFunc(columns, func(c asset.SchemaColumn) bool { return c.Name == f.column })
-	if i < 0 {
+	if i < 0 || !mayCompare(columns[i]) {
 		return nil, false
 	}
 	var out []Repeat

@@ -200,6 +200,17 @@ export function spanText(f: Pick<ColumnFact, 'first' | 'last'>): string {
 /** The same in as few words as a list has room for: the years, or the months or quarters of the one year it is all in. */
 export function spanShort(f: Pick<ColumnFact, 'first' | 'last'>): string {
 	if (!f.first || !f.last) return '';
+	// 2019/2020, 2019-20: a year that ends in the next. 2011-12 may be a month too, so it stays as it is written.
+	const ends = (v: string) => {
+		const [, from, to] = /^(\d{4})[/-](\d{2}|\d{4})$/.exec(v) ?? [];
+		return from && String(Number(from) + 1).endsWith(to) ? String(Number(from) + 1) : '';
+	};
+	const end = ends(f.last);
+	if (end && ends(f.first)) {
+		const month = (v: string) => /-(0[1-9]|1[0-2])$/.test(v);
+		if (f.first === f.last || (month(f.first) && month(f.last))) return spanText(f);
+		return m.schema_known_span({ first: f.first.slice(0, 4), last: end });
+	}
 	const year = f.first.slice(0, 4);
 	if (year !== f.last.slice(0, 4))
 		return m.schema_known_span({ first: year, last: f.last.slice(0, 4) });

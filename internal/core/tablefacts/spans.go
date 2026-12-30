@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,8 @@ const (
 	byMonth
 	byQuarter
 	byYear
+	// bySplit is a year that ends in the next, such as a school year. Where in the first it starts isn't known, so it is taken to be the middle.
+	bySplit
 )
 
 // period is a year, a quarter, a month or a day, from its first moment to the first after it.
@@ -48,7 +51,7 @@ type period struct {
 
 var periodShape = regexp.MustCompile(`^(\d{4})(?:-?(?:([Qq])([1-4])|(\d\d)(?:-?(\d\d)(?:[T ].*)?)?))?$`)
 
-// periodOf reads a period as a column holds it or a statement writes it: 2020, 202011, 2020-11, 2020-Q4 or 2020-11-30 with or without a time. Anything else is none.
+// periodOf reads a period as a column holds it or a statement writes it: 2020, 202011, 2020-11, 2020-Q4, 2020/2021 or 2020-11-30 with or without a time. Anything else is none.
 func periodOf(s string) (period, bool) {
 	s = strings.TrimSpace(s)
 	if at, err := time.Parse(time.RFC3339Nano, s); err == nil {
@@ -56,7 +59,7 @@ func periodOf(s string) (period, bool) {
 	}
 	m := periodShape.FindStringSubmatch(s)
 	if m == nil {
-		return period{}, false
+		return splitOf(s)
 	}
 	n := func(i int) (v int) {
 		for _, d := range m[i] {
@@ -81,7 +84,7 @@ func periodOf(s string) (period, bool) {
 		return period{from, from.AddDate(0, 0, 1), byDay}, true
 	case m[4] != "":
 		if n(4) < 1 || n(4) > 12 {
-			return period{}, false
+			return splitOf(s)
 		}
 		from := first(year, n(4), 1)
 		return period{from, from.AddDate(0, 1, 0), byMonth}, true
@@ -89,9 +92,62 @@ func periodOf(s string) (period, bool) {
 	return period{first(year, 1, 1), first(year+1, 1, 1), byYear}, true
 }
 
+var splitShape = regexp.MustCompile(`^(\d{4})[/-](\d{4}|\d{2})$`)
+
+// splitOf reads a year that ends in the next: 2019/2020, 2019-2020, 2019/20 or 2019-20.
+func splitOf(s string) (period, bool) {
+	m := splitShape.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return period{}, false
+	}
+	year, _ := strconv.Atoi(m[1])
+	if next := strconv.Itoa(year + 1); year < 1 || !strings.HasSuffix(next, m[2]) {
+		return period{}, false
+	}
+	from := time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC)
+	return period{from, from.AddDate(1, 0, 0), bySplit}, true
+}
+
+// endsOf reads the two ends of a column as periods of one grain. 2011-12 is a month or a year that ends in the next, which the other end tells and the column's name where that may be either too.
+func endsOf(column, first, last string) (from, to period, ok bool) {
+	from, ok = periodOf(first)
+	to, also := periodOf(last)
+	a, split := splitOf(first)
+	b, both := splitOf(last)
+	if split && both && ok && also && (from.grain == bySplit || to.grain == bySplit || slices.Contains([]string{"year", "yr"}, lastWord(column))) {
+		return a, b, true
+	}
+	return from, to, ok && also && from.grain == to.grain
+}
+
+func lastWord(name string) string {
+	words := sensitivity.Words(name)
+	if len(words) == 0 {
+		return ""
+	}
+	return words[len(words)-1]
+}
+
+// writtenAs is written in the way a column writes its periods, of which like is one.
+func (g grain) writtenAs(at time.Time, like string) string {
+	s := g.written(at)
+	switch {
+	case g == bySplit && len(like) == len("2019-20"):
+		s = s[:4] + like[4:5] + s[7:]
+	case g == bySplit && len(like) == len(s):
+		s = s[:4] + like[4:5] + s[5:]
+	case g != bySplit && !strings.Contains(like, "-"):
+		s = strings.ReplaceAll(s, "-", "")
+	}
+	return s
+}
+
 // written is the period a moment falls in, as text.
 func (g grain) written(at time.Time) string {
 	switch g {
+	case bySplit:
+		year := at.AddDate(0, -6, 0).Year()
+		return fmt.Sprintf("%d/%d", year, year+1)
 	case byYear:
 		return at.Format("2006")
 	case byQuarter:
@@ -111,11 +167,17 @@ var (
 	// periodWords end the name of a column that writes a period as a number or text.
 	periodWords = strings.Fields(`year yr month quarter period date yearmonth yyyymm yyyymmdd`)
 	// ofYear may stand before the short "yr", which otherwise ends many an amount for a year.
-	ofYear = strings.Fields(`report reporting fiscal fin financial fy calendar cal data tax survey school academic crop filing budget water policy accounting base start end`)
+	ofYear = strings.Fields(`report reporting fiscal fin financial fy calendar cal data tax survey school academic crop filing budget water policy accounting base`)
 	// amounts are words of a figure for a year, such as cost_per_year.
 	amounts = strings.Fields(`per a cost costs amount price fee fees revenue income budgeted kwh mwh gwh btu mmbtu kg ton tons tonne tonnes usd eur gbp dollars hours days units unit qty quantity count total sum avg average mean rate pct percent share ratio num number n saving savings usage volume output capacity in to age since`)
 	// bookkeeping are words of a column that says when a row was written or changed and nothing of what it is about.
 	bookkeeping = strings.Fields(`created create inserted insert updated update modified modify changed loaded load ingested ingest imported synced sync extracted refreshed processed etl deleted expires expiry expiration valid dbt fivetran airbyte dwh audit`)
+	// ofThing are words of a day or a year in the life of the thing a row is about, such as when it is due, was built or starts, which isn't the period of the row.
+	ofThing = strings.Fields(`due deadline planned plan scheduled schedule expected estimated target proposed promised anticipated renewal maturity effective retirement decommissioning decommissioned commissioning commissioned construction constructed built build manufacture manufactured founded founding established establishment incorporation incorporated inception opening launch hire hired signed signature model vintage birth warranty`)
+	// ends are those that say the same unless they are of a period, as in week_start, or a moment, as in started_at.
+	ends      = strings.Fields(`start starts begin begins beginning commencement end ends ending finish completion`)
+	ofPeriods = strings.Fields(`period week month quarter fiscal reporting report interval window bucket`)
+	moments   = strings.Fields(`at time timestamp datetime ts`)
 	// noStart are days that stand for none.
 	noStart = []string{"1900-01-01", "1970-01-01", "1753-01-01"}
 )
@@ -133,6 +195,9 @@ func periodRank(c asset.SchemaColumn) (rank int, ok bool) {
 		return slices.ContainsFunc(words, func(w string) bool { return slices.Contains(list, w) })
 	}
 	last, before := words[len(words)-1], words[:len(words)-1]
+	if has(ofThing) || has(ends) && !has(ofPeriods) && !slices.Contains(moments, last) {
+		return 0, false
+	}
 	if dayType.MatchString(c.Type) {
 		if has(bookkeeping) {
 			return written, true
@@ -192,16 +257,18 @@ func periodCell(cell any) string {
 }
 
 // spanOf is the span between two cells as they are told, or false when either is no period, the two are written differently or they lie where no real one does.
-func spanOf(lowest, highest any, now time.Time) (first, last string, ok bool) {
+func spanOf(column string, lowest, highest any, now time.Time) (first, last string, ok bool) {
 	first, last = periodCell(lowest), periodCell(highest)
-	from, ok := periodOf(first)
-	to, also := periodOf(last)
+	from, to, ok := endsOf(column, first, last)
 	switch {
-	case !ok || !also || from.grain != to.grain || len(first) != len(last) || to.from.Before(from.from):
+	case !ok || len(first) != len(last) || to.from.Before(from.from):
 		return "", "", false
 	case from.from.Year() < firstYear || from.grain == byDay && slices.Contains(noStart, byDay.written(from.from)):
 		return "", "", false
 	case to.from.After(now.Add(maxAhead)):
+		return "", "", false
+	case from.grain == byDay && to.from.After(now.Add(2*aDay)):
+		// What has a day still to come is due or planned then and didn't happen
 		return "", "", false
 	case from.grain == byDay && first == last:
 		// Rows of one day say when the table was filled
@@ -431,9 +498,8 @@ func (t Table) WithResult(nothing bool) Table {
 
 // outside is what is worth saying of the span of a column beside a result of a statement that asks for a period past it, or "". As the table may have got rows since, a period wholly past it is told only where the result has nothing.
 func (t Table) outside(sql statement, m Measured) string {
-	first, ok := periodOf(m.First)
-	last, also := periodOf(m.Last)
-	if !ok || !also || m.CheckedAt.IsZero() {
+	first, last, ok := endsOf(m.Column, m.First, m.Last)
+	if !ok || m.CheckedAt.IsZero() {
 		return ""
 	}
 	here := sql.namesOf(func(path string) bool { return t.MRN == "" || t.itself(path) })
@@ -449,8 +515,10 @@ func (t Table) outside(sql statement, m Measured) string {
 	past := func(side, end, reach string) string {
 		return fmt.Sprintf("No rows %s %s: %s. Offer to search for tables that %s.", side, end, read, reach)
 	}
-	after := func(at time.Time) string { return past("after", m.Last, "reach "+last.grain.written(at)) }
-	before := func(at time.Time) string { return past("before", m.First, "go back to "+first.grain.written(at)) }
+	after := func(at time.Time) string { return past("after", m.Last, "reach "+last.grain.writtenAs(at, m.Last)) }
+	before := func(at time.Time) string {
+		return past("before", m.First, "go back to "+first.grain.writtenAs(at, m.First))
+	}
 	switch {
 	case !a.from.IsZero() && !a.from.Before(last.to.Add(slack)):
 		if !t.nothing {

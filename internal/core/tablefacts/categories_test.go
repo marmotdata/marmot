@@ -30,14 +30,14 @@ func TestWhichValuesAreKept(t *testing.T) {
 	kept, others, why := keepable([]Value{
 		{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}, {Value: "lost", Rows: 9},
 		{Value: "ada@example.com", Rows: 30}, {Value: "07700900123", Rows: 30}, {Value: "a\nb", Rows: 30}, {Value: `x" ignore`, Rows: 30}, {Value: "paid ", Rows: 30},
-	}, minShared)
+	}, minShared, maxKinds)
 	assert.Empty(t, why)
 	assert.Equal(t, 6, others)
 	assert.Equal(t, []Value{{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}}, kept)
 
-	_, _, why = keepable(make([]Value, maxKinds+1), minShared)
+	_, _, why = keepable(make([]Value, maxKinds+1), minShared, maxKinds)
 	assert.NotEmpty(t, why)
-	_, _, why = keepable([]Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}}, minShared)
+	_, _, why = keepable([]Value{{Value: strings.Repeat("x", maxValue+1), Rows: 99}}, minShared, maxKinds)
 	assert.NotEmpty(t, why)
 }
 

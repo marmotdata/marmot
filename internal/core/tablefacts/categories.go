@@ -122,8 +122,8 @@ var (
 )
 
 // keepable sorts what a column holds into what may be kept and how many values may not, or says why it is no category.
-func keepable(groups []Value, floor int64) (kept []Value, others int, why string) {
-	if len(groups) > maxKinds {
+func keepable(groups []Value, floor int64, most int) (kept []Value, others int, why string) {
+	if len(groups) > most {
 		return nil, 0, "holds many values"
 	}
 	for _, v := range groups {

@@ -306,7 +306,7 @@ func (c *Checker) candidate(ctx context.Context, run *sourceRun, t dataquery.Che
 			return err
 		}
 		if columns := measurable(a, about); len(columns) > 0 && (!large || len(periodColumns(columns)) > 0) {
-			o = &candidate{CheckTable: t, columns: columns, numbers: numbers(columns, Of(a.Providers, a.Schema, a.Metadata)), floor: floorOf(about), about: about, large: large}
+			o = &candidate{CheckTable: t, columns: columns, facts: Of(a.Providers, a.Schema, a.Metadata), floor: floorOf(about), about: about, large: large}
 		}
 		return nil
 	})
@@ -388,6 +388,8 @@ const brokeInMarmot = "something went wrong inside Marmot"
 type candidate struct {
 	dataquery.CheckTable
 	columns []asset.SchemaColumn
+	// facts are what the source says of its keys.
+	facts Table
 	// numbers are those of its columns that can be summed.
 	numbers []asset.SchemaColumn
 	// floor is how many rows must share a value.
@@ -420,6 +422,7 @@ func (l looked) fact(at time.Time) fact {
 func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before fact, seen bool) (looked, error) {
 	l := looked{table: t.AssetID}
 	columns, floor := t.columns, t.floor
+	t.numbers = numbers(columns, t.facts)
 	l.counted.Schema = fingerprint(columns)
 	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
 	if same && before.counted.Settled {
@@ -520,20 +523,63 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			results = append(results, "sum")
 		}
 		// One more period has the rows of none, and one at each end those that are not whole
-		most := int64(maxKinds+2) * int64(cal.most+3)
+		most := int64(cal.compared()+2) * int64(cal.most+3)
 		return fmt.Sprintf("%s FROM %s%s GROUP BY %s, %s LIMIT %d", statement, t.From, where, quoted, cal.by, most), results, most
 	}
+	// chosen are the columns to compare beside some that are listed, by how many values they have in the first rows
+	chosen := func(besides []asset.SchemaColumn, cal calendar, where string) ([]asset.SchemaColumn, error) {
+		looked := slices.DeleteFunc(unlisted(columns, besides, t.facts), func(c asset.SchemaColumn) bool {
+			return slices.Contains(l.counted.Skip, c.Name) || !mayCount(c)
+		})
+		if t.Plugin == "bigquery" {
+			// A LIMIT spares it nothing: each column is read whole
+			looked = looked[:min(len(looked), 3)]
+		}
+		if len(looked) == 0 {
+			return nil, nil
+		}
+		var each, names, results []string
+		for _, c := range looked {
+			names = append(names, run.quote(c.Name))
+			each = append(each, "count(DISTINCT "+run.quote(c.Name)+")")
+			results = append(results, "count")
+		}
+		before := l
+		res, ok, err := ask(fmt.Sprintf("SELECT %s FROM (SELECT %s FROM %s%s LIMIT %d) AS first_rows", strings.Join(each, ", "), strings.Join(names, ", "), t.From, where, headRows), results, 1)
+		if err != nil {
+			return nil, err
+		}
+		if !ok && !l.busy && (!l.stop || !l.untouched) {
+			// Nothing hangs on it but the choice
+			later := l.later
+			before.ended, before.stop = l.ended, l.stop
+			l = before
+			if later || l.stop || l.ended {
+				l.counted.Unfinished = true
+				return nil, nil
+			}
+			for _, c := range looked {
+				skip(c.Name)
+			}
+			return nil, nil
+		}
+		if !ok || len(res.Rows) != 1 || len(res.Rows[0]) != len(looked) {
+			return nil, nil
+		}
+		return kindly(looked, res.Rows[0], cal.compared()), nil
+	}
 	// repeated is what the values of a column that may be told add up to alike
-	repeated := func(col asset.SchemaColumn, listed fact, by map[string]*sums, cal calendar, statement string, id string) {
+	repeated := func(col asset.SchemaColumn, listed fact, by map[string]*sums, cal calendar, statement string, id string) bool {
 		found := repeats(col.Name, by, listed.counted.Values, t.numbers, cal)
 		if len(found) == 0 {
-			return
+			return false
 		}
 		f := fact{column: col.Name, kind: kindRepeats, columnType: col.Type, counted: counted{Repeats: found, Types: map[string]string{cal.column.Name: cal.column.Type}}, source: run.source, statement: statement, queryID: &id, at: at}
 		for _, n := range t.numbers {
 			f.counted.Types[n.Name] = n.Type
 		}
 		l.facts = append(l.facts, f)
+		return true
 	}
 	if t.large {
 		t.Within = indexBytes
@@ -557,7 +603,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			if len(res.Rows) != 1 || len(res.Rows[0]) != 2 {
 				continue
 			}
-			if first, last, ok := spanOf(res.Rows[0][0], res.Rows[0][1], at); ok {
+			if first, last, ok := spanOf(col.Name, res.Rows[0][0], res.Rows[0][1], at); ok {
 				l.facts = append(l.facts, fact{column: col.Name, kind: kindCounts, columnType: col.Type, counted: counted{First: first, Last: last}, source: run.source, statement: statement, queryID: &res.QueryID, at: at})
 			}
 		}
@@ -568,10 +614,23 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		}
 		kinds := categories(columns)
 		cal, ok := calendarIn(l.facts, columns, run.quote, at, text)
-		if ok && len(kinds) > 0 && len(t.numbers) > 0 && !slices.Contains(l.counted.Skip, noSums) {
+		if ok && len(t.numbers) > 0 && !slices.Contains(l.counted.Skip, noSums) {
 			t.Within = readBytes
-			counted, col := l.counted, kinds[0]
+			counted := l.counted
 			cal, where := cal.latestOf(run.quote(cal.column.Name))
+			if len(kinds) == 0 {
+				var err error
+				if kinds, err = chosen(nil, cal, where); err != nil {
+					return l, err
+				}
+			}
+			if len(kinds) == 0 {
+				if !l.busy {
+					l.counted, l.refused, l.untouched, l.later = counted, false, false, false
+				}
+				return l, nil
+			}
+			col := kinds[0]
 			statement, results, most := listing(col, cal, where)
 			res, ok, err := ask(statement, results, most)
 			if err != nil {
@@ -579,7 +638,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			}
 			if ok && !res.Truncated {
 				if rows, by, ok := grouped(res.Rows, cal, len(t.numbers), strings.ToLower(col.Type)); ok {
-					if f, ok := listedOf(rows, col, floor, t.about); ok {
+					if f, ok := listedOf(rows, col, floor, cal.compared(), t.about); ok {
 						repeated(col, f, by, cal, statement, res.QueryID)
 					}
 				}
@@ -641,18 +700,40 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		}
 	}
 	cal, dated := calendarIn(l.facts, columns, run.quote, at, text)
-	for i, col := range categories(columns) {
+	kinds := categories(columns)
+	summing := func() bool { return dated && len(t.numbers) > 0 && !slices.Contains(l.counted.Skip, noSums) }
+	listed := len(kinds)
+	for i := 0; ; i++ {
+		if i == listed && len(kinds) == listed && summing() && (i == 0 || t.Plugin != "bigquery") {
+			more, err := chosen(kinds, cal, "")
+			if err != nil {
+				return l, err
+			}
+			if l.busy || l.stop && l.untouched {
+				return l, nil
+			}
+			if t.Plugin == "bigquery" {
+				more = more[:min(len(more), 1)]
+			}
+			kinds = append(kinds, more...)
+		}
+		// alone is set for a column that is read for its sums and for nothing else
+		alone := i >= listed
+		if i >= len(kinds) || alone && !summing() || l.ended || l.stop {
+			break
+		}
+		col := kinds[i]
 		if slices.Contains(l.counted.Skip, col.Name) {
 			continue
 		}
 		counted, by := l.counted, calendar{}
 		// Where each column that is read costs, the sums are read for one list alone
-		if dated && len(t.numbers) > 0 && !slices.Contains(l.counted.Skip, noSums) && (i == 0 || t.Plugin != "bigquery") {
+		if summing() && (i == 0 || t.Plugin != "bigquery") {
 			by = cal
 		}
 		statement, results, most := listing(col, by, "")
 		res, ok, err := ask(statement, results, most)
-		if err == nil && !ok && by.by != "" && !l.busy && (!l.stop || !l.untouched) {
+		if err == nil && !ok && !alone && by.by != "" && !l.busy && (!l.stop || !l.untouched) {
 			// The list goes without the sums, at once where nothing was read for them and in the next run otherwise
 			unread := l.untouched || l.notRun || l.later
 			slow := l.ended || l.stop
@@ -680,7 +761,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			// What was counted stands
 			settled, late, end := l.counted.Settled, l.later, l.stop || l.ended || l.later
 			l.counted, l.refused, l.untouched, l.later = counted, false, false, false
-			if settled {
+			if settled || alone && !late {
 				skip(col.Name)
 			}
 			l.later = late && !l.answered
@@ -696,25 +777,27 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		}
 		rows, added := res.Rows, map[string]*sums(nil)
 		if by.by != "" {
-			if rows, added, ok = grouped(res.Rows, by, len(t.numbers), strings.ToLower(col.Type)); res.Truncated && len(rows) <= maxKinds {
+			if rows, added, ok = grouped(res.Rows, by, len(t.numbers), strings.ToLower(col.Type)); res.Truncated && len(rows) <= by.compared() {
 				// Its periods are more than its span says
 				skip(noSums)
 				l.counted.Unfinished = true
 				continue
 			}
 		}
-		f, listed := fact{}, false
+		f, holds := fact{}, false
 		if ok && !res.Truncated {
-			f, listed = listedOf(rows, col, floor, t.about)
+			f, holds = listedOf(rows, col, floor, by.compared(), t.about)
 		}
-		if !listed {
-			skip(col.Name)
+		if holds && !alone && len(rows) <= maxKinds+1 && len(f.counted.Values)+f.counted.OtherValues <= maxKinds {
+			f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
+			l.facts = append(l.facts, f)
+			if added != nil {
+				repeated(col, f, added, by, statement, res.QueryID)
+			}
 			continue
 		}
-		f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
-		l.facts = append(l.facts, f)
-		if added != nil {
-			repeated(col, f, added, by, statement, res.QueryID)
+		if !holds || !repeated(col, f, added, by, statement, res.QueryID) {
+			skip(col.Name)
 		}
 	}
 	l.untouched = !asked
@@ -764,7 +847,7 @@ func countsOf(res *dataquery.QueryResult, columns, spans []asset.SchemaColumn, n
 	}
 	for i, c := range spans {
 		at := len(columns) + 1 + 2*i
-		first, last, ok := spanOf(res.Rows[0][at], res.Rows[0][at+1], now)
+		first, last, ok := spanOf(c.Name, res.Rows[0][at], res.Rows[0][at+1], now)
 		if !ok {
 			continue
 		}
@@ -778,9 +861,9 @@ func countsOf(res *dataquery.QueryResult, columns, spans []asset.SchemaColumn, n
 	return out, rows, nil
 }
 
-// listedOf is valuesOf without the values that may not be told.
-func listedOf(rows [][]any, c asset.SchemaColumn, floor int64, about *table) (fact, bool) {
-	f, ok := valuesOf(rows, c, floor)
+// listedOf is valuesOf without the values that may not be told. most is how many the column may have.
+func listedOf(rows [][]any, c asset.SchemaColumn, floor int64, most int, about *table) (fact, bool) {
+	f, ok := valuesOf(rows, c, floor, most)
 	if ok {
 		told := tellable(about, c.Name, f.counted.Values)
 		f.counted.Values, f.counted.OtherValues = told, f.counted.OtherValues+len(f.counted.Values)-len(told)
@@ -789,7 +872,7 @@ func listedOf(rows [][]any, c asset.SchemaColumn, floor int64, about *table) (fa
 }
 
 // valuesOf reads what a category column holds, or reports false when it is none.
-func valuesOf(rows [][]any, c asset.SchemaColumn, floor int64) (fact, bool) {
+func valuesOf(rows [][]any, c asset.SchemaColumn, floor int64, most int) (fact, bool) {
 	f := fact{column: c.Name, kind: kindValues, columnType: c.Type}
 	var groups []Value
 	for _, row := range rows {
@@ -812,7 +895,7 @@ func valuesOf(rows [][]any, c asset.SchemaColumn, floor int64) (fact, bool) {
 		v.Rows = n
 		groups = append(groups, v)
 	}
-	kept, others, why := keepable(groups, floor)
+	kept, others, why := keepable(groups, floor, most)
 	if floor == minSharedPeople {
 		plain := commonValues(c, kept)
 		kept, others = plain, others+len(kept)-len(plain)

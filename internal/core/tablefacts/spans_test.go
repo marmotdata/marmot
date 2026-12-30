@@ -75,7 +75,7 @@ func TestASpanIsOnlyOfAPeriodThatCanBe(t *testing.T) {
 		{"2010-13", "2020-14", ""},
 		{"2026-12-20", "2026-12-20", ""},
 	} {
-		first, last, ok := spanOf(c.low, c.high, now)
+		first, last, ok := spanOf("report_year", c.low, c.high, now)
 		assert.Equal(t, c.want, strings.TrimSpace(first+" "+last), "%v to %v", c.low, c.high)
 		assert.Equal(t, c.want != "", ok)
 	}
@@ -357,4 +357,47 @@ func TestTheSpansOfAPageOfTables(t *testing.T) {
 	spans, err = b.reader.WithoutCounts().Spans(context.Background(), ids)
 	require.NoError(t, err)
 	assert.Empty(t, spans)
+}
+
+func TestDaysInTheLifeOfAThingAreNoPeriod(t *testing.T) {
+	t.Parallel()
+	for c, want := range map[string]bool{
+		"due_date date": false, "planned_on date": false, "start_date date": false, "end_date date": false, "start_year integer": false, "construction_year integer": false, "model_year integer": false, "scheduled_at timestamp": false,
+		"started_at timestamp": true, "start_time timestamp": true, "week_start date": true, "period_end date": true, "reporting_period_start date": true, "sold_on date": true, "report_year integer": true,
+	} {
+		name, kind, _ := strings.Cut(c, " ")
+		_, ok := periodRank(asset.SchemaColumn{Name: name, Type: kind})
+		assert.Equal(t, want, ok, c)
+	}
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	for last, want := range map[string]bool{"2026-12-19": true, "2026-12-21": true, "2027-01-20": false} {
+		_, _, ok := spanOf("visited_on", "2020-01-01", last, now)
+		assert.Equal(t, want, ok, last)
+	}
+}
+
+func TestEndsOfAColumn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		column, first, last string
+		want                grain
+		ok                  bool
+	}{
+		{"school_year", "2019/2020", "2022/2023", bySplit, true},
+		{"season", "2009-10", "2019-20", bySplit, true},
+		{"fiscal_year", "2009-10", "2011-12", bySplit, true},
+		{"month", "2009-10", "2011-12", byMonth, true},
+		{"month", "2009-10", "2015-04", byMonth, true},
+		{"season", "1999/00", "2010/11", bySplit, true},
+		{"range", "2010-2020", "2012-2030", 0, false},
+	} {
+		from, to, ok := endsOf(c.column, c.first, c.last)
+		assert.Equal(t, c.ok, ok, c)
+		if ok {
+			assert.Equal(t, c.want, from.grain, c)
+			assert.Equal(t, c.want, to.grain, c)
+		}
+	}
+	assert.Equal(t, "2022-23", bySplit.writtenAs(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), "2019-20"))
+	assert.Equal(t, "2022/2023", bySplit.writtenAs(time.Date(2022, 7, 1, 0, 0, 0, 0, time.UTC), "2019/2020"))
 }

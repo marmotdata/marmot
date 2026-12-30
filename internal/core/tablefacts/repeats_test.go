@@ -375,3 +375,66 @@ func TestALineForSumsOverBothSides(t *testing.T) {
 	})
 	assert.Empty(t, told.Lines(from.Statement, Room))
 }
+
+// Whether a column is compared hangs on what it holds, not on what it is called.
+func TestAColumnOfAnyNameIsCompared(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	a := b.table("output", "plant text", "fuel_name text", "note text", "salesperson text", "report_year integer", "qty integer")
+	b.exec(`INSERT INTO shop.output SELECT 'plant ' || p, k, md5(p || k || y), 'seller ' || p % 4, y, (y * 7919 % 5003) * 10 + p * 7 + length(k) FROM generate_series(2010, 2022) y, generate_series(1, 60) p, unnest(ARRAY['coal', 'gas', 'hydro']) k`)
+	b.exec(`INSERT INTO shop.output SELECT plant, 'all fuels', '', salesperson, report_year, sum(qty) FROM shop.output GROUP BY 1, 4, 5`)
+	b.check()
+	found := b.repeats(a, "fuel_name")
+	require.Len(t, found, 1)
+	assert.Contains(t, found[0].Said("fuel_name"), `Where fuel_name is "all fuels", qty adds up to the same as all other values of fuel_name together, in 13 of 13 years`)
+	assert.Empty(t, b.facts(a)["fuel_name"].Values, "its values are not listed")
+	require.Len(t, b.source.asked, 4, "%q", b.source.asked)
+	assert.Equal(t, `SELECT count(DISTINCT "plant"), count(DISTINCT "fuel_name") FROM (SELECT "plant", "fuel_name" FROM shop.output LIMIT 10000) AS first_rows`, b.source.asked[1])
+	for _, s := range b.source.asked {
+		assert.NoError(t, sqlguard.CheckReadOnly(s))
+		assert.NotContains(t, s, "salesperson\", ", "a name of somebody")
+	}
+
+	b.now = b.now.Add(31 * 24 * time.Hour)
+	b.check()
+	assert.Len(t, b.repeats(a, "fuel_name"), 1, "it is compared again the next time")
+}
+
+func TestSixtyValuesAreComparedAndNotListed(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	a := b.table("trade", "country text", "report_year integer", "qty integer")
+	b.exec(`INSERT INTO shop.trade SELECT 'land ' || p, y, (y * 7919 % 5003) * 10 + p * y % 991 FROM generate_series(2010, 2022) y, generate_series(1, 60) p`)
+	b.exec(`INSERT INTO shop.trade SELECT 'world', report_year, sum(qty) FROM shop.trade GROUP BY 2`)
+	b.check()
+	require.Len(t, b.repeats(a, "country"), 1)
+	assert.Empty(t, b.facts(a)["country"].Values)
+}
+
+func TestYearsThatEndInTheNext(t *testing.T) {
+	t.Parallel()
+	for name, written := range map[string]string{"in full": `y || '/' || y + 1`, "short": `y || '-' || right((y + 1)::text, 2)`} {
+		b := newBench(t)
+		a := b.table("places_open", "school_year text", "kind text", "places integer")
+		b.exec(`INSERT INTO shop.places_open SELECT ` + written + `, k, y * 7919 % 5003 FROM generate_series(2000, 2011) y, unnest(ARRAY['new', 'opened']) k`)
+		b.check()
+		last := map[string]string{"in full": "2011/2012", "short": "2011-12"}[name]
+		assert.Equal(t, last, b.facts(a)["school_year"].Last, name)
+		found := b.repeats(a, "kind")
+		require.Len(t, found, 1, name)
+		assert.Equal(t, Agreement{Column: "places", Periods: 12, Of: 12}, found[0].Same[0])
+		assert.Equal(t, "year", found[0].Grain)
+	}
+}
+
+func TestWhichColumnsMayBeCompared(t *testing.T) {
+	t.Parallel()
+	for c, want := range map[string]bool{
+		"fuel_name text": true, "sector varchar(20)": true, "series_id integer": true, "line_of_business text": true, "kind text": true,
+		"manager text": false, "sold_by text": false, "customer_name text": false, "driver text": false, "ethnic_group text": false, "employee_id integer": false,
+		"share numeric": false, "tags text[]": false, "sold_on date": false, "report_year integer": false, "construction_year integer": false, "note text": false,
+	} {
+		name, kind, _ := strings.Cut(c, " ")
+		assert.Equal(t, want, mayCompare(asset.SchemaColumn{Name: name, Type: kind}), c)
+	}
+}

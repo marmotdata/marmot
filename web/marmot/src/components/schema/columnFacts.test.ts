@@ -312,6 +312,10 @@ test('says a span in a list by its years, or by the months of one', () => {
 	assert.equal(of('2026-08-01', '2026-08-30'), 'Aug 2026');
 	assert.equal(of('2026-Q1', '2026-Q3'), 'Q1 to Q3 2026');
 	assert.equal(of('2026', '2026'), '2026');
+	assert.equal(of('2015/2016', '2022/2023'), '2015 to 2023');
+	assert.equal(of('2008-09', '2019-20'), '2008 to 2020');
+	assert.equal(of('2019/2020', '2019/2020'), '2019/2020 only');
+	assert.equal(of('2009-10', '2011-12'), '2009-10 to 2011-12');
 	assert.equal(of(undefined, '2026'), '');
 });
 
