@@ -2,9 +2,11 @@ package answers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -21,7 +23,7 @@ const (
 // find returns the things a question is about. A name that is no thing's own returns none, with the names near it; one that several unrelated things have returns them all and says so.
 func (r *reader) find(ctx context.Context, about string) (found []node, ask bool, near []node, err error) {
 	about = strings.TrimSpace(about)
-	if about == "" || len(about) > maxName || strings.ContainsRune(about, 0) {
+	if about == "" || len(about) > maxName || strings.ContainsRune(about, 0) || !utf8.ValidString(about) {
 		return nil, false, nil, nil
 	}
 	if _, err := uuid.Parse(about); err == nil {
@@ -46,6 +48,10 @@ func (r *reader) find(ctx context.Context, about string) (found []node, ask bool
 			SELECT `+nodeColumns+` FROM search_index i JOIN assets a ON a.id = i.entity_id
 			WHERE i.type = 'asset' AND $1 <% i.name AND `+r.open("a")+`
 			ORDER BY similarity(i.name, $1) DESC, a.mrn, a.id LIMIT $2 OFFSET $3`, maxNear, about)
+		if errors.Is(err, errLate) {
+			// That nothing has the name is known by now
+			err = nil
+		}
 		return nil, false, near, err
 	case len(named) == 1:
 		return named, false, nil, nil
@@ -69,6 +75,10 @@ const lastName = `lower(regexp_replace(i.name, '^.*[/.]', ''))`
 func (r *reader) nodes(ctx context.Context, sql string, want int, arg string) ([]node, error) {
 	var out []node
 	page := max(want, 20)
+	if !r.all {
+		// Of those it reads for them many may be hidden, and each page sorts all of them anew
+		page = max(want, r.limits.page)
+	}
 	for offset := 0; ; offset += page {
 		var got node
 		var read []node
@@ -76,6 +86,10 @@ func (r *reader) nodes(ctx context.Context, sql string, want int, arg string) ([
 			read = append(read, got)
 			got.providers = nil
 		}); err != nil {
+			if offset > 0 && errors.Is(err, errLate) {
+				// Only hidden things make it read a second page, so that it took too long is not told
+				return out, nil
+			}
 			return nil, fmt.Errorf("finding what a question is about: %w", err)
 		}
 		seen, err := r.visible(ctx, read)

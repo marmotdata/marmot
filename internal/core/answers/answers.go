@@ -294,10 +294,10 @@ func (a *answering) answer(ctx context.Context, about string) error {
 	// What follows says how the answer is known, which is worth a little time of its own
 	a.until = time.Now().Add(a.limits.time / 2)
 	a.gaps()
-	if err := a.unfollowed(ctx); err != nil && !errors.Is(err, errLate) {
+	if err := a.known(ctx); err != nil && !errors.Is(err, errLate) {
 		return err
 	}
-	if err := a.known(ctx); err != nil && !errors.Is(err, errLate) {
+	if err := a.unfollowed(ctx); err != nil && !errors.Is(err, errLate) {
 		return err
 	}
 	for _, q := range Questions {
@@ -410,7 +410,7 @@ func (a *answering) lookedAt(ctx context.Context, at []node) error {
 		return !more
 	})
 	if errors.Is(err, errLate) {
-		more, err = true, nil
+		more, err = a.all, nil
 	}
 	if len(seen) > 0 {
 		total := Count{min(len(seen), a.limits.things), more}
@@ -616,20 +616,22 @@ func (a *answering) unfollowed(ctx context.Context) error {
 	return a.across(ctx)
 }
 
-// across asks whether anything the answer rests on is linked to a thing of another source that the viewer sees.
+// across asks whether anything the answer rests on is linked to a thing of another source that the viewer sees. It goes by the index of either end, as asking for both at once would read every link there is.
 func (a *answering) across(ctx context.Context) error {
-	ids := make([]string, len(a.used))
+	ids, used := make([]string, len(a.used)), make(map[string]bool, len(a.used))
 	for i, n := range a.used {
-		ids[i] = n.id
+		ids[i], used[n.id] = n.id, true
 	}
 	for offset := 0; ; offset += a.limits.page {
 		var got node
 		var read []node
 		if err := a.query(ctx, `
-			SELECT DISTINCT `+nodeColumns+` FROM asset_links l
-			JOIN asset_identifiers p ON p.id = l.pointer_id JOIN asset_identifiers i ON i.id = l.answer_id
-			JOIN assets a ON a.id = CASE WHEN p.asset_id = ANY($1) THEN i.asset_id ELSE p.asset_id END
-			WHERE (p.asset_id = ANY($1) OR i.asset_id = ANY($1)) AND NOT (p.asset_id = ANY($1) AND i.asset_id = ANY($1)) AND `+a.open("a")+`
+			SELECT `+nodeColumns+` FROM (
+				SELECT far.asset_id FROM asset_identifiers near JOIN asset_links l ON l.pointer_id = near.id JOIN asset_identifiers far ON far.id = l.answer_id WHERE near.asset_id = ANY($1)
+				UNION
+				SELECT far.asset_id FROM asset_identifiers near JOIN asset_links l ON l.answer_id = near.id JOIN asset_identifiers far ON far.id = l.pointer_id WHERE near.asset_id = ANY($1)
+			) far JOIN assets a ON a.id = far.asset_id
+			WHERE `+a.open("a")+`
 			ORDER BY a.id LIMIT $2 OFFSET $3`, []any{ids, a.limits.page, offset}, got.columns(), func() {
 			read = append(read, got)
 			got.providers = nil
@@ -640,7 +642,7 @@ func (a *answering) across(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(read, func(n node) bool { return seen[n.id] }) {
+		if slices.ContainsFunc(read, func(n node) bool { return seen[n.id] && !used[n.id] }) {
 			a.NotLooked = append(a.NotLooked, NotLooked{Code: NotAcross})
 			return nil
 		}

@@ -176,6 +176,9 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 			s.partly = append(s.partly, part{node: c.node, lost: len(c.lost), total: c.total})
 		}
 	}
+	if s.stopped == stoppedTime && !r.all {
+		s.stopped = ""
+	}
 	return s, nil
 }
 
@@ -247,6 +250,9 @@ func (r *reader) waitsFor(ctx context.Context, about []node) (first, then []node
 		}
 		at = next
 	}
+	if stopped == stoppedTime && !r.all {
+		stopped = ""
+	}
 	return first, then, stopped, nil
 }
 
@@ -272,7 +278,7 @@ func (r *reader) beside(ctx context.Context, at []node, from side, want ...meani
 		return true
 	})
 	if errors.Is(err, errLate) {
-		return found, true, nil
+		return found, r.all, nil
 	}
 	return found, more, err
 }

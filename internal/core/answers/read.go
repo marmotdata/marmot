@@ -36,7 +36,7 @@ type reader struct {
 	tx     pgx.Tx
 	viewer auth.Principal
 	sees   func(ctx context.Context, ids []string) (map[string]bool, error)
-	// all is set for a viewer no asset is closed to, who need not be asked about
+	// all is set for a viewer no asset is closed to, who need not be asked about. Anybody else is never told that time ran out: it may have gone on what is hidden, and the line on each of their answers says that it counts what could be read in time.
 	all bool
 	// agents is set for a viewer who may see agents
 	agents bool
