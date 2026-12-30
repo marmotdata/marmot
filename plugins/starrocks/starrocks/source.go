@@ -121,6 +121,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 
 	// objects maps database -> bare object name -> MRN for everything
 	// discovered this run. Edges are only emitted between entries.
@@ -231,6 +232,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     d.assets,
 		Lineage:    d.lineage,
 		Statistics: d.statistics,
+		NotRead:    d.notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(port))),
@@ -341,6 +343,7 @@ func (s *Source) discoverDatabase(ctx context.Context, d *discovery, database, c
 
 	if fks, err := s.listForeignKeys(ctx, database); err != nil {
 		log.Warn().Err(err).Str("database", database).Msg("Failed to list foreign keys")
+		d.notRead = append(d.notRead, linksNotRead(d.assets[dbIndex+1:], "Table", "foreign keys of the database "+database)...)
 	} else {
 		for _, fk := range fks {
 			source, ok := d.objects[database][fk.Table]
