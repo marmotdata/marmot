@@ -39,4 +39,11 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 			c["shareStatus"] = "PRIVATE"
 		}
 	})
+	f = newFake(t)
+	recordRuns(t, "the only collection", run, func() { f.access = map[string][]any{col1: {accessJSON("g-half", 10)}} })
+	f = newFake(t)
+	both := func() (*pluginsdk.DiscoveryResult, error) {
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(nil))
+	}
+	recordRuns(t, "a collection beside another", both, func() { f.access = map[string][]any{col1: {accessJSON("g-half", 10)}} })
 }

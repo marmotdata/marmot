@@ -96,6 +96,10 @@ func TestDiscover(t *testing.T) {
 
 	stats := map[string]float64{}
 	for _, s := range result.Statistics {
+		if s.MetricName == "marmot.text.open" {
+			assert.Contains(t, docs, s.AssetMRN)
+			continue
+		}
 		assert.Equal(t, "card_count", s.MetricName)
 		stats[s.AssetMRN] = s.Value
 	}
@@ -108,9 +112,9 @@ func TestDiscover(t *testing.T) {
 	for _, trap := range []string{trapEmail, trapGroupEmail, trapToken, trapPicture, "Eve Secret", "Alan Turing", "alert(1)", "commentCount"} {
 		assert.NotContains(t, string(raw), trap)
 	}
-	// Discovery reads collections, folders, folder items and the unfiled cards, and never a card, a comment or a user.
+	// Discovery reads collections, the groups that may see them, folders, folder items and the unfiled cards, and never a card, a comment or a user.
 	for _, p := range f.paths() {
-		assert.True(t, strings.HasPrefix(p, "GET /api/v1/collections") || strings.HasPrefix(p, "GET /api/v1/folders") || strings.HasPrefix(p, "GET /api/v1/search/query?"), p)
+		assert.True(t, strings.HasPrefix(p, "GET /api/v1/collections") || p == "GET /api/v1/groups" || strings.HasPrefix(p, "GET /api/v1/folders") || strings.HasPrefix(p, "GET /api/v1/search/query?"), p)
 	}
 }
 

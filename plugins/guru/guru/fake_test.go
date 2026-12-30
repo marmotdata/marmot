@@ -64,6 +64,8 @@ type fake struct {
 	cards map[string]map[string]any
 	// unverified is what /cards/verificationmgr serves.
 	unverified []any
+	// access holds the groups that may see each collection. A collection without an entry is open to everyone.
+	access map[string][]any
 	// nextLink replaces the Link header of the first folders page; tests use it to forge one.
 	nextLink string
 	// before runs under the lock before each request is answered; tests use it to change what the fake serves.
@@ -126,6 +128,14 @@ func item(kind string, v map[string]any) map[string]any {
 		out[k] = val
 	}
 	return out
+}
+
+func groupJSON(id string, members int) map[string]any {
+	return map[string]any{"id": id, "name": "E2E-GROUP " + id, "numberOfMembers": members, "members": []any{map[string]any{"user": user("Alan", "Turing", trapGroupEmail)}}}
+}
+
+func accessJSON(id string, members int) map[string]any {
+	return map[string]any{"groupId": id, "groupName": "E2E-GROUP " + id, "role": "MEMBER", "group": groupJSON(id, members)}
 }
 
 func newFake(t *testing.T) *fake {
@@ -217,6 +227,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && path == "/collections":
 		f.writeJSON(w, 200, []any{collectionJSON(col1, "Engineering"), collectionJSON(col2, "Sales")})
+	case r.Method == http.MethodGet && path == "/groups":
+		f.writeJSON(w, 200, []any{groupJSON("g-all", 20), groupJSON("g-staff", 11), groupJSON("g-half", 10)})
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/collections/") && strings.HasSuffix(path, "/groups"):
+		access, ok := f.access[strings.TrimSuffix(strings.TrimPrefix(path, "/collections/"), "/groups")]
+		if !ok {
+			access = []any{accessJSON("g-half", 10), accessJSON("g-all", 20)}
+		}
+		f.writeJSON(w, 200, access)
 	case r.Method == http.MethodGet && path == "/folders":
 		if q.Get("collection") != col1 {
 			f.writeJSON(w, 200, []any{})

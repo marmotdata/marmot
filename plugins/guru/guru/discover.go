@@ -136,6 +136,9 @@ type reader struct {
 	full      bool
 	// private holds the cards left out because only some people may see them.
 	private map[string]bool
+	// limited holds the collections left out because only some people may see them.
+	limited []string
+	limits  *limits
 }
 
 // shared reports whether everyone who can read the collection may read the card.
@@ -168,12 +171,42 @@ func (r *reader) read(ctx context.Context) error {
 			return fmt.Errorf("collection %s is not one the token can read", id)
 		}
 	}
+	if err := r.leaveOut(ctx); err != nil {
+		return err
+	}
 	for _, c := range r.collections {
 		if err := r.readCollection(ctx, &c); err != nil {
 			return err
 		}
 	}
 	return r.readUnfiled(ctx)
+}
+
+// leaveOut drops the collections that only some may see before anything in them is read.
+func (r *reader) leaveOut(ctx context.Context) error {
+	r.limits = &limits{client: r.client, off: r.config.IncludeLimited}
+	var kept []collection
+	untold := 0
+	for _, c := range r.collections {
+		hidden, err := r.limits.limited(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if hidden {
+			delete(r.collected, c.ID)
+			r.limited = append(r.limited, c.ID)
+			continue
+		}
+		if !r.limits.tells(c.ID) {
+			untold++
+		}
+		kept = append(kept, c)
+	}
+	if untold > 0 {
+		log.Warn().Int("collections", untold).Msg("Guru does not tell this token who may see some collections, so search and assistants leave the texts of their cards closed. The metadata of each card says what opens it")
+	}
+	r.collections = kept
+	return nil
 }
 
 // readCollection lists a collection's folders and then each folder's subfolders and cards.
@@ -430,6 +463,11 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		}
 		if cfg.IncludeContent && text != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
+			if r.limits.tells(cc.coll) {
+				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+			} else {
+				metadata["text_closed_reason"] = closedReason
+			}
 		}
 	}
 	return result

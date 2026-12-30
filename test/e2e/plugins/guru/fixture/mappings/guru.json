@@ -39,6 +39,25 @@
             "color": "#009688",
             "collectionTypeDetail": "USER",
             "readOnly": false
+          },
+          {
+            "id": "e2e0c012-0000-4000-8000-000000000012",
+            "name": "E2E-TRAP-LIMITED board papers",
+            "description": "E2E-TRAP-LIMITED",
+            "collectionType": "INTERNAL",
+            "syncType": "MANUAL",
+            "publicCardsEnabled": false,
+            "deleted": false,
+            "cards": 4,
+            "boards": 3,
+            "defaultVerificationInterval": 90,
+            "defaultVerifier": "grace@e2e-private.example",
+            "dateCreated": "2024-01-02T10:00:00.000+0000",
+            "slug": "board-papers",
+            "token": "E2E-TRAP-COLLECTION-TOKEN",
+            "color": "#009688",
+            "collectionTypeDetail": "USER",
+            "readOnly": false
           }
         ]
       }
@@ -1278,6 +1297,168 @@
             },
             "createdDate": "2026-11-21T09:00:00.000+0000",
             "status": "OPEN"
+          }
+        ]
+      }
+    },
+    {
+      "name": "groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "e2e06001-0000-4000-8000-000000000001",
+            "name": "E2E-TRAP-GROUP e2e06001-0000-4000-8000-000000000001",
+            "numberOfMembers": 40,
+            "members": [
+              {
+                "user": {
+                  "id": "alan@e2e-private.example",
+                  "firstName": "Alan",
+                  "lastName": "Turing",
+                  "email": "alan@e2e-private.example"
+                }
+              }
+            ]
+          },
+          {
+            "id": "e2e06002-0000-4000-8000-000000000002",
+            "name": "E2E-TRAP-GROUP e2e06002-0000-4000-8000-000000000002",
+            "numberOfMembers": 20,
+            "members": [
+              {
+                "user": {
+                  "id": "alan@e2e-private.example",
+                  "firstName": "Alan",
+                  "lastName": "Turing",
+                  "email": "alan@e2e-private.example"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "who may see Engineering",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/collections/e2e0c011-0000-4000-8000-000000000001/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "groupId": "e2e06002-0000-4000-8000-000000000002",
+            "groupName": "E2E-TRAP-GROUP e2e06002-0000-4000-8000-000000000002",
+            "role": "MEMBER",
+            "group": {
+              "id": "e2e06002-0000-4000-8000-000000000002",
+              "name": "E2E-TRAP-GROUP e2e06002-0000-4000-8000-000000000002",
+              "numberOfMembers": 20,
+              "members": [
+                {
+                  "user": {
+                    "id": "alan@e2e-private.example",
+                    "firstName": "Alan",
+                    "lastName": "Turing",
+                    "email": "alan@e2e-private.example"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "groupId": "e2e06001-0000-4000-8000-000000000001",
+            "groupName": "E2E-TRAP-GROUP e2e06001-0000-4000-8000-000000000001",
+            "role": "MEMBER",
+            "group": {
+              "id": "e2e06001-0000-4000-8000-000000000001",
+              "name": "E2E-TRAP-GROUP e2e06001-0000-4000-8000-000000000001",
+              "numberOfMembers": 40,
+              "members": [
+                {
+                  "user": {
+                    "id": "alan@e2e-private.example",
+                    "firstName": "Alan",
+                    "lastName": "Turing",
+                    "email": "alan@e2e-private.example"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "who may see the board papers",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.getguru.com"
+        },
+        "urlPath": "/api/v1/collections/e2e0c012-0000-4000-8000-000000000012/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWRvY3NAYWNtZS5leGFtcGxlOmUyZS1ndXJ1LXRva2Vu"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "groupId": "e2e06002-0000-4000-8000-000000000002",
+            "groupName": "E2E-TRAP-GROUP e2e06002-0000-4000-8000-000000000002",
+            "role": "MEMBER",
+            "group": {
+              "id": "e2e06002-0000-4000-8000-000000000002",
+              "name": "E2E-TRAP-GROUP e2e06002-0000-4000-8000-000000000002",
+              "numberOfMembers": 20,
+              "members": [
+                {
+                  "user": {
+                    "id": "alan@e2e-private.example",
+                    "firstName": "Alan",
+                    "lastName": "Turing",
+                    "email": "alan@e2e-private.example"
+                  }
+                }
+              ]
+            }
           }
         ]
       }

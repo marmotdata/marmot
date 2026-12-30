@@ -42,4 +42,5 @@ type CardFields struct {
 	CreatedAt            string   `json:"created_at" metadata:"created_at" description:"When the card was created"`
 	UpdatedAt            string   `json:"updated_at" metadata:"updated_at" description:"When the card was last changed"`
 	URL                  string   `json:"url" metadata:"url" description:"Card URL in Guru"`
+	TextClosedReason     string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the card, and what opens it"`
 }

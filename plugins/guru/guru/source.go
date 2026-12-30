@@ -67,13 +67,15 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	Username string `json:"username" label:"Username" description:"For a user token, the email address of the Guru user it belongs to. For a collection token, the ID of its collection." validate:"required,max=320"`
-	Token    string `json:"token" label:"API token" description:"A Guru user token or collection token, created on the API access page of Guru's Apps and integrations settings. A collection token can read only its collection, and tools need a user token. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" validate:"required"`
+	Token    string `json:"token" label:"API token" description:"A Guru user token or collection token, created on the API access page of Guru's Apps and integrations settings. A collection token can read only its collection, and tools need a user token." sensitive:"true" validate:"required"`
 
 	Collections []string `json:"collections,omitempty" label:"Collections" description:"IDs of the Guru collections to catalog. Empty catalogs every collection the token can read."`
 
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Card text as documentation" description:"Attach each card's text, converted to Markdown, to it as documentation, up to 128 KiB." default:"true"`
 	IncludeLinks   bool `json:"include_links" group:"What to include" label:"Links between cards" description:"Draw a REFERENCES edge from a card to each catalogued card it links to." default:"true"`
 	IncludePeople  bool `json:"include_people" group:"What to include" label:"Owner and verifier names" description:"Record the display names of each card's owner, verifiers and last verifier. Email addresses are never read." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Collections only some may see" description:"Also catalog the collections that are open to neither everyone nor a group of more than half of the workspace. Everyone who can view assets in Marmot then sees them, and the tools and the trigger reach them. Private cards stay out." default:"false"`
 
 	MaxCards int `json:"max_cards,omitempty" group:"Advanced" label:"Most cards" description:"Stop after this many cards in one run." default:"20000" validate:"omitempty,min=1,max=500000"`
 
@@ -201,6 +203,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		log.Info().Int("cards", len(left)).Msg("Left out cards that Guru does not say everyone in their collection may see")
 	}
 	takeBack(ctx, result, left, collectionType, folderType)
+	if len(r.limited) > 0 {
+		log.Info().Int("items", len(r.limited)).Msg("Left out collections that only some people may see, with all that is in them")
+	}
+	letGo(ctx, result, config, r.limited)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Guru discovery completed")
 	return result, nil
 }

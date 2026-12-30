@@ -53,7 +53,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolSearchCards, Version: 1, Title: "Search cards",
-			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text. Something may be missing: private cards, and cards Guru does not say who can see, are left out without a word.",
+			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text. Something may be missing: private cards, cards Guru does not say who can see and collections that only some may see are left out without a word.",
 			Targets:     []pluginsdk.TargetKind{kindCard},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 512},
@@ -100,7 +100,7 @@ var (
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
-	// ErrNotFound is returned for a card that Guru does not return and, in the same words, for a private one.
+	// ErrNotFound is returned for a card that Guru does not return and, in the same words, for one that only some may see.
 	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Guru, the connection may lack a permission: it needs a token that may read the collection. Marmot also leaves out what only some people may see")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
@@ -135,6 +135,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 type engine struct {
 	config *Config
 	client *client
+	limits *limits
 }
 
 func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
@@ -143,7 +144,8 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 		return nil, err
 	}
 	// The run that asked is stamped on every call's user agent, so a change traces back to it.
-	return &engine{config: config, client: s.client(ctx, config, "marmot-plugin-guru ("+req.Origin+")")}, nil
+	c := s.client(ctx, config, "marmot-plugin-guru ("+req.Origin+")")
+	return &engine{config: config, client: c, limits: &limits{client: c, off: config.IncludeLimited}}, nil
 }
 
 // fingerprint is a precondition over the state a plan looked at.
@@ -187,6 +189,11 @@ func (e *engine) card(ctx context.Context, id string) (*toolCard, error) {
 		return nil, fmt.Errorf("decoding card %s: %w", id, err)
 	}
 	if (c.ID != "" && c.ID != id) || !c.shared() {
+		return nil, missing
+	}
+	if hidden, err := e.limits.limited(ctx, c.collectionID()); err != nil {
+		return nil, err
+	} else if hidden {
 		return nil, missing
 	}
 	c.ID = id
@@ -424,6 +431,11 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 				break
 			}
 			if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(e.config.Tools.Collections, c.Collection.ID) || (only != "" && c.Collection.ID != only) {
+				continue
+			}
+			if hidden, err := e.limits.limited(ctx, c.Collection.ID); err != nil {
+				return nil, err
+			} else if hidden {
 				continue
 			}
 			if c.ShareStatus == "" {

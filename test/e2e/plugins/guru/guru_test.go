@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package guru runs the guru plugin through Marmot against a WireMock fake of the Guru REST API v1, built from Guru's published API reference and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, including a card in two folders and the REFERENCES edges drawn from card links, that one card carries the Markdown made from its HTML, that no email, picture, collection token, collaborator, verification note or comment from the fixture reaches the catalog and that the comments endpoint is never called, that a second run changes nothing, that the read, verify and update tools plan and execute over the plugin protocol with fixture/toolcall, that a run with Guru unreachable withdraws nothing and that a card Guru stops listing is removed.
+// Package guru runs the guru plugin through Marmot against a WireMock fake of the Guru REST API v1, built from Guru's published API reference and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, including a card in two folders and the REFERENCES edges drawn from card links, that one card carries the Markdown made from its HTML, that no email, picture, collection token, collaborator, verification note or comment from the fixture reaches the catalog and that the comments endpoint is never called, that a second run changes nothing, that the read, verify and update tools plan and execute over the plugin protocol with fixture/toolcall, that a run with Guru unreachable withdraws nothing that a card Guru stops listing is removed and that a collection only half of the workspace may see is left out, one limited later included.
 package guru
 
 import (
@@ -33,8 +33,8 @@ const (
 	otherCard  = "e2e0ca09-0000-4000-8000-000000000009"
 )
 
-// traps are values the fixture puts in people, the collection, collaborators, verification notes, a comment and a card of an uncatalogued collection; none may reach the catalog.
-var traps = []string{"@e2e-private.example", "photos.e2e-private.example", "E2E-TRAP-COLLECTION-TOKEN", "Eve Collaborator", "Alan Turing", "E2E-TRAP-NOTE", "E2E-TRAP-COMMENT", "hunter2", "E2E-TRAP-OTHER-COLLECTION"}
+// traps are values the fixture puts in people, the collection, collaborators, verification notes, a comment, a card of an uncatalogued collection, a collection for half of the workspace and the groups; none may reach the catalog.
+var traps = []string{"@e2e-private.example", "photos.e2e-private.example", "E2E-TRAP-COLLECTION-TOKEN", "Eve Collaborator", "Alan Turing", "E2E-TRAP-NOTE", "E2E-TRAP-COMMENT", "hunter2", "E2E-TRAP-OTHER-COLLECTION", "E2E-TRAP-LIMITED", "E2E-TRAP-GROUP"}
 
 func TestGuru(t *testing.T) {
 	c := harness.NewClient(t)
@@ -100,6 +100,20 @@ func TestGuru(t *testing.T) {
 		t.Errorf("run after a card disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(deployMRN), deployMRN)
+	px.RequireAllMatched(t, host)
+
+	// Limiting: only a group of half of the workspace may see Engineering now, so it goes with all that is in it.
+	px.Load(t, fx.Path("fixture/limit"), nil)
+	var all []string
+	for _, a := range want.Assets {
+		all = append(all, a.MRN)
+	}
+	fourth := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != len(all)-1 {
+		t.Errorf("run after the collection was limited deleted %d assets, want %d", fourth.AssetsDeleted, len(all)-1)
+	}
+	harness.AssertCatalog(t, c, want.Without(all...), all...)
 	px.RequireAllMatched(t, host)
 }
 
