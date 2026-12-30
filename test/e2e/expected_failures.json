@@ -21,20 +21,6 @@
     "match": "(?s)^\\s+links_test\\.go:\\d+: wrong link: Namespace home/media-tools with (Deployment|Service) home/media/tools-loki, in the lineage API as CONTAINS\\s*$"
   },
   {
-    "id": "LINKS-RULE-WATCHES",
-    "test": "suites/links/TestLinks/rule_watches",
-    "summary": "Nothing links an alert rule with what its query names",
-    "evidence": "the baseline of 2026-12-30: none of 13 found",
-    "match": "(?s)^\\s+links_test\\.go:\\d+: rule watches: found 0 of 13 true links, the bar is 80%\\s*$"
-  },
-  {
-    "id": "LINKS-DASHBOARD-WATCHES",
-    "test": "suites/links/TestLinks/dashboard_watches",
-    "summary": "Nothing links a dashboard with what its queries name",
-    "evidence": "the baseline of 2026-12-30: none of 14 found",
-    "match": "(?s)^\\s+links_test\\.go:\\d+: dashboard watches: found 0 of 14 true links, the bar is 80%\\s*$"
-  },
-  {
     "id": "LINKS-RULE-SHOWN-ON",
     "test": "suites/links/TestLinks/rule_shown_on",
     "summary": "Nothing links an alert rule with the dashboard its annotation names",
