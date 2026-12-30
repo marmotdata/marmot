@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/webaddresses"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -175,6 +176,10 @@ func TestNothingTellsOfAnItemWhileItIsAway(t *testing.T) {
 		require.NoError(t, err, q)
 	}
 	env.goesWithout(t, secret)
+	// What waits to be read again names it until the next minute's reading
+	addresses, err := webaddresses.NewReader(db, []byte("a secret of the server"))
+	require.NoError(t, err)
+	require.NoError(t, addresses.Run(ctx))
 	assert.Subset(t, []string{"removed_assets", "removed_rows"}, markersIn(t, db, "zebrawords"))
 	assert.Subset(t, []string{"removed_assets", "removed_rows"}, markersIn(t, db, "zebrasource"))
 	// What a run did names it to those who run pipelines alone, which HideRemoved sees to. Lineage events are a log of what was sent, left out on purpose.
