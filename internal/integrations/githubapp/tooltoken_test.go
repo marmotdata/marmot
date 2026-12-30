@@ -415,7 +415,7 @@ func TestAPrivateRepositoryIsReadOnlyWhileWhoConnectedItCan(t *testing.T) {
 		_ = refusedFor(t, err, "")
 		gh.personErr = &apiError{Status: http.StatusForbidden, Op: "read collaborator", Limited: true}
 		_, err = s.ToolToken(ctx, grant, read)
-		refusedFor(t, err, githubconnect.ReasonLimited)
+		_ = refusedFor(t, err, githubconnect.ReasonLimited)
 		assert.Empty(t, gh.toolMints())
 	})
 }
@@ -428,10 +428,10 @@ func TestAConnectionThatNamesNobodyServesRunsOnly(t *testing.T) {
 	require.NoError(t, err)
 	for _, repo := range []string{"a", "b"} {
 		_, err = s.ToolToken(context.Background(), old, toolCall("read_file", repo))
-		refusedFor(t, err, githubconnect.ReasonConnectAgain)
+		_ = refusedFor(t, err, githubconnect.ReasonConnectAgain)
 	}
 	_, err = s.ToolRepositories(context.Background(), old)
-	refusedFor(t, err, githubconnect.ReasonConnectAgain)
+	_ = refusedFor(t, err, githubconnect.ReasonConnectAgain)
 	assert.Len(t, gh.mints, 1)
 }
 
@@ -441,9 +441,9 @@ func TestAPrivateRepositoryIsReadOnlyWhenChosen(t *testing.T) {
 	for _, chosen := range [][]int64{nil, {11}, {12}} {
 		call := toolCall("read_file", "a")
 		call.Chosen = chosen
-		refusedFor(t, s.CheckTool(ctx, grant, call), githubconnect.ReasonNotChosen)
+		_ = refusedFor(t, s.CheckTool(ctx, grant, call), githubconnect.ReasonNotChosen)
 		_, err := s.ToolToken(ctx, grant, call)
-		refusedFor(t, err, githubconnect.ReasonNotChosen)
+		_ = refusedFor(t, err, githubconnect.ReasonNotChosen)
 	}
 	public := toolCall("read_file", "b")
 	public.Chosen = nil
@@ -453,10 +453,10 @@ func TestAPrivateRepositoryIsReadOnlyWhenChosen(t *testing.T) {
 	// It was public when it was looked up and is private by the time of the mint.
 	gh.repos["acme/b"] = ghRepo{ID: 11, FullName: "acme/b", Private: true}
 	_, err := s.ToolToken(ctx, grant, public)
-	refusedFor(t, err, "")
+	_ = refusedFor(t, err, "")
 	gh.ended(t, 1)
 	_, err = s.ToolToken(ctx, grant, public)
-	refusedFor(t, err, githubconnect.ReasonNotChosen)
+	_ = refusedFor(t, err, githubconnect.ReasonNotChosen)
 
 	list, err := s.ToolRepositories(ctx, grant)
 	require.NoError(t, err)
@@ -481,7 +481,7 @@ func TestATokenForSomethingElseIsEndedAndNotUsed(t *testing.T) {
 			s, gh, grant := toolApp(t, holdsEveryRead)
 			gh.answer = answer
 			_, err := s.ToolToken(context.Background(), grant, toolCall("read_file", "a"))
-			refusedFor(t, err, "")
+			_ = refusedFor(t, err, "")
 			gh.ended(t, 1)
 			gh.answer = nil
 			_, err = s.ToolToken(context.Background(), grant, toolCall("read_file", "a"))
@@ -520,7 +520,7 @@ func TestOneInstallationHasTenTokensAtOnceAndSixtyAMinute(t *testing.T) {
 	tok, err := s.ToolToken(ctx, grant, read)
 	require.NoError(t, err)
 	_, err = s.ToolToken(ctx, grant, read)
-	refusedFor(t, err, githubconnect.ReasonLimited)
+	_ = refusedFor(t, err, githubconnect.ReasonLimited)
 	for _, h := range append(held, tok) {
 		h.Revoke()
 	}
@@ -531,7 +531,7 @@ func TestOneInstallationHasTenTokensAtOnceAndSixtyAMinute(t *testing.T) {
 	}
 	gh.ended(t, 60)
 	_, err = s.ToolToken(ctx, grant, read)
-	refusedFor(t, err, githubconnect.ReasonLimited)
+	_ = refusedFor(t, err, githubconnect.ReasonLimited)
 	_, err = s.Token(ctx, grant, false)
 	require.NoError(t, err, "discovery is not held up")
 	clock.Lock()
