@@ -203,10 +203,17 @@ type dueRead struct {
 	err    error
 }
 
-// watchAlerts reads every watched source that is due, and forgets the ones no task listens to any more, so watching them again starts afresh.
+// watchAlerts reads every watched source that is due, and forgets the ones no task listens to any more, so watching them again starts afresh. While everything is stopped it reads none, as no tool runs then, and forgets them all, as what happens meanwhile is not run.
 func (s *Service) watchAlerts(ctx context.Context) error {
 	tasks, err := s.store.eventTasks(ctx, SourceAlert)
 	if err != nil {
+		return err
+	}
+	err = s.actionsAllowed(ctx, nil)
+	stopped := errors.Is(err, actions.ErrPaused)
+	if stopped {
+		tasks = nil
+	} else if err != nil && !errors.Is(err, ErrActionsUnavailable) {
 		return err
 	}
 	watched, healthy := []string{}, []string{}
@@ -255,7 +262,7 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 				}
 				r.listeners, healthDue = listeners, r.state.due
 			}
-			if healthDue {
+			if healthDue && !stopped {
 				due = append(due, r)
 			}
 		}
