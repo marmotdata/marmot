@@ -116,6 +116,12 @@ func (h *Handler) WithLand(l mcp.Land) *Handler {
 	return h
 }
 
+// WithLearned passes what Marmot worked out by itself through to the MCP tools.
+func (h *Handler) WithLearned(l mcp.Learned) *Handler {
+	h.mcpServer.WithLearned(l)
+	return h
+}
+
 // WithActions offers the tools of pipelines' plugins to callers who may use them.
 func (h *Handler) WithActions(a *mcp.ActionTools) *Handler {
 	h.mcpServer.WithActions(a)

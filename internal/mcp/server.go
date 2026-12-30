@@ -109,6 +109,7 @@ type Server struct {
 	previewKey []byte
 	activity   Activity
 	land       Land
+	learned    Learned
 	// tasks reads the agents Marmot runs, for fetch. Nil where they are switched off.
 	tasks TaskService
 	// toolSets are tools that depend on how this instance is set up, such as those for agents; each returns what this caller may use and a line for the instructions.
@@ -175,6 +176,12 @@ func (s *Server) WithMeasured(measured *tablefacts.Reader) *Server {
 // WithLand tells where the assets of the catalog lie when somebody asks what it holds.
 func (s *Server) WithLand(l Land) *Server {
 	s.land = l
+	return s
+}
+
+// WithLearned tells what Marmot worked out by itself when somebody asks about that or what the catalog holds.
+func (s *Server) WithLearned(l Learned) *Server {
+	s.learned = l
 	return s
 }
 
@@ -246,6 +253,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		signals:            s.signals,
 		activity:           s.activity,
 		land:               s.land,
+		learned:            s.learned,
 		tasks:              s.tasks,
 		rootURL:            strings.TrimRight(rootURL, "/"),
 	}

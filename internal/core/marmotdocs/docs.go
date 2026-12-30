@@ -342,6 +342,8 @@ var systemWords = tokenSet(
 var expansions = func() map[string]map[string]float64 {
 	out := map[string]map[string]float64{
 		"sso": {"single": 1, "sign": 1},
+		// Asked in the present or as a Briton writes it
+		"learn": {"learned": 1}, "learning": {"learned": 1}, "learnt": {"learned": 1},
 	}
 	for w := range systemWords {
 		out[w] = map[string]float64{"pipeline": expandPipeline, "plugin": expandPlugin}

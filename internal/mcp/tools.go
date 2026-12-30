@@ -62,6 +62,7 @@ type ToolContext struct {
 	signals            StaleChecker
 	activity           Activity
 	land               Land
+	learned            Learned
 	// rootURL is the address people open Marmot at, from config or else from the request, so links work without a configured root URL.
 	rootURL string
 	tasks   TaskService
@@ -638,6 +639,9 @@ func (tc *ToolContext) catalogCounts(ctx context.Context, total int, capped bool
 	}
 	if !narrowed {
 		b.WriteString(tc.placesLine(ctx))
+		if line := tc.learnedLine(ctx); line != "" {
+			b.WriteString("\n" + line)
+		}
 	}
 	if len(f.Types) > 0 {
 		b.WriteString("\nBy type: " + facetLine(f.Types, 0))

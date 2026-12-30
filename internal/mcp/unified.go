@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/learned"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
@@ -398,6 +399,13 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		hints = tc.tagHints(ctx, in)
 	}
 	text := renderSearch(in, &out, offset, countsOnly, ownerName, tc.knowledgeService != nil, hints...)
+	everything := countsOnly && in.Query == "" && len(in.Kinds)+len(in.Types)+len(in.Providers)+len(in.Tags) == 0 && in.Owner == ""
+	if offset == 0 && (everything || learned.Asks(in.Query)) {
+		if line := tc.learnedLine(ctx); line != "" {
+			text = line + "\n\n" + text
+			out.Note = strings.TrimSpace(line + "\n" + out.Note)
+		}
+	}
 	return textResult(text), out, nil
 }
 

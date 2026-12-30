@@ -2243,7 +2243,13 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				return fail("query is required: what the person wants to know, in a few words")
 			}
 			step(call.Name, "ok")
-			return toolResult(call, nonce, docsFound(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition, s.address), false, byMarmot), nil
+			hits := s.docs.Search(in.Query, maxDocsHits)
+			pages := make([]string, 0, 1)
+			if len(hits) > 0 {
+				pages = append(pages, hits[0].URL)
+			}
+			known, from := besideLearned(ctx, tr, in.Query, pages...)
+			return toolResult(call, nonce, docsFound(hits, s.cfg.DocsEdition, s.address).and(known), false, from), nil
 		}
 		// Only a bundled page is found, so this reads nothing from the network whatever address it is given
 		page, ok := s.docs.Page(in.URL)
@@ -2254,7 +2260,8 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		step(call.Name, "ok")
 		rows.docsRead = append(rows.docsRead, page.URL)
-		return toolResult(call, nonce, told("%s", inTag(withAddress(docsPage(page, s.cfg.DocsEdition), s.address))), false, byMarmot), nil
+		known, from := besideLearned(ctx, tr, "", page.URL)
+		return toolResult(call, nonce, told("%s", inTag(withAddress(docsPage(page, s.cfg.DocsEdition), s.address))).and(known), false, from), nil
 
 	case call.Name == toolShowItems:
 		var in struct {

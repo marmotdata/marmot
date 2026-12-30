@@ -953,7 +953,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).WithLineage(assetlinks.NewLineage(lineageSvc, links)).WithAnswers(answering).
 		WithSight(func(viewer authService.Principal) tablefacts.Sees { return sight.ByMRN(db, assetSight, viewer) }).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
-		WithTasks(server.agents, server.actions.service).WithLand(places)
+		WithTasks(server.agents, server.actions.service).WithLand(places).WithLearned(workedOut)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
 	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, actionsHandler, userSvc, authSvc, config)
 	var toolSets []assistant.ToolSet

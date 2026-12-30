@@ -46,7 +46,7 @@ type Learned struct {
 	// Replaces is how many tables a person said are replaced by another.
 	Replaces int64 `json:"replaces,omitempty"`
 
-	// Things is how many assets sources listed.
+	// Things is how many assets are in the catalog.
 	Things int64 `json:"things,omitempty"`
 
 	// ToConfirm are guesses that a person can say are right. They are told only to somebody signed in themselves.

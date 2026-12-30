@@ -57,7 +57,7 @@ type Learned struct {
 	Working bool `json:"working"`
 	// Now is what runs at this moment and nothing that waits.
 	Now []Doing `json:"now"`
-	// Things is how many assets sources listed.
+	// Things is how many assets are in the catalog.
 	Things int `json:"things"`
 	// Links is how many links there are between those, declared by a source, read from a definition or found by an address that one names and one other answers to. Contained is how many of them only say what is inside what.
 	Links     int `json:"links"`

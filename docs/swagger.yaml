@@ -6092,7 +6092,7 @@ definitions:
         description: Replaces is how many tables a person said are replaced by another.
         type: integer
       things:
-        description: Things is how many assets sources listed.
+        description: Things is how many assets are in the catalog.
         type: integer
       to_confirm:
         description: ToConfirm are guesses that a person can say are right. They are

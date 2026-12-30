@@ -7,8 +7,11 @@ import (
 	"strings"
 )
 
-// Page is the address of the page of Marmot's documentation about what it works out by itself.
-const Page = "/docs/what-marmot-works-out"
+// page is the name of the page of Marmot's documentation about what it works out by itself.
+const page = "/what-marmot-works-out"
+
+// IsPage reports whether an address is that page, of whichever version.
+func IsPage(address string) bool { return strings.HasSuffix(strings.TrimSuffix(address, "/"), page) }
 
 // aboutIt are the words people ask about what Marmot works out by itself with, and about what it does unasked.
 var aboutIt = regexp.MustCompile(`(?i)\bontolog(?:y|ies|ical)\b|\b(?:knowledge|semantic|context)[\s-]+(?:graph|layer)s?\b|\b(?:marmot|you|it)(?:['’]ve|\s+have|\s+has)?\s+(?:already\s+|also\s+|ever\s+)?(?:learn(?:s|ed|t|ing)?|work(?:s|ed)?\s+out|figured?\s+out)\b|\b(?:are|is)\s+(?:you|marmot|it)\s+(?:still\s+|already\s+)?(?:learning|working\s+out|figuring\s+out)\b|\blearn(?:s|ed|t|ing)?\s+(?:by|on)\s+(?:your|its)\s*(?:self|own)\b|\b(?:in|doing)\s+(?:the\s+)?background\b`)
@@ -33,7 +36,7 @@ func (l *Learned) Said() string {
 		}
 		return what + " It has worked out nothing so far, since nothing from a source is in the catalog that this person may see. It begins by itself once a source is connected: a person picks one on the Plugins page, under Add a source."
 	}
-	out := []string{fmt.Sprintf(what+" So far it has, exactly counted and of what this person may see, %s from their sources and %s between them", count(l.Things, "thing", "things"), count(l.Links, "link", "links"))}
+	out := []string{fmt.Sprintf(what+" So far it has, exactly counted and of what this person may see, %s in the catalog and %s between them", count(l.Things, "thing", "things"), count(l.Links, "link", "links"))}
 	var of []string
 	if l.Contained > 0 {
 		of = append(of, strconv.Itoa(l.Contained)+" that say what is inside what")

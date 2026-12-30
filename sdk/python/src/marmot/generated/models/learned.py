@@ -57,7 +57,7 @@ class Learned(BaseModel):
         description="Replaces is how many tables a person said are replaced by another.",
     )
     things: StrictInt | None = Field(
-        default=None, description="Things is how many assets sources listed."
+        default=None, description="Things is how many assets are in the catalog."
     )
     to_confirm: list[LearnedItem] | None = Field(
         default=None,

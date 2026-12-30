@@ -35665,7 +35665,7 @@
                     "type": "integer"
                 },
                 "things": {
-                    "description": "Things is how many assets sources listed.",
+                    "description": "Things is how many assets are in the catalog.",
                     "type": "integer"
                 },
                 "to_confirm": {
