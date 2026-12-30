@@ -361,21 +361,26 @@ func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err 
 	if isOldPlugin(p.Origin, err) {
 		return pluginOutdated(p.Source)
 	}
-	msg := cleanLine(status.Convert(err).Message(), 500)
+	msg := status.Convert(err).Message()
+	forReader := dataquery.WithoutNames(msg)
+	if !dataquery.SignInRefused(err) {
+		forReader = dataquery.ForAReader(err)
+	}
+	msg, forReader = cleanLine(msg, 500), cleanLine(forReader, 500)
 	switch {
 	case receipt == nil && pluginserve.IsPipelineChanged(err):
 		return refused("This pipeline's settings have just changed. Try again in a moment.")
 	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
 		return refused("%s was not used: the runner's receipt did not verify.", what)
 	case status.Code(err) == codes.PermissionDenied:
-		return &Refusal{Denied: true, Outside: true, Message: fmt.Sprintf("%s was %s", what, msg)}
+		return &Refusal{Denied: true, Outside: true, Message: fmt.Sprintf("%s was %s", what, msg), forReader: fmt.Sprintf("%s was %s", what, forReader)}
 	case receipt == nil && pluginserve.IsNotSent(err):
 		log.Error().Err(err).Msg("Asking a runner for a tool failed")
 		return refused("Marmot could not reach the runner for this pipeline. Try again in a moment.")
 	case receipt == nil && notConnected(err):
 		return refused("The runner for this pipeline is not connected. Try again once it is back.")
 	}
-	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg)}
+	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg), forReader: fmt.Sprintf("%s failed: %s", what, forReader)}
 }
 
 // untrusted adds to why what a system must trust when it did not accept the token of Marmot's own identity it was sent. Most often its pipeline was renamed, which nothing in the system's own answer says. For any other sign-in it did not accept, why says that it was that.
@@ -384,8 +389,7 @@ func (s *Service) untrusted(ctx context.Context, p *Proposal, receipt *pluginser
 	if receipt == nil || !errors.As(why, &r) || !r.Outside {
 		return why
 	}
-	asked, _ := json.Marshal(p.Params) //nolint:errchkjson // checked against the manifest already, and only words to leave out
-	if status.Code(err) != codes.Unauthenticated && !dataquery.SignInRefused(status.Convert(err).Message(), string(asked)) {
+	if !dataquery.SignInRefused(err) {
 		return why
 	}
 	var subject, pluginID string
@@ -406,7 +410,8 @@ func (s *Service) untrusted(ctx context.Context, p *Proposal, receipt *pluginser
 		renamed = " and which changes when the pipeline is renamed"
 	}
 	out := *r
-	out.Message = fmt.Sprintf("%s. Marmot signed in as %q, which the system must trust%s: see the README of the %s plugin.", strings.TrimRight(r.Message, ". "), subject, renamed, pluginID)
+	trust := fmt.Sprintf(". Marmot signed in as %q, which the system must trust%s: see the README of the %s plugin.", subject, renamed, pluginID)
+	out.Message, out.forReader = strings.TrimRight(r.Message, ". ")+trust, strings.TrimRight(r.forReader, ". ")+trust
 	return &out
 }
 

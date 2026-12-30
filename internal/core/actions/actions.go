@@ -266,6 +266,9 @@ type Refusal struct {
 	Declined bool
 	// SignIn is set when the system did not accept the pipeline's own sign-in, for what whoever asked can do about it. Message has that in it once told has seen it.
 	SignIn *pipelinetools.Why
+
+	// forReader is Message for someone who may not manage pipelines, empty when it is the same.
+	forReader string
 }
 
 func (r *Refusal) Error() string { return r.Message }
@@ -273,10 +276,17 @@ func (r *Refusal) Error() string { return r.Message }
 // told is err for by: a reason in the words they may hear, and a refused sign-in with what to do about it.
 func told(err error, by auth.Principal) error {
 	var r *Refusal
-	if !errors.As(err, &r) || r.SignIn == nil {
+	if !errors.As(err, &r) {
 		return pipelinetools.ToldTo(err, by)
 	}
 	out := *r
+	if r.SignIn == nil {
+		if r.forReader == "" || (by != nil && by.HasPermission("ingestion", "manage")) {
+			return err
+		}
+		out.Message = r.forReader
+		return &out
+	}
 	out.SignIn = r.SignIn.For(by)
 	out.Message = out.SignIn.Error()
 	return &out

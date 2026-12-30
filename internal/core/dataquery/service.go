@@ -119,12 +119,16 @@ func (s *service) explain(ctx context.Context, principal auth.Principal, name st
 	return err
 }
 
-// signInTold is failed with what can be done about it when said, the source's own words, mean that it did not accept Marmot's sign-in.
-func (s *service) signInTold(ctx context.Context, principal auth.Principal, input QueryInput, said string, failed error) error {
-	if !SignInRefused(said, input.Statement) {
-		return failed
+// told is failed with what the source said in err, as far as principal may hear it, and with what can be done about it when it did not accept Marmot's sign-in.
+func (s *service) told(ctx context.Context, principal auth.Principal, input QueryInput, err error, failed func(said string) error) error {
+	said := pluginMessage(err)
+	if !principal.HasPermission("ingestion", "manage") {
+		said = ForAReader(err)
 	}
-	return s.explain(ctx, principal, input.Source, &SignInError{failed})
+	if !SignInRefused(err) {
+		return failed(said)
+	}
+	return s.explain(ctx, principal, input.Source, &SignInError{failed(said)})
 }
 
 // IngestTrigger enqueues an asynchronous catalog refresh for a source. A
@@ -538,8 +542,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 				return nil, why
 			}
 		}
-		msg := pluginMessage(err)
-		return nil, s.signInTold(ctx, principal, input, msg, fmt.Errorf("%w: %s", ErrQueryFailed, msg))
+		return nil, s.told(ctx, principal, input, err, func(said string) error { return fmt.Errorf("%w: %s", ErrQueryFailed, said) })
 	}
 
 	// The query log and the result keep to what the plan says, since only access turns on a table it left out
@@ -575,7 +578,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		}
 		msg := pluginMessage(execErr)
 		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: failureReason(execErr), Error: &msg, Receipt: receipt})
-		return nil, s.signInTold(ctx, principal, input, msg, &FailedError{ReferencedMRNs: resources, Message: msg})
+		return nil, s.told(ctx, principal, input, execErr, func(said string) error { return &FailedError{ReferencedMRNs: resources, Message: said} })
 	}
 
 	assetContext := s.assetContext(ctx, resources, result.Columns)

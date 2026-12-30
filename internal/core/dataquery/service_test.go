@@ -259,6 +259,14 @@ func (m *memRepo) only(t *testing.T) *Query {
 	return nil
 }
 
+// last is the query that was logged last, and all are forgotten.
+func (m *memRepo) last(t *testing.T) *Query {
+	t.Helper()
+	q := m.only(t)
+	clear(m.queries)
+	return q
+}
+
 // fakeAssets embeds the interface so only GetByMRNs needs implementing.
 type fakeAssets struct {
 	asset.Service
@@ -893,7 +901,7 @@ func TestARefusedSignInSaysWhatToDo(t *testing.T) {
 		require.ErrorIs(t, err, ErrQueryFailed)
 		return err
 	}
-	const words = "password authentication failed for user reader"
+	const words = "connecting to MySQL: Error 1045 (28000): Access denied for user 'reader'@'10.0.0.1'"
 	f.runner.planErr = errors.New(words)
 	require.EqualError(t, ask(), "query failed: "+words+". Check it")
 	f.runner.planErr, f.runner.execErr = nil, errors.New(words)
@@ -902,6 +910,39 @@ func TestARefusedSignInSaysWhatToDo(t *testing.T) {
 	require.ErrorAs(t, err, new(*FailedError), "what was read is still known")
 	f.runner.execErr = errors.New("permission denied for table orders")
 	require.EqualError(t, ask(), "query failed: permission denied for table orders")
+}
+
+func TestADataValueThatReadsAsARefusalBlamesNoSignIn(t *testing.T) {
+	f := newFixture(t)
+	svc := NewService(f.repo, tellingSources{f.sources, nil}, f.assets, f.runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	for _, value := range []string{"401 Main Street", "login failed"} {
+		words := `iterating rows: ERROR: invalid input syntax for type integer: "` + value + `" (SQLSTATE 22P02)`
+		for _, who := range []fakePrincipal{{admin: true}, {canQuery: true}} {
+			for _, broken := range []func(error){func(err error) { f.runner.planErr, f.runner.execErr = err, nil }, func(err error) { f.runner.planErr, f.runner.execErr = nil, err }} {
+				broken(errors.New(words))
+				_, err := svc.Query(t.Context(), who, QueryInput{Source: "warehouse", Statement: "SELECT note::int FROM orders"}, ClientAPI)
+				require.EqualError(t, err, "query failed: "+words)
+			}
+		}
+	}
+}
+
+func TestAFailureTellsAPlainUserNoAccountOfThePipeline(t *testing.T) {
+	f := newFixture(t)
+	svc := NewService(f.repo, f.sources, f.assets, f.runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	for words, want := range map[string]string{
+		"connecting to PostgreSQL: failed to connect to `user=reader database=shop`: 10.0.0.1:5432: connection refused": "Marmot could not connect to the source",
+		"connecting to MySQL: Error 1045 (28000): Access denied for user 'reader'@'10.0.0.1'":                           "the source did not accept the pipeline's sign-in",
+		"something odd: login failed for user 'reader' at 10.0.0.1":                                                     "something odd: login failed for user … at …",
+	} {
+		for _, broken := range []func(error){func(err error) { f.runner.planErr, f.runner.execErr = err, nil }, func(err error) { f.runner.planErr, f.runner.execErr = nil, err }} {
+			broken(errors.New(words))
+			_, err := svc.Query(t.Context(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: "SELECT 1"}, ClientAPI)
+			require.EqualError(t, err, "query failed: "+want)
+			logged := f.repo.last(t)
+			assert.Equal(t, words, *logged.Error, "the log keeps it for who may read it")
+		}
+	}
 }
 
 func TestAQueryThatCannotRunSaysWhatTheProviderKnows(t *testing.T) {

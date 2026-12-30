@@ -401,6 +401,21 @@ func TestAPipelineThatIsNotThereIsNotCalledSwitchedOff(t *testing.T) {
 	require.ErrorContains(t, err, "Tools are switched off")
 }
 
+func TestARefusedToolTellsAPlainUserNoAccountOfThePipeline(t *testing.T) {
+	h := newHarness(t)
+	for words, want := range map[string]string{
+		`something odd for user "reader" at 10.0.0.1:5432`:                                    "The read failed: something odd for user … at …",
+		"failed to connect to `user=reader database=shop`: 10.0.0.1:5432: connection refused": "The read failed: Marmot could not connect to the source",
+		`could not read "401 Main Street"`:                                                    `The read failed: could not read "401 Main Street"`,
+	} {
+		h.hub.onRead = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+			return nil, verified("x"), status.Error(codes.Unknown, words)
+		}
+		_, err := h.Propose(t.Context(), h.request("bob", "workload_status"))
+		require.EqualError(t, err, want)
+	}
+}
+
 func TestASystemThatDoesNotTrustThePipelineIsToldApart(t *testing.T) {
 	h := newHarness(t)
 	jwt := status.Error(codes.PermissionDenied, "/api/datasources: Unauthorized: Failed to verify JWT.")

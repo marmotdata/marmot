@@ -142,7 +142,7 @@ func TestNeitherAQueryNorAListOfTablesTellsThatASourceIsThere(t *testing.T) {
 
 // The log keeps what a source said of a refused sign-in, and shows it to whoever may manage pipelines.
 func TestALoggedRefusedSignInIsReadAsItWasTold(t *testing.T) {
-	const words = "password authentication failed for user reader at 10.0.0.1"
+	const words = "connecting to MySQL: Error 1045 (28000): Access denied for user 'reader'@'10.0.0.1'"
 	db := pgtest.TempDB(t)
 	repo := dataquery.NewPostgresRepository(db)
 	h := NewHandler(dataquery.NewService(repo, NewScheduleSourceProvider(runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))), nil, nil, nil, nil, dataquery.Options{}), nil, nil, nil)
