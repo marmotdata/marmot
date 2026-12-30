@@ -13,6 +13,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 // user is a person as Outline embeds them. Only the display name is kept: the email and avatar are left out.
 type user struct {
 	ID   string `json:"id"`
@@ -246,6 +249,7 @@ func (w *workspace) build() *pluginsdk.DiscoveryResult {
 		}
 		if cfg.IncludeContent && strings.TrimSpace(d.Text) != "" {
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(d.Text, maxContentBytes), Source: provider})
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 		}
 	}
 	for _, g := range w.groups {
