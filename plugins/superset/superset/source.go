@@ -221,14 +221,14 @@ func (d *discovery) discoverDatabases(ctx context.Context) error {
 		} else {
 			info.defaultDatabase = strings.Split(conn.Parameters.Database, "/")[0]
 			if info.defaultDatabase == "" {
-				info.defaultDatabase = uriDatabase(conn.SQLAlchemyURI)
+				info.defaultDatabase = uriDatabase(cleanAddress(conn.SQLAlchemyURI, true))
 			}
 			info.hostPort = connectionHost(db.Backend, conn)
 			putIf(metadata, "driver", conn.Driver)
-			putIf(metadata, "host", conn.Parameters.Host)
+			putIf(metadata, "host", cleanAddress(conn.Parameters.Host, false))
 			putIf(metadata, "port", conn.Parameters.Port.String())
 			putIf(metadata, "database", info.defaultDatabase)
-			putIf(metadata, "sqlalchemy_uri", redactURI(conn.SQLAlchemyURI))
+			putIf(metadata, "sqlalchemy_uri", cleanAddress(conn.SQLAlchemyURI, true))
 		}
 		d.databases[db.ID] = info
 

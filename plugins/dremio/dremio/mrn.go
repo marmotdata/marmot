@@ -223,6 +223,9 @@ func sourceConfigMetadata(cfg map[string]any) map[string]any {
 	for _, k := range sourceConfigKeys {
 		switch v := cfg[k].(type) {
 		case string:
+			if k == "nessieEndpoint" || k == "restEndpointUri" {
+				v = cleanAddress(v, true)
+			}
 			if v != "" && !strings.Contains(v, "$DREMIO_") {
 				out[k] = v
 			}

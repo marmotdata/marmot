@@ -86,6 +86,10 @@ func redactURI(raw string) string {
 	if u.Scheme == "" {
 		return ""
 	}
+	if strings.Contains(u.Path, "@") {
+		// A password with a / in it is read as the path
+		return ""
+	}
 	// Built by hand so a URI without a host, this broker, keeps its "//".
 	return u.Scheme + "://" + u.Host + u.EscapedPath()
 }

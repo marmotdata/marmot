@@ -223,7 +223,7 @@ func redshiftTablePath(database, dataTableName string) ([]string, bool) {
 
 // hostPortFromJDBC returns the lowercase host:port of a JDBC URL, using defaultPort when the URL names none.
 func hostPortFromJDBC(url, defaultPort string) string {
-	_, after, found := strings.Cut(url, "://")
+	_, after, found := strings.Cut(cleanAddress(url, true), "://")
 	if !found {
 		return ""
 	}
@@ -234,6 +234,9 @@ func hostPortFromJDBC(url, defaultPort string) string {
 // hostPortFromURL returns the lowercase host:port of an endpoint URL, using defaultPort when the URL names none.
 func hostPortFromURL(raw, defaultPort string) string {
 	if raw == "" {
+		return ""
+	}
+	if raw = cleanAddress(raw, false); raw == "" {
 		return ""
 	}
 	if !strings.Contains(raw, "://") {
@@ -288,7 +291,7 @@ func elasticsearchDestination(d *types.ElasticsearchDestinationDescription) dest
 	settings := map[string]any{}
 	index := aws.ToString(d.IndexName)
 	putString(settings, "domain_arn", aws.ToString(d.DomainARN))
-	putString(settings, "cluster_endpoint", aws.ToString(d.ClusterEndpoint))
+	putString(settings, "cluster_endpoint", cleanAddress(aws.ToString(d.ClusterEndpoint), false))
 	putString(settings, "index_name", index)
 	putString(settings, "type_name", aws.ToString(d.TypeName))
 	putString(settings, "index_rotation_period", string(d.IndexRotationPeriod))
@@ -304,7 +307,7 @@ func openSearchDestination(d *types.AmazonopensearchserviceDestinationDescriptio
 	settings := map[string]any{}
 	index := aws.ToString(d.IndexName)
 	putString(settings, "domain_arn", aws.ToString(d.DomainARN))
-	putString(settings, "cluster_endpoint", aws.ToString(d.ClusterEndpoint))
+	putString(settings, "cluster_endpoint", cleanAddress(aws.ToString(d.ClusterEndpoint), false))
 	putString(settings, "index_name", index)
 	putString(settings, "type_name", aws.ToString(d.TypeName))
 	putString(settings, "index_rotation_period", string(d.IndexRotationPeriod))
@@ -321,7 +324,7 @@ func openSearchDestination(d *types.AmazonopensearchserviceDestinationDescriptio
 // collections, so there is no asset to point at.
 func openSearchServerlessDestination(d *types.AmazonOpenSearchServerlessDestinationDescription) destination {
 	settings := map[string]any{}
-	putString(settings, "collection_endpoint", aws.ToString(d.CollectionEndpoint))
+	putString(settings, "collection_endpoint", cleanAddress(aws.ToString(d.CollectionEndpoint), false))
 	putString(settings, "index_name", aws.ToString(d.IndexName))
 
 	return destination{Kind: "opensearch_serverless", Settings: settings}
@@ -331,7 +334,7 @@ func openSearchServerlessDestination(d *types.AmazonOpenSearchServerlessDestinat
 // credential and never leaves the account.
 func splunkDestination(d *types.SplunkDestinationDescription) destination {
 	settings := map[string]any{}
-	putString(settings, "hec_endpoint", aws.ToString(d.HECEndpoint))
+	putString(settings, "hec_endpoint", cleanAddress(aws.ToString(d.HECEndpoint), false))
 	putString(settings, "hec_endpoint_type", string(d.HECEndpointType))
 
 	return destination{Kind: "splunk", Settings: settings}
@@ -342,7 +345,7 @@ func splunkDestination(d *types.SplunkDestinationDescription) destination {
 func httpEndpointDestination(d *types.HttpEndpointDestinationDescription) destination {
 	settings := map[string]any{}
 	if d.EndpointConfiguration != nil {
-		putString(settings, "url", aws.ToString(d.EndpointConfiguration.Url))
+		putString(settings, "url", cleanAddress(aws.ToString(d.EndpointConfiguration.Url), false))
 		putString(settings, "name", aws.ToString(d.EndpointConfiguration.Name))
 	}
 
@@ -355,7 +358,7 @@ func snowflakeDestination(d *types.SnowflakeDestinationDescription) destination 
 	schema := aws.ToString(d.Schema)
 	table := aws.ToString(d.Table)
 
-	putString(settings, "account_url", aws.ToString(d.AccountUrl))
+	putString(settings, "account_url", cleanAddress(aws.ToString(d.AccountUrl), false))
 	putString(settings, "database", database)
 	putString(settings, "schema", schema)
 	putString(settings, "table", table)

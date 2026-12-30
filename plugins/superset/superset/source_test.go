@@ -189,12 +189,12 @@ func TestUserTags_KeepsOnlyTypeOne(t *testing.T) {
 	assert.Equal(t, []string{"finance"}, names)
 }
 
-func TestRedactURI_MasksThePassword(t *testing.T) {
-	assert.Equal(t, "postgresql://marmot:xxx@db:5432/shop", redactURI("postgresql://marmot:s3cret@db:5432/shop"))
+func TestConnectionURI_HasNoUserOrPassword(t *testing.T) {
+	assert.Equal(t, "postgresql://db:5432/shop", cleanAddress("postgresql://marmot:s3cret@db:5432/shop", true))
 }
 
-func TestRedactURI_LeavesAURIWithoutAPasswordAlone(t *testing.T) {
-	assert.Equal(t, "sqlite:////app/superset.db", redactURI("sqlite:////app/superset.db"))
+func TestConnectionURI_WithoutAUserStays(t *testing.T) {
+	assert.Equal(t, "sqlite:////app/superset.db", cleanAddress("sqlite:////app/superset.db", true))
 }
 
 func TestURIDatabase_IsTheFirstPathSegment(t *testing.T) {

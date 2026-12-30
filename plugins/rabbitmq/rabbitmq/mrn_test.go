@@ -54,4 +54,5 @@ func TestRedactURI(t *testing.T) {
 	assert.Equal(t, "amqps://partner.example.com/partners", redactURI("amqps://u:p@partner.example.com/partners?cacertfile=/x"))
 	assert.Equal(t, "amqp://", redactURI("amqp://"))
 	assert.Equal(t, "amqp:///billing", redactURI("amqp:///billing"))
+	assert.Empty(t, redactURI("amqp://u:44/p4ss@partner.example.com/partners"))
 }

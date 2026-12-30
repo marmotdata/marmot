@@ -136,7 +136,7 @@ func (t dataSourceTarget) assetPath(options map[string]any, ref tableRef) ([]str
 
 // host is the host:port the connection options name, with the engine's default port when they name none. It is empty when the engine has no host to match.
 func (t dataSourceTarget) host(options map[string]any) string {
-	host := strings.ToLower(firstOption(options, []string{"host"}))
+	host := strings.ToLower(cleanAddress(firstOption(options, []string{"host"}), false))
 	if host == "" || t.Port == "" {
 		return ""
 	}

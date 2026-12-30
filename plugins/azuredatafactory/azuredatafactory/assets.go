@@ -493,6 +493,14 @@ var connectionFields = []struct{ key, metadata string }{
 	{"authenticationType", "authentication_type"},
 }
 
+// cleanServer is cleanAddress for an address that SQL Server writes its own way, as tcp:server,port or server\\instance, where nothing can hold a secret.
+func cleanServer(raw string, withPath bool) string {
+	if !strings.ContainsAny(raw, "@/?;") {
+		return raw
+	}
+	return cleanAddress(raw, withPath)
+}
+
 // connectionMetadata is where a linked service connects: the literal values of connectionFields, and the server and database of a plain connection string when the service gives no such property.
 func connectionMetadata(ls linkedServiceResource) map[string]any {
 	out := map[string]any{}
@@ -501,14 +509,18 @@ func connectionMetadata(ls linkedServiceResource) map[string]any {
 		if _, done := out[f.metadata]; done {
 			continue
 		}
-		if v := scalar(p[f.key]); v != "" {
+		v := scalar(p[f.key])
+		if f.metadata == "url" || f.metadata == "server" {
+			v = cleanServer(v, f.metadata == "url")
+		}
+		if v != "" {
 			out[f.metadata] = v
 		}
 	}
 	conn := connectionString(p)
 	if _, ok := out["server"]; !ok {
-		if v := first(conn["server"], conn["data source"], conn["host"], conn["address"]); v != "" {
-			out["server"] = v
+		if v := first(conn["server"], conn["data source"], conn["host"], conn["address"]); cleanServer(v, false) != "" {
+			out["server"] = cleanServer(v, false)
 		}
 	}
 	if _, ok := out["database"]; !ok {

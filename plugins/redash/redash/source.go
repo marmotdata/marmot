@@ -249,6 +249,9 @@ func (c *collector) dataSourceAsset(source DataSource) pluginsdk.Asset {
 		if !allowed {
 			continue
 		}
+		if address, ok := value.(string); ok && (metadataKey == "host" || metadataKey == "url") {
+			value = cleanAddress(address, metadataKey == "url")
+		}
 		setIf(metadata, metadataKey, value)
 	}
 

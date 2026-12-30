@@ -384,21 +384,6 @@ func (c *client) connection(ctx context.Context, id int) (*databaseConnection, e
 	return get[databaseConnection](ctx, c, fmt.Sprintf("/api/v1/database/%d", id))
 }
 
-// redactURI strips the password out of a SQLAlchemy URI. Superset masks
-// it before answering, but the plugin does not rely on that.
-func redactURI(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	if u.User != nil {
-		if _, hasPassword := u.User.Password(); hasPassword {
-			u.User = url.UserPassword(u.User.Username(), "xxx")
-		}
-	}
-	return u.String()
-}
-
 // uriDatabase returns the first path segment of a SQLAlchemy URI, which
 // is the database (or catalog) the connection opens by default.
 func uriDatabase(raw string) string {
