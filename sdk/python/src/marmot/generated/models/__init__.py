@@ -44,6 +44,16 @@ __all__ = [
     "AgentRun",
     "AggregatedMetric",
     "AllowedOption",
+    "Answer",
+    "AnswerCount",
+    "AnswerList",
+    "AnswerNext",
+    "AnswerNotFound",
+    "AnswerNotLooked",
+    "AnswerSentence",
+    "AnswerSource",
+    "AnswerThing",
+    "AnswersQuestion",
     "ApproveCommunityPluginRequest",
     "ApproveToolActionRequest",
     "Asset",
@@ -718,6 +728,16 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.agent_run import AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric
     from marmot.generated.models.allowed_option import AllowedOption
+    from marmot.generated.models.answer import Answer
+    from marmot.generated.models.answer_count import AnswerCount
+    from marmot.generated.models.answer_list import AnswerList
+    from marmot.generated.models.answer_next import AnswerNext
+    from marmot.generated.models.answer_not_found import AnswerNotFound
+    from marmot.generated.models.answer_not_looked import AnswerNotLooked
+    from marmot.generated.models.answer_sentence import AnswerSentence
+    from marmot.generated.models.answer_source import AnswerSource
+    from marmot.generated.models.answer_thing import AnswerThing
+    from marmot.generated.models.answers_question import AnswersQuestion
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest,
     )
@@ -1429,6 +1449,16 @@ else:
         "AgentRun": ".agent_run",
         "AggregatedMetric": ".aggregated_metric",
         "AllowedOption": ".allowed_option",
+        "Answer": ".answer",
+        "AnswerCount": ".answer_count",
+        "AnswerList": ".answer_list",
+        "AnswerNext": ".answer_next",
+        "AnswerNotFound": ".answer_not_found",
+        "AnswerNotLooked": ".answer_not_looked",
+        "AnswerSentence": ".answer_sentence",
+        "AnswerSource": ".answer_source",
+        "AnswerThing": ".answer_thing",
+        "AnswersQuestion": ".answers_question",
         "ApproveCommunityPluginRequest": ".approve_community_plugin_request",
         "ApproveToolActionRequest": ".approve_tool_action_request",
         "Asset": ".asset",

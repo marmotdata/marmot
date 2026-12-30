@@ -20,6 +20,7 @@ __all__ = [
     "ActionsApi",
     "AdminApi",
     "AgentsApi",
+    "AnswersApi",
     "AssetRulesApi",
     "AssetsApi",
     "AssistantApi",
@@ -91,6 +92,16 @@ __all__ = [
     "AgentRun",
     "AggregatedMetric",
     "AllowedOption",
+    "Answer",
+    "AnswerCount",
+    "AnswerList",
+    "AnswerNext",
+    "AnswerNotFound",
+    "AnswerNotLooked",
+    "AnswerSentence",
+    "AnswerSource",
+    "AnswerThing",
+    "AnswersQuestion",
     "ApproveCommunityPluginRequest",
     "ApproveToolActionRequest",
     "Asset",
@@ -737,6 +748,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.actions_api import ActionsApi as ActionsApi
     from marmot.generated.api.admin_api import AdminApi as AdminApi
     from marmot.generated.api.agents_api import AgentsApi as AgentsApi
+    from marmot.generated.api.answers_api import AnswersApi as AnswersApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi as AssetRulesApi
     from marmot.generated.api.assets_api import AssetsApi as AssetsApi
     from marmot.generated.api.assistant_api import AssistantApi as AssistantApi
@@ -832,6 +844,16 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.agent_run import AgentRun as AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric as AggregatedMetric
     from marmot.generated.models.allowed_option import AllowedOption as AllowedOption
+    from marmot.generated.models.answer import Answer as Answer
+    from marmot.generated.models.answer_count import AnswerCount as AnswerCount
+    from marmot.generated.models.answer_list import AnswerList as AnswerList
+    from marmot.generated.models.answer_next import AnswerNext as AnswerNext
+    from marmot.generated.models.answer_not_found import AnswerNotFound as AnswerNotFound
+    from marmot.generated.models.answer_not_looked import AnswerNotLooked as AnswerNotLooked
+    from marmot.generated.models.answer_sentence import AnswerSentence as AnswerSentence
+    from marmot.generated.models.answer_source import AnswerSource as AnswerSource
+    from marmot.generated.models.answer_thing import AnswerThing as AnswerThing
+    from marmot.generated.models.answers_question import AnswersQuestion as AnswersQuestion
     from marmot.generated.models.approve_community_plugin_request import (
         ApproveCommunityPluginRequest as ApproveCommunityPluginRequest,
     )
@@ -2091,6 +2113,7 @@ else:
         "ActionsApi": ".api.actions_api",
         "AdminApi": ".api.admin_api",
         "AgentsApi": ".api.agents_api",
+        "AnswersApi": ".api.answers_api",
         "AssetRulesApi": ".api.asset_rules_api",
         "AssetsApi": ".api.assets_api",
         "AssistantApi": ".api.assistant_api",
@@ -2162,6 +2185,16 @@ else:
         "AgentRun": ".models.agent_run",
         "AggregatedMetric": ".models.aggregated_metric",
         "AllowedOption": ".models.allowed_option",
+        "Answer": ".models.answer",
+        "AnswerCount": ".models.answer_count",
+        "AnswerList": ".models.answer_list",
+        "AnswerNext": ".models.answer_next",
+        "AnswerNotFound": ".models.answer_not_found",
+        "AnswerNotLooked": ".models.answer_not_looked",
+        "AnswerSentence": ".models.answer_sentence",
+        "AnswerSource": ".models.answer_source",
+        "AnswerThing": ".models.answer_thing",
+        "AnswersQuestion": ".models.answers_question",
         "ApproveCommunityPluginRequest": ".models.approve_community_plugin_request",
         "ApproveToolActionRequest": ".models.approve_tool_action_request",
         "Asset": ".models.asset",

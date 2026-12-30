@@ -632,6 +632,25 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 
 </Tabs>
 
+### Ask what depends on an asset
+
+`GET /api/v1/answers` counts across the graph for you. Ask one of four questions about an asset, by its ID, MRN or name:
+
+| Question | Answers |
+|---|---|
+| `stops` | What stops working when the asset does |
+| `what` | What the asset is part of, needs and is needed by |
+| `changed` | Where the asset is changed, such as the release that installs it |
+| `waits` | What is installed after it |
+
+```bash
+curl -G https://marmot.example.com/api/v1/answers \
+  -H "X-API-Key: $MARMOT_API_KEY" \
+  -d question=stops -d about=analytics.public.orders
+```
+
+Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know or a source it hasn't read lately. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
+
 ### Write edges
 
 Prefer `/lineage/direct` and `/lineage/batch` for new integrations. Each edge is a source and a target named by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/orders`, and both assets must already be in the catalog. Marmot removes duplicate edges.

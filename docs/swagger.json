@@ -1665,6 +1665,102 @@
                 }
             }
         },
+        "/api/v1/answers": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed (changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "answers"
+                ],
+                "summary": "Answer a question about an asset",
+                "operationId": "getAnswers",
+                "parameters": [
+                    {
+                        "enum": [
+                            "stops",
+                            "what",
+                            "changed",
+                            "waits"
+                        ],
+                        "type": "string",
+                        "description": "What to ask",
+                        "name": "question",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID, MRN or name of an asset",
+                        "name": "about",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 500,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "How many assets each list names; its total counts all",
+                        "name": "shown",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/Answer"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/AnswerNotFound"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/asset-rules/": {
             "post": {
                 "security": [
@@ -26830,6 +26926,187 @@
                 }
             }
         },
+        "Answer": {
+            "type": "object",
+            "properties": {
+                "about": {
+                    "description": "About is what the answer is about, the outermost first when several things of one name belong together.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerThing"
+                    }
+                },
+                "known": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerSource"
+                    }
+                },
+                "lists": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerList"
+                    }
+                },
+                "next": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerNext"
+                    }
+                },
+                "not_looked_at": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerNotLooked"
+                    }
+                },
+                "question": {
+                    "$ref": "#/definitions/answers.Question"
+                },
+                "says": {
+                    "$ref": "#/definitions/AnswerSentence"
+                }
+            }
+        },
+        "AnswerCount": {
+            "type": "object",
+            "properties": {
+                "more": {
+                    "type": "boolean"
+                },
+                "n": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AnswerList": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "things": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerThing"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/AnswerCount"
+                }
+            }
+        },
+        "AnswerNext": {
+            "type": "object",
+            "properties": {
+                "about": {
+                    "type": "string"
+                },
+                "question": {
+                    "$ref": "#/definitions/answers.Question"
+                }
+            }
+        },
+        "AnswerNotFound": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "near": {
+                    "description": "Near are assets with a name close to the one asked for. None of them is what was asked about.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AnswerThing"
+                    }
+                },
+                "request_id": {
+                    "description": "RequestID matches the X-Request-Id header and the server log line, so someone reporting a failure can quote it.",
+                    "type": "string"
+                }
+            }
+        },
+        "AnswerNotLooked": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "description": "At is what a walk ran out of: things, steps or time.",
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "day": {
+                    "type": "string"
+                },
+                "relation": {
+                    "description": "Relation is the name of a relation that wasn't followed.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "AnswerSentence": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/AnswerCount"
+                    }
+                }
+            }
+        },
+        "AnswerSource": {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "description": "Day is the last day it was read or sent.",
+                    "type": "string"
+                },
+                "how": {
+                    "description": "How is \"read\" for what a pipeline of this server read and \"told\" for what somebody sent.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is the plugin that read it.",
+                    "type": "string"
+                }
+            }
+        },
+        "AnswerThing": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address is where a repository is, without anything that could be a secret in it.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lost": {
+                    "description": "Lost and Of say how many of its parts are lost, for something that lost only some.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "of": {
+                    "$ref": "#/definitions/AnswerCount"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "ApproveCommunityPluginRequest": {
             "type": "object",
             "properties": {
@@ -43485,6 +43762,21 @@
                     "type": "object"
                 }
             }
+        },
+        "answers.Question": {
+            "type": "string",
+            "enum": [
+                "stops",
+                "what",
+                "changed",
+                "waits"
+            ],
+            "x-enum-varnames": [
+                "Stops",
+                "What",
+                "Changed",
+                "Waits"
+            ]
         },
         "asset.ContributionFields": {
             "type": "object",

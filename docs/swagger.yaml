@@ -164,6 +164,133 @@ definitions:
       reason:
         type: string
     type: object
+  Answer:
+    properties:
+      about:
+        description: About is what the answer is about, the outermost first when several
+          things of one name belong together.
+        items:
+          $ref: '#/definitions/AnswerThing'
+        type: array
+      known:
+        items:
+          $ref: '#/definitions/AnswerSource'
+        type: array
+      lists:
+        items:
+          $ref: '#/definitions/AnswerList'
+        type: array
+      next:
+        items:
+          $ref: '#/definitions/AnswerNext'
+        type: array
+      not_looked_at:
+        items:
+          $ref: '#/definitions/AnswerNotLooked'
+        type: array
+      question:
+        $ref: '#/definitions/answers.Question'
+      says:
+        $ref: '#/definitions/AnswerSentence'
+    type: object
+  AnswerCount:
+    properties:
+      more:
+        type: boolean
+      "n":
+        type: integer
+    type: object
+  AnswerList:
+    properties:
+      code:
+        type: string
+      things:
+        items:
+          $ref: '#/definitions/AnswerThing'
+        type: array
+      total:
+        $ref: '#/definitions/AnswerCount'
+    type: object
+  AnswerNext:
+    properties:
+      about:
+        type: string
+      question:
+        $ref: '#/definitions/answers.Question'
+    type: object
+  AnswerNotFound:
+    properties:
+      error:
+        type: string
+      near:
+        description: Near are assets with a name close to the one asked for. None
+          of them is what was asked about.
+        items:
+          $ref: '#/definitions/AnswerThing'
+        type: array
+      request_id:
+        description: RequestID matches the X-Request-Id header and the server log
+          line, so someone reporting a failure can quote it.
+        type: string
+    type: object
+  AnswerNotLooked:
+    properties:
+      at:
+        description: 'At is what a walk ran out of: things, steps or time.'
+        type: string
+      code:
+        type: string
+      day:
+        type: string
+      relation:
+        description: Relation is the name of a relation that wasn't followed.
+        type: string
+      source:
+        type: string
+    type: object
+  AnswerSentence:
+    properties:
+      code:
+        type: string
+      counts:
+        additionalProperties:
+          $ref: '#/definitions/AnswerCount'
+        type: object
+    type: object
+  AnswerSource:
+    properties:
+      day:
+        description: Day is the last day it was read or sent.
+        type: string
+      how:
+        description: How is "read" for what a pipeline of this server read and "told"
+          for what somebody sent.
+        type: string
+      source:
+        description: Source is the plugin that read it.
+        type: string
+    type: object
+  AnswerThing:
+    properties:
+      address:
+        description: Address is where a repository is, without anything that could
+          be a secret in it.
+        type: string
+      id:
+        type: string
+      lost:
+        description: Lost and Of say how many of its parts are lost, for something
+          that lost only some.
+        type: integer
+      name:
+        type: string
+      of:
+        $ref: '#/definitions/AnswerCount'
+      source:
+        type: string
+      type:
+        type: string
+    type: object
   ApproveCommunityPluginRequest:
     properties:
       digest:
@@ -12358,6 +12485,18 @@ definitions:
       params:
         type: object
     type: object
+  answers.Question:
+    enum:
+    - stops
+    - what
+    - changed
+    - waits
+    type: string
+    x-enum-varnames:
+    - Stops
+    - What
+    - Changed
+    - Waits
   asset.ContributionFields:
     properties:
       description:
@@ -14571,6 +14710,76 @@ paths:
       summary: Record agent run
       tags:
       - agents
+  /api/v1/answers:
+    get:
+      description: 'Ask what stops working when an asset stops (stops), what it is
+        and hangs together with (what), where it is changed (changed) or what is installed
+        after it (waits). The answer is data: codes, counts and lists of assets, with
+        where it comes from and what wasn''t looked at. A name matches as a whole
+        or by its last part, whatever its case. When unrelated assets have the same
+        name the answer has no about and lists them, so that you can ask again with
+        the id of one. Every answer counts only what you may view.'
+      operationId: getAnswers
+      parameters:
+      - description: What to ask
+        enum:
+        - stops
+        - what
+        - changed
+        - waits
+        in: query
+        name: question
+        required: true
+        type: string
+      - description: ID, MRN or name of an asset
+        in: query
+        name: about
+        required: true
+        type: string
+      - default: 20
+        description: How many assets each list names; its total counts all
+        in: query
+        maximum: 500
+        minimum: 1
+        name: shown
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Answer'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/AnswerNotFound'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Answer a question about an asset
+      tags:
+      - answers
   /api/v1/asset-rules/:
     post:
       consumes:

@@ -31,6 +31,7 @@ import (
 	actionsAPI "github.com/marmotdata/marmot/internal/api/v1/actions"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
 	agentsAPI "github.com/marmotdata/marmot/internal/api/v1/agents"
+	answersAPI "github.com/marmotdata/marmot/internal/api/v1/answers"
 	assetrulesAPI "github.com/marmotdata/marmot/internal/api/v1/assetrules"
 	assistantAPI "github.com/marmotdata/marmot/internal/api/v1/assistant"
 	chatAPI "github.com/marmotdata/marmot/internal/api/v1/chat"
@@ -68,6 +69,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/accessexpiry"
 	actionsService "github.com/marmotdata/marmot/internal/core/actions"
 	agentService "github.com/marmotdata/marmot/internal/core/agent"
+	"github.com/marmotdata/marmot/internal/core/answers"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
@@ -958,6 +960,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured).WithLinks(links),
 		mcpHandler,
+		answersAPI.NewHandler(answers.New(db, assetSight, userSvc), userSvc, authSvc, config),
 		metricsAPI.NewHandler(metricsService, userSvc, authSvc, config),
 		runs.NewHandler(runsSvc, userSvc, authSvc, scheduleSvc, config),
 		glossary.NewHandler(glossarySvc, userSvc, authSvc, config, lookupsRecorder),

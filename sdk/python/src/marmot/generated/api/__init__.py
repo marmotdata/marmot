@@ -4,6 +4,7 @@ __all__ = [
     "ActionsApi",
     "AdminApi",
     "AgentsApi",
+    "AnswersApi",
     "AssetRulesApi",
     "AssetsApi",
     "AssistantApi",
@@ -44,6 +45,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.actions_api import ActionsApi
     from marmot.generated.api.admin_api import AdminApi
     from marmot.generated.api.agents_api import AgentsApi
+    from marmot.generated.api.answers_api import AnswersApi
     from marmot.generated.api.asset_rules_api import AssetRulesApi
     from marmot.generated.api.assets_api import AssetsApi
     from marmot.generated.api.assistant_api import AssistantApi
@@ -83,6 +85,7 @@ else:
         "ActionsApi": ".actions_api",
         "AdminApi": ".admin_api",
         "AgentsApi": ".agents_api",
+        "AnswersApi": ".answers_api",
         "AssetRulesApi": ".asset_rules_api",
         "AssetsApi": ".assets_api",
         "AssistantApi": ".assistant_api",
