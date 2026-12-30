@@ -15,7 +15,7 @@ On a Marmot with a Salesforce connection, select **Connect to Salesforce** inste
 
 ## Who may see the texts
 
-An article that is visible in the public knowledge base is for everyone, so search and assistants read its text. Salesforce does not say who may see any other article, as sharing rules and data categories decide that. Those are catalogued too, but search and assistants do not read their texts, and the article's `text_closed_reason` says what opens them. Use an account that sees only what everyone may, then turn on `include_limited`. If field-level security hides **Visible In Public Knowledge Base** from the user, no article counts as public. The body comes from the field in `knowledge_body_field`, or the first custom rich text field, so if that one is for internal notes, name another.
+An article that is visible in the public knowledge base is for everyone, so search and assistants read its text. Salesforce does not say who may see any other article, as sharing rules and data categories decide that. Those are catalogued too, but search and assistants do not read their texts, and the article's `text_closed_reason` says what opens them. An asset with a closed text gets no description made from it. Use an account that sees only what everyone may, then turn on `include_limited`. If field-level security hides **Visible In Public Knowledge Base** from the user, no article counts as public. The body comes from the field in `knowledge_body_field`, or the first custom rich text field, so if that one is for internal notes, name another.
 
 ## Naming
 

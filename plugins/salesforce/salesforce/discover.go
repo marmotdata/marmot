@@ -279,7 +279,7 @@ func (b *builder) addArticle(object string, r articleRecord, body string) {
 	}
 	text := plainText(body)
 	description := oneLine(str(r.Summary))
-	if description == "" {
+	if description == "" && (r.Public || b.config.IncludeLimited) {
 		description = excerpt(text, maxDescription)
 	}
 	mrn := b.config.articleMRN(r.KnowledgeArticleID)
