@@ -409,7 +409,7 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 }
 
 // catalogRoutes are the parts of the API that say what the catalogue says.
-var catalogRoutes = []string{"assets", "glossary", "products", "lineage", "mrn", "metrics", "search", "answers"}
+var catalogRoutes = []string{"assets", "glossary", "products", "land", "lineage", "mrn", "metrics", "search", "answers"}
 
 // apiOrigin is where an operation's answer came from. path is the request's.
 func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, path string, res *apiResult) sensitivity.Origin {

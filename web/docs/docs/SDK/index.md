@@ -429,6 +429,23 @@ const summary = await client.assets.summary();
 
 </Tabs>
 
+### Places
+
+Marmot sorts what your sources list into places: data products, containers such as schemas and namespaces, and words that names begin with. A place has at least three assets, and each asset says which rule put it there. In Python, the generated land API reads them:
+
+```python
+from marmot import AuthenticatedApiClient, LandApi
+
+land = LandApi(AuthenticatedApiClient.connect())
+
+overview = land.get_land_sync()  # the largest places and how many assets are in none
+sales = land.get_land_place_sync(overview.places[0].id)
+for asset in sales.members:
+    print(asset.name, asset.rule)
+```
+
+For Go and TypeScript, call `GET /api/v1/land` and `GET /api/v1/land/{id}` in the [REST API](/api). Marmot updates places after each pipeline run, and only the assets the run changed can move.
+
 ### Create, update, delete
 
 <Tabs items={[

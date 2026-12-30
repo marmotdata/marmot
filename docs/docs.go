@@ -11058,6 +11058,128 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/land": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the places that the assets of the catalog lie in, largest first: data products, containers such as schemas and namespaces, and words that names begin with. Assets that sources list are counted, and the caller is told only of those they may view. Up to 18 places are listed, each with up to 18 of its own, and the rest are counted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "land"
+                ],
+                "summary": "List the places of the catalog",
+                "operationId": "getLand",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/LandOverview"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/land/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns one place with the places in it and the assets that lie there, each with the rule that put it there. A place that is gone, that never was or that holds nothing the caller may view is not found.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "land"
+                ],
+                "summary": "Get a place",
+                "operationId": "getLandPlace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Place ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "List the assets after the one with this ID, the next of the page before",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Number of assets, at most 200",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/LandPlaceDetails"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/lineage": {
             "post": {
                 "security": [
@@ -34494,6 +34616,172 @@ const docTemplate = `{
                 },
                 "why": {
                     "description": "Why says in a few words what it rests on.",
+                    "type": "string"
+                }
+            }
+        },
+        "LandMore": {
+            "type": "object",
+            "properties": {
+                "places": {
+                    "type": "integer"
+                },
+                "things": {
+                    "type": "integer"
+                }
+            }
+        },
+        "LandOverview": {
+            "type": "object",
+            "properties": {
+                "more": {
+                    "$ref": "#/definitions/LandMore"
+                },
+                "places": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandPlace"
+                    }
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "ready",
+                        "pending",
+                        "too_many"
+                    ]
+                },
+                "things": {
+                    "description": "Things is how many things there are, in places or not.",
+                    "type": "integer"
+                },
+                "unsorted": {
+                    "description": "Unsorted is how many things are in no place.",
+                    "type": "integer"
+                }
+            }
+        },
+        "LandPlace": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "named_by": {
+                    "description": "NamedBy is who gave it its name. Only a person's is a title: any other quotes what things are called at their source.",
+                    "type": "string",
+                    "enum": [
+                        "person",
+                        "source",
+                        "marmot"
+                    ]
+                },
+                "places": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandPlace"
+                    }
+                },
+                "rule": {
+                    "description": "Rule is what makes it a place: a data product, a container or a word that names begin with.",
+                    "type": "string",
+                    "enum": [
+                        "product",
+                        "container",
+                        "word"
+                    ]
+                },
+                "things": {
+                    "type": "integer"
+                }
+            }
+        },
+        "LandPlaceDetails": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandThing"
+                    }
+                },
+                "more": {
+                    "$ref": "#/definitions/LandMore"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "named_by": {
+                    "description": "NamedBy is who gave it its name. Only a person's is a title: any other quotes what things are called at their source.",
+                    "type": "string",
+                    "enum": [
+                        "person",
+                        "source",
+                        "marmot"
+                    ]
+                },
+                "next": {
+                    "description": "Next is the \"after\" that lists the things that follow, when there are more.",
+                    "type": "string"
+                },
+                "places": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandPlace"
+                    }
+                },
+                "rule": {
+                    "description": "Rule is what makes it a place: a data product, a container or a word that names begin with.",
+                    "type": "string",
+                    "enum": [
+                        "product",
+                        "container",
+                        "word"
+                    ]
+                },
+                "things": {
+                    "type": "integer"
+                },
+                "unsorted": {
+                    "description": "Unsorted is how many of its things are in none of its places, when it has places.",
+                    "type": "integer"
+                }
+            }
+        },
+        "LandThing": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "rule": {
+                    "description": "Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, or something it names that is there.",
+                    "type": "string",
+                    "enum": [
+                        "product",
+                        "container",
+                        "installs",
+                        "word",
+                        "names"
+                    ]
+                },
+                "through": {
+                    "description": "Through is the id of what it names, when that is why.",
+                    "type": "string"
+                },
+                "type": {
                     "type": "string"
                 }
             }

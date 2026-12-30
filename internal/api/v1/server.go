@@ -43,6 +43,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/glossary"
 	hostidentityAPI "github.com/marmotdata/marmot/internal/api/v1/hostidentity"
 	knowledgeAPI "github.com/marmotdata/marmot/internal/api/v1/knowledge"
+	landAPI "github.com/marmotdata/marmot/internal/api/v1/land"
 	"github.com/marmotdata/marmot/internal/api/v1/lineage"
 	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
 	metricsAPI "github.com/marmotdata/marmot/internal/api/v1/metrics"
@@ -88,6 +89,7 @@ import (
 	coreHealth "github.com/marmotdata/marmot/internal/core/health"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
+	"github.com/marmotdata/marmot/internal/core/land"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -161,6 +163,7 @@ type Server struct {
 	knowledgeUpkeep *knowledgeService.Upkeep
 	// tableChecks is nil where data queries are switched off.
 	tableChecks *tablefacts.Checker
+	places      *land.Refresher
 
 	// Asset rule membership evaluation
 	assetRuleMembershipService *assetruleService.MembershipService
@@ -892,6 +895,10 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		server.tableChecks.Start(context.Background())
 		finished = append(finished, server.tableChecks)
 	}
+	server.places = land.NewRefresher(db)
+	server.places.Start(context.Background())
+	finished = append(finished, server.places)
+	places := land.NewStore(db, assetSight)
 	runsSvc.SetFinishObserver(finished)
 	// A run that failed before it could start has no plugin run whose end would tell its starter.
 	scheduleSvc.SetFinishObserver(append(runEnds{toldOfRunEnd{runNotifier}}, finished...))
@@ -934,7 +941,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).WithLineage(assetlinks.NewLineage(lineageSvc, links)).WithAnswers(answering).
 		WithSight(func(viewer authService.Principal) tablefacts.Sees { return sight.ByMRN(db, assetSight, viewer) }).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
-		WithTasks(server.agents, server.actions.service)
+		WithTasks(server.agents, server.actions.service).WithLand(places)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
 	tasksHandler := tasksAPI.NewHandler(server.agents, server.actions.service, actionsHandler, userSvc, authSvc, config)
 	var toolSets []assistant.ToolSet
@@ -995,6 +1002,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
+		landAPI.NewHandler(places, userSvc, authSvc, config),
 		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
@@ -1100,6 +1108,7 @@ func (s *Server) Stop() {
 	}
 	s.knowledgeUpkeep.Stop()
 	s.tableChecks.Stop()
+	s.places.Stop()
 	if s.actions != nil {
 		s.actions.stop()
 	}

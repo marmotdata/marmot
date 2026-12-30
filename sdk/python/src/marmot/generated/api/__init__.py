@@ -14,6 +14,7 @@ __all__ = [
     "GlossaryApi",
     "IngestionApi",
     "KnowledgeApi",
+    "LandApi",
     "LineageApi",
     "McpApi",
     "MetricsApi",
@@ -55,6 +56,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.glossary_api import GlossaryApi
     from marmot.generated.api.ingestion_api import IngestionApi
     from marmot.generated.api.knowledge_api import KnowledgeApi
+    from marmot.generated.api.land_api import LandApi
     from marmot.generated.api.lineage_api import LineageApi
     from marmot.generated.api.mcp_api import McpApi
     from marmot.generated.api.metrics_api import MetricsApi
@@ -95,6 +97,7 @@ else:
         "GlossaryApi": ".glossary_api",
         "IngestionApi": ".ingestion_api",
         "KnowledgeApi": ".knowledge_api",
+        "LandApi": ".land_api",
         "LineageApi": ".lineage_api",
         "McpApi": ".mcp_api",
         "MetricsApi": ".metrics_api",

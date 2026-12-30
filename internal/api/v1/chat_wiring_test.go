@@ -73,7 +73,7 @@ func testChatTokens(t *testing.T, s *Server, db *pgxpool.Pool) {
 	}
 	assert.Equal(t, http.StatusOK, asDirect(http.MethodGet, "/api/v1/users/me", "").Code)
 
-	open := []string{"answers", "assets", "docs", "glossary", "ingestion/runs", "knowledge", "lineage", "mcp", "metrics", "mrn", "owners", "products", "runs", "search", "teams"}
+	open := []string{"answers", "assets", "docs", "glossary", "ingestion/runs", "knowledge", "land", "lineage", "mcp", "metrics", "mrn", "owners", "products", "runs", "search", "teams"}
 	// These answer 401 for reasons of their own, whatever token comes with the request.
 	unasked := []string{"/api/v1/users/login", "/api/v1/hooks/tasks/{endpoint}", "/auth/exchange", "/oauth/authorize"}
 	param := regexp.MustCompile(`\{[^}]*\}`)

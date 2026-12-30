@@ -342,6 +342,11 @@ __all__ = [
     "KnowledgeTeamCount",
     "KnowledgeTransitionInput",
     "KnownJoin",
+    "LandMore",
+    "LandOverview",
+    "LandPlace",
+    "LandPlaceDetails",
+    "LandThing",
     "LessSafeSetting",
     "LimitErrorResponse",
     "LineageEdge",
@@ -1065,6 +1070,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.knowledge_team_count import KnowledgeTeamCount
     from marmot.generated.models.knowledge_transition_input import KnowledgeTransitionInput
     from marmot.generated.models.known_join import KnownJoin
+    from marmot.generated.models.land_more import LandMore
+    from marmot.generated.models.land_overview import LandOverview
+    from marmot.generated.models.land_place import LandPlace
+    from marmot.generated.models.land_place_details import LandPlaceDetails
+    from marmot.generated.models.land_thing import LandThing
     from marmot.generated.models.less_safe_setting import LessSafeSetting
     from marmot.generated.models.limit_error_response import LimitErrorResponse
     from marmot.generated.models.lineage_edge import LineageEdge
@@ -1781,6 +1791,11 @@ else:
         "KnowledgeTeamCount": ".knowledge_team_count",
         "KnowledgeTransitionInput": ".knowledge_transition_input",
         "KnownJoin": ".known_join",
+        "LandMore": ".land_more",
+        "LandOverview": ".land_overview",
+        "LandPlace": ".land_place",
+        "LandPlaceDetails": ".land_place_details",
+        "LandThing": ".land_thing",
         "LessSafeSetting": ".less_safe_setting",
         "LimitErrorResponse": ".limit_error_response",
         "LineageEdge": ".lineage_edge",

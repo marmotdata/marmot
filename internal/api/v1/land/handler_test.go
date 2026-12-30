@@ -1,0 +1,123 @@
+package land
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/land"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/marmot/pkg/config"
+)
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+// users knows one key, whose owner may view assets or not.
+type users struct {
+	user.Service
+	may bool
+}
+
+func (u users) ValidateAPIKey(_ context.Context, key string) (*user.User, error) {
+	if key != "k" {
+		return nil, user.ErrInvalidAPIKey
+	}
+	return &user.User{ID: "u", Username: "u", Active: true}, nil
+}
+
+func (u users) HasPermission(_ context.Context, _, resource, action string) (bool, error) {
+	return u.may && resource == "assets" && action == "view", nil
+}
+
+// whole sees everything.
+type whole struct{ but }
+
+func (whole) SeesEverything(context.Context, auth.Principal) (bool, error) { return true, nil }
+
+// but sees everything but some assets.
+type but []string
+
+func (but) SeesEverything(context.Context, auth.Principal) (bool, error) { return false, nil }
+func (b but) Sees(_ context.Context, _ auth.Principal, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = !slices.Contains(b, id)
+	}
+	return out, nil
+}
+
+func ask(t *testing.T, h *Handler, key, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	mux := http.NewServeMux()
+	for _, r := range h.Routes() {
+		handler := r.Handler
+		for i := len(r.Middleware) - 1; i >= 0; i-- {
+			handler = r.Middleware[i](handler)
+		}
+		mux.HandleFunc(r.Method+" "+r.Path, handler)
+	}
+	r := httptest.NewRequest(http.MethodGet, target, nil)
+	if key != "" {
+		r.Header.Set("X-API-Key", key)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func TestTheLandAsksForTheRightToViewAssets(t *testing.T) {
+	h := NewHandler(land.NewStore(nil, whole{}), users{}, nil, &config.Config{})
+	for _, target := range []string{path, path + "/" + uuid.NewString()} {
+		assert.Equal(t, http.StatusForbidden, ask(t, h, "k", target).Code)
+		assert.Equal(t, http.StatusUnauthorized, ask(t, h, "wrong", target).Code)
+	}
+}
+
+func TestHiddenUnknownAndGoneAnswerAlike(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(sql string) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT s || n, 't' || n, 'mrn://asset/table/postgresql/shop.' || s || '.t' || n, 'Table', '{PostgreSQL}', 'test' FROM unnest('{sales,hr,crm,web,old}'::text[]) s, generate_series(1, 14) n`)
+	require.NoError(t, land.Refresh(t.Context(), db))
+	id := func(name string) (id string) {
+		t.Helper()
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT id::text FROM land_places WHERE name = $1`, name).Scan(&id))
+		return id
+	}
+	gone := id("old")
+	exec(`DELETE FROM assets WHERE id LIKE 'old%'`)
+	require.NoError(t, land.Refresh(t.Context(), db))
+	all := NewHandler(land.NewStore(db, whole{}), users{may: true}, nil, &config.Config{})
+	seen := ask(t, all, "k", path+"/"+id("sales")+"?limit=3")
+	require.Equal(t, http.StatusOK, seen.Code, seen.Body.String())
+	assert.Equal(t, "no-store", seen.Header().Get("Cache-Control"))
+	var in land.Inside
+	require.NoError(t, json.Unmarshal(seen.Body.Bytes(), &in))
+	assert.Equal(t, 14, in.Things)
+	assert.Len(t, in.Members, 3)
+	assert.NotEmpty(t, in.Next)
+
+	part := NewHandler(land.NewStore(db, but{"sales1"}), users{may: true}, nil, &config.Config{})
+	unknown := ask(t, all, "k", path+"/"+uuid.NewString())
+	require.Equal(t, http.StatusNotFound, unknown.Code)
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"gone": ask(t, all, "k", path+"/"+gone), "no id": ask(t, all, "k", path+"/x"), "another's": ask(t, part, "k", path+"/"+id("sales")), "unknown to part": ask(t, part, "k", path+"/"+uuid.NewString()),
+	} {
+		assert.Equal(t, unknown.Code, w.Code, name)
+		assert.Equal(t, unknown.Body.String(), w.Body.String(), name)
+		assert.Equal(t, unknown.Header(), w.Header(), name)
+	}
+}
