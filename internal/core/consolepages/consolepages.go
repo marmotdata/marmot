@@ -14,6 +14,11 @@ func Pipeline(scheduleID string) string {
 	return Pipelines + "/" + url.PathEscape(scheduleID)
 }
 
+// PipelineSettings is the page where a pipeline's settings are changed.
+func PipelineSettings(scheduleID string) string {
+	return "/pipelines/" + url.PathEscape(scheduleID) + "/edit"
+}
+
 // Agents is the page that lists agents.
 const Agents = "/agents"
 

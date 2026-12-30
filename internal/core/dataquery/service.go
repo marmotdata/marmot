@@ -104,7 +104,7 @@ type SourceProvider interface {
 	GetQueryableSource(ctx context.Context, name string) (*Source, error)
 }
 
-// Explainer is a SourceProvider that can say why a source answers no queries, in words principal may hear. err is what stopped the query. It returns nil when it knows no better reason, and a reason that matches ErrSourceNotFound or ErrQueryUnsupported otherwise.
+// Explainer is a SourceProvider that can say why a source answers no queries, in words principal may hear. err is what stopped the query. It returns nil when it knows no better reason, and a reason that matches ErrSourceNotFound or ErrQueryUnsupported otherwise, or err itself for a SignInError.
 type Explainer interface {
 	WhyNoQueries(ctx context.Context, principal auth.Principal, name string, err error) error
 }
@@ -117,6 +117,14 @@ func (s *service) explain(ctx context.Context, principal auth.Principal, name st
 		}
 	}
 	return err
+}
+
+// signInTold is failed with what can be done about it when said, the source's own words, mean that it did not accept Marmot's sign-in.
+func (s *service) signInTold(ctx context.Context, principal auth.Principal, input QueryInput, said string, failed error) error {
+	if !SignInRefused(said, input.Statement) {
+		return failed
+	}
+	return s.explain(ctx, principal, input.Source, &SignInError{failed})
 }
 
 // IngestTrigger enqueues an asynchronous catalog refresh for a source. A
@@ -530,7 +538,8 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 				return nil, why
 			}
 		}
-		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
+		msg := pluginMessage(err)
+		return nil, s.signInTold(ctx, principal, input, msg, fmt.Errorf("%w: %s", ErrQueryFailed, msg))
 	}
 
 	// The query log and the result keep to what the plan says, since only access turns on a table it left out
@@ -566,7 +575,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		}
 		msg := pluginMessage(execErr)
 		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: failureReason(execErr), Error: &msg, Receipt: receipt})
-		return nil, &FailedError{ReferencedMRNs: resources, Message: msg}
+		return nil, s.signInTold(ctx, principal, input, msg, &FailedError{ReferencedMRNs: resources, Message: msg})
 	}
 
 	assetContext := s.assetContext(ctx, resources, result.Columns)

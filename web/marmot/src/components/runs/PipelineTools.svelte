@@ -293,7 +293,9 @@
 										{:else if tool.empty_list}
 											{m.changes_tools_reads_nothing({ list: visible(tool.empty_list) })}
 										{:else}
-											{m.changes_tools_reads_nothing_off({ setting: visible(tool.off_setting ?? '') })}
+											{m.changes_tools_reads_nothing_off({
+												setting: visible(tool.off_setting ?? '')
+											})}
 										{/if}
 										{#if data.can_switch_on.allowed}
 											<mm-link href={resolve('/pipelines/[id]/edit', { id: pipelineId })}>

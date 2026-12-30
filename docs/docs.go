@@ -17887,9 +17887,9 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "The query is not valid or failed. With the code source_unavailable, the source did not accept the pipeline's sign-in",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/SourceUnavailableResponse"
                         }
                     },
                     "403": {
@@ -17901,13 +17901,13 @@ const docTemplate = `{
                     "404": {
                         "description": "There is no such source to query, and why, with the code source_unavailable",
                         "schema": {
-                            "$ref": "#/definitions/CodedError"
+                            "$ref": "#/definitions/SourceUnavailableResponse"
                         }
                     },
                     "409": {
                         "description": "The query was cancelled, or the source answers no queries, and why, with the code source_unavailable",
                         "schema": {
-                            "$ref": "#/definitions/CodedError"
+                            "$ref": "#/definitions/SourceUnavailableResponse"
                         }
                     },
                     "503": {
@@ -37788,6 +37788,22 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "SourceUnavailableResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is source_unavailable.",
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID is the pipeline whose settings put it right, for someone who may change them.",
+                    "type": "string"
                 }
             }
         },

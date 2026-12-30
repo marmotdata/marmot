@@ -712,13 +712,16 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 var whyCodes = map[pipelinetools.Cause]string{
 	pipelinetools.CauseMissing: codeNotFound, pipelinetools.CauseOff: codePermission, pipelinetools.CauseToolOff: codePermission, pipelinetools.CauseNoTool: codeNotFound,
 	pipelinetools.CauseNotEligible: codeUnavailable, pipelinetools.CauseStarting: codeRefused, pipelinetools.CauseNotRunning: codeRefused, pipelinetools.CauseAway: codeRefused, pipelinetools.CauseEmptyList: codeRefused,
-	pipelinetools.CauseQueriesOff: codePermission, pipelinetools.CauseNoQueries: codeUnavailable, pipelinetools.CauseNoPlugin: codeUnavailable,
+	pipelinetools.CauseQueriesOff: codePermission, pipelinetools.CauseNoQueries: codeUnavailable, pipelinetools.CauseNoPlugin: codeUnavailable, pipelinetools.CauseSignIn: codeUnavailable,
 }
 
 // refusal words why the broker did not do something. pipeline is the one it was asked of, where there was one.
 func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *mcpsdk.CallToolResult {
 	var r *actions.Refusal
 	if errors.As(err, &r) {
+		if r.SignIn != nil {
+			gaveReason(ctx, r.SignIn)
+		}
 		if errors.Is(err, actions.ErrPluginOutdated) {
 			// The broker does not say which plugin, which is the one thing its reader needs.
 			which := "The plugin"

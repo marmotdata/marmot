@@ -3,6 +3,7 @@ package dataquery
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -62,6 +63,20 @@ func TestTheQueryPageHearsWhyASourceAnswersNothing(t *testing.T) {
 				assert.Equal(t, tc.status, rec.Code, name)
 			}
 		}
+	}
+	refused := &dataquery.SignInError{Err: fmt.Errorf("%w: Invalid password", dataquery.ErrQueryFailed)}
+	editor := auth.NewServiceAccountPrincipal("3", "editor", nil, []string{"assets:query", "ingestion:view", "ingestion:manage"})
+	for _, asked := range []struct {
+		who  auth.Principal
+		want string
+	}{{person, "An administrator can"}, {key, "An administrator can"}, {editor, "You can"}} {
+		rec := httptest.NewRecorder()
+		respondServiceError(rec, p.WhyNoQueries(t.Context(), asked.who, "on", refused))
+		var body SourceUnavailableResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "query failed: Invalid password. "+asked.want+" check the sign-in in the pipeline's settings.", body.Error)
+		assert.Equal(t, asked.want == "You can", body.PipelineID != "", "only who may change them is led to the settings")
 	}
 	assert.NoError(t, p.WhyNoQueries(t.Context(), person, "on", dataquery.ErrSourceNotFound), "nothing here stands in its way, so the first error stands")
 	assert.NoError(t, p.WhyNoQueries(context.Background(), person, "off", dataquery.ErrPluginsLoading), "which goes away by itself")

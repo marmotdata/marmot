@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -91,14 +91,14 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return nil, err
 	}
 	if err := s.mayRun(ctx, p); err != nil {
-		return nil, pipelinetools.ToldTo(err, req.By)
+		return nil, told(err, req.By)
 	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
 	if err != nil {
-		return nil, pipelinetools.ToldTo(err, req.By)
+		return nil, told(err, req.By)
 	}
 	if err := s.bind(ctx, p); err != nil {
-		return nil, pipelinetools.ToldTo(err, req.By)
+		return nil, told(err, req.By)
 	}
 	if p.Params, err = checkParams(sa.spec, req.Params); err != nil {
 		return nil, refused("Nothing was run: %v.", err)
@@ -110,11 +110,11 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	p.ToolTitle = cleanLine(sa.spec.Title, 200)
 	if sa.spec.ReadOnly() {
 		if err := s.mayReadSomething(ctx, p); err != nil {
-			return nil, pipelinetools.ToldTo(err, req.By)
+			return nil, told(err, req.By)
 		}
 		read, err := s.read(ctx, p, sa)
 		if err != nil {
-			return nil, err
+			return nil, told(err, req.By)
 		}
 		return &Outcome{Read: read}, nil
 	}
@@ -139,7 +139,7 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 			kind = EventPathRefused
 		}
 		s.logRefusal(ctx, kind, p, err)
-		return nil, err
+		return nil, told(err, req.By)
 	}
 	err = s.stillDeclined(ctx, p)
 	if moved := new(movedOn); errors.As(err, &moved) {
@@ -378,32 +378,36 @@ func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err 
 	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg)}
 }
 
-// signInRefused finds a system that did not accept who asked, as opposed to one that knows them and does not let them. Plugins pass both on with one code or none, and with the system's own words.
-var signInRefused = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|401|invalid_grant)\b`)
-
-// untrusted adds to why what a system must trust when it did not accept the token of Marmot's own identity it was sent. Most often its pipeline was renamed, which nothing in the system's own answer says.
+// untrusted adds to why what a system must trust when it did not accept the token of Marmot's own identity it was sent. Most often its pipeline was renamed, which nothing in the system's own answer says. For any other sign-in it did not accept, why says that it was that.
 func (s *Service) untrusted(ctx context.Context, p *Proposal, receipt *pluginserve.ToolReceipt, err, why error) error {
 	var r *Refusal
-	if receipt == nil || s.deps.SignsInAs == nil || !errors.As(why, &r) || !r.Outside {
+	if receipt == nil || !errors.As(why, &r) || !r.Outside {
 		return why
 	}
-	if status.Code(err) != codes.Unauthenticated && !signInRefused.MatchString(status.Convert(err).Message()) {
+	asked, _ := json.Marshal(p.Params) //nolint:errchkjson // checked against the manifest already, and only words to leave out
+	if status.Code(err) != codes.Unauthenticated && !dataquery.SignInRefused(status.Convert(err).Message(), string(asked)) {
 		return why
 	}
-	subject, pluginID, serr := s.deps.SignsInAs(ctx, p.PipelineID)
-	if serr != nil {
-		log.Warn().Err(serr).Str("pipeline", p.Source).Msg("Reading who a pipeline signs in as failed")
+	var subject, pluginID string
+	if s.deps.SignsInAs != nil {
+		var serr error
+		if subject, pluginID, serr = s.deps.SignsInAs(ctx, p.PipelineID); serr != nil {
+			log.Warn().Err(serr).Str("pipeline", p.Source).Msg("Reading who a pipeline signs in as failed")
+			return why
+		}
 	}
-	if serr != nil || subject == "" {
-		return why
+	if subject == "" {
+		out := *r
+		out.SignIn = pipelinetools.SignIn(p.Source, p.PipelineID, p.binding == nil, why)
+		return &out
 	}
 	renamed := ""
 	if subject == workloadidentity.Subject(workloadidentity.KindPipeline, p.Source) {
 		renamed = " and which changes when the pipeline is renamed"
 	}
-	told := *r
-	told.Message = fmt.Sprintf("%s. Marmot signed in as %q, which the system must trust%s: see the README of the %s plugin.", strings.TrimRight(r.Message, ". "), subject, renamed, pluginID)
-	return &told
+	out := *r
+	out.Message = fmt.Sprintf("%s. Marmot signed in as %q, which the system must trust%s: see the README of the %s plugin.", strings.TrimRight(r.Message, ". "), subject, renamed, pluginID)
+	return &out
 }
 
 func notConnected(err error) bool {

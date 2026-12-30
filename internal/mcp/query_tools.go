@@ -170,7 +170,12 @@ func (tc *ToolContext) queryFailed(ctx context.Context, args QueryDataInput, err
 		if why.Cause == pipelinetools.CauseMissing {
 			said += "\n\nCall list_queryable_sources to see the sources you can query."
 		}
-		return toolError(whyCodes[why.Cause], said)
+		res = toolError(whyCodes[why.Cause], said)
+		if path, label := why.Page(); path != "" && origin.IsAssistant(ctx) {
+			// Marmot's own button, so the model is not asked for the address
+			res.Meta = mcpsdk.Meta{origin.PageKey: origin.Page{Path: path, Label: label}}
+		}
+		return res
 	case errors.Is(err, dataquery.ErrDenied):
 		caution.Add(ctx, caution.Denied, "")
 		res = tc.errorWithGuidance(

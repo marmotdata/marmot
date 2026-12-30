@@ -878,8 +878,30 @@ type tellingSources struct {
 	why error
 }
 
-func (s tellingSources) WhyNoQueries(context.Context, auth.Principal, string, error) error {
+func (s tellingSources) WhyNoQueries(_ context.Context, _ auth.Principal, _ string, err error) error {
+	if refused := (*SignInError)(nil); errors.As(err, &refused) {
+		return fmt.Errorf("%w. Check it", refused.Err)
+	}
 	return s.why
+}
+
+func TestARefusedSignInSaysWhatToDo(t *testing.T) {
+	f := newFixture(t)
+	svc := NewService(f.repo, tellingSources{f.sources, nil}, f.assets, f.runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	ask := func() error {
+		_, err := svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: "warehouse", Statement: "SELECT 1"}, ClientAPI)
+		require.ErrorIs(t, err, ErrQueryFailed)
+		return err
+	}
+	const words = "password authentication failed for user reader"
+	f.runner.planErr = errors.New(words)
+	require.EqualError(t, ask(), "query failed: "+words+". Check it")
+	f.runner.planErr, f.runner.execErr = nil, errors.New(words)
+	err := ask()
+	require.EqualError(t, err, "query failed: "+words+". Check it")
+	require.ErrorAs(t, err, new(*FailedError), "what was read is still known")
+	f.runner.execErr = errors.New("permission denied for table orders")
+	require.EqualError(t, ask(), "query failed: permission denied for table orders")
 }
 
 func TestAQueryThatCannotRunSaysWhatTheProviderKnows(t *testing.T) {

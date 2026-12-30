@@ -448,6 +448,7 @@ export type SignInSettings = S["SignInSettings"];
 export type SourceSuggestion = S["SourceSuggestion"];
 export type SourceSuggestionSeen = S["SourceSuggestionSeen"];
 export type SourceSuggestionsResponse = S["SourceSuggestionsResponse"];
+export type SourceUnavailableResponse = S["SourceUnavailableResponse"];
 export type StaleAsset = S["StaleAsset"];
 export type StaleAssetList = S["StaleAssetList"];
 export type StartRunRequest = S["StartRunRequest"];

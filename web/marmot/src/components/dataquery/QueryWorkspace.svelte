@@ -25,6 +25,7 @@
 		listQuerySources,
 		listQuerySourceTables,
 		QueryRefusedError,
+		SourceUnavailableError,
 		requestQueryAccess,
 		runQuery
 	} from '#lib/dataquery/api.ts';
@@ -111,6 +112,8 @@
 	let unreachable = $state('');
 	// Why the source answers no queries and who can change that, in the server's words
 	let unavailable = $state('');
+	// The pipeline whose settings put that right, when this person may change them
+	let settingsOf = $state('');
 	// Marmot answered 503 because it is still loading plugins after a restart, which clears on its own
 	let starting = $state(false);
 	let sqlError = $state<SqlError | null>(null);
@@ -360,6 +363,7 @@
 		failure = '';
 		unreachable = '';
 		unavailable = '';
+		settingsOf = '';
 		starting = false;
 		sqlError = null;
 		recordId = '';
@@ -424,8 +428,10 @@
 				refusal = e.refusal;
 				denied = readableReason(e.refusal.reason || message);
 				recordId = e.refusal.query_id ?? '';
-			} else if (e instanceof ApiError && e.code === 'source_unavailable') unavailable = message;
-			else if (controller.signal.aborted || (e instanceof ApiError && e.status === 409))
+			} else if (e instanceof SourceUnavailableError) {
+				unavailable = readableReason(message);
+				settingsOf = e.pipelineId ?? '';
+			} else if (controller.signal.aborted || (e instanceof ApiError && e.status === 409))
 				cancelled = true;
 			else if (e instanceof ApiError && e.status === 403) denied = readableReason(message);
 			else if (e instanceof ApiError && e.status === 400) {
@@ -704,13 +710,22 @@
 			true
 		)}
 	{:else if unavailable}
-		{@render callout(
-			m.dataquery_workspace_unavailable_heading({ source }),
-			unavailable,
-			'',
-			false,
-			false
-		)}
+		<div class="pad mm-stack">
+			<mm-callout tone="danger" heading={m.dataquery_workspace_unavailable_heading({ source })}>
+				<span class="reason">{unavailable}</span>
+				{#if settingsOf}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="secondary"
+						icon="settings"
+						href={resolve('/pipelines/[id]/edit', { id: settingsOf })}
+					>
+						{m.dataquery_workspace_unavailable_settings()}
+					</mm-button>
+				{/if}
+			</mm-callout>
+		</div>
 	{:else if failure}
 		{@render callout(
 			m.dataquery_workspace_failed_heading({ source }),

@@ -479,16 +479,16 @@ func (c *catalog) call(ctx context.Context, name string, input json.RawMessage) 
 }
 
 // callFull runs a catalog tool and returns its text and, where the tool gives one, its structured result, which says what the text says in words a check can rely on, and what Marmot says beside it of what was read.
-func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessage) (string, any, spoken, bool, error) {
+func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessage) (string, any, aside, bool, error) {
 	var args map[string]any
 	if len(bytes.TrimSpace(input)) > 0 {
 		if err := json.Unmarshal(input, &args); err != nil {
-			return "", nil, nil, true, fmt.Errorf("input is not a JSON object: %w", err)
+			return "", nil, aside{}, true, fmt.Errorf("input is not a JSON object: %w", err)
 		}
 	}
 	res, err := c.session.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
-		return "", nil, nil, true, fmt.Errorf("calling %s: %w", name, err)
+		return "", nil, aside{}, true, fmt.Errorf("calling %s: %w", name, err)
 	}
 	var b strings.Builder
 	for _, content := range res.Content {
@@ -499,7 +499,22 @@ func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessa
 			b.WriteString(text.Text)
 		}
 	}
-	return b.String(), res.StructuredContent, besideCautions(res.Meta[caution.Key]), res.IsError, nil
+	return b.String(), res.StructuredContent, asideOf(res.Meta), res.IsError, nil
+}
+
+// aside is what Marmot's own metadata says with an answer.
+type aside struct {
+	cautions spoken
+	// page is where the person can put right what stopped the call.
+	page origin.Page
+}
+
+func asideOf(meta mcpsdk.Meta) aside {
+	out := aside{cautions: besideCautions(meta[caution.Key])}
+	if raw, err := json.Marshal(meta[origin.PageKey]); err == nil {
+		_ = json.Unmarshal(raw, &out.page) //nolint:errcheck // an answer without a page is one without a button
+	}
+	return out
 }
 
 func (c *catalog) close() {

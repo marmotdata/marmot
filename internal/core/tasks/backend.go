@@ -371,7 +371,8 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 // whyNoQueries is what a run is told of a source that answers no queries, or nil for any other error.
 func whyNoQueries(err error) error {
 	var why *pipelinetools.Why
-	if !errors.As(err, &why) {
+	if !errors.As(err, &why) || why.Cause == pipelinetools.CauseSignIn {
+		// What a system said of a sign-in is its own words, not the catalogue's
 		return nil
 	}
 	return &agent.ToolError{From: agent.FromCatalog, Message: why.Error()}

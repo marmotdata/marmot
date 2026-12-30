@@ -16,7 +16,6 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
-	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -107,9 +106,11 @@ func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID strin
 		result.From = sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}
 	}
 	if got.Change == nil {
-		if got.Why != nil && got.Why.CanSwitchOn() {
-			// The button is Marmot's own, so no model is asked for its address or told it switched anything
-			return result, &assistant.Action{Page: consolepages.Pipelines + "/" + got.Why.ID + "?tab=tools", PageLabel: "Tools of " + got.Why.Pipeline}
+		if got.Why != nil {
+			if path, label := got.Why.Page(); path != "" {
+				// The button is Marmot's own, so no model is asked for its address or told it changed anything
+				return result, &assistant.Action{Page: path, PageLabel: label}
+			}
 		}
 		return result, nil
 	}

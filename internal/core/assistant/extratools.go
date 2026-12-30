@@ -97,10 +97,7 @@ func (s *Service) extraTool(ctx, saveCtx context.Context, tr *transport, c Calle
 	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
 	if asked != nil && asked.Page != "" {
-		if !slices.Contains(rows.navigated, asked.Page) {
-			rows.navigated = append(rows.navigated, asked.Page)
-			s.offerPage(ctx, saveCtx, convID, tr, asked.Page, asked.PageLabel, sink)
-		}
+		s.offerOnce(ctx, saveCtx, convID, tr, asked.Page, asked.PageLabel, rows, sink)
 		asked = nil
 	}
 	return s.extraCard(ctx, saveCtx, c, convID, nonce, call, r, asked, sink)

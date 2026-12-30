@@ -41,6 +41,8 @@ var (
 
 func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 	refuse := func(s runs.Schedule) error { _, _, err := Eligible(&s); return err }
+	// Where someone who may put it right is sent
+	pages := map[string]string{"off": "/runs/7?tab=tools", "one off": "/runs/7?tab=tools", "queries off": "/pipelines/7/edit", "a switch": "/pipelines/7/edit", "a sign-in": "/pipelines/7/edit"}
 	for name, tc := range map[string]struct {
 		why              Why
 		person, may, key string
@@ -59,8 +61,10 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		"queries off":           {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"a switch":              {Why{Cause: CauseEmptyList, Tool: "t", ReadGap: plugin.ReadGap{Switch: "Read tickets"}}, `"t" reads nothing yet for pipeline "x", since "Read tickets" is off. An administrator can switch it on in the pipeline's settings.`, `"t" reads nothing yet for pipeline "x", since "Read tickets" is off. You can switch it on in the pipeline's settings.`, `"t" reads nothing yet for pipeline "x". An administrator can add what it may read in the pipeline's settings.`},
 		"queries off elsewhere": {Why{Cause: CauseQueriesOff, Served: true}, `Pipeline "x" is served from outside Marmot and answers no queries. If its plugin supports them, whoever runs it can switch them on where it runs.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"a sign-in":             {Why{Cause: CauseSignIn, Err: errors.New("Invalid API key.")}, "Invalid API key. An administrator can check the sign-in in the pipeline's settings.", "Invalid API key. You can check the sign-in in the pipeline's settings.", ""},
+		"a sign-in elsewhere":   {Why{Cause: CauseSignIn, Served: true, Err: errors.New("Invalid API key")}, "Invalid API key. Whoever runs the pipeline's plugin can check the sign-in where it runs.", "", ""},
 	} {
-		tc.why.Pipeline = "x"
+		tc.why.Pipeline, tc.why.ID = "x", "7"
 		if tc.may == "" {
 			tc.may = tc.person
 		}
@@ -72,8 +76,13 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		assert.Equal(t, tc.may, tc.why.For(manager).Error(), name)
 		assert.Equal(t, tc.key, tc.why.For(narrow).Error(), name)
 		assert.Equal(t, tc.key, ToldTo(&tc.why, nil).Error(), name)
-		assert.Equal(t, tc.why.Cause == CauseOff || tc.why.Cause == CauseToolOff, tc.why.For(manager).CanSwitchOn(), name)
-		assert.False(t, tc.why.For(viewer).CanSwitchOn() || tc.why.For(narrow).CanSwitchOn(), name)
+		page, label := tc.why.For(manager).Page()
+		assert.Equal(t, pages[name], page, name)
+		assert.Equal(t, page != "", label != "", name)
+		for _, by := range []who{viewer, narrow} {
+			page, _ = tc.why.For(by).Page()
+			assert.Empty(t, page, name)
+		}
 		assert.NotContains(t, tc.why.For(manager).Error(), "tools.", name)
 	}
 	editor := who{may: []string{"ingestion:view", "ingestion:manage", "tool:manage"}}

@@ -11,6 +11,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -45,6 +46,8 @@ const (
 	CauseQueriesOff
 	CauseNoQueries
 	CauseNoPlugin
+	// CauseSignIn is a system that did not accept the pipeline's own sign-in.
+	CauseSignIn
 )
 
 // Why is one reason and the one thing to do about it. It names an administrator as who can do it until For is told who asks.
@@ -60,7 +63,7 @@ type Why struct {
 	Reads []string
 	// Plugin is the plugin's name.
 	Plugin string
-	// Err is the reason a pipeline cannot have tools, an ErrNotEligible.
+	// Err is the reason a pipeline cannot have tools, an ErrNotEligible, or what a system said of the sign-in.
 	Err error
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
@@ -120,6 +123,8 @@ func (w *Why) Error() string {
 		return "The " + w.Plugin + " plugin of pipeline " + name + " does not answer queries. Look in the catalog for what is known of it."
 	case CauseNoPlugin:
 		return "The " + w.Plugin + " plugin of pipeline " + name + " is not installed. " + who + "install it in Settings > Plugins."
+	case CauseSignIn:
+		return strings.TrimRight(w.Err.Error(), ". ") + ". " + w.CheckSignIn()
 	}
 	// The same whether it is not there or whoever asks may not hear that it is, so it must be true of both
 	return "There is no pipeline " + name + " that you can use. Check its name, or ask an administrator."
@@ -151,6 +156,8 @@ func (w *Why) For(by auth.Principal) *Why {
 		told.may = !w.Served && manages && (by.IsAdmin() || by.HasPermission("access", "manage"))
 	case CauseNoPlugin:
 		told.may = manages
+	case CauseSignIn:
+		told.may = manages && !w.Served
 	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoQueries, CauseEmptyList:
 		told.may = manages && by.HasPermission("tool", "manage")
 	}
@@ -161,6 +168,9 @@ func (w *Why) For(by auth.Principal) *Why {
 			told = Why{Cause: CauseMissing, Pipeline: w.Pipeline, hidden: true}
 		case CauseEmptyList:
 			told.ID, told.ReadGap = "", plugin.ReadGap{}
+		case CauseSignIn:
+			// The system's words are the answer to what they were let ask
+			told.ID = ""
 		case CauseToolOff, CauseNoTool, CauseStarting, CauseNotRunning:
 			// Something there is for them already
 		}
@@ -168,9 +178,40 @@ func (w *Why) For(by auth.Principal) *Why {
 	return &told
 }
 
-// CanSwitchOn reports whether tools are only switched off and whoever this was told to with For may switch them on.
-func (w *Why) CanSwitchOn() bool {
+// SignIn is a system that did not accept a pipeline's sign-in and said err.
+func SignIn(name, id string, served bool, err error) *Why {
+	return &Why{Cause: CauseSignIn, Pipeline: name, ID: id, Served: served, Err: err}
+}
+
+// CheckSignIn is the one thing to do about a CauseSignIn, without what the system said.
+func (w *Why) CheckSignIn() string {
+	switch {
+	case w.Served:
+		return "Whoever runs the pipeline's plugin can check the sign-in where it runs."
+	case w.may:
+		return "You can check the sign-in in the pipeline's settings."
+	}
+	return "An administrator can check the sign-in in the pipeline's settings."
+}
+
+// Page is the page of Marmot where whoever this was told to with For can put it right and the label of a button to it. Both are empty when they cannot, or when no one page is the place.
+func (w *Why) Page() (path, label string) {
+	switch {
+	case w.inTools():
+		return consolepages.Pipeline(w.ID) + "?tab=tools", "Tools of " + w.Pipeline
+	case w.InSettings():
+		return consolepages.PipelineSettings(w.ID), "Settings of " + w.Pipeline
+	}
+	return "", ""
+}
+
+func (w *Why) inTools() bool {
 	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseOff || w.Cause == CauseToolOff)
+}
+
+// InSettings reports whether whoever this was told to with For can put it right in the pipeline's settings.
+func (w *Why) InSettings() bool {
+	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList)
 }
 
 // Hidden reports whether whoever this was told to with For heard only that there is nothing for them.

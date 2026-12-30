@@ -1801,6 +1801,14 @@ func missingInput(tools []llm.ToolDef, call llm.ToolCall) []string {
 	return missing
 }
 
+// offerOnce is offerPage for a page the turn has no button to yet.
+func (s *Service) offerOnce(ctx, saveCtx context.Context, convID string, tr *transport, path, label string, rows *turnRows, sink Sink) {
+	if !slices.Contains(rows.navigated, path) {
+		rows.navigated = append(rows.navigated, path)
+		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
+	}
+}
+
 // offerPage shows the person a button to a page of Marmot, with the logo of the plugin the page is about.
 func (s *Service) offerPage(ctx, saveCtx context.Context, convID string, tr *transport, path, label string, sink Sink) {
 	body := map[string]string{"path": path, "label": label}
@@ -2358,7 +2366,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if call.Name == "search" {
 			input = canonicalFilters(func() *catalogueNames { return rows.names(ctx, tr) }, input)
 		}
-		text, structured, cautions, isErr, err := cat.callFull(ctx, call.Name, input)
+		text, structured, aside, isErr, err := cat.callFull(ctx, call.Name, input)
 		from := s.catalogOrigin(ctx, call.Name, text, structured, isErr)
 		if isErr && (call.Name == "fetch" || call.Name == "get_lineage") {
 			text += rows.knownIDs()
@@ -2382,6 +2390,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			step(call.Name, "error")
 			return fail("The call failed:\n%s", inTag(err.Error()))
 		}
+		if aside.page.Path != "" {
+			s.offerOnce(ctx, saveCtx, convID, tr, aside.page.Path, aside.page.Label, rows, sink)
+		}
 		status := "ok"
 		if isErr {
 			status, failure = "error", text
@@ -2404,7 +2415,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			rows.add(fetchRefs(text))
 		}
 		// after is what Marmot says itself beside a query's result, in fixed words outside the data tag
-		after := cautions
+		after := aside.cautions
 		if call.Name == "query_data" {
 			var in struct {
 				Source    string `json:"source"`

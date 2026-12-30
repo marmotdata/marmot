@@ -4023,10 +4023,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "CodedError",
-            "409": "CodedError",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4095,10 +4095,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "CodedError",
-            "409": "CodedError",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4167,10 +4167,10 @@ class QueryApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "QueryResult",
-            "400": "ErrorResponse",
+            "400": "SourceUnavailableResponse",
             "403": "QueryRefusedResponse",
-            "404": "CodedError",
-            "409": "CodedError",
+            "404": "SourceUnavailableResponse",
+            "409": "SourceUnavailableResponse",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

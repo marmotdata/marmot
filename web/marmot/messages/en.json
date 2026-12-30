@@ -2633,6 +2633,7 @@
 	"dataquery_workspace_toggle_explorer": "Show or hide sources",
 	"dataquery_workspace_toolbar_label": "Query editor",
 	"dataquery_workspace_unavailable_heading": "{source} can't answer queries.",
+	"dataquery_workspace_unavailable_settings": "Pipeline settings",
 	"dataquery_workspace_view": "Show results as",
 	"dataquery_workspace_view_in_audit": "View in Query audit",
 	"dataquery_workspace_view_table": "Table",

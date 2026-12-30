@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -264,9 +265,23 @@ type Refusal struct {
 	Outside bool
 	// Declined is set when a person declined the same change before, so nobody was asked again.
 	Declined bool
+	// SignIn is set when the system did not accept the pipeline's own sign-in, for what whoever asked can do about it. Message has that in it once told has seen it.
+	SignIn *pipelinetools.Why
 }
 
 func (r *Refusal) Error() string { return r.Message }
+
+// told is err for by: a reason in the words they may hear, and a refused sign-in with what to do about it.
+func told(err error, by auth.Principal) error {
+	var r *Refusal
+	if !errors.As(err, &r) || r.SignIn == nil {
+		return pipelinetools.ToldTo(err, by)
+	}
+	out := *r
+	out.SignIn = r.SignIn.For(by)
+	out.Message = strings.TrimRight(r.Message, ". ") + ". " + out.SignIn.CheckSignIn()
+	return &out
+}
 
 func denied(format string, args ...any) error {
 	return &Refusal{Denied: true, Message: fmt.Sprintf(format, args...)}

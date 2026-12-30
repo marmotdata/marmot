@@ -80,6 +80,9 @@ func (p *scheduleSourceProvider) WhyNoQueries(ctx context.Context, principal aut
 	if gerr != nil {
 		s = nil
 	}
+	if refused := (*dataquery.SignInError)(nil); s != nil && errors.As(err, &refused) {
+		return pipelinetools.SignIn(name, s.ID, s.Served(), refused.Err).For(principal)
+	}
 	why := pipelinetools.WhyNoQueries(name, s)
 	if why == nil && s != nil && s.Served() && (errors.Is(err, pluginserve.ErrNotConnected) || status.Convert(err).Message() == pluginserve.ErrNotConnected.Error()) {
 		why = &pipelinetools.Why{Cause: pipelinetools.CauseAway, Pipeline: name}

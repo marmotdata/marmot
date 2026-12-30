@@ -565,6 +565,7 @@ __all__ = [
     "SourceSuggestion",
     "SourceSuggestionSeen",
     "SourceSuggestionsResponse",
+    "SourceUnavailableResponse",
     "StaleAsset",
     "StaleAssetList",
     "StartRunRequest",
@@ -1778,6 +1779,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.source_suggestions_response import (
         SourceSuggestionsResponse as SourceSuggestionsResponse,
     )
+    from marmot.generated.models.source_unavailable_response import (
+        SourceUnavailableResponse as SourceUnavailableResponse,
+    )
     from marmot.generated.models.stale_asset import StaleAsset as StaleAsset
     from marmot.generated.models.stale_asset_list import StaleAssetList as StaleAssetList
     from marmot.generated.models.start_run_request import StartRunRequest as StartRunRequest
@@ -2604,6 +2608,7 @@ else:
         "SourceSuggestion": ".models.source_suggestion",
         "SourceSuggestionSeen": ".models.source_suggestion_seen",
         "SourceSuggestionsResponse": ".models.source_suggestions_response",
+        "SourceUnavailableResponse": ".models.source_unavailable_response",
         "StaleAsset": ".models.stale_asset",
         "StaleAssetList": ".models.stale_asset_list",
         "StartRunRequest": ".models.start_run_request",
