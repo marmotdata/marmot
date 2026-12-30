@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // PointingTable pointing table
@@ -14,11 +16,19 @@ import (
 // swagger:model PointingTable
 type PointingTable struct {
 
+	// against
+	Against bool `json:"against,omitempty"`
+
 	// as text
 	AsText bool `json:"as_text,omitempty"`
 
 	// Columns are its own, which pair with those pointed to by position. None are known where only the link of two tables is.
 	Columns []string `json:"columns"`
+
+	// Confirmed is who said that a join is right, and Against is set where what was found since speaks against it.
+	Confirmed struct {
+		RepeatConfirmed
+	} `json:"confirmed,omitempty"`
 
 	// CountedAt is when Marmot counted a join that nobody declared. Seen is set where people's SQL has it too, and AsText where the two match only as text.
 	CountedAt string `json:"counted_at,omitempty"`
@@ -43,12 +53,43 @@ type PointingTable struct {
 }
 
 // Validate validates this pointing table
-func (m *PointingTable) Validate(_ strfmt.Registry) error {
+func (m *PointingTable) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this pointing table based on context it is used
-func (m *PointingTable) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *PointingTable) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this pointing table based on the context it is used
+func (m *PointingTable) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *PointingTable) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

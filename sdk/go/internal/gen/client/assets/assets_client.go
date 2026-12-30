@@ -2592,7 +2592,7 @@ func (a *Client) GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsT
 
 // GetHomeLearned says what marmot has worked out by itself.
 //
-// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, joins and rows that may be there twice by turns, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2611,7 +2611,7 @@ func (a *Client) GetHomeLearned(params *GetHomeLearnedParams, authInfo runtime.C
 
 // GetHomeLearnedContext says what marmot has worked out by itself.
 //
-// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, joins and rows that may be there twice by turns, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
 //
 // Do not use the deprecated [GetHomeLearnedParams.Context] with this method: it would be ignored.
 func (a *Client) GetHomeLearnedContext(ctx context.Context, params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error) {
@@ -3865,7 +3865,7 @@ func (a *Client) PutAssetsTableFactsIDLineContext(ctx context.Context, params *P
 
 // PutAssetsTableFactsIDLineRight says that a guess is right.
 //
-// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+// Says that a guess about a table is right: a joins or column_facts.repeats entry of the asset response with guess set, by its id. Of a join the caller has to be able to view both tables. Marmot shows a guess only to a person, on the table's page and on Home, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -3884,7 +3884,7 @@ func (a *Client) PutAssetsTableFactsIDLineRight(params *PutAssetsTableFactsIDLin
 
 // PutAssetsTableFactsIDLineRightContext says that a guess is right.
 //
-// Says that a guess about a table is right: a column_facts.repeats entry of the asset response with guess set, by its id. Marmot shows one only to a person on the table's page, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
+// Says that a guess about a table is right: a joins or column_facts.repeats entry of the asset response with guess set, by its id. Of a join the caller has to be able to view both tables. Marmot shows a guess only to a person, on the table's page and on Home, and tells it to agents and MCP clients once somebody said that it is right. Takes a person's own sign-in: no API key, app or agent may do it. Turning the line off takes it back. Returns what is told of the table now..
 //
 // Do not use the deprecated [PutAssetsTableFactsIDLineRightParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsTableFactsIDLineRightContext(ctx context.Context, params *PutAssetsTableFactsIDLineRightParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineRightOK, error) {

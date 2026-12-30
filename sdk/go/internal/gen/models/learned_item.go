@@ -24,6 +24,15 @@ type LearnedItem struct {
 	// Columns are those of a join, a span or rows that repeat, and ToColumns those they are joined to, pair by pair.
 	Columns []string `json:"columns"`
 
+	// Confirmed is who said that a join is right, where that is what it rests on.
+	Confirmed struct {
+		RepeatConfirmed
+	} `json:"confirmed,omitempty"`
+
+	// Doubt is what leaves a join open: its values only count up, or are few.
+	// Enum: ["counts_up","few"]
+	Doubt string `json:"doubt,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 
@@ -73,6 +82,14 @@ type LearnedItem struct {
 func (m *LearnedItem) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateDoubt(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateStanding(formats); err != nil {
 		res = append(res, err)
 	}
@@ -84,6 +101,56 @@ func (m *LearnedItem) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *LearnedItem) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+var learnedItemTypeDoubtPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["counts_up","few"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		learnedItemTypeDoubtPropEnum = append(learnedItemTypeDoubtPropEnum, v)
+	}
+}
+
+const (
+
+	// LearnedItemDoubtCountsUp captures enum value "counts_up"
+	LearnedItemDoubtCountsUp string = "counts_up"
+
+	// LearnedItemDoubtFew captures enum value "few"
+	LearnedItemDoubtFew string = "few"
+)
+
+// prop value enum
+func (m *LearnedItem) validateDoubtEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, learnedItemTypeDoubtPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *LearnedItem) validateDoubt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Doubt) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateDoubtEnum("doubt", "body", m.Doubt); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -180,8 +247,22 @@ func (m *LearnedItem) validateWhat(formats strfmt.Registry) error {
 	return nil
 }
 
-// ContextValidate validates this learned item based on context it is used
-func (m *LearnedItem) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+// ContextValidate validate this learned item based on the context it is used
+func (m *LearnedItem) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *LearnedItem) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

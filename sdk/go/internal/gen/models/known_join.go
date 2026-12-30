@@ -4,15 +4,22 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnownJoin known join
 //
 // swagger:model KnownJoin
 type KnownJoin struct {
+
+	// against
+	Against bool `json:"against,omitempty"`
 
 	// All is set where every value was found in the other table, and otherwise nearly every row's was. Seen is set where people's SQL has the join too.
 	All bool `json:"all,omitempty"`
@@ -25,6 +32,18 @@ type KnownJoin struct {
 
 	// columns
 	Columns []string `json:"columns"`
+
+	// Confirmed is who said that it is right. Against is set where the last count, or SQL that people wrote since, doesn't bear that out.
+	Confirmed struct {
+		RepeatConfirmed
+	} `json:"confirmed,omitempty"`
+
+	// doubt
+	// Enum: ["counts_up","few"]
+	Doubt string `json:"doubt,omitempty"`
+
+	// Guess is set where only a count that may be chance speaks for it, which a person alone is shown, and Doubt says what leaves it open.
+	Guess bool `json:"guess,omitempty"`
 
 	// ID names the line for turning it off.
 	ID string `json:"id,omitempty"`
@@ -58,12 +77,89 @@ type KnownJoin struct {
 }
 
 // Validate validates this known join
-func (m *KnownJoin) Validate(_ strfmt.Registry) error {
+func (m *KnownJoin) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateConfirmed(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateDoubt(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this known join based on context it is used
-func (m *KnownJoin) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *KnownJoin) validateConfirmed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Confirmed) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+var knownJoinTypeDoubtPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["counts_up","few"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		knownJoinTypeDoubtPropEnum = append(knownJoinTypeDoubtPropEnum, v)
+	}
+}
+
+const (
+
+	// KnownJoinDoubtCountsUp captures enum value "counts_up"
+	KnownJoinDoubtCountsUp string = "counts_up"
+
+	// KnownJoinDoubtFew captures enum value "few"
+	KnownJoinDoubtFew string = "few"
+)
+
+// prop value enum
+func (m *KnownJoin) validateDoubtEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, knownJoinTypeDoubtPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *KnownJoin) validateDoubt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Doubt) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateDoubtEnum("doubt", "body", m.Doubt); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ContextValidate validate this known join based on the context it is used
+func (m *KnownJoin) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateConfirmed(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *KnownJoin) contextValidateConfirmed(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

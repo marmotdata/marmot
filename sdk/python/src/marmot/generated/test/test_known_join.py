@@ -33,12 +33,18 @@ class TestKnownJoin(unittest.TestCase):
         model = KnownJoin()
         if include_optional:
             return KnownJoin(
+                against = True,
                 all = True,
                 as_text = True,
                 checked_at = '',
                 columns = [
                     ''
                     ],
+                confirmed = marmot.generated.models.repeat_confirmed.RepeatConfirmed(
+                    at = '',
+                    by = '', ),
+                doubt = 'counts_up',
+                guess = True,
                 id = '',
                 seen = True,
                 seen_in = '',

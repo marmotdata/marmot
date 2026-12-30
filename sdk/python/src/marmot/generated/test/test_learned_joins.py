@@ -33,6 +33,7 @@ class TestLearnedJoins(unittest.TestCase):
         model = LearnedJoins()
         if include_optional:
             return LearnedJoins(
+                confirmed = 56,
                 proved = 56
             )
         else:

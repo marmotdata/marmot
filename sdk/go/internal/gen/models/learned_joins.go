@@ -14,6 +14,9 @@ import (
 // swagger:model LearnedJoins
 type LearnedJoins struct {
 
+	// Confirmed is how many more a person said are right, which a count alone leaves open.
+	Confirmed int64 `json:"confirmed,omitempty"`
+
 	// Proved is how many were found by comparing the values of two tables, or by that and by SQL that people wrote.
 	Proved int64 `json:"proved,omitempty"`
 }

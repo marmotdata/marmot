@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.repeat_confirmed import RepeatConfirmed
+
 
 class LearnedItem(BaseModel):
     """
@@ -30,6 +32,14 @@ class LearnedItem(BaseModel):
     columns: list[StrictStr] | None = Field(
         default=None,
         description="Columns are those of a join, a span or rows that repeat, and ToColumns those they are joined to, pair by pair.",
+    )
+    confirmed: RepeatConfirmed | None = Field(
+        default=None,
+        description="Confirmed is who said that a join is right, where that is what it rests on.",
+    )
+    doubt: StrictStr | None = Field(
+        default=None,
+        description="Doubt is what leaves a join open: its values only count up, or are few.",
     )
     id: StrictStr | None = None
     line: StrictStr | None = Field(
@@ -56,6 +66,8 @@ class LearnedItem(BaseModel):
     __properties: ClassVar[list[str]] = [
         "at",
         "columns",
+        "confirmed",
+        "doubt",
         "id",
         "line",
         "may_confirm",
@@ -71,6 +83,16 @@ class LearnedItem(BaseModel):
         "with_id",
         "with_mrn",
     ]
+
+    @field_validator("doubt")
+    def doubt_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["counts_up", "few"]):
+            raise ValueError("must be one of enum values ('counts_up', 'few')")
+        return value
 
     @field_validator("standing")
     def standing_validate_enum(cls, value):
@@ -126,11 +148,15 @@ class LearnedItem(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -145,6 +171,10 @@ class LearnedItem(BaseModel):
             {
                 "at": obj.get("at"),
                 "columns": obj.get("columns"),
+                "confirmed": RepeatConfirmed.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
+                "doubt": obj.get("doubt"),
                 "id": obj.get("id"),
                 "line": obj.get("line"),
                 "may_confirm": obj.get("may_confirm"),

@@ -33,10 +33,14 @@ class TestPointingTable(unittest.TestCase):
         model = PointingTable()
         if include_optional:
             return PointingTable(
+                against = True,
                 as_text = True,
                 columns = [
                     ''
                     ],
+                confirmed = marmot.generated.models.repeat_confirmed.RepeatConfirmed(
+                    at = '',
+                    by = '', ),
                 counted_at = '',
                 declared_in = '',
                 mrn = '',

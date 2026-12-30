@@ -37,6 +37,10 @@ class TestLearnedItem(unittest.TestCase):
                 columns = [
                     ''
                     ],
+                confirmed = marmot.generated.models.repeat_confirmed.RepeatConfirmed(
+                    at = '',
+                    by = '', ),
+                doubt = 'counts_up',
                 id = '',
                 line = '',
                 may_confirm = True,

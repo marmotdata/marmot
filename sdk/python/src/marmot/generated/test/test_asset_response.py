@@ -126,12 +126,16 @@ class TestAssetResponse(unittest.TestCase):
                 is_stub = True,
                 joins = [
                     marmot.generated.models.known_join.KnownJoin(
+                        against = True,
                         all = True,
                         as_text = True,
                         checked_at = '',
                         columns = [
                             ''
                             ],
+                        confirmed = null,
+                        doubt = 'counts_up',
+                        guess = True,
                         id = '',
                         seen = True,
                         seen_in = '',
@@ -173,10 +177,12 @@ class TestAssetResponse(unittest.TestCase):
                         more = 56,
                         tables = [
                             marmot.generated.models.pointing_table.PointingTable(
+                                against = True,
                                 as_text = True,
                                 columns = [
                                     ''
                                     ],
+                                confirmed = null,
                                 counted_at = '',
                                 declared_in = '',
                                 mrn = '',

@@ -20,16 +20,23 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.repeat_confirmed import RepeatConfirmed
+
 
 class PointingTable(BaseModel):
     """
     PointingTable
     """
 
+    against: StrictBool | None = None
     as_text: StrictBool | None = None
     columns: list[StrictStr] | None = Field(
         default=None,
         description="Columns are its own, which pair with those pointed to by position. None are known where only the link of two tables is.",
+    )
+    confirmed: RepeatConfirmed | None = Field(
+        default=None,
+        description="Confirmed is who said that a join is right, and Against is set where what was found since speaks against it.",
     )
     counted_at: StrictStr | None = Field(
         default=None,
@@ -45,8 +52,10 @@ class PointingTable(BaseModel):
     tested: StrictStr | None = None
     tested_by: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "against",
         "as_text",
         "columns",
+        "confirmed",
         "counted_at",
         "declared_in",
         "mrn",
@@ -88,11 +97,15 @@ class PointingTable(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -105,8 +118,12 @@ class PointingTable(BaseModel):
 
         return cls.model_validate(
             {
+                "against": obj.get("against"),
                 "as_text": obj.get("as_text"),
                 "columns": obj.get("columns"),
+                "confirmed": RepeatConfirmed.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
                 "counted_at": obj.get("counted_at"),
                 "declared_in": obj.get("declared_in"),
                 "mrn": obj.get("mrn"),

@@ -26,11 +26,15 @@ class LearnedJoins(BaseModel):
     LearnedJoins
     """
 
+    confirmed: StrictInt | None = Field(
+        default=None,
+        description="Confirmed is how many more a person said are right, which a count alone leaves open.",
+    )
     proved: StrictInt | None = Field(
         default=None,
         description="Proved is how many were found by comparing the values of two tables, or by that and by SQL that people wrote.",
     )
-    __properties: ClassVar[list[str]] = ["proved"]
+    __properties: ClassVar[list[str]] = ["confirmed", "proved"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -79,4 +83,4 @@ class LearnedJoins(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"proved": obj.get("proved")})
+        return cls.model_validate({"confirmed": obj.get("confirmed"), "proved": obj.get("proved")})

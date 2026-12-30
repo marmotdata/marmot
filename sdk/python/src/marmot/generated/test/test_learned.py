@@ -37,6 +37,7 @@ class TestLearned(unittest.TestCase):
                 contained = 56,
                 counted = 56,
                 joins = marmot.generated.models.learned_joins.LearnedJoins(
+                    confirmed = 56,
                     proved = 56, ),
                 last_learned_at = '',
                 links = 56,
@@ -46,6 +47,8 @@ class TestLearned(unittest.TestCase):
                         columns = [
                             ''
                             ],
+                        confirmed = null,
+                        doubt = 'counts_up',
                         id = '',
                         line = '',
                         may_confirm = True,
@@ -81,6 +84,8 @@ class TestLearned(unittest.TestCase):
                         columns = [
                             ''
                             ],
+                        confirmed = null,
+                        doubt = 'counts_up',
                         id = '',
                         line = '',
                         may_confirm = True,

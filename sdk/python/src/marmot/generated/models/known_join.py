@@ -16,9 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
+
+from marmot.generated.models.repeat_confirmed import RepeatConfirmed
 
 
 class KnownJoin(BaseModel):
@@ -26,6 +28,7 @@ class KnownJoin(BaseModel):
     KnownJoin
     """
 
+    against: StrictBool | None = None
     all: StrictBool | None = Field(
         default=None,
         description="All is set where every value was found in the other table, and otherwise nearly every row's was. Seen is set where people's SQL has the join too.",
@@ -36,6 +39,15 @@ class KnownJoin(BaseModel):
     )
     checked_at: StrictStr | None = None
     columns: list[StrictStr] | None = None
+    confirmed: RepeatConfirmed | None = Field(
+        default=None,
+        description="Confirmed is who said that it is right. Against is set where the last count, or SQL that people wrote since, doesn't bear that out.",
+    )
+    doubt: StrictStr | None = None
+    guess: StrictBool | None = Field(
+        default=None,
+        description="Guess is set where only a count that may be chance speaks for it, which a person alone is shown, and Doubt says what leaves it open.",
+    )
     id: StrictStr | None = Field(default=None, description="ID names the line for turning it off.")
     seen: StrictBool | None = None
     seen_in: StrictStr | None = None
@@ -54,10 +66,14 @@ class KnownJoin(BaseModel):
         default=None, description="Why says in a few words what it rests on."
     )
     __properties: ClassVar[list[str]] = [
+        "against",
         "all",
         "as_text",
         "checked_at",
         "columns",
+        "confirmed",
+        "doubt",
+        "guess",
         "id",
         "seen",
         "seen_in",
@@ -69,6 +85,16 @@ class KnownJoin(BaseModel):
         "values_found",
         "why",
     ]
+
+    @field_validator("doubt")
+    def doubt_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["counts_up", "few"]):
+            raise ValueError("must be one of enum values ('counts_up', 'few')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -102,11 +128,15 @@ class KnownJoin(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of confirmed
+        if self.confirmed:
+            _dict["confirmed"] = self.confirmed.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -119,10 +149,16 @@ class KnownJoin(BaseModel):
 
         return cls.model_validate(
             {
+                "against": obj.get("against"),
                 "all": obj.get("all"),
                 "as_text": obj.get("as_text"),
                 "checked_at": obj.get("checked_at"),
                 "columns": obj.get("columns"),
+                "confirmed": RepeatConfirmed.from_dict(obj["confirmed"])
+                if obj.get("confirmed") is not None
+                else None,
+                "doubt": obj.get("doubt"),
+                "guess": obj.get("guess"),
                 "id": obj.get("id"),
                 "seen": obj.get("seen"),
                 "seen_in": obj.get("seen_in"),
