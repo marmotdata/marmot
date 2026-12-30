@@ -4658,6 +4658,8 @@
 	"pipelines_read_hint": "Live data is what the system holds now, such as a file as it is today. Everyone in Ask Marmot, agents and people's own agents over MCP can read it. This doesn't let them change anything.",
 	"pipelines_read_label": "Let people and agents read live data through this source",
 	"pipelines_remove_item": "Remove {label}",
+	"pipelines_name_counts_after_run": "The name counts once the pipeline has run again.",
+	"pipelines_save_and_run": "Save and run",
 	"pipelines_save_changes": "Save changes",
 	"pipelines_saved": "Saved {name}.",
 	"pipelines_schedule_label": "Schedule",

@@ -90,6 +90,8 @@
 	let disableSchedule = $state(false);
 	let fieldErrors = $state<Record<string, string>>({});
 	let saving = $state(false);
+	// An asset whose links wait for the name of a cluster links here for it. The field is far from the end of the form, and the name counts only once the pipeline has run
+	const forName = page.url.searchParams.get('name') === '1';
 	let error = $state('');
 	let banner = $state<HTMLElement | null>(null);
 	// How the source signs in, of the ways its plugin offers, and the setting a way chosen anew still needs
@@ -345,7 +347,7 @@
 		return true;
 	}
 
-	async function save() {
+	async function save(run = false) {
 		error = '';
 		fieldErrors = {};
 		if (!name.trim()) {
@@ -390,6 +392,13 @@
 				throw new Error(data.error || m.pipelines_error_update());
 			}
 			toasts.success(m.pipelines_saved({ name: name.trim() }));
+			if (run) {
+				const started = await fetchApi(
+					`/ingestion/schedules/${encodeURIComponent(pipelineId)}/trigger`,
+					{ method: 'POST' }
+				).catch(() => null);
+				if (!started?.ok) toasts.error(m.runs_trigger_error());
+			}
 			// Connected again, tools read no private repository until somebody chooses them
 			const reconnected =
 				typeof config.connection === 'string' &&
@@ -415,8 +424,7 @@
 		[identities] = await Promise.all([serverIdentities(), fetchPlugins()]);
 		await fetchPipeline();
 		loading = false;
-		// An asset whose links wait for the name of a cluster links here for it
-		if (page.url.searchParams.get('name') === '1') focusField('cluster_name');
+		if (forName) focusField('cluster_name');
 		// A run that the source turned down links here for the steps
 		if (page.url.searchParams.get('steps') === '1') showSteps();
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
@@ -486,7 +494,7 @@
 				novalidate
 				onsubmit={(e) => {
 					e.preventDefault();
-					save();
+					save(forName);
 				}}
 			>
 				<div class="mm-stack" style="--mm-gap: var(--space-8)">
@@ -595,13 +603,25 @@
 					{/if}
 
 					<hr class="mm-rule" />
-					<div class="mm-cluster">
+					<div class="mm-cluster" class:within-reach={forName}>
 						<mm-button variant="ghost" href={resolve('/runs/[id]', { id: pipelineId })}>
 							{m.common_cancel()}
 						</mm-button>
 						<span class="mm-push"></span>
+						{#if forName}
+							<mm-text variant="caption" tone="secondary">
+								{m.pipelines_name_counts_after_run()}
+							</mm-text>
+							<mm-button variant="secondary" disabled={saving} onclick={() => save()}>
+								{m.pipelines_save_changes()}
+							</mm-button>
+						{/if}
 						<mm-button variant="primary" type="submit" loading={saving} disabled={saving}>
-							{gate.needs ? m.community_allow_and_save() : m.pipelines_save_changes()}
+							{gate.needs
+								? m.community_allow_and_save()
+								: forName
+									? m.pipelines_save_and_run()
+									: m.pipelines_save_changes()}
 						</mm-button>
 					</div>
 				</div>
@@ -634,3 +654,15 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	/* From an asset's question the field is all there is to change, so saving it stays in reach */
+	.within-reach {
+		position: sticky;
+		/* The app's own padding is under the page, where what scrolls by would show */
+		inset-block-end: calc(var(--under, var(--space-8)) * -1);
+		padding-block: var(--space-3);
+		background: var(--mm-paper);
+		border-block-start: 1px solid var(--mm-rule);
+	}
+</style>
