@@ -56,8 +56,8 @@ services:
       - "127.0.0.1::8585"
     mem_limit: 1536m
     healthcheck:
-      # Healthy only once the API answers and migrate has created the table search index the seeding writes lineage to.
+      # Healthy only once the API answers and migrate has created the table search index the seeding writes lineage to, which takes more than five minutes on a busy machine.
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8585/api/v1/system/version && wget -q -O /dev/null http://opensearch:9200/table_search_index"]
       interval: 5s
       timeout: 5s
-      retries: 60
+      retries: 120

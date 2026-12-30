@@ -81,7 +81,7 @@ func (f *Fixture) Up(t testing.TB) {
 
 // upOnce runs compose up once, writing its output to out.
 func (f *Fixture) upOnce(out *bytes.Buffer) error {
-	cmd := f.compose("up", "-d", "--wait", "--wait-timeout", "300", "--quiet-pull")
+	cmd := f.compose("up", "-d", "--wait", "--wait-timeout", "600", "--quiet-pull")
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
 }
