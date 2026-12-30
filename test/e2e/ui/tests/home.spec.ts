@@ -7,12 +7,18 @@ import { checkA11y } from './a11y';
 async function land(page: Page, body: ReturnType<typeof company> | object | null, health: object = { state: 'not_read', statements: [], total: 0 }) {
 	const seen = { asked: 0, body: body as ReturnType<typeof company> | null };
 	await page.route('**/api/v1/health-statements*', (route) => route.fulfill({ json: health }));
+	// As from the server, the same body has the same tag and another body another
+	const bodies: unknown[] = [];
+	const tag = () => {
+		if (!bodies.includes(seen.body)) bodies.push(seen.body);
+		return `"${bodies.indexOf(seen.body)}"`;
+	};
 	await page.route(/\/api\/v1\/land(\/|\?|$)/, (route) => {
 		const id = /land\/([^?]+)/.exec(route.request().url())?.[1];
 		if (!id) seen.asked++;
 		const found = id && seen.body ? insideOf(seen.body, decodeURIComponent(id)) : seen.body;
-		if (!id && route.request().headers()['if-none-match'] === '"as it was"') return route.fulfill({ status: 304 });
-		return found ? route.fulfill({ json: found, headers: { ETag: '"as it was"' } }) : route.fulfill({ status: 404, json: { error: 'Place not found' } });
+		if (!id && route.request().headers()['if-none-match'] === tag()) return route.fulfill({ status: 304 });
+		return found ? route.fulfill({ json: found, headers: { ETag: tag() } }) : route.fulfill({ status: 404, json: { error: 'Place not found' } });
 	});
 	// The setup list is no part of what is tested
 	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));
@@ -89,6 +95,65 @@ test('a handful of things is a table, and nothing at all is neither', async ({ p
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Jump back in' })).toBeVisible();
 	await expect(region(page)).toHaveCount(0);
+});
+
+test('after a first import the page says that it is at it, and the land appears by itself', async ({ page }) => {
+	await page.clock.install();
+	const seen = await land(page, { state: 'pending', working: true, things: 0, places: [] });
+	await page.goto('/');
+	const line = page.getByText('Marmot is working out where the things it read belong.');
+	await expect(line).toBeVisible();
+	await checkA11y(page, '/ while the land is made');
+	const few = bare(company());
+	seen.body = { ...few, working: true, things: 30, places: few.places.slice(0, 2), more: undefined, unsorted: undefined } as ReturnType<typeof company>;
+	await page.clock.runFor('00:06');
+	await expect(region(page).getByRole('grid')).toBeVisible();
+	await expect(line).toBeVisible();
+	seen.body = company();
+	await page.clock.runFor('00:06');
+	await expect(place(page, 'Orders')).toBeVisible();
+	await expect(line).toHaveCount(0);
+});
+
+test('names stand without quotation marks, and a place that was guessed from names says so inside', async ({ page }) => {
+	const body = company();
+	await land(page, body);
+	await page.route(/\/api\/v1\/land\/p0(\?|$)/, (route) => route.fulfill({ json: { ...insideOf(body, 'p0'), rule: 'word' } }));
+	await page.goto('/');
+	await expect(place(page, 'tmp')).toBeVisible();
+	const guess = region(page).getByText('Marmot grouped these by the first word of their names.');
+	await expect(guess).toHaveCount(0);
+	await expect(region(page)).not.toContainText(/[“”]/);
+	await region(page).getByRole('button', { name: 'Read as a list' }).click();
+	await expect(region(page).getByRole('grid')).not.toContainText(/[“”]/);
+	await page.goto('/?land=p0');
+	await expect(guess).toBeVisible();
+});
+
+test.describe('what waits for a person', () => {
+	const needs = (page: Page, more: object) => page.route('**/api/v1/home/needs', (route) => route.fulfill({ json: { rows: [], looked: [{ kind: 'change', total: 0 }], unread: [], ...more } }));
+	const failed = { id: 'j', name: 'load_payouts', mrn: 'mrn://asset/job/airflow/load_payouts', type: 'Job', at: new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString(), others: 0 };
+
+	test('with nothing it says only that nothing waits', async ({ page }) => {
+		await needs(page, {});
+		await page.goto('/');
+		await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+		await expect(page.getByText('Checked')).toHaveCount(0);
+	});
+
+	test('a job that failed is told of with a link, and several in one line', async ({ page }) => {
+		await needs(page, { failed });
+		await page.goto('/');
+		const link = page.getByRole('link', { name: 'load_payouts failed its last run' });
+		await expect(link).toHaveAttribute('href', /\/discover\/job\/airflow\/load_payouts$/);
+		await expect(page.getByText('10 hours ago')).toBeVisible();
+		await expect(page.getByText('Nothing waits for you.')).toHaveCount(0);
+		await checkA11y(page, '/ with a failed job');
+		await needs(page, { failed: { ...failed, others: 2 }, rows: [{ kind: 'pipeline', id: 'p', title: 'orders', why: 'you' }] });
+		await page.reload();
+		await expect(page.getByRole('link', { name: 'load_payouts and 2 more jobs failed their last run' })).toHaveCount(1);
+		await expect(page.getByText('orders failed its last run').first()).toBeVisible();
+	});
 });
 
 test('health is told in the words of what was read, and never as a promise', async ({ page }) => {
