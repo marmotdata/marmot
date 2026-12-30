@@ -229,8 +229,7 @@ func (b *builder) team(ctx context.Context, teamID string, found map[string]bool
 			continue
 		}
 		found[p.ID] = true
-		open := b.projectOpen(p.ID, audience[p.ID])
-		if !open && audience[p.ID] == inviteOnly {
+		if audience[p.ID] == inviteOnly && !slices.Contains(b.config.Projects, p.ID) {
 			b.left = append(b.left, p.ID)
 			continue
 		}
@@ -244,7 +243,7 @@ func (b *builder) team(ctx context.Context, teamID string, found map[string]bool
 			return fmt.Errorf("listing the files of Figma project %s: %w", p.ID, err)
 		}
 		for _, f := range pf.Files {
-			if err := b.file(ctx, f.Key, oneLine(p.Name), teamName, projectMRN, open); err != nil {
+			if err := b.file(ctx, f.Key, oneLine(p.Name), teamName, projectMRN, b.projectOpen(audience[p.ID])); err != nil {
 				return err
 			}
 		}
@@ -283,12 +282,6 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 		return nil
 	}
 	b.edge(projectMRN, fileMRN, containsEdge)
-	texts := len(b.result.Documentation)
-	defer func() {
-		for _, d := range b.result.Documentation[texts:] {
-			b.open[d.MRN] = open
-		}
-	}()
 
 	if b.config.IncludeComponents && (len(lib.Components) > 0 || len(lib.Sets) > 0) {
 		links := map[string][]devResource{}
@@ -303,7 +296,7 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 		}
 		setMRN := map[string]string{}
 		for i := range lib.Sets {
-			if m := b.component(componentSetType, &lib.Sets[i], key, name, fileMRN, links); m != "" {
+			if m := b.component(componentSetType, &lib.Sets[i], key, name, fileMRN, links, open); m != "" {
 				setMRN[lib.Sets[i].NodeID] = m
 			}
 		}
@@ -314,7 +307,7 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 					parent = m
 				}
 			}
-			b.component(componentType, &lib.Components[i], key, name, parent, links)
+			b.component(componentType, &lib.Components[i], key, name, parent, links, open)
 		}
 	}
 	if b.config.IncludeStyles {
@@ -325,9 +318,9 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 			setIf(smd, "node_id", st.NodeID)
 			setIf(smd, "created_at", st.CreatedAt)
 			setIf(smd, "updated_at", st.UpdatedAt)
-			if b.add(styleType, oneLine(st.Name), mrn, describe(st.Description), "", smd) {
+			if b.add(styleType, oneLine(st.Name), mrn, describe(st.Description, open), "", smd) {
 				b.edge(fileMRN, mrn, containsEdge)
-				b.document(mrn, st.Description)
+				b.document(mrn, st.Description, open)
 			}
 		}
 	}
@@ -340,7 +333,7 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 }
 
 // component adds a published component or component set, with an edge from parent and REFERENCES edges to the repositories its dev resources point into. It returns the asset's MRN, or "" when it was already added.
-func (b *builder) component(assetType string, cp *component, fileKey, fileName, parent string, links map[string][]devResource) string {
+func (b *builder) component(assetType string, cp *component, fileKey, fileName, parent string, links map[string][]devResource, open bool) string {
 	mrn := b.config.AssetMRN(assetType, provider, cp.Key)
 	md := map[string]any{"component_key": cp.Key, "file_key": fileKey, "file": fileName}
 	setIf(md, "node_id", cp.NodeID)
@@ -368,11 +361,11 @@ func (b *builder) component(assetType string, cp *component, fileKey, fileName, 
 		slices.Sort(urls)
 		md["dev_resources"] = urls
 	}
-	if !b.add(assetType, oneLine(cp.Name), mrn, describe(cp.Description), "", md) {
+	if !b.add(assetType, oneLine(cp.Name), mrn, describe(cp.Description, open), "", md) {
 		return ""
 	}
 	b.edge(parent, mrn, containsEdge)
-	b.document(mrn, cp.Description)
+	b.document(mrn, cp.Description, open)
 	slices.Sort(repos)
 	for _, repo := range repos {
 		b.edge(mrn, repo, referencesEdge)
@@ -459,19 +452,23 @@ func (b *builder) edge(source, target, edgeType string) {
 	b.result.Lineage = append(b.result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: edgeType})
 }
 
-// document keeps a description whole as documentation when the one-line description cannot hold it.
-func (b *builder) document(mrn, text string) {
+// document keeps a description whole as documentation when the one-line description cannot hold it, or would show a closed text.
+func (b *builder) document(mrn, text string, open bool) {
 	text = strings.TrimSpace(stripControl(text))
-	if text == "" || text == describe(text) {
+	if text == "" || text == describe(text, open) {
 		return
 	}
+	b.open[mrn] = open
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, maxDocBytes), Source: provider,
 	})
 }
 
-// describe turns a description into one line.
-func describe(text string) string {
+// describe turns a description into one line, or into nothing when not everybody may read it.
+func describe(text string, open bool) string {
+	if !open {
+		return ""
+	}
 	return capText(oneLine(text), maxDescriptionBytes)
 }
 

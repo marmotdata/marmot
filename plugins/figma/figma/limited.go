@@ -11,16 +11,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// closedReason says what opens a text when Figma does not tell the token who may open its file.
-const closedReason = "Figma does not tell this token who may open the file's project. Give the token the folders:read scope, or use one that sees only what everyone may and turn on include_limited."
+// closedReason says what opens a text when Figma does not say that everybody may open its file.
+const closedReason = "Figma does not tell this token that everyone in the organization may open the file. Share its project with everyone and give the token the folders:read scope, or use one that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
 
 const inviteOnly = "invite_only"
 
-// openAudiences are the audiences of a project that take in everyone in the plan, or in the workspace that the team belongs to.
-var openAudiences = []string{"plan_view", "plan_edit", "workspace_view", "workspace_edit"}
+// openAudiences are the audiences of a project that take in everyone in the plan. A workspace is only a part of it.
+var openAudiences = []string{"plan_view", "plan_edit"}
 
 // openLinks are the link settings that let everyone in the organization open a file, whatever its project says.
 var openLinks = []string{"view", "edit", "org_view", "org_edit"}
@@ -81,10 +81,10 @@ func (b *builder) sayWhoMaySee() {
 			b.result.Assets[i].Metadata["text_closed_reason"] = closedReason
 		}
 	}
-	log.Warn().Int("texts", len(closed)).Msg("Search and assistants leave some descriptions closed, as Figma does not tell this token who may open their files. The metadata of each asset says what opens it")
+	log.Warn().Int("texts", len(closed)).Msg("Search and assistants leave some descriptions closed, as Figma does not tell this token that everyone may open their files. The metadata of each asset says what opens it")
 }
 
-// projectOpen reports whether everyone may open what a project holds. A project that the config names counts as open.
-func (b *builder) projectOpen(id, audience string) bool {
-	return b.config.IncludeLimited || slices.Contains(b.config.Projects, id) || slices.Contains(openAudiences, audience)
+// projectOpen reports whether everyone may open what a project holds.
+func (b *builder) projectOpen(audience string) bool {
+	return b.config.IncludeLimited || slices.Contains(openAudiences, audience)
 }
