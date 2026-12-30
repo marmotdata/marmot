@@ -63,7 +63,7 @@ type RejectRequest struct {
 // @Security BearerAuth
 // @Param status query string false "Only these statuses, separated by commas: pending, approving, executing, succeeded, failed, stale, rejected, expired, refused or undone"
 // @Param pipeline query string false "Only changes to the pipeline with this ID"
-// @Param waiting query bool false "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+// @Param waiting query bool false "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
 // @Param follow_up query bool false "Only changes somebody still has to follow up on, by making the same change where the target is defined"
 // @Param search query string false "Only changes with this in their summary or target"
 // @Param limit query int false "At most this many, up to 100" default(25)

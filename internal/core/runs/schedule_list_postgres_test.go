@@ -173,3 +173,46 @@ func TestScheduleCarriesItsCreatorsName(t *testing.T) {
 	require.Len(t, list, 1)
 	assert.Equal(t, "Jane Doe", list[0].CreatedByName)
 }
+
+func TestSearchSchedulesOfOnePerson(t *testing.T) {
+	t.Parallel()
+	repo, ctx := newPostgresRepo(t)
+	id := func(sql string, args ...any) (out string) {
+		t.Helper()
+		require.NoError(t, repo.db.QueryRow(ctx, sql, args...).Scan(&out))
+		return out
+	}
+	person := func(name string) string {
+		return id(`INSERT INTO users (id, username, name) VALUES ($1, $2, $2) RETURNING id::text`, uuid.NewString(), name)
+	}
+	ada, ben := person("ada"), person("ben")
+	hers, others := id(`INSERT INTO teams (name) VALUES ('Payments') RETURNING id::text`), id(`INSERT INTO teams (name) VALUES ('Growth') RETURNING id::text`)
+	id(`INSERT INTO team_members (team_id, user_id, role, source) VALUES ($1, $2, 'member', 'manual') RETURNING team_id::text`, hers, ada)
+	for _, p := range []struct {
+		name              string
+		user, team, maker any
+	}{
+		{"a team's of hers", nil, hers, ben}, {"another team's", nil, others, ada}, {"hers", ada, nil, ben}, {"made by her", nil, nil, ada}, {"made by her for ben", ben, nil, ada}, {"nobody's", nil, nil, ben},
+	} {
+		id(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, owner_user_id, owner_team_id, created_by) VALUES ($1, 'kafka', '', $2, $3, $4) RETURNING id::text`, p.name, p.user, p.team, p.maker)
+	}
+	for _, c := range []struct {
+		unowned bool
+		want    []string
+	}{
+		{false, []string{"hers", "made by her", "a team's of hers"}},
+		{true, []string{"hers", "made by her", "a team's of hers", "nobody's"}},
+	} {
+		list, total, err := repo.SearchSchedules(ctx, ScheduleFilter{LooksAfter: &LooksAfter{UserID: ada, Unowned: c.unowned}, Limit: 50})
+		require.NoError(t, err)
+		got := []string{}
+		for _, s := range list {
+			got = append(got, s.Name)
+		}
+		assert.Equal(t, c.want, got)
+		assert.Equal(t, len(c.want), total)
+	}
+	_, total, err := repo.SearchSchedules(ctx, ScheduleFilter{LooksAfter: &LooksAfter{}, Limit: 50})
+	require.NoError(t, err)
+	assert.Zero(t, total, "nobody in particular looks after nothing")
+}

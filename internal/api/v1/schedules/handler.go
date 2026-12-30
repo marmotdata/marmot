@@ -670,6 +670,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 // @Param enabled query boolean false "Filter by enabled status"
 // @Param search query string false "Match pipeline name or plugin, case-insensitively"
 // @Param status query string false "Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
+// @Param mine query boolean false "Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
 // @Param limit query int false "Limit"
 // @Param offset query int false "Offset"
 // @Security ApiKeyAuth
@@ -704,7 +705,16 @@ func (h *Handler) listSchedules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var mine *runs.LooksAfter
+	if r.URL.Query().Get("mine") == "true" {
+		mine = &runs.LooksAfter{Unowned: common.CanManageIngestion(r)}
+		if by, ok := common.PrincipalFromContext(r.Context()); ok {
+			mine.UserID = by.ID()
+		}
+	}
+
 	schedules, total, err := h.service.SearchSchedules(r.Context(), runs.ScheduleFilter{
+		LooksAfter: mine,
 		Enabled: enabled,
 		Search:  r.URL.Query().Get("search"),
 		Status:  status,

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -211,7 +212,7 @@ func (s *Service) viewed(ctx context.Context, who Person, id string) (*Proposal,
 	return p, s.present(ctx, viewer{kind: string(auth.PrincipalTypeUser), id: who.userID, assets: who.views}, []*Proposal{p})
 }
 
-// List returns the changes someone may see, newest first, and how many there are.
+// List returns the changes someone may see, newest first or for f.Ready the most urgent, and how many there are.
 func (s *Service) List(ctx context.Context, by auth.Principal, f Filter) ([]*Proposal, int, error) {
 	v, err := s.viewerOf(ctx, by)
 	if err != nil {
@@ -291,9 +292,37 @@ func (s *Service) ready(ctx context.Context, v viewer, f Filter) ([]*Proposal, i
 			out = append(out, p)
 		}
 	}
+	if err := s.mostUrgentFirst(ctx, facts, v, out); err != nil {
+		return nil, 0, err
+	}
 	from := min(max(f.Offset, 0), len(out))
 	page := out[from:min(from+f.Limit, len(out))]
 	return page, len(out), s.presentWith(ctx, facts, v, page)
+}
+
+// mostUrgentFirst puts what names the viewer before what names a team of theirs and what anyone may approve last, and of each what runs out first.
+func (s *Service) mostUrgentFirst(ctx context.Context, f *facts, v viewer, ps []*Proposal) error {
+	rank := make(map[string]int, len(ps))
+	for _, p := range ps {
+		voters, err := f.electorate(ctx, p)
+		if err != nil {
+			return err
+		}
+		switch {
+		case len(voters.named) == 0:
+			rank[p.ID] = 2
+		case !slices.ContainsFunc(voters.named, func(a ApproverRef) bool { return a.Type == ApproverUser && a.ID == v.id }):
+			rank[p.ID] = 1
+		}
+	}
+	ends := func(p *Proposal) time.Time {
+		if p.ApprovalExpiresAt != nil {
+			return *p.ApprovalExpiresAt
+		}
+		return p.ExpiresAt
+	}
+	slices.SortStableFunc(ps, func(a, b *Proposal) int { return cmp.Or(cmp.Compare(rank[a.ID], rank[b.ID]), ends(a).Compare(ends(b))) })
+	return nil
 }
 
 // couldApprove is where v's approval of p would leave it, nil when v may not give one now. What cannot be told now cannot be approved now.

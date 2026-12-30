@@ -41,6 +41,7 @@ import (
 	docsAPI "github.com/marmotdata/marmot/internal/api/v1/docpages"
 	githubconnectAPI "github.com/marmotdata/marmot/internal/api/v1/githubconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/glossary"
+	homeAPI "github.com/marmotdata/marmot/internal/api/v1/home"
 	hostidentityAPI "github.com/marmotdata/marmot/internal/api/v1/hostidentity"
 	knowledgeAPI "github.com/marmotdata/marmot/internal/api/v1/knowledge"
 	landAPI "github.com/marmotdata/marmot/internal/api/v1/land"
@@ -87,6 +88,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/firstquestions"
 	glossaryService "github.com/marmotdata/marmot/internal/core/glossary"
 	coreHealth "github.com/marmotdata/marmot/internal/core/health"
+	homeService "github.com/marmotdata/marmot/internal/core/home"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/land"
@@ -1001,6 +1003,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
+		homeAPI.NewHandler(homeService.NewService(server.actions.service, scheduleSvc, knowledgeSvc), userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		landAPI.NewHandler(places, userSvc, authSvc, config),
 		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),

@@ -110,8 +110,17 @@ type ScheduleFilter struct {
 	Enabled *bool
 	Search  string
 	Status  string
-	Limit   int
-	Offset  int
+	// LooksAfter keeps the pipelines of one person, their own before their teams' and those before the ones nobody owns.
+	LooksAfter *LooksAfter
+	Limit      int
+	Offset     int
+}
+
+// LooksAfter is whose pipelines are meant: those a person or a team of theirs owns, and those they set up that nobody owns.
+type LooksAfter struct {
+	UserID string
+	// Unowned adds every other pipeline that nobody owns.
+	Unowned bool
 }
 
 // Status filters a schedule list accepts beyond the job run statuses.
@@ -637,6 +646,18 @@ func (r *SchedulePostgresRepository) SearchSchedules(ctx context.Context, filter
 	default:
 		conditions = append(conditions, "lr.status = "+add(filter.Status))
 	}
+	order := "s.name"
+	if by := filter.LooksAfter; by != nil {
+		me := add(by.UserID)
+		theirs := "s.owner_user_id::text = " + me + " OR s.owner_user_id IS NULL AND s.owner_team_id IS NULL AND s.created_by = " + me
+		teams := "s.owner_team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.user_id::text = " + me + ")"
+		mine := "(" + theirs + " OR " + teams
+		if by.Unowned {
+			mine += " OR s.owner_user_id IS NULL AND s.owner_team_id IS NULL"
+		}
+		conditions = append(conditions, mine+")")
+		order = "CASE WHEN " + theirs + " THEN 0 WHEN s.owner_team_id IS NOT NULL THEN 1 ELSE 2 END, s.name"
+	}
 	where := ""
 	if len(conditions) > 0 {
 		where = " WHERE " + strings.Join(conditions, " AND ")
@@ -659,7 +680,7 @@ func (r *SchedulePostgresRepository) SearchSchedules(ctx context.Context, filter
 
 	limitArg := add(filter.Limit)
 	offsetArg := add(filter.Offset)
-	rows, err := r.db.Query(ctx, scheduleSelect+where+" ORDER BY s.name LIMIT "+limitArg+" OFFSET "+offsetArg, args...)
+	rows, err := r.db.Query(ctx, scheduleSelect+where+" ORDER BY "+order+" LIMIT "+limitArg+" OFFSET "+offsetArg, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list schedules: %w", err)
 	}

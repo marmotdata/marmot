@@ -275,7 +275,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out",
+                        "description": "Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest",
                         "name": "waiting",
                         "in": "query"
                     },
@@ -8850,6 +8850,41 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/home/needs": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Up to three things that wait for the current person, what names them or is theirs first, and how many of each kind there are: changes they may approve now, pipelines they look after whose last run failed and knowledge entries of theirs that are due for review. Only kinds they may see are read, and one that could not be read is named. A caller without a user account gets nothing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List what waits for the caller",
+                "operationId": "getHomeNeeds",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HomeNeeds"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/hooks/tasks/{endpoint}": {
             "post": {
                 "description": "Where an alerting system, or anything that can sign a request, sends what starts agents. There is no sign-in: the URL and the secret are checked in the way the alert source was set up for. alertmanager sends Authorization: Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana and generic sign the request instead, grafana in X-Grafana-Alerting-Signature and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256 of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature counts for five minutes, and for a generic source once. A generic request with the same Idempotency-Key as an earlier one, or with the same body when it has none, is the same event again. A URL that does not exist and a secret that is wrong get the same answer. A request is at most 256 KiB, and each URL takes about one a second. 202 means what it says was recorded, and 503 that nothing was: send the same request again.",
@@ -9308,6 +9343,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns",
+                        "name": "mine",
                         "in": "query"
                     },
                     {
@@ -33401,6 +33442,88 @@ const docTemplate = `{
                 },
                 "period": {
                     "type": "string"
+                }
+            }
+        },
+        "HomeNeed": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "change",
+                        "pipeline",
+                        "review"
+                    ]
+                },
+                "source": {
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is the change's summary, or the name of the pipeline or knowledge entry.",
+                    "type": "string"
+                },
+                "tool": {
+                    "description": "Tool and Source say what a change is where its summary is too long to be a title, and Undo that it takes back another.",
+                    "type": "string"
+                },
+                "undo": {
+                    "type": "boolean"
+                },
+                "why": {
+                    "description": "Why is you when it names the person or is theirs, team when it is one of their teams', set_up for a pipeline they made that has no owner, may for a change that anyone who may approve can decide, and nobody for a pipeline without an owner.",
+                    "type": "string",
+                    "enum": [
+                        "you",
+                        "team",
+                        "set_up",
+                        "may",
+                        "nobody"
+                    ]
+                }
+            }
+        },
+        "HomeNeedCount": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "change",
+                        "pipeline",
+                        "review"
+                    ]
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "HomeNeeds": {
+            "type": "object",
+            "properties": {
+                "looked": {
+                    "description": "Looked holds each kind that was read, with how many wait. A kind the person may not see is in neither this nor Unread.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/HomeNeedCount"
+                    }
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/HomeNeed"
+                    }
+                },
+                "unread": {
+                    "description": "Unread are the kinds that could not be read, so nobody can say that nothing waits.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

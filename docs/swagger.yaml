@@ -4598,6 +4598,71 @@ definitions:
       period:
         type: string
     type: object
+  HomeNeed:
+    properties:
+      id:
+        type: string
+      kind:
+        enum:
+        - change
+        - pipeline
+        - review
+        type: string
+      source:
+        type: string
+      title:
+        description: Title is the change's summary, or the name of the pipeline or
+          knowledge entry.
+        type: string
+      tool:
+        description: Tool and Source say what a change is where its summary is too
+          long to be a title, and Undo that it takes back another.
+        type: string
+      undo:
+        type: boolean
+      why:
+        description: Why is you when it names the person or is theirs, team when it
+          is one of their teams', set_up for a pipeline they made that has no owner,
+          may for a change that anyone who may approve can decide, and nobody for
+          a pipeline without an owner.
+        enum:
+        - you
+        - team
+        - set_up
+        - may
+        - nobody
+        type: string
+    type: object
+  HomeNeedCount:
+    properties:
+      kind:
+        enum:
+        - change
+        - pipeline
+        - review
+        type: string
+      total:
+        type: integer
+    type: object
+  HomeNeeds:
+    properties:
+      looked:
+        description: Looked holds each kind that was read, with how many wait. A kind
+          the person may not see is in neither this nor Unread.
+        items:
+          $ref: '#/definitions/HomeNeedCount'
+        type: array
+      rows:
+        items:
+          $ref: '#/definitions/HomeNeed'
+        type: array
+      unread:
+        description: Unread are the kinds that could not be read, so nobody can say
+          that nothing waits.
+        items:
+          type: string
+        type: array
+    type: object
   HostIdentities:
     properties:
       identities:
@@ -14205,7 +14270,9 @@ paths:
         name: pipeline
         type: string
       - description: Only changes the person asking may approve now. One on hold,
-          such as while its agent is paused or its runner is away, is left out
+          such as while its agent is paused or its runner is away, is left out. Those
+          that name them come first, then those that name a team of theirs, and of
+          each the ones that run out soonest
         in: query
         name: waiting
         type: boolean
@@ -19896,6 +19963,32 @@ paths:
       summary: List what is wrong now
       tags:
       - assets
+  /api/v1/home/needs:
+    get:
+      description: 'Up to three things that wait for the current person, what names
+        them or is theirs first, and how many of each kind there are: changes they
+        may approve now, pipelines they look after whose last run failed and knowledge
+        entries of theirs that are due for review. Only kinds they may see are read,
+        and one that could not be read is named. A caller without a user account gets
+        nothing.'
+      operationId: getHomeNeeds
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/HomeNeeds'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List what waits for the caller
+      tags:
+      - users
   /api/v1/hooks/tasks/{endpoint}:
     post:
       consumes:
@@ -20205,6 +20298,12 @@ paths:
         in: query
         name: status
         type: string
+      - description: 'Only pipelines the caller looks after: those they or a team
+          of theirs own, those they set up that nobody owns and, for someone who may
+          manage pipelines, every other that nobody owns'
+        in: query
+        name: mine
+        type: boolean
       - description: Limit
         in: query
         name: limit
