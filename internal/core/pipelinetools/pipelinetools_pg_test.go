@@ -151,12 +151,13 @@ func TestSetReadsAddsNothingButReads(t *testing.T) {
 func TestEligibleConfigSaysWhyBeforeThereIsAPipeline(t *testing.T) {
 	require.NoError(t, EligibleConfig("toolful", map[string]any{"host": "x"}))
 	require.NoError(t, EligibleConfig("toolful", nil))
+	require.NoError(t, EligibleConfig("toolful", map[string]any{"audience": "sts.amazonaws.com"}), "Marmot's own identity")
 	for name, err := range map[string]error{
-		"Marmot's identity": EligibleConfig("toolful", map[string]any{"audience": "sts.amazonaws.com"}),
-		"a connection":      EligibleConfig("github", map[string]any{"connection": "set"}),
-		"no tools":          EligibleConfig("toolless", nil),
-		"a community one":   EligibleConfig("kelp/kelp", nil),
-		"not installed":     EligibleConfig("gone", nil),
+		"an identity for no one": EligibleConfig("toolful", map[string]any{"audience": "https://nobody.example"}),
+		"a connection":           EligibleConfig("github", map[string]any{"connection": "set"}),
+		"no tools":               EligibleConfig("toolless", nil),
+		"a community one":        EligibleConfig("kelp/kelp", nil),
+		"not installed":          EligibleConfig("gone", nil),
 	} {
 		require.ErrorIs(t, err, ErrNotEligible, name)
 	}
