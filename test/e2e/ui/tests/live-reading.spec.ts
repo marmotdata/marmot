@@ -36,7 +36,7 @@ async function fakeSource(page: Page, can: object = { allowed: true }) {
 		if (route.request().method() === 'PUT') seen.saved.push(route.request().postDataJSON());
 		return route.fulfill({ json: { pipeline_id: 'p1', can: { switch: { allowed: true } }, tools: PLUGIN.tools.map((t) => ({ ...t, read_only: t.reversibility === 'read_only', on: false })), triggers: [] } });
 	});
-	await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { available: true, model: 'claude-opus', connection: 'Claude', tool_results_held: held } }));
+	await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { available: true, model: 'claude-opus', connection: 'Claude', location: 'external', tool_results_held: held } }));
 	await page.route('**/api/v1/models/sensitive-data', (route) => {
 		if (route.request().method() === 'PUT') {
 			seen.rules.push(route.request().postDataJSON());
@@ -69,9 +69,15 @@ test('one switch lets people read a new source, and the model be sent what it re
 	await live.click();
 	await expect(page.getByRole('textbox', { name: 'Folders to read' })).toBeVisible();
 
-	await expect(page.getByText('claude-opus may not have it')).toBeVisible();
-	await page.getByRole('button', { name: 'Allow for every source' }).click();
-	await expect(page.getByText('Allowed for every source.')).toBeVisible();
+	const held = page.getByText("claude-opus runs outside your network, so Marmot won't give it live data.");
+	await expect(held).toBeVisible();
+	await page.getByRole('button', { name: 'Allow…' }).click();
+	// The dialog's words and buttons are slotted into it, so they are found on the page
+	await expect(page.getByRole('heading', { name: 'Let outside models have live data?' })).toBeVisible();
+	for (const line of ['What tools, alerts and webhooks return', "Query results Marmot can't trace", 'Text with email addresses', 'It goes for every source, and for agents too.']) await expect(page.getByText(line)).toBeVisible();
+	expect(seen.rules, 'nothing is allowed before the person confirms').toEqual([]);
+	await page.getByRole('button', { name: 'Allow', exact: true }).click();
+	await expect(held).toBeHidden();
 	expect(seen.rules).toEqual([{ allowed: 'local', untraced: 'allowed', continue_on: '' }]);
 
 	await page.getByRole('button', { name: 'Check and continue' }).click();
@@ -79,6 +85,28 @@ test('one switch lets people read a new source, and the model be sent what it re
 	await expect.poll(() => seen.saved).toEqual([{ tools: ['query_logs', 'list_alerts'], triggers: {}, reads_only: true }]);
 	await expect.poll(() => seen.triggered, 'reading is on before the first run').toBe(1);
 	expect(seen.asked.join()).not.toContain('s3cret');
+});
+
+test('an answer that stopped over live data goes on from the chat once it is allowed', async ({ page }) => {
+	const seen = await fakeSource(page);
+	const asked: string[] = [];
+	const message = (id: number, role: string, body: object) => ({ id, role, body, created_at: '2026-12-29T10:00:00Z' });
+	const messages = [message(1, 'user', { text: 'Which topics are there?' }), message(2, 'error', { code: 'sensitive_data', text: 'Marmot did not send this to Claude.', tool_result: true }), message(3, 'navigate', { path: '/settings/models', label: 'Models in Settings' })];
+	await page.route('**/api/v1/assistant/conversations/c1', (route) => route.fulfill({ json: { id: 'c1', title: 'Topics', messages, actions: [], updated_at: '2026-12-29T10:00:00Z' } }));
+	await page.route('**/api/v1/assistant/messages', (route) => {
+		asked.push(route.request().postDataJSON().text);
+		return route.fulfill({ contentType: 'text/event-stream', body: '' });
+	});
+	await page.addInitScript(() => sessionStorage.setItem('marmot:assistant', JSON.stringify({ open: true, conversationId: 'c1' })));
+	await page.goto('/');
+	await expect(page.getByText("claude-opus runs outside your network, so Marmot won't give it live data.")).toBeVisible();
+	await expect(page.getByText('Marmot did not send this')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Models in Settings' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Allow…' }).click();
+	await page.getByRole('button', { name: 'Allow', exact: true }).click();
+	await page.getByRole('button', { name: 'Ask again' }).click();
+	await expect.poll(() => asked).toEqual(['Which topics are there?']);
+	expect(seen.rules).toHaveLength(1);
 });
 
 test('a source left alone switches nothing on', async ({ page }) => {

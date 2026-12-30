@@ -19,8 +19,8 @@
 		joins?: boolean;
 		/** Whether the source answers queries. */
 		queryable?: boolean;
-		/** What the plugin's tools can read, by title. Empty leaves reading out. */
-		reads?: string[];
+		/** Whether the plugin has tools that read. */
+		reads?: boolean;
 		readLive?: boolean;
 		/** Whether reading can be switched on, and why not, once the server has said. */
 		canRead?: Option | null;
@@ -35,7 +35,7 @@
 		bills = false,
 		joins = false,
 		queryable = true,
-		reads = [],
+		reads = false,
 		readLive = $bindable(false),
 		canRead = null
 	}: Props = $props();
@@ -47,7 +47,7 @@
 <!-- Querying is what people connect sources for, so it leads the pipeline's setup -->
 <mm-panel
 	id="query-access"
-	heading={reads.length ? m.pipelines_live_heading() : m.pipelines_query_toggle_label()}
+	heading={reads ? m.pipelines_live_heading() : m.pipelines_query_toggle_label()}
 	icon="terminal"
 	padding="default"
 >
@@ -88,16 +88,12 @@
 				{/if}
 			{/if}
 		{/if}
-		{#if reads.length}
+		{#if reads}
 			<!-- Made afresh when it may be used, since a switch that was disabled can stay disabled -->
 			{#key canRead?.allowed}
 				<mm-switch
 					label={m.pipelines_read_label()}
-					description={canRead?.reason ??
-						m.pipelines_read_hint_tools({
-							tools: reads.join(', '),
-							hint: m.pipelines_read_hint()
-						})}
+					description={canRead?.reason ?? m.pipelines_read_hint()}
 					checked={reading}
 					disabled={!canRead?.allowed}
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (readLive = e.detail.checked)}

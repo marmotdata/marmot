@@ -187,12 +187,10 @@
 	let selectedPlugin = $derived(plugins.find((p) => p.id === selectedPluginId) ?? null);
 	let selectedReady = $derived(selectedPlugin !== null && isInstalled(selectedPlugin));
 	let queryCapable = $derived(selectedPlugin?.supports_query === true);
-	let reads = $derived(
-		selectedPlugin?.tools?.filter((t) => t.reversibility === 'read_only').map((t) => t.title) ?? []
-	);
+	let reads = $derived(!!selectedPlugin?.tools?.some((t) => t.reversibility === 'read_only'));
 	// What decides whether this source can have tools, as text so that it is asked again only when it changed
 	let readQuestion = $derived(
-		step === 'configure' && reads.length && selectedPlugin
+		step === 'configure' && reads && selectedPlugin
 			? JSON.stringify(
 					withoutSecrets(
 						configToCreate(config, selectedPlugin.config_spec),
@@ -1224,7 +1222,7 @@
 					</mm-section>
 				{:else if step === 'configure'}
 					<div class="mm-stack" style="--mm-gap: var(--space-6)">
-						{#if queryCapable || reads.length}
+						{#if queryCapable || reads}
 							<QueryAccessSection
 								bind:queryEnabled
 								bind:ingestOnQuery

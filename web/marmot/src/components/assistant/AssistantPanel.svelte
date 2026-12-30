@@ -367,6 +367,15 @@
 
 	// Allowing what tools return is offered once, where the last answer stopped for it
 	const lastHeld = $derived(assistant.messages.findLast((msg) => msg.body.tool_result)?.id);
+	const besideHeld = $derived(
+		assistant.messages
+			.filter((msg, i) => msg.role === 'navigate' && assistant.messages[i - 1]?.body.tool_result)
+			.map((msg) => msg.id)
+	);
+	const lastQuestion = $derived(assistant.messages.findLast((msg) => msg.role === 'user'));
+	const stoppedLast = $derived(
+		!assistant.running && !!lastHeld && !!lastQuestion && lastQuestion.id < lastHeld
+	);
 
 	const rowKey = (row: Row) =>
 		'earlier' in row
@@ -455,10 +464,20 @@
 		if (ok) await assistant.clearAll();
 	}
 
+	/** Asks the last question again, for an answer that stopped over what the model may have. */
+	function askAgain() {
+		const text = lastQuestion?.body.text;
+		if (text) ask(text);
+	}
+
 	function submit() {
 		const text = assistant.draft;
 		if (!text.trim() || assistant.running) return;
 		assistant.draft = '';
+		ask(text);
+	}
+
+	function ask(text: string) {
 		// Read again when sent, so what the page added about itself since, such as the SQL in its editor, goes too
 		assistant.ask(
 			text,
@@ -702,6 +721,8 @@
 							onundo={() => undo(a)}
 						/>
 					{/if}
+				{:else if msg.role === 'navigate' && besideHeld.includes(msg.id)}
+					<!-- What the page is for can be done where the answer stopped -->
 				{:else if msg.role === 'navigate' && msg.body.path}
 					<div>
 						{@render pageButton(msg.body.path, msg.body.label ?? '', msg.body.provider)}
@@ -719,10 +740,15 @@
 					<AssistantItems items={msg.body.items} />
 				{:else if msg.role === 'error' && msg.body.code === 'stopped'}
 					<mm-text variant="caption" tone="secondary" block>{m.assistant_stopped()}</mm-text>
+				{:else if msg.role === 'error' && msg.body.tool_result}
+					{#if msg.id === lastHeld}
+						<ToolResultsNotice onagain={stoppedLast ? askAgain : undefined} />
+					{:else}
+						<ToolResultsNotice brief />
+					{/if}
 				{:else if msg.role === 'error'}
 					<mm-callout tone="warning" compact>
 						{errorText(msg.body.code, msg.body.retry_after, msg.body.text)}
-						{#if msg.id === lastHeld}<ToolResultsNotice stopped />{/if}
 					</mm-callout>
 				{/if}
 			{/if}

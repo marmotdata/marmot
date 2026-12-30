@@ -40,6 +40,8 @@ class AssistantState {
 	limitReached = $state(false);
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	toolResultsHeld = $state(false);
+	/** Where the model runs, when someone has said. */
+	location = $state<'local' | 'private' | 'external'>();
 	open = $state(false);
 	view = $state<'chat' | 'history'>('chat');
 	conversationId = $state<string | null>(null);
@@ -109,6 +111,7 @@ class AssistantState {
 		this.availability = availability;
 		this.limitReached = status?.limit_reached ?? false;
 		this.toolResultsHeld = status?.tool_results_held ?? false;
+		this.location = status?.location;
 		if (this.running) return;
 		if ((status?.model ?? '') !== this.model) this.connection = '';
 		this.model = status?.model ?? '';

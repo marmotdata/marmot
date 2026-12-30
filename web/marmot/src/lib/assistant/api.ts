@@ -19,6 +19,8 @@ export interface AssistantStatus {
 	model?: string;
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	tool_results_held?: boolean;
+	/** Where the model runs, as someone declared it. */
+	location?: 'local' | 'private' | 'external';
 	limit_reached?: boolean;
 	turns_per_day?: number;
 	tokens_per_month?: number;
