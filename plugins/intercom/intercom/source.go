@@ -597,7 +597,12 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 			md["owners"] = []string{n}
 		}
 		text := htmlToText(str(a.Body))
-		description := firstNonEmpty(oneLine(str(a.Description)), excerpt(text))
+		// A draft is for the teammates who write it, whatever its audience will be.
+		known[m] = str(a.HelpCenterAudience) != "" && a.State == "published"
+		description := oneLine(str(a.Description))
+		if description == "" && (known[m] || b.config.IncludeLimited) {
+			description = excerpt(text)
+		}
 		if !b.add(articleType, firstNonEmpty(oneLine(a.Title), string(a.ID)), m, description, str(a.URL), md, labels) {
 			continue
 		}
@@ -605,8 +610,6 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 			b.edge(b.collectionMRN(placed, id), m, "CONTAINS")
 		}
 		if b.config.IncludeContent && text != "" {
-			// A draft is for the teammates who write it, whatever its audience will be.
-			known[m] = str(a.HelpCenterAudience) != "" && a.State == "published"
 			b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(text, maxDocBytes), Source: provider})
 		}
 	}

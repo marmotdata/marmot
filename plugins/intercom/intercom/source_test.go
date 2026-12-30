@@ -68,8 +68,7 @@ func TestDiscover(t *testing.T) {
 	a := got[howRefunds]
 	assert.Equal(t, "Article", a.Type)
 	assert.Equal(t, "How refunds work", *a.Name)
-	require.NotNil(t, a.Description)
-	assert.Equal(t, "Refunds We refund within 5 days.", *a.Description, "an empty description falls back to the start of the text")
+	assert.Nil(t, a.Description, "Intercom does not say who may read the text it would start")
 	assert.Equal(t, map[string]any{
 		"article_id": "201", "state": "published", "collection_id": "102", "collection": "Refund timing",
 		"help_center_id": "11", "help_center": "Acme Help", "default_locale": "en",
