@@ -21,7 +21,7 @@
 	import { setupBegun, setupOver } from '#lib/stores/setup.svelte.ts';
 	import { nextStep, sourceState, type SetupStep } from '#lib/home/setup.ts';
 	import { isNoModelReason } from '#lib/assistant/api.ts';
-	import { listSuggestions, nameOf } from '#lib/connect/suggestions.ts';
+	import { listSuggestions, nameOf, type SourceSuggestion } from '#lib/connect/suggestions.ts';
 	import { listObservedAgents } from '#lib/agents/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParamsFor } from '#lib/mrn.ts';
@@ -92,6 +92,7 @@
 	let recents = $state<RecentItem[]>([]);
 	let savedQueries = $state<SavedQuery[]>([]);
 	let found = $state<{ first: string; total: number } | null>(null);
+	let foundHealth = $state.raw<SourceSuggestion>();
 	let stale = $state<StaleAsset[]>([]);
 	let staleTotal = $state(0);
 
@@ -359,16 +360,23 @@
 			: [])
 	]);
 
-	/** Only a Grafana pipeline tells Marmot which alerts fire, once its tool for that is switched on. */
+	/** The plugins whose tools tell Marmot what is wrong, once somebody switches them on. */
+	const TELL_HEALTH = ['grafana', 'kubernetes'];
+	/** Offered only for something the person has, by the name it has here, and nothing is said to those who have none. */
 	let healthStep = $derived.by(() => {
 		if (!canManageIngestion) return null;
-		const grafana = pipelines.find((p) => p.plugin_id === 'grafana');
-		return grafana
+		const reader = pipelines.find((p) => TELL_HEALTH.includes(p.plugin_id));
+		if (reader)
+			return {
+				label: m.land_health_switch_on({ name: reader.name }),
+				href: `${resolve('/runs/[id]', { id: reader.id })}?tab=tools`
+			};
+		return foundHealth
 			? {
-					label: m.land_health_switch_on(),
-					href: `${resolve('/runs/[id]', { id: grafana.id })}?tab=tools`
+					label: m.land_health_connect({ name: nameOf(foundHealth) }),
+					href: `${resolve('/pipelines/new')}?found=${encodeURIComponent(foundHealth.id)}`
 				}
-			: { label: m.land_health_connect(), href: `${resolve('/pipelines/new')}?plugin=grafana` };
+			: null;
 	});
 
 	// The run that failed most lately, within the week, unless its pipeline has run since. The runs come newest first
@@ -413,11 +421,12 @@
 
 	async function loadFound() {
 		if (!canManageIngestion || !auth.hasPermission('assets', 'view')) return;
-		const { suggestions, total } = await listSuggestions(1).catch(() => ({
+		const { suggestions, total } = await listSuggestions().catch(() => ({
 			suggestions: [],
 			total: 0
 		}));
 		found = suggestions.length > 0 ? { first: nameOf(suggestions[0]), total } : null;
+		foundHealth = suggestions.find((s) => TELL_HEALTH.includes(s.plugin_id));
 	}
 
 	/** An AI client counts once it has signed in, a query has come through MCP or the CLI, which is how coding agents reach Marmot, or an agent that runs elsewhere is in the catalog. Marmot's own agents and Ask Marmot are not clients. */

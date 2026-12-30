@@ -75,7 +75,7 @@ test('what nobody read is said to be unread, and is no nought', async ({ page })
 	await land(page, bare(company()));
 	await page.goto('/');
 	await expect(region(page).getByText('Nothing read says what depends on these yet')).toBeVisible();
-	await expect(region(page).getByText("Health isn't read here yet")).toBeVisible();
+	await expect(region(page).getByText("Health isn't read here yet")).toHaveCount(0);
 	await expect(region(page).getByRole('button', { name: /Wrong now|New today|Not understood/ })).toHaveCount(0);
 	await place(page, 'Orders').hover();
 	await expect(region(page).getByText('Orders holds 21,790 things.', { exact: true })).toBeVisible();
@@ -171,6 +171,28 @@ test('health is told in the words of what was read, and never as a promise', asy
 	await line({ state: 'wrong', read_at: ago, statements: [], total: 3 });
 	await expect(region(page).getByText('3 reported wrong', { exact: true })).toBeVisible();
 	await expect(region(page).getByText("Health isn't read here yet")).toHaveCount(0);
+});
+
+test('reading health is offered only from what the person has, by its own name', async ({ page }) => {
+	const line = async (pipelines: object[], suggestions: object[]) => {
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await land(page, bare(company()));
+		await page.route('**/api/v1/ingestion/schedules?*', (route) => route.fulfill({ json: { schedules: pipelines, total: pipelines.length } }));
+		await page.route('**/api/v1/ingestion/suggestions*', (route) => route.fulfill({ json: { suggestions, total: suggestions.length } }));
+		await page.goto('/');
+		await expect(place(page, 'Orders')).toBeVisible();
+	};
+	const unread = region(page).getByText("Health isn't read here yet");
+	const shop = { id: 'p1', name: 'shop', plugin_id: 'postgresql' };
+	const seen = (plugin_id: string, name: string) => ({ id: `found-${name}`, plugin_id, name: plugin_id, address: '', config: {}, seen: { kind: 'container', name, host: 'nas' } });
+	await line([shop], [seen('mysql', 'wiki-db')]);
+	await expect(page.getByText('wiki-db')).toBeVisible();
+	await expect(unread).toHaveCount(0);
+	await line([shop], [seen('mysql', 'wiki-db'), seen('grafana', 'watchtower')]);
+	await expect(unread).toBeVisible();
+	await expect(region(page).getByRole('link', { name: 'Connect watchtower' })).toHaveAttribute('href', '/pipelines/new?found=found-watchtower');
+	await line([shop, { id: 'p2', name: 'homelab', plugin_id: 'kubernetes' }], []);
+	await expect(region(page).getByRole('link', { name: 'Switch it on for homelab' })).toHaveAttribute('href', '/runs/p2?tab=tools');
 });
 
 test('somebody who sees more than can be grouped is told so and sent to Discover', async ({ page }) => {

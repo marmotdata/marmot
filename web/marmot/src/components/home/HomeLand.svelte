@@ -36,7 +36,9 @@
 	let report = $state.raw<HealthReport | null>(null);
 	const health = $derived.by(() => {
 		const line = healthLine(report, !!whole?.reads.health);
-		return line ? { line, step: report?.state === 'not_read' ? healthStep : null } : null;
+		// That nothing is read is worth a line only where something can be done about it
+		if (report?.state === 'not_read') return line && healthStep ? { line, step: healthStep } : null;
+		return line ? { line, step: null } : null;
 	});
 
 	/** What the open answer names, and where it lies, which is asked once the answer is whole. */
