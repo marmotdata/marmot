@@ -90,14 +90,7 @@ type Scans interface {
 
 var _ Scans = (*service)(nil)
 
-func (s *service) TableScans(ctx context.Context, sourceName string) (out map[string]Scanned, err error) {
-	logged := ""
-	defer fault.Caught(fault.About{"source": sourceName}, "Reading how much tables are used failed", func() {
-		if out, err = nil, fault.Err; logged != "" {
-			msg := fault.Err.Error()
-			s.complete(ctx, logged, QueryOutcome{Status: StatusFailed, Error: &msg})
-		}
-	})
+func (s *service) TableScans(ctx context.Context, sourceName string) (map[string]Scanned, error) {
 	source, _, err := s.checkedSource(ctx, sourceName)
 	if err != nil {
 		return nil, err
@@ -106,14 +99,46 @@ func (s *service) TableScans(ctx context.Context, sourceName string) (out map[st
 	if statement == "" {
 		return nil, ErrCheckOff
 	}
-	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead, ByWorth: true})
+	tables, err := s.checkedTables(ctx, source)
 	if err != nil {
 		return nil, err
 	}
+	// Each database counts for itself
+	of := map[string][]SourceTable{}
+	for _, t := range tables {
+		of[t.database] = append(of[t.database], t)
+	}
+	if len(of) > maxDatabases {
+		return nil, fmt.Errorf("%w: it has tables in too many databases", ErrCheckFailed)
+	}
+	if len(of) == 0 {
+		of[""] = nil
+	}
+	out := map[string]Scanned{}
+	for _, database := range slices.Sorted(maps.Keys(of)) {
+		scans, err := s.databaseScans(ctx, source, database, statement, of[database])
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, scans)
+	}
+	return out, nil
+}
+
+// databaseScans is TableScans for the tables in one database of a source, or in the one its settings lead to when it is empty.
+func (s *service) databaseScans(ctx context.Context, source *Source, database, statement string, tables []SourceTable) (out map[string]Scanned, err error) {
+	logged := ""
+	defer fault.Caught(fault.About{"source": source.Name}, "Reading how much tables are used failed", func() {
+		if out, err = nil, fault.Err; logged != "" {
+			msg := fault.Err.Error()
+			s.complete(ctx, logged, QueryOutcome{Status: StatusFailed, Error: &msg})
+		}
+	})
 	runner, err := s.runnerFor(ctx, source)
 	if err != nil {
 		return nil, err
 	}
+	in(database, runner)
 	req := pluginsdk.QueryRequest{Statement: statement, MaxRows: maxCounters + 1, Identity: PrincipalMarmot}
 	res, err := s.runOwn(ctx, source, runner, req, maxCounters, ownRun{say: func(error) string { return "the source's counters could not be read" }}, &logged)
 	if err != nil {

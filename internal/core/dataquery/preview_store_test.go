@@ -2,6 +2,7 @@ package dataquery
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,8 +91,31 @@ func TestSourceTablesFollowTheOnlyDatabase(t *testing.T) {
 	sources.sources["shop"].CheckTables = true
 	checked, _, err := svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
 	require.NoError(t, err)
-	require.Len(t, checked, 1)
-	assert.Equal(t, "public.jobs", checked[0].From, "Marmot's own statements don't depend on the login's search path")
+	var from []string
+	for _, c := range checked {
+		from = append(from, c.Database+" "+c.From)
+	}
+	assert.ElementsMatch(t, []string{"billing public.invoices", "postgres public.jobs", "shop public.orders"}, from, "Marmot learns from every database, whichever people's queries run in, and doesn't depend on the login's search path")
+	may, err := svc.(interface {
+		MayCheck(ctx context.Context, source, assetID string) (bool, error)
+	}).MayCheck(ctx, "shop", "a-orders")
+	require.NoError(t, err)
+	assert.True(t, may)
+
+	for i := range 30 {
+		add(fmt.Sprintf("a-big%d", i), "billing", fmt.Sprintf("big%d", i))
+	}
+	checked, _, err = svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
+	require.NoError(t, err)
+	require.Len(t, checked, 33)
+	assert.ElementsMatch(t, []string{"billing", "postgres", "shop"}, []string{checked[0].Database, checked[1].Database, checked[2].Database}, "a database with many tables keeps no other waiting")
+
+	sources.sources["shop"].Config["query_database"] = "shop"
+	checked, _, err = svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
+	require.NoError(t, err)
+	require.Len(t, checked, 1, "the settings say which")
+	assert.Equal(t, "public.orders", checked[0].From)
+	assert.Empty(t, checked[0].Database)
 }
 
 // The table a query reads by a name alone goes first and is marked, however many others have that name, and a name with a wrong letter finds those spelt like it.

@@ -498,3 +498,17 @@ func TestWhereReadsMayNotBeCounted(t *testing.T) {
 	b.exec("ALTER ROLE " + role + " RESET track_counts")
 	assert.Equal(t, false, says(readsElsewhere))
 }
+
+func TestEachDatabaseCountsForItself(t *testing.T) {
+	f := scannedSource(t, "postgresql")
+	f.repo.databases = []string{"billing", "shop"}
+	const billed = "mrn://asset/table/postgresql/billing.sales.orders"
+	f.repo.tables = append(f.repo.tables, SourceTable{AssetID: "asset-2", MRN: billed, Name: "orders", Type: "Table"})
+	f.repo.tableMeta[ordersMRN]["database"] = "shop"
+	f.repo.tableMeta[billed] = map[string]any{"database": "billing", "schema": "sales", "table_name": "orders"}
+	got, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
+	require.NoError(t, err)
+	assert.Len(t, got, 2, "two tables of one name are told apart by their database")
+	assert.Equal(t, "shop", f.runner.ranWith["query_database"])
+	assert.Len(t, f.repo.queries, 4)
+}

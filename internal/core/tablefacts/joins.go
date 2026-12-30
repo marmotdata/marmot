@@ -1064,6 +1064,10 @@ func (c *joinCounter) Hold(ctx context.Context, t *joinfinder.Table, columns []s
 }
 
 func (c *joinCounter) wrong(j joinfinder.Join) bool {
+	if c.list[j.From.ID].Database != c.list[j.To.ID].Database {
+		// No statement reaches both
+		return true
+	}
 	from, to := c.tables.read[j.From.ID], c.tables.read[j.To.ID]
 	return from != nil && to != nil && from.turnedOff(j.FromColumns, to, j.ToColumns)
 }

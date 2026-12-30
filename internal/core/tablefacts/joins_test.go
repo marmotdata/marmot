@@ -879,3 +879,20 @@ func TestOnlyJoinsOfAQueriedTableAreCountedDaily(t *testing.T) {
 		}
 	}
 }
+
+// A name alone may tie tables of two databases, which no statement can read together.
+func TestJoinsStayInOneDatabase(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	for i := range b.source.tables {
+		b.source.tables[i].Database = "shop"
+		if b.source.tables[i].AssetID == b.customers.ID {
+			b.source.tables[i].Database = "crm"
+		}
+	}
+	b.check()
+	assert.Empty(t, b.told())
+	for _, s := range b.source.asked {
+		assert.False(t, strings.HasPrefix(s, "WITH") && strings.Contains(s, "customers"), s)
+	}
+}

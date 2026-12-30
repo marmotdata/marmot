@@ -35,6 +35,8 @@ type SourceTable struct {
 	RowCount *int64 `json:"row_count,omitempty"`
 	// place is its schema and its name there.
 	place [2]string
+	// database is the one it is in, where a statement has to be run there: the source has tables in several and a query reaches one.
+	database string
 	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
 	Bare bool `json:"bare,omitempty"`
 	// Alike is set when nothing matches the search and this table's name is only spelt like it.
@@ -65,6 +67,8 @@ type SourceTablesFilter struct {
 	Alike bool
 	// ByWorth lists tables alone and no partitions, and after those that were queried the ones most depends on.
 	ByWorth bool
+	// EveryDatabase lists the tables of all databases of a source whose settings name none, and not only of the one its queries run in.
+	EveryDatabase bool
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
 	Assets func(idExpr string, next int) (sql string, args []any)
 }
@@ -902,6 +906,7 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		}
 	}
 	locator, known := sourceTableLocators[source.PluginID]
+	apart := false
 	if known {
 		filter.SourceLabel = locator.label
 		filter.Required = locator.required
@@ -913,7 +918,12 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 				if err != nil {
 					return nil, err
 				}
-				filter.Metadata = map[string]string{"database": locator.database.choose(source.Config, userDatabases(found))}
+				databases := userDatabases(found)
+				if apart = filter.EveryDatabase && len(databases) > 1; apart {
+					filter.Metadata, filter.Required = nil, append(slices.Clone(filter.Required), "database")
+				} else {
+					filter.Metadata = map[string]string{"database": locator.database.choose(source.Config, databases)}
+				}
 			}
 		}
 	}
@@ -939,6 +949,9 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 	for i := range tables {
 		tables[i].RowCount, tables[i].In = rowCountOf(meta[tables[i].MRN]), locator.in
 		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}
+		if apart {
+			tables[i].database = metaString(meta[tables[i].MRN], "database")
+		}
 		if known {
 			tables[i].SampleStatement = locator.statement(meta[tables[i].MRN], tables[i].Name)
 		} else {

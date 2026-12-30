@@ -35,6 +35,8 @@ const (
 	minBilled = 10 << 20
 	// maxTablesRead is how many of a source's tables are looked through for some that can be measured and are due.
 	maxTablesRead = 5000
+	// maxDatabases is how many databases of one source are asked in a run how much their tables are used.
+	maxDatabases = 10
 )
 
 // checkDialect is what a statement of Marmot's own needs to know of an engine.
@@ -117,6 +119,8 @@ type CheckTable struct {
 	Within int64
 	// Partitions are the MRNs of what a partitioned table is made of, which a plan names in its place.
 	Partitions []string
+	// Database is the one it is in, where the source has tables in several and its settings name none. No statement reads tables of two.
+	Database string
 }
 
 // Checks is what measures tables by itself, for sources that were switched on. It is not a person's way to query: nothing here asks who is calling.
@@ -149,7 +153,7 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 	if err != nil {
 		return nil, nil, err
 	}
-	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead, ByWorth: true})
+	tables, err := s.checkedTables(ctx, source)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -172,7 +176,7 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 		if dialect.schema != "" && singleName.MatchString(from) {
 			from = dialect.schema + "." + from
 		}
-		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries, Plugin: source.PluginID}
+		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries, Plugin: source.PluginID, Database: t.database}
 		for _, p := range partitions[t.AssetID] {
 			table.Partitions = append(table.Partitions, *p.Asset.MRN)
 		}
@@ -181,7 +185,46 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 	return out, dialect.quote, nil
 }
 
-// MayCheck reports whether an asset is a table that TablesToCheck could list for a source, which one in another database or a partition is not.
+// checkedTables lists the tables of a source that may be checked, those most worth it first and in turn from each of its databases, so that one with many tables keeps no other waiting.
+func (s *service) checkedTables(ctx context.Context, source *Source) ([]SourceTable, error) {
+	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{Limit: maxTablesRead, ByWorth: true, EveryDatabase: true})
+	if err != nil {
+		return nil, err
+	}
+	var databases []string
+	of := map[string][]SourceTable{}
+	for _, t := range tables {
+		if _, there := of[t.database]; !there {
+			databases = append(databases, t.database)
+		}
+		of[t.database] = append(of[t.database], t)
+	}
+	if len(databases) < 2 {
+		return tables, nil
+	}
+	var out []SourceTable
+	for i := 0; ; i++ {
+		before := len(out)
+		for _, d := range databases {
+			if i < len(of[d]) {
+				out = append(out, of[d][i])
+			}
+		}
+		if len(out) == before {
+			return out, nil
+		}
+	}
+}
+
+// in has a runner reach one of a source's databases, or the one the source's settings lead to when it is empty.
+func in(database string, runner sourceRunner) {
+	if local, ok := runner.(localRunner); ok && database != "" {
+		// Its own, as runnerFor copies it
+		local.config["query_database"] = database
+	}
+}
+
+// MayCheck reports whether an asset is a table that TablesToCheck could list for a source, which one in a database its queries never reach or a partition is not.
 func (s *service) MayCheck(ctx context.Context, sourceName, assetID string) (bool, error) {
 	source, _, err := s.checkedSource(ctx, sourceName)
 	if errors.Is(err, ErrCheckOff) {
@@ -190,7 +233,7 @@ func (s *service) MayCheck(ctx context.Context, sourceName, assetID string) (boo
 	if err != nil {
 		return false, err
 	}
-	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{AssetID: assetID, Limit: 1, ByWorth: true})
+	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{AssetID: assetID, Limit: 1, ByWorth: true, EveryDatabase: true})
 	return len(tables) > 0 && tables[0].Type == "Table" && strings.HasPrefix(tables[0].SampleStatement, "SELECT *\nFROM "), err
 }
 
@@ -207,6 +250,9 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	if err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(tables, func(t CheckTable) bool { return t.Database != tables[0].Database }) {
+		return nil, fmt.Errorf("%w: its tables are in different databases", ErrCheckRefused)
+	}
 	statement = dialect.note + statement
 	if err := sqlguard.CheckReadOnly(statement); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCheckRefused, err)
@@ -214,6 +260,9 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	runner, err := s.runnerFor(ctx, source)
 	if err != nil {
 		return nil, err
+	}
+	if len(tables) > 0 {
+		in(tables[0].Database, runner)
 	}
 	req := pluginsdk.QueryRequest{Statement: statement, MaxRows: maxRows + 1, Identity: PrincipalMarmot}
 

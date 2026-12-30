@@ -41,6 +41,8 @@ A PostgreSQL connection reads one database, while the pipeline catalogues every 
 
 When several databases hold tables, queries run in `postgres` until you set **Query Database**. Set it as well when a second database may be added later, because the choice then no longer depends on what the server holds. To query two databases, create a pipeline for each.
 
+When Marmot [counts what the tables hold](https://marmotdata.io/docs/what-marmot-works-out), it counts in every database on the server, or only in **Query Database** when you set one.
+
 ## Sign in with Marmot's identity
 
 On Amazon RDS and Aurora, Cloud SQL and Azure Database for PostgreSQL, the pipeline can sign in without a password. Marmot exchanges the pipeline's identity token for the cloud's credentials and makes a short-lived database password from them for each connection, always over TLS.

@@ -100,7 +100,7 @@ To limit or stop it:
 
 ## Limitations
 
-- A new source isn't fully counted after one run. With 20 tables a run, a large database takes many.
+- A new source isn't fully counted after one run. With 20 tables a run, a large database takes many. On a PostgreSQL, TimescaleDB or CockroachDB server with several databases, each one gets its turn unless you set **Query Database**.
 - Marmot doesn't turn wiki pages into definitions. Write those as [glossary terms](glossary.md) or [knowledge](knowledge.md), and Marmot uses them.
 - Joins between two databases aren't looked for, only those between tables of one source.
 - What a table is about is judged by names and descriptions, so a table with neither may stay "not understood" on the map.

@@ -370,3 +370,19 @@ func TestACheckThatPanicsIsLoggedAsFailed(t *testing.T) {
 	require.ErrorIs(t, err, fault.Err)
 	assert.Equal(t, StatusFailed, f.repo.only(t).Status, "and not running for ever")
 }
+
+func TestACheckReachesTheDatabaseOfItsTable(t *testing.T) {
+	f, checks := checking(t)
+	orders := checkedOrders
+	orders.Database = "shop"
+	_, err := checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), orders)
+	require.NoError(t, err)
+	assert.Equal(t, "shop", f.runner.lastCfg["query_database"], "it is planned there")
+	assert.Equal(t, "shop", f.runner.ranWith["query_database"])
+	assert.NotContains(t, f.sources.sources["warehouse"].Config, "query_database", "people's queries stay where they were")
+
+	f.runner.executed = false
+	_, err = checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders, people", 5, new(int64), orders, CheckTable{AssetID: "asset-2", Database: "billing"})
+	require.ErrorIs(t, err, ErrCheckRefused)
+	assert.False(t, f.runner.executed)
+}
