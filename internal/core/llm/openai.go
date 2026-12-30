@@ -50,7 +50,7 @@ type OpenAIConfig struct {
 	MaxOutputTokens int64
 	// Effort is low, medium or high, sent as reasoning_effort to models that reason. Empty sends none.
 	Effort string
-	// Connection names the connection among those of this Marmot. What a provider needs back goes to no other.
+	// Connection names the connection among those of this Marmot, and the key it has now. What a provider needs back goes to no other.
 	Connection string
 	// HTTPClient makes the requests. Nil means the shared one, which has no timeout of its own since every call carries modelRequestTimeout, and which refuses link-local and metadata addresses and redirects to another server.
 	HTTPClient *http.Client
@@ -122,14 +122,8 @@ func (m *openAIModel) Chat(scope, system string, tools []ToolDef, history json.R
 			return nil, ErrForeignHistory
 		}
 		c.messages = stored.Messages
-		if !m.deepSeek {
-			// What DeepSeek thought is for DeepSeek alone
-			for i := range c.messages {
-				c.messages[i].Reasoned = ""
-			}
-		}
 		if stored.From != m.origin() {
-			c.messages, _ = bareMessages(c.messages)
+			forgetThoughts(c.messages)
 		}
 		// A history kept before arguments were made an object is brought up to that rule, or its conversation could never go on
 		for _, m := range c.messages {
@@ -194,7 +188,7 @@ type openAIMessage struct {
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	// IsError is kept in the stored history only, so TrimResults can report it; it is never sent.
 	IsError bool `json:"is_error,omitempty"`
-	// Reasoned is what DeepSeek thought before this reply. It is stored and goes back to DeepSeek only, and is never shown or logged. It can repeat a result that TrimResults has since cut, and it cannot be cut itself, or DeepSeek refuses the rest.
+	// Reasoned is what DeepSeek thought before this reply. It is stored and goes back to the connection it came from only, and is never shown or logged. It can repeat a result that TrimResults has since cut to fit, and goes whole or not at all: DeepSeek takes a history that lacks any of it only with its thinking turned off (request).
 	Reasoned string `json:"reasoning_content,omitempty"`
 	// thought is the reasoning a reply came with in a field its server takes back. It is held in memory only: never stored, shown or logged, and never sent to another model.
 	thought thought
@@ -409,8 +403,7 @@ func (c *openAIConversation) TrimResults(trim func(PastResult) (string, bool)) {
 			}
 		}
 	}
-	kept, _ := bareMessages(c.messages[withheld:])
-	c.messages = append(slices.Clone(c.messages[:withheld]), kept...)
+	forgetThoughts(c.messages[withheld:])
 }
 
 // next is the history with turn appended, not yet kept.

@@ -458,3 +458,42 @@ func TestNestedThinkingIsNotJoinedAllTheWayDown(t *testing.T) {
 	require.Len(t, joined, 1)
 	assert.Equal(t, deep, bytes.Count(joined[0], []byte(`,{"type":"thinking","thinking":[]}`)), "only what the pieces themselves hold is put together")
 }
+
+func TestAnotherConnectionToDeepSeekIsNotGivenWhatItThought(t *testing.T) {
+	m, _ := newDeepSeek(t, deepSeekCall, deepSeekSays)
+	_, _, stored := talk(t, m, nil, false, Turn{Text: "How many?"}, result("a"))
+	require.Contains(t, string(stored), "should search")
+	for _, cfg := range []OpenAIConfig{{Model: "deepseek-flash", Connection: "another"}, {Model: "deepseek-pro"}} {
+		api := &deepSeekAPI{t: t, replies: []string{deepSeekAgain}}
+		cfg.BaseURL, cfg.HTTPClient = "https://api.deepseek.com/v1", &http.Client{Transport: api}
+		other, err := NewOpenAIModel(cfg)
+		require.NoError(t, err)
+		replies, _, after := talk(t, other, stored, false, Turn{Text: "Sure?"})
+		assert.Equal(t, "Yes.", replies[0].Text)
+		require.Len(t, api.bodies, 1, "nothing was refused")
+		for _, s := range []string{asJSON(t, api.bodies), string(after)} {
+			assert.NotContains(t, s, "should search")
+			assert.NotContains(t, s, "It says two")
+		}
+	}
+}
+
+func TestAWithheldResultTakesWhatDeepSeekThoughtAfterItAlong(t *testing.T) {
+	second := strings.ReplaceAll(strings.ReplaceAll(deepSeekCall, `"id":"a"`, `"id":"b"`), "I should search.", "Ada earns 5, so look on.")
+	m, api := newDeepSeek(t, deepSeekCall, second, `{"content":"Two.","reasoning_content":"It says two, and Ada earns 5."}`, deepSeekAgain)
+	_, _, stored := talk(t, m, nil, false, Turn{Text: "How many?"}, result("a"), result("b"))
+	require.Contains(t, string(stored), "Ada earns")
+	c, err := m.Chat("c", "s", []ToolDef{searchTool}, stored)
+	require.NoError(t, err)
+	c.TrimResults(func(r PastResult) (string, bool) { return Withheld, r.CallID == "a" })
+	reply, err := c.Send(t.Context(), Turn{Text: "Sure?"})
+	require.NoError(t, err)
+	assert.Equal(t, "Yes.", reply.Text)
+	require.Len(t, api.bodies, 4, "nothing was refused")
+	after, err := c.History()
+	require.NoError(t, err)
+	for _, s := range []string{asJSON(t, api.bodies[3]), string(after)} {
+		assert.NotContains(t, s, "Ada earns")
+		assert.Contains(t, s, "I should search.", "what came before it stays")
+	}
+}

@@ -165,6 +165,14 @@ func (m openAIMessage) bare() openAIMessage {
 	return m
 }
 
+// forgetThoughts leaves out of messages all their provider put on them and what the model thought. DeepSeek goes on from that without thinking.
+func forgetThoughts(messages []openAIMessage) {
+	for i := range messages {
+		messages[i] = messages[i].bare()
+		messages[i].Reasoned, messages[i].thought = "", thought{}
+	}
+}
+
 // bareMessages is messages with only what any server takes, and whether there was more.
 func bareMessages(messages []openAIMessage) ([]openAIMessage, bool) {
 	out, more := slices.Clone(messages), false

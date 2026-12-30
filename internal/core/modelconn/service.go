@@ -118,13 +118,13 @@ func (s *Service) providedByID(id string) (Provided, bool) {
 
 const selectColumns = `id, name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
 	input_price_per_mtok::float8, output_price_per_mtok::float8, cached_input_price_per_mtok::float8, location, private_data, api_key_encrypted IS NOT NULL,
-	last_test_at, last_test_ok, last_test_message, created_by, created_at, updated_at`
+	last_test_at, last_test_ok, last_test_message, created_by, created_at, updated_at, COALESCE(right(api_key_encrypted, 24), '')`
 
 func scan(row pgx.Row) (Connection, error) {
 	var c Connection
 	err := row.Scan(&c.ID, &c.Name, &c.Protocol, &c.BaseURL, &c.Model, &c.ContextTokens, &c.MaxOutputTokens, &c.Effort,
 		&c.InputPricePerMTok, &c.OutputPricePerMTok, &c.CachedInputPricePerMTok, &c.Location, &c.PrivateData, &c.HasAPIKey,
-		&c.LastTestAt, &c.LastTestOK, &c.LastTestMessage, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt)
+		&c.LastTestAt, &c.LastTestOK, &c.LastTestMessage, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.keyMark)
 	return c.suggest(), err
 }
 

@@ -44,8 +44,8 @@ type Chat interface {
 	// content, or false to leave it. A result keeps its place and its call,
 	// so every tool call in the history is still answered. Claude loses the
 	// thinking it did after a result that is shortened, which it is bound to.
-	// One replaced by Withheld takes along what an OpenAI-compatible
-	// provider sent of the model's thinking after it.
+	// One replaced by Withheld takes along all that was kept of an
+	// OpenAI-compatible model's thinking after it.
 	TrimResults(trim func(PastResult) (string, bool))
 }
 

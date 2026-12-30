@@ -122,6 +122,9 @@ type Connection struct {
 	CreatedBy       string     `json:"created_by,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+
+	// keyMark changes with each key that is stored. It is the end of the encrypted key, so it says nothing of the key itself.
+	keyMark string
 } // @name ModelConnection
 
 // APIKeySource is where a connection from the configuration takes its key from, never the key itself. The API shows it only to people who may manage models.
@@ -344,7 +347,7 @@ func build(c Connection, key string, maxOutput int) (llm.ChatModel, error) {
 	}
 	switch c.Protocol {
 	case ProtocolOpenAI:
-		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, APIKey: key, Model: c.Model, MaxOutputTokens: int64(maxOutput), Effort: c.Effort, Connection: c.ID})
+		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, APIKey: key, Model: c.Model, MaxOutputTokens: int64(maxOutput), Effort: c.Effort, Connection: c.ID + c.keyMark})
 	case ProtocolAnthropic:
 		cfg := llm.AnthropicConfig{APIKey: key, Model: c.Model, BaseURL: c.BaseURL, MaxOutputTokens: int64(maxOutput), Effort: c.Effort}
 		if w := c.WorkloadIdentity; w != nil {
