@@ -127,7 +127,7 @@
               "type": "string"
             },
             "limit": {
-              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only",
+              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only",
               "type": "integer"
             },
             "metadata_filters": {
@@ -1186,7 +1186,7 @@
               "type": "string"
             },
             "limit": {
-              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only",
+              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only",
               "type": "integer"
             },
             "metadata_filters": {
@@ -2293,7 +2293,7 @@
               "type": "string"
             },
             "limit": {
-              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only",
+              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only",
               "type": "integer"
             },
             "metadata_filters": {
@@ -3342,7 +3342,7 @@
               "type": "string"
             },
             "limit": {
-              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only",
+              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only",
               "type": "integer"
             },
             "metadata_filters": {
@@ -4394,7 +4394,7 @@
               "type": "string"
             },
             "limit": {
-              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only",
+              "description": "Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only",
               "type": "integer"
             },
             "metadata_filters": {

@@ -61,6 +61,7 @@ type ToolContext struct {
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
+	land               Land
 	// rootURL is the address people open Marmot at, from config or else from the request, so links work without a configured root URL.
 	rootURL string
 	tasks   TaskService
@@ -82,7 +83,7 @@ type DiscoverDataInput struct {
 	Providers       []string              `json:"providers,omitempty" jsonschema:"Only these providers, such as PostgreSQL, Kafka or BigQuery. Close spellings match"`
 	Tags            []string              `json:"tags,omitempty" jsonschema:"Only assets carrying all of these tags"`
 	MetadataFilters []MetadataFilterInput `json:"metadata_filters,omitempty" jsonschema:"Only assets whose metadata matches, such as {key: partitions, operator: '>', value: 5}"`
-	Limit           *int                  `json:"limit,omitempty" jsonschema:"Assets to list, 1 to 100. Default 20. Send 0 for counts by type, provider and tag only"`
+	Limit           *int                  `json:"limit,omitempty" jsonschema:"Assets to list, 1 to 100. Default 20. Send 0 for counts by place, type, provider and tag only"`
 	Offset          int                   `json:"offset,omitempty" jsonschema:"Results to skip, for the next page. Default 0"`
 }
 
@@ -450,7 +451,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	total = max(0, total-held)
 
 	if countsOnly {
-		counts := atLeast + tc.catalogCounts(total, capped, facets, query, args, rewrites)
+		counts := atLeast + tc.catalogCounts(ctx, total, capped, facets, query, args, rewrites)
 		if unread != "" {
 			counts += "\n\n" + unread
 		}
@@ -617,7 +618,7 @@ func describeSearch(query string, args DiscoverDataInput) string {
 var cappedNote = fmt.Sprintf(" Metadata filters were applied to the first %d assets only; narrow with types, providers or a query to see the rest.", metadataScanCap)
 
 // catalogCounts answers "what is in the catalog", or what matches when something was asked for, with totals by type, provider and tag, largest first.
-func (tc *ToolContext) catalogCounts(total int, capped bool, f asset.AvailableFilters, query string, args DiscoverDataInput, rewrites []string) string {
+func (tc *ToolContext) catalogCounts(ctx context.Context, total int, capped bool, f asset.AvailableFilters, query string, args DiscoverDataInput, rewrites []string) string {
 	var b strings.Builder
 	narrowed := len(searchArgs(query, args)) > 0
 	if narrowed {
@@ -630,6 +631,9 @@ func (tc *ToolContext) catalogCounts(total int, capped bool, f asset.AvailableFi
 	}
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
+	}
+	if !narrowed {
+		b.WriteString(tc.placesLine(ctx))
 	}
 	if len(f.Types) > 0 {
 		b.WriteString("\nBy type: " + facetLine(f.Types, 0))

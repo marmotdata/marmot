@@ -110,6 +110,12 @@ func (h *Handler) WithActivity(a mcp.Activity) *Handler {
 	return h
 }
 
+// WithLand passes the places of the catalog through to the MCP tools.
+func (h *Handler) WithLand(l mcp.Land) *Handler {
+	h.mcpServer.WithLand(l)
+	return h
+}
+
 // WithActions offers the tools of pipelines' plugins to callers who may use them.
 func (h *Handler) WithActions(a *mcp.ActionTools) *Handler {
 	h.mcpServer.WithActions(a)

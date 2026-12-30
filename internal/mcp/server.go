@@ -108,6 +108,7 @@ type Server struct {
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
 	activity   Activity
+	land       Land
 	// tasks reads the agents Marmot runs, for fetch. Nil where they are switched off.
 	tasks TaskService
 	// toolSets are tools that depend on how this instance is set up, such as those for agents; each returns what this caller may use and a line for the instructions.
@@ -168,6 +169,12 @@ func (s *Server) WithColumnWords(marks sensitivity.FieldMarks) *Server {
 // WithMeasured adds what Marmot counted in a table's columns to its card and to the results of queries.
 func (s *Server) WithMeasured(measured *tablefacts.Reader) *Server {
 	s.measured = measured
+	return s
+}
+
+// WithLand tells where the assets of the catalog lie when somebody asks what it holds.
+func (s *Server) WithLand(l Land) *Server {
+	s.land = l
 	return s
 }
 
@@ -238,6 +245,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,
+		land:               s.land,
 		tasks:              s.tasks,
 		rootURL:            strings.TrimRight(rootURL, "/"),
 	}
