@@ -18,6 +18,9 @@ import (
 	"github.com/marmotdata/plugin-sdk/filesource"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. Files have no limits of their own, so every text gets it.
+const openStatistic = "marmot.text.open"
+
 // Backend names, as they appear in metadata.
 const (
 	backendLocal = "local"
@@ -313,6 +316,7 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{
 				MRN: *e.asset.MRN, Content: e.writeup, Source: providerMarkdown,
 			})
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: *e.asset.MRN, MetricName: openStatistic, Value: 1})
 		}
 	}
 	return result, nil
