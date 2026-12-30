@@ -5,7 +5,7 @@ title: GitHub App
 
 # Connect pipelines to GitHub with a GitHub App
 
-A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and gives each run a one-hour token for the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
+A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and reads only the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
 
 The App Marmot creates has read-only access to repository contents, metadata, issues, pull requests, checks, commit statuses and workflow runs. That covers cataloging repositories and letting people and agents read them live. A pipeline connected in the UI only reads: to let a pipeline's tools change repositories, give it an access token instead of a connection.
 
@@ -44,6 +44,7 @@ The pipeline's token only reaches the repositories in the installation that you 
 ## Let people and agents read repositories
 
 1. In the pipeline's form, or later on its **Tools** tab, switch on **Let people and agents read live data through this source**.
+   Live data is what GitHub holds now, such as a file as it is today, rather than what the last run cataloged.
 2. Tick the private repositories tools may read, or select **Choose all**. None is ticked to begin with. Public repositories in the connection can be read without choosing them.
 
 Everyone who can use tools in Marmot can then read the repositories you chose, whatever they may see on GitHub, and the files go to the AI model in use. Connecting again never adds a repository to the choice.
@@ -52,7 +53,7 @@ Each question gets a token of its own, for one repository, which Marmot ends wit
 
 ### Allow more on an App you already have
 
-An App made before Marmot asked for checks and workflow runs can read files and pull requests, but not those. To add them:
+An App made before Marmot asked for checks, commit statuses and workflow runs still reads files and pull requests. A pull request then comes without its checks and commit statuses, and the answer says so. Workflow runs can't be read. To add them:
 
 1. On GitHub, open the App's settings and select **Permissions & events**.
 2. Under **Repository permissions**, give **Actions**, **Checks** and **Commit statuses** read-only access, then save.
@@ -76,6 +77,10 @@ Run the pipeline. It catalogs the repositories you chose.
 | `the GitHub App is no longer installed or no longer grants access; connect to GitHub again` | Install the App on the account again, then connect to GitHub again. |
 | `Tools cannot use the GitHub connection of pipeline "…" as it is` | The pipeline was connected before Marmot noted who connected it, or the connection no longer works. Edit the pipeline and connect to GitHub again. Runs keep working meanwhile. |
 | `… can no longer read "…"` | Whoever connected lost access to that repository on GitHub. Someone who can read it connects to GitHub again. |
+| `This leaves out checks and commit statuses, …` | The pull request was read without them. [Allow them on the App](#allow-more-on-an-app-you-already-have). |
+| `The GitHub App of pipeline "…" may not read …` | [Allow it on the App](#allow-more-on-an-app-you-already-have). |
+| `GitHub takes no more requests for pipeline "…" for now` | GitHub limits how often an App may ask. Ask again at the time the message gives. |
+| `GitHub did not answer for pipeline "…"` | GitHub is down or cannot be reached from Marmot. Try again in a moment. |
 
 ## Next steps
 
