@@ -372,22 +372,23 @@
 		const edge = candidates.find((x) => edgeKind(x.type) === kind) ?? candidates[0];
 		if (!edge) return;
 		const links = linksOfLine(stored, edge);
+		const count = links.length;
 		// A plugin or person declared one link on each partition, so they are deleted there.
 		if (links.some((l) => l.partition_links && !(l.partition && l.partition_links === 1))) {
 			toasts.info(m.lineage_delete_on_partitions());
 			return;
 		}
 		const ok = await MmConfirmDialog.confirm({
-			heading: m.lineage_delete_heading(),
+			heading: count > 1 ? m.lineage_delete_heading_several({ count }) : m.lineage_delete_heading(),
 			body:
-				links.length > 1
+				count > 1
 					? m.lineage_delete_body_several({
 							source: nameOf(source),
 							target: nameOf(target),
 							types: links.map((l) => l.type).join(', ')
 						})
 					: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
-			confirmLabel: m.lineage_delete_edge()
+			confirmLabel: count > 1 ? m.lineage_delete_edges({ count }) : m.lineage_delete_edge()
 		});
 		if (!ok) return;
 		try {
@@ -397,7 +398,7 @@
 				});
 				if (!res.ok) throw new Error();
 			}
-			toasts.success(m.lineage_deleted());
+			toasts.success(count > 1 ? m.lineage_deleted_several({ count }) : m.lineage_deleted());
 		} catch (err) {
 			console.error('Error deleting lineage:', err);
 			toasts.error(m.lineage_delete_error());
