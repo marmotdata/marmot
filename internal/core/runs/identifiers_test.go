@@ -511,3 +511,34 @@ func TestServicesOfOneMRNFromTwoPipelinesAreNotLinked(t *testing.T) {
 		})
 	}
 }
+
+// A dashboard that couldn't be read is sent by its name alone and keeps its links, until a run reads it again and it names nothing.
+func TestAnAssetOfAnUnreadPartKeepsItsLinks(t *testing.T) {
+	t.Parallel()
+	for name, reason := range map[string]string{"unread": "The dashboard could not be read.", "read": ""} {
+		t.Run(name, func(t *testing.T) {
+			f := newLinksFixture(t)
+			f.cluster(t, svcAsset("loki", hostID(t, loki).In(home)))
+			ds, other := dataSource("Loki", home, "http://"+loki), dataSource("Other", home, "http://"+loki)
+			f.grafana(t, ds, other)
+			require.Equal(t, []string{"loki"}, f.linked(t, ds))
+			silent := ds
+			silent.PointsAt = nil
+			var parts []NotReadInput
+			if reason != "" {
+				parts = []NotReadInput{{Under: *ds.MRN, Reason: reason}}
+			}
+			gone := other
+			gone.PointsAt = nil
+			f.send(t, linkRun{pipeline: "grafana", source: "grafana", assets: []CreateAssetInput{silent, gone}, notRead: parts})
+			if reason == "" {
+				assert.Empty(t, f.linked(t, ds))
+			} else {
+				assert.Equal(t, []string{"loki"}, f.linked(t, ds))
+			}
+			assert.Empty(t, f.linked(t, other), "it was read and names nothing any more")
+			f.grafana(t, silent, gone)
+			assert.Empty(t, f.linked(t, ds))
+		})
+	}
+}

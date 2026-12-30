@@ -515,6 +515,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	currentMRNs := make([]string, 0, len(assets))
 	said, together := make([]assetlinks.Said, 0, len(assets)), saidTogether(assets, identities)
+	silent := map[string]string{}
 	found := make([]string, 0, len(assets))
 	marked := 0
 	// arrived are those that got their MRN in this run.
@@ -733,6 +734,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			says := together[assetMRN]
 			says.AssetID = assetID
 			said = append(said, says)
+			if len(says.AnswersTo)+len(says.PointsAt) == 0 {
+				silent[assetMRN] = assetID
+			}
 		}
 
 		// How much is closed is not the run's to show. What the pipeline had of it shows as removed.
@@ -883,7 +887,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		s.warnOfEarlierZones(ctx, run, response)
 	}
 
-	s.recordIdentifiers(ctx, run, writer, community, said, response)
+	unread := silentParts(kept, silent)
+	s.recordIdentifiers(ctx, run, writer, community, slices.DeleteFunc(said, func(a assetlinks.Said) bool { return unread[a.AssetID] }), response)
 
 	if community != nil {
 		stats = s.ownedStatistics(ctx, community, owned, stats, response)

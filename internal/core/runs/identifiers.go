@@ -64,6 +64,19 @@ func saidTogether(assets []CreateAssetInput, identities []assetIdentity) map[str
 	return together
 }
 
+// silentParts are the assets that name a part the run couldn't read and were sent without a word of what they answer to or point at. That says they are there, and not that they name nothing any more. silent has the assets sent like that, by their MRN.
+func silentParts(kept *keptParts, silent map[string]string) map[string]bool {
+	parts := map[string]bool{}
+	if kept != nil {
+		for m := range kept.under {
+			if id := silent[m]; id != "" {
+				parts[id] = true
+			}
+		}
+	}
+	return parts
+}
+
 // recordIdentifiers keeps what the assets a run wrote answer to and point at. That is only taken from the server itself and from whoever started the run, whose name it is under. What the run is told is the same whether or not anything it names is in the catalog.
 func (s *service) recordIdentifiers(ctx context.Context, run *plugin.Run, writer string, community *communityRun, said []assetlinks.Said, response *ProcessAssetsResponse) {
 	if s.identifiers == nil {
