@@ -367,11 +367,19 @@ func setPrincipalContext(ctx context.Context, p auth.Principal) context.Context 
 // It supports both user principals (via UserContextKey) and non-user principals like service
 // accounts (via PrincipalContextKey).
 func RequirePermission(userService user.Service, resourceType, action string) func(http.HandlerFunc) http.HandlerFunc {
+	return RequirePermissionOr(userService, resourceType, action, permissionDenied)
+}
+
+// permissionDenied is what a refused caller reads where nothing better is said.
+const permissionDenied = "Permission denied"
+
+// RequirePermissionOr is RequirePermission with its own words for a caller whose roles lack the permission, for a route whose callers cannot tell from its path what is missing.
+func RequirePermissionOr(userService user.Service, resourceType, action, refusal string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			// What follows reads the person's own permissions, which are only half of what a narrowed one needs.
 			if BeyondAudience(r.Context(), resourceType, action) {
-				RespondError(w, http.StatusForbidden, "Permission denied")
+				RespondError(w, http.StatusForbidden, permissionDenied)
 				return
 			}
 
@@ -388,7 +396,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 							return
 						}
 						if !hasRolePermission {
-							RespondError(w, http.StatusForbidden, "Permission denied")
+							RespondError(w, http.StatusForbidden, refusal)
 							return
 						}
 						next(w, r)
@@ -402,7 +410,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 					return
 				}
 				if !hasPermission {
-					RespondError(w, http.StatusForbidden, "Permission denied")
+					RespondError(w, http.StatusForbidden, refusal)
 					return
 				}
 				next(w, r)
@@ -417,7 +425,7 @@ func RequirePermission(userService user.Service, resourceType, action string) fu
 			}
 
 			if !p.HasPermission(resourceType, action) {
-				RespondError(w, http.StatusForbidden, "Permission denied")
+				RespondError(w, http.StatusForbidden, refusal)
 				return
 			}
 

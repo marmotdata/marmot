@@ -86,6 +86,9 @@ func (h *Handler) WithActions(a *mcp.ActionTools) *Handler {
 	return h
 }
 
+// readsCatalog tells an MCP client why it cannot connect, which it shows to the person setting it up.
+const readsCatalog = "MCP needs a role that can read the catalog, such as user, which an administrator can give you."
+
 func (h *Handler) Routes() []common.Route {
 	return []common.Route{
 		{
@@ -99,9 +102,9 @@ func (h *Handler) Routes() []common.Route {
 			Handler: h.handleMCP,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
-				common.RequirePermission(h.userService, "assets", "view"),
-				common.RequirePermission(h.userService, "glossary", "view"),
-				common.RequirePermission(h.userService, "teams", "view"),
+				common.RequirePermissionOr(h.userService, "assets", "view", readsCatalog),
+				common.RequirePermissionOr(h.userService, "glossary", "view", readsCatalog),
+				common.RequirePermissionOr(h.userService, "teams", "view", readsCatalog),
 			},
 		},
 		{
@@ -110,9 +113,9 @@ func (h *Handler) Routes() []common.Route {
 			Handler: h.handleMCP,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
-				common.RequirePermission(h.userService, "assets", "view"),
-				common.RequirePermission(h.userService, "glossary", "view"),
-				common.RequirePermission(h.userService, "teams", "view"),
+				common.RequirePermissionOr(h.userService, "assets", "view", readsCatalog),
+				common.RequirePermissionOr(h.userService, "glossary", "view", readsCatalog),
+				common.RequirePermissionOr(h.userService, "teams", "view", readsCatalog),
 			},
 		},
 	}
