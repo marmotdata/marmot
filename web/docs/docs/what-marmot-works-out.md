@@ -64,6 +64,10 @@ A join that someone confirmed is told as theirs, and people see who said it and 
 
 Counts are dropped after 60 days unless a run renews them.
 
+## A source that would help
+
+When at least 25 assets link to a place that a plugin reads, such as Google Drive, and nobody has connected it, Marmot says so at the top of **What Marmot learned** on Home. People who may manage pipelines and view every asset see it. **Don't suggest** stops it for everyone.
+
 ## With and without a model
 
 Reading, linking, counting and placing follow fixed rules, so they work the same with no model connected. A model uses the result: [Ask Marmot](ask-marmot.md), agents and AI clients connected over [MCP](MCP/index.md) take joins and values from it when they write a query.
