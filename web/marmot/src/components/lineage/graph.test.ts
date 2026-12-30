@@ -80,3 +80,31 @@ test('a link of one partition or of some says so', () => {
 	jobs.edges.push({ ...jobs.edges[0], partition: 'p2', job_mrn: 'b' });
 	assert.deepEqual(partOfLink(jobs, 'january', 'payment'), { count: 2, of: 6, mrns: [] });
 });
+
+test('one declared line is drawn for two relations between the same assets, the first', () => {
+	const said = (type: string, more: object = {}) => ({
+		...edge('payment', 'report', type),
+		...more
+	});
+	const columns = [{ from_columns: ['id'], to_column: 'id' }];
+	const draw = (edges: LineageResponse['edges']) =>
+		buildGraph({ nodes: [node('payment', 0), node('report', 1)], edges }, payment.nodes[0].asset, {
+			groupNeighbours: false,
+			groupContained: true,
+			expanded: new Set(),
+			groupName: String,
+			containedGroupName: String
+		}).edges;
+	assert.deepEqual(
+		draw([said('FEEDS'), said('REFERENCES'), said('CONTAINS')]),
+		draw([said('FEEDS')])
+	);
+	assert.deepEqual(
+		draw([said('FEEDS'), said('DIRECT', { column_lineage: columns })]),
+		draw([said('FEEDS', { column_lineage: columns })])
+	);
+	// What was seen and what several jobs say stay lines of their own
+	const seen = [said('FEEDS'), said('AGENT_LOOKUP', { origin: 'observed' })];
+	assert.equal(draw(seen).length, 2);
+	assert.equal(draw([said('FEEDS', { job_mrn: 'a' }), said('FEEDS', { job_mrn: 'b' })]).length, 2);
+});

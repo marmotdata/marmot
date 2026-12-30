@@ -25,7 +25,14 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageResponse } from '#lib/lineage/types.ts';
 	import { containedName } from '#lib/lineage/names.ts';
-	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId, partOfLink } from './graph';
+	import {
+		buildGraph,
+		edgeKind,
+		flowNeighbourCount,
+		isGroupId,
+		oneRelationPerPair,
+		partOfLink
+	} from './graph';
 	import LineageNodeBlade from './LineageNodeBlade.svelte';
 	import AddLineageDialog from './AddLineageDialog.svelte';
 
@@ -249,11 +256,12 @@
 		if (error && !lineageData) return m.lineage_caption_not_loaded();
 		if (!lineageData) return '';
 		const assets = Math.max(lineageData.nodes.length, 1);
+		const links = oneRelationPerPair(lineageData.edges).length;
 		return [
 			m.lineage_caption_assets({ count: assets, formatted: formatNumber(assets) }),
 			m.lineage_caption_edges({
-				count: lineageData.edges.length,
-				formatted: formatNumber(lineageData.edges.length)
+				count: links,
+				formatted: formatNumber(links)
 			}),
 			m.lineage_caption_depth({ depth: formatNumber(depth) })
 		].join(' · ');

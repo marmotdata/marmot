@@ -196,6 +196,25 @@ interface BuildOptions {
 }
 
 /**
+ * One declared relation for each pair of assets, since a second line beside the first would read as another path. The API sends the one that says most of what flows first. Column mappings of the others go on it when it has none.
+ */
+export function oneRelationPerPair(edges: LineageEdge[]): LineageEdge[] {
+	const first = new Map<string, LineageEdge>();
+	const columns = new Map<LineageEdge, LineageEdge['column_lineage']>();
+	const kept = edges.filter((e) => {
+		if (edgeOrigin(e) !== 'declared') return true;
+		const pair = `${e.source}\n${e.target}`;
+		const shown = first.get(pair);
+		if (!shown) first.set(pair, e);
+		if (!shown || (shown.type ?? '').toUpperCase() === (e.type ?? '').toUpperCase()) return true;
+		if (!columns.has(shown) && !shown.column_lineage?.length && e.column_lineage?.length)
+			columns.set(shown, e.column_lineage);
+		return false;
+	});
+	return kept.map((e) => (columns.has(e) ? { ...e, column_lineage: columns.get(e) } : e));
+}
+
+/**
  * Drops the direct dataset edges OpenLineage adds alongside a job, which carry the job's column mappings, when the job and both of its edges are drawn: the data already visibly flows through the job, and a second line straight across reads as another path. The job's own edges stay drawn while it is selected (`tracedJob`), so its columns can be traced; with the job off the canvas they are always drawn.
  */
 function withoutJobShortcuts(
@@ -325,18 +344,20 @@ export function buildGraph(
 		});
 	}
 
-	let edges: LineageGraphEdge[] = withoutJobShortcuts(data?.edges ?? [], nodes, opts.tracedJob).map(
-		(e) => ({
-			source: e.source,
-			target: e.target,
-			kind: edgeKind(e.type),
-			origin: edgeOrigin(e),
-			...(e.observation_count ? { observations: e.observation_count } : {}),
-			...(e.last_seen_at ? { lastSeen: e.last_seen_at } : {}),
-			...(e.job_mrn ? { job: e.job_mrn } : {}),
-			...edgeColumns(e)
-		})
-	);
+	let edges: LineageGraphEdge[] = withoutJobShortcuts(
+		oneRelationPerPair(data?.edges ?? []),
+		nodes,
+		opts.tracedJob
+	).map((e) => ({
+		source: e.source,
+		target: e.target,
+		kind: edgeKind(e.type),
+		origin: edgeOrigin(e),
+		...(e.observation_count ? { observations: e.observation_count } : {}),
+		...(e.last_seen_at ? { lastSeen: e.last_seen_at } : {}),
+		...(e.job_mrn ? { job: e.job_mrn } : {}),
+		...edgeColumns(e)
+	}));
 
 	if (opts.groupContained) {
 		edges = collapse(
