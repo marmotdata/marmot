@@ -26,6 +26,9 @@
 {:else}
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		<mm-page-header heading={m.nav_query()}></mm-page-header>
-		<NoAccess thing={m.dataquery_no_access_thing()} />
+		<NoAccess
+			thing={m.dataquery_no_access_thing()}
+			reason={m.dataquery_workspace_denied_analyst()}
+		/>
 	</div>
 {/if}
