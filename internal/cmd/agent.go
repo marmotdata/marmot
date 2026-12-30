@@ -131,6 +131,7 @@ var commandAccess = map[string]Access{
 	"runs entities":                   AccessRead,
 	"runs get":                        AccessRead,
 	"runs list":                       AccessRead,
+	"runs remove-missing":             AccessWrite,
 	"search":                          AccessRead,
 	"setup-link":                      AccessWrite,
 	"skills install":                  AccessLocal,

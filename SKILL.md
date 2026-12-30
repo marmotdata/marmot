@@ -182,6 +182,7 @@ Use `--depth` to control traversal depth.
 marmot runs list                          # list pipeline runs
 marmot runs get <id>                      # run details and summary
 marmot runs entities <id>                 # entities processed in a run
+marmot runs remove-missing <id>           # remove the assets the latest run kept as it found none of their type; ask first
 ```
 
 Filter with `--pipelines` and `--statuses`.
