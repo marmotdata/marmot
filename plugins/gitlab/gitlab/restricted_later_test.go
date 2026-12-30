@@ -59,4 +59,22 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 			http.Error(w, `{"message":"400 Bad request"}`, http.StatusBadRequest)
 		})
 	})
+
+	// Everything is open first, or nothing could be narrower than what holds it.
+	opened := map[string]map[string]any{"acme": forAll, "acme/data": forAll, "acme/website": forAll, "acme/data/pipelines": forAll}
+	narrow := func(path string, to map[string]any) func() {
+		return func() { f.change(map[string]map[string]any{path: to}) }
+	}
+	for name, c := range map[string]struct {
+		path string
+		to   map[string]any
+	}{
+		"the only subgroup":                    {"acme/data", forMembers},
+		"the only project of a subgroup":       {"acme/data/pipelines", forMembers},
+		"the issues of the only one with some": {"acme/data/pipelines", having(forAll, "issues_access_level", "private")},
+	} {
+		f = newFake(t)
+		f.change(opened)
+		recordRuns(t, name, run, narrow(c.path, c.to))
+	}
 }

@@ -38,7 +38,11 @@
             "kind": "group",
             "full_path": "e2e-group/platform",
             "parent_id": 100
-          }
+          },
+          "issues_access_level": "enabled",
+          "repository_access_level": "enabled",
+          "merge_requests_access_level": "enabled",
+          "builds_access_level": "enabled"
         }
       }
     },

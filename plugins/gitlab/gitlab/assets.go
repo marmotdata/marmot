@@ -53,6 +53,7 @@ type project struct {
 	MergeRequestsAccessLevel string   `json:"merge_requests_access_level"`
 	MergeRequestsEnabled     *bool    `json:"merge_requests_enabled"`
 	RepositoryAccessLevel    string   `json:"repository_access_level"`
+	BuildsAccessLevel        string   `json:"builds_access_level"`
 	CreatedAt                string   `json:"created_at"`
 	LastActivityAt           string   `json:"last_activity_at"`
 	ForkedFrom               *struct {
@@ -159,7 +160,8 @@ func (b *builder) addProject(ctx context.Context, p *project) string {
 	if len(topics) > 0 {
 		metadata["topics"] = topics
 	}
-	if b.config.IncludeOwners && p.DefaultBranch != "" {
+	code := b.partLimited(p, p.RepositoryAccessLevel)
+	if !code && b.config.IncludeOwners && p.DefaultBranch != "" {
 		if owners := b.readCodeowners(ctx, p); len(owners) > 0 {
 			metadata["owner"] = owners[0]
 			metadata["owners"] = owners
@@ -168,7 +170,7 @@ func (b *builder) addProject(ctx context.Context, p *project) string {
 	if !b.add(projectType, p.PathWithNamespace, mrn, p.Description, p.WebURL, metadata, topics) {
 		return ""
 	}
-	if b.config.IncludeReadme {
+	if !code && b.config.IncludeReadme {
 		if readme := b.readReadme(ctx, p); readme != "" {
 			b.document(mrn, readme, maxReadmeBytes)
 		}
@@ -259,7 +261,7 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	// A project answers 403 or 404 for what is turned off in it, as it does for what the token may not read.
 	off := func(level string, enabled *bool) bool { return level == "disabled" || enabled != nil && !*enabled }
 	var mrs []mergeRequest
-	if (b.config.IncludeMergeRequests || b.config.activeBranches()) && !off(p.MergeRequestsAccessLevel, p.MergeRequestsEnabled) {
+	if (b.config.IncludeMergeRequests || b.config.activeBranches()) && !off(p.MergeRequestsAccessLevel, p.MergeRequestsEnabled) && !b.partLimited(p, p.MergeRequestsAccessLevel, p.RepositoryAccessLevel) {
 		var err error
 		mrs, err = getPaged[mergeRequest](ctx, b.client, base+"/merge_requests", open, maxChildren)
 		b.warn(err, p, parent, mergeRequestType, "merge requests")
@@ -267,7 +269,7 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 			b.result.NotRead = append(b.result.NotRead, notListed(parent, branchType, "branches of some projects"))
 		}
 	}
-	if b.config.IncludeBranches && p.DefaultBranch != "" && !off(p.RepositoryAccessLevel, nil) {
+	if b.config.IncludeBranches && p.DefaultBranch != "" && !off(p.RepositoryAccessLevel, nil) && !b.config.membersOnly(p, p.RepositoryAccessLevel) {
 		branches, err := getPaged[branch](ctx, b.client, base+"/repository/branches", nil, maxChildren)
 		b.warn(err, p, parent, branchType, "branches")
 		if b.config.activeBranches() {
@@ -282,7 +284,7 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 			b.addMergeRequest(p, parent, &mrs[i])
 		}
 	}
-	if b.config.IncludeIssues && !off(p.IssuesAccessLevel, p.IssuesEnabled) {
+	if b.config.IncludeIssues && !off(p.IssuesAccessLevel, p.IssuesEnabled) && !b.partLimited(p, p.IssuesAccessLevel) {
 		shared := maps.Clone(open)
 		shared.Set("confidential", "false")
 		issues, err := getPaged[issue](ctx, b.client, base+"/issues", shared, maxChildren)

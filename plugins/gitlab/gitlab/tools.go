@@ -300,7 +300,7 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotOurs is returned for an issue the tools did not open.
 	ErrNotOurs = errors.New("not opened by this plugin")
-	// ErrNotFound is returned for an issue GitLab does not return and for a confidential one alike.
+	// ErrNotFound is returned for an issue or project GitLab does not return and for one that only some may see alike.
 	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in GitLab, the connection may lack a permission: it needs a token with api, or read_api to read, and in a private project a role that may read it. Marmot also leaves out what only some people may see")
 	// ErrCIPath refuses an edit to the project's CI definitions.
 	ErrCIPath = errors.New("a CI definition")
@@ -525,7 +525,13 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	p, err := e.toolProject(ctx, req.StringParam("project"), false)
+	if refused(err) {
+		return nil, fmt.Errorf("project %s: %w", req.StringParam("project"), ErrNotFound)
+	}
 	if err != nil {
+		return nil, err
+	}
+	if err := e.readable(ctx, p, req.Tool); err != nil {
 		return nil, err
 	}
 	var (

@@ -29,7 +29,7 @@ type stubGitLab struct {
 	query  map[string]string
 }
 
-const stubProject = `{"id": 7, "path_with_namespace": "acme/data/pipelines", "default_branch": "main", "archived": false, "web_url": "https://gitlab.example.com/acme/data/pipelines", "namespace": {"id": 2, "kind": "group", "full_path": "acme/data"}}`
+const stubProject = `{"id": 7, "path_with_namespace": "acme/data/pipelines", "default_branch": "main", "archived": false, "visibility": "internal", "repository_access_level": "enabled", "merge_requests_access_level": "enabled", "issues_access_level": "enabled", "builds_access_level": "enabled", "web_url": "https://gitlab.example.com/acme/data/pipelines", "namespace": {"id": 2, "kind": "group", "full_path": "acme/data"}}`
 
 func newStub(t *testing.T) *stubGitLab {
 	t.Helper()

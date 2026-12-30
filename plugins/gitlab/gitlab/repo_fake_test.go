@@ -268,7 +268,7 @@ func (f *repoFake) serve(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case route == "GET ":
-		answer(200, map[string]any{"id": 7, "path_with_namespace": f.path, "default_branch": "main", "archived": false, "ci_config_path": f.ciConfig})
+		answer(200, map[string]any{"id": 7, "path_with_namespace": f.path, "default_branch": "main", "archived": false, "visibility": "internal", "repository_access_level": "enabled", "merge_requests_access_level": "enabled", "issues_access_level": "enabled", "builds_access_level": "enabled", "ci_config_path": f.ciConfig})
 	case route == "GET repository/tree":
 		commit := f.resolve(q.Get("ref"))
 		if commit == "" {

@@ -79,6 +79,8 @@ type Config struct {
 	IncludeMergeRequests bool   `json:"include_merge_requests" group:"What to include" label:"Merge requests" description:"Discover open merge requests." default:"true"`
 	IncludeIssues        bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog private groups and projects in a group that is open to others, and the issues, merge requests and code that an open project keeps to its members. Everyone who can view assets in Marmot then sees them, and the tools read them." default:"false"`
+
 	MaxProjects int `json:"max_projects,omitempty" group:"Advanced" label:"Most projects" description:"Stop after this many projects in one run." default:"2000" validate:"omitempty,min=1,max=50000"`
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
@@ -207,6 +209,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err != nil {
 		return nil, err
 	}
+	groups, projects = b.leaveOut(groups, projects)
 	for i := range groups {
 		b.addGroup(&groups[i])
 	}
@@ -233,6 +236,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		nameCutShort(ctx, b.result, "Not every project of some groups was read. Raise the pipeline's max_projects to read the rest, and set instance_url to GitLab's external URL.", []string{groupType}, projectType)
 	}
 
+	if b.leftOut > 0 {
+		log.Info().Int("items", b.leftOut).Msg("Left out groups, projects and parts of projects that only some people may see")
+	}
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -366,9 +372,11 @@ type builder struct {
 	// asked and forbidden count the projects asked for their issues, branches or merge requests, and those that answered 403.
 	asked, forbidden map[string]int
 	// cut says that a listing of projects ended before its last page.
-	cut    bool
-	config *Config
-	client *client
+	cut bool
+	// leftOut counts the groups, projects and parts of projects left out because only some people may see them.
+	leftOut int
+	config  *Config
+	client  *client
 	// host is the instance's host, the first level of every MRN, so two
 	// instances never share an asset.
 	host     string
@@ -432,6 +440,8 @@ func (b *builder) document(mrn, text string, limit int) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, limit), Source: provider,
 	})
+	// What only some may see was left out before its text was read.
+	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 }
 
 // oneLine keeps a title on one line, without control characters.
