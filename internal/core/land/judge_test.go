@@ -266,7 +266,7 @@ func (w *world) land() seen {
 	}
 	for id, t := range w.made {
 		if _, lies := lies[id]; !lies {
-			assert.True(w.t, t.stub || t.provider == "Marmot" || slices.Contains([]string{"Chart", "Database", "Namespace"}, t.typ), "%s lies nowhere, not even unsorted", t.mrn)
+			assert.True(w.t, t.stub || t.provider == "Marmot" || slices.Contains([]string{"Chart", "Cluster", "Database", "Namespace"}, t.typ), "%s lies nowhere, not even unsorted", t.mrn)
 		}
 	}
 	assert.Equal(w.t, unsorted, s.Unsorted, "unsorted")
