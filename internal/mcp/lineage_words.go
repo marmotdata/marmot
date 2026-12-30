@@ -38,6 +38,15 @@ func movesData(e lineage.LineageEdge) bool {
 	return true
 }
 
+// doesWork reports whether an edge says what something does to another, and not only that it holds or names it.
+func doesWork(e lineage.LineageEdge) bool {
+	switch edgeTypeOf(e) {
+	case edgeContains, edgeForeignKey, edgeReferences:
+		return false
+	}
+	return true
+}
+
 // workloads are the types that run images.
 var workloads = []string{"container", "cronjob", "daemonset", "deployment", "pod", "replicaset", "statefulset"}
 
@@ -93,6 +102,8 @@ type lineageLink struct {
 	hops     int
 	// flow is set when every step between the two moves data, so upstream feeds and downstream is fed.
 	flow bool
+	// works is set when every step moves data, deploys, exposes or runs something, which says more than what holds or names it.
+	works bool
 	// words says what links it to the asset one step nearer, empty when the edge is not known.
 	words string
 }
@@ -165,8 +176,8 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 		hops int
 		edge lineage.LineageEdge
 	}
-	// follow walks only the edges that move data, away from the root on one side
-	follow := func(edges map[string][]lineage.LineageEdge, far func(lineage.LineageEdge) string) map[string]step {
+	// follow walks only the edges along says, away from the root on one side
+	follow := func(edges map[string][]lineage.LineageEdge, far func(lineage.LineageEdge) string, along func(lineage.LineageEdge) bool) map[string]step {
 		reached := map[string]step{}
 		at := []string{rootID}
 		for hops := 1; len(at) > 0; hops++ {
@@ -174,7 +185,7 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 			for _, from := range at {
 				for _, e := range edges[from] {
 					to := far(e)
-					if _, seen := reached[to]; seen || to == rootID || !movesData(e) {
+					if _, seen := reached[to]; seen || to == rootID || !along(e) {
 						continue
 					}
 					reached[to] = step{hops, e}
@@ -187,7 +198,8 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 	}
 	source := func(e lineage.LineageEdge) string { return e.Source }
 	target := func(e lineage.LineageEdge) string { return e.Target }
-	feeds, fed := follow(into, source), follow(outOf, target)
+	feeds, fed := follow(into, source, movesData), follow(outOf, target, movesData)
+	worksUp, worksDown := follow(into, source, doesWork), follow(outOf, target, doesWork)
 
 	var links []lineageLink
 	var partitions []*asset.Asset
@@ -201,12 +213,17 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 			continue
 		}
 		l := lineageLink{node: n, upstream: n.Depth < 0, hops: abs(n.Depth)}
-		reached, edges, far, nearer := fed, into[id], source, n.Depth-1
+		reached, works, edges, far, nearer := fed, worksDown, into[id], source, n.Depth-1
 		if l.upstream {
-			reached, edges, far, nearer = feeds, outOf[id], target, n.Depth+1
+			reached, works, edges, far, nearer = feeds, worksUp, outOf[id], target, n.Depth+1
 		}
 		if s, ok := reached[id]; ok {
 			l.flow, l.hops, l.words = true, s.hops, say(s.edge)
+			links = append(links, l)
+			continue
+		}
+		if s, ok := works[id]; ok {
+			l.works, l.hops, l.words = true, s.hops, say(s.edge)
 			links = append(links, l)
 			continue
 		}
@@ -245,6 +262,9 @@ func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset,
 			down = append(down, l)
 		}
 	}
+	// What deploys, exposes or runs something is told before what only holds or names it, which can be very much
+	works := slices.DeleteFunc(slices.Clone(other), func(l lineageLink) bool { return !l.works })
+	other = slices.Concat(works, slices.DeleteFunc(other, func(l lineageLink) bool { return l.works }))
 	name := oneLine(deref(root.Name))
 	var b strings.Builder
 	if n := len(partitions); n > 0 {

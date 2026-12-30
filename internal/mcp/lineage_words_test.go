@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -166,6 +167,31 @@ func TestLinksThatMoveNoDataAreNotSaidToFeed(t *testing.T) {
 	assert.Contains(t, linked, "; nightly runs api")
 	assert.Contains(t, text, "UPSTREAM: nothing is recorded as feeding api.")
 	assert.NotContains(t, text, " feeds ")
+}
+
+// A card names twelve, and those that something deploys come before what holds or names it, however the alphabet has them.
+func TestACardNamesWhatIsDeployedFirst(t *testing.T) {
+	app := tableAsset(a1, "home-ops", "Kustomization", "Flux")
+	resp := &lineage.LineageResponse{}
+	link := func(name, relation string, depth int) {
+		other := tableAsset(name, name, "Kustomization", "Flux")
+		resp.Nodes = append(resp.Nodes, lineage.LineageNode{Asset: other, Depth: depth})
+		e := lineage.LineageEdge{Source: *app.MRN, Target: *other.MRN, Type: relation}
+		if depth < 0 {
+			e.Source, e.Target = e.Target, e.Source
+		}
+		resp.Edges = append(resp.Edges, e)
+	}
+	for i := range 20 {
+		link(fmt.Sprintf("a-named-%02d", i), "REFERENCES", 1)
+		link(fmt.Sprintf("b-holds-%02d", i), "CONTAINS", -1)
+	}
+	for i := range 9 {
+		link(fmt.Sprintf("z-app-%02d", i), "DEPLOYS", 1)
+	}
+	text := lineageSection(resp, maxLineageInCard, app, "both")
+	assert.Equal(t, 9, strings.Count(text, "; home-ops deploys z-app-"), text)
+	assert.Contains(t, text, "LINKED WITHOUT DATA FLOW: these neither feed home-ops nor are fed by it (49):\n- 1 hop: z-app-00")
 }
 
 // Every relation the plugins send, from which type of source, and whether main took it for a flow of data before links between systems were told. Only what stands in front of a workload or puts it there is told otherwise now.

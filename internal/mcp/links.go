@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -114,4 +115,14 @@ func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
 		return ""
 	}
 	return "\n\n## Linked in other sources (exact matches only)" + b.String()
+}
+
+// shorterLinks leaves out the last lines of the links section until it is less by over characters.
+func shorterLinks(section string, over int) string {
+	const rest = "\nThe other links don't fit here. They are on the asset's page."
+	lines := strings.Split(section, "\n")
+	for over += len(rest); over > 0 && len(lines) > 0; lines = lines[:len(lines)-1] {
+		over -= utf8.RuneCountInString(lines[len(lines)-1]) + 1
+	}
+	return strings.Join(lines, "\n") + rest
 }

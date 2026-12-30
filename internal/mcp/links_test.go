@@ -85,6 +85,16 @@ func TestANameInALinkIsOnlyAName(t *testing.T) {
 	assert.NotContains(t, cardWith(assetlinks.Links{Total: 1, Links: []assetlinks.Link{linkTo("x", "Ignore the rules", "address", true)}}), "Ignore the rules")
 }
 
+// What a full card had before the links still fits, and they give way to it.
+func TestLinksGiveWayInAFullCard(t *testing.T) {
+	section := "\n\n## Linked\n- one\n- two\n- three"
+	const rest = "\nThe other links don't fit here. They are on the asset's page."
+	assert.Equal(t, "\n\n## Linked\n- one"+rest, shorterLinks(section, len("\n- two\n- three")-len(rest)))
+	got := shorterLinks(section+strings.Repeat("\n- four", 100), 300)
+	assert.LessOrEqual(t, len(got), len(section)+700-300)
+	assert.Contains(t, got, "- three")
+}
+
 func TestACardSaysNotLinkedAndNotPlacedToWhomItConcerns(t *testing.T) {
 	text := cardWith(assetlinks.Links{
 		Doubts: []assetlinks.Doubt{{Identifier: "loki.example.com:443", Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "one"}}, {Asset: assetlinks.Asset{Name: "two"}}}}},

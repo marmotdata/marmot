@@ -775,7 +775,8 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
 	}
-	b.WriteString(tc.linkSection(ctx, a))
+	linked, linkedAt := tc.linkSection(ctx, a), b.Len()
+	b.WriteString(linked)
 
 	said, sql := a.Metadata, deref(a.Query)
 	if facts.HidesLists(a.Schema) {
@@ -896,6 +897,10 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 		if utf8.RuneCountInString(out)+utf8.RuneCountInString(section) <= most {
 			out += section
 		}
+	}
+	if over := utf8.RuneCountInString(out) - cardBudget; over > 0 && linked != "" {
+		// The rest of a full card was there before the links, so they give way to it
+		out = out[:linkedAt] + shorterLinks(linked, over) + out[linkedAt+len(linked):]
 	}
 	if len([]rune(out)) > cardBudget {
 		out = truncate(out, cardBudget) + "\n\n[This card was cut to fit. Ask for lineage with get_lineage.]"
