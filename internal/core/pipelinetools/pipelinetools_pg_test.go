@@ -38,6 +38,10 @@ func TestMain(m *testing.M) {
 		{pluginsdk.Meta{ID: "azure", Name: "Azure", SupportsTools: true, Tools: tools, SupportsTriggers: true, Triggers: triggers, SignIn: []pluginsdk.SignInMethod{
 			pluginsdk.AzureIdentitySignInAt(""), {ID: "secret", Fields: azureSecret, Required: azureSecret},
 		}}, binarySource{}},
+		{pluginsdk.Meta{ID: "bearer", Name: "Bearer", SupportsTools: true, Tools: tools, SignIn: []pluginsdk.SignInMethod{
+			{ID: "marmot", Identity: pluginsdk.SignInIdentityMarmot, Fields: []string{"client_id"}, Federation: &pluginsdk.FederatedSignIn{Kind: pluginsdk.FederationBearer, AudienceFrom: "host"}},
+			{ID: "token", Fields: []string{"host", "client_id", "api_key"}},
+		}}, binarySource{}},
 		{pluginsdk.Meta{ID: "github", Name: "GitHub", SupportsTools: true, Tools: tools}, binarySource{}},
 		{pluginsdk.Meta{ID: "toolless", Name: "Toolless"}, binarySource{}},
 		{pluginsdk.Meta{ID: "builtin", Name: "Built in", SupportsTools: true, Tools: tools}, nil},
@@ -277,6 +281,9 @@ func TestEligible(t *testing.T) {
 		"a token beside a connection":  {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant", "token": "t"}}, ""},
 		"Marmot's identity":            {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "sts.amazonaws.com"}}, ""},
 		"an identity for no one":       {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "https://user:pw@elsewhere.example"}}, "Marmot's own identity"},
+		"an identity alone":            {runs.Schedule{PluginID: "bearer", Config: map[string]any{"audience": "x", "host": "https://a.example", "client_id": "c", "api_key": ""}}, ""},
+		"a token alone":                {runs.Schedule{PluginID: "bearer", Config: map[string]any{"host": "https://a.example", "api_key": "s3cret-value"}}, ""},
+		"an identity and a token":      {runs.Schedule{PluginID: "bearer", Config: map[string]any{"audience": "x", "host": "https://a.example", "api_key": "s3cret-value"}}, "a setting of another sign-in, api_key,"},
 		"a community plugin":           {runs.Schedule{PluginID: "alice/thing"}, "community plugins"},
 		"no tools":                     {runs.Schedule{PluginID: "toolless"}, "has no tools"},
 		"not installed":                {runs.Schedule{PluginID: "absent"}, "not installed"},
@@ -290,6 +297,7 @@ func TestEligible(t *testing.T) {
 			}
 			require.ErrorIs(t, err, ErrNotEligible)
 			assert.Contains(t, err.Error(), tc.reason)
+			assert.NotContains(t, err.Error(), "s3cret-value")
 		})
 	}
 }

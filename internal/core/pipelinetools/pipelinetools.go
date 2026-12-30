@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -258,6 +259,39 @@ func identityAudience(schedule *runs.Schedule) (string, error) {
 	return plugin.BindIdentityAudience(schedule.PluginID, maps.Clone(schedule.Config))
 }
 
+// otherSignIn names a setting that belongs only to another way to sign in than the identity of Marmot's own a config asks for, empty when there is none. A plugin that sends its system the token refuses the two together, in a run as in a tool call. A cloud's sign-in has an order of its own and is left to it.
+func otherSignIn(methods []pluginsdk.SignInMethod, config map[string]any) string {
+	if !pluginsdk.Federated(config) {
+		return ""
+	}
+	var ours, others []string
+	for _, m := range methods {
+		switch {
+		case m.Identity != pluginsdk.SignInIdentityMarmot || m.Federation == nil:
+			others = append(others, m.Fields...)
+		case m.Federation.Kind == pluginsdk.FederationCloudSTS:
+			return ""
+		default:
+			ours = append(append(ours, m.Fields...), m.Federation.AudienceFrom)
+		}
+	}
+	if len(ours) == 0 {
+		return ""
+	}
+	for _, path := range others {
+		if v, _ := pluginsdk.SettingAt(config, path).(string); strings.TrimSpace(v) != "" && !slices.Contains(ours, path) {
+			return path
+		}
+	}
+	return ""
+}
+
+// SignsInWithMarmot reports whether a pipeline signs in with Marmot's own identity.
+func SignsInWithMarmot(schedule *runs.Schedule) bool {
+	audience, err := identityAudience(schedule)
+	return err == nil && audience != ""
+}
+
 // CanWatch returns ErrNoEvents for a pipeline that signs in with Marmot's own identity, whose tokens are each for one call.
 func CanWatch(schedule *runs.Schedule) error {
 	if audience, err := identityAudience(schedule); err != nil || audience != "" {
@@ -292,6 +326,9 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 	}
 	if !entry.Meta.SupportsTools && !entry.Meta.SupportsTriggers {
 		return refuse(fmt.Sprintf("its plugin %s has no tools", schedule.PluginID))
+	}
+	if other := otherSignIn(entry.Meta.SignIn, schedule.Config); other != "" {
+		return refuse(fmt.Sprintf("it signs in with Marmot's own identity and has a setting of another sign-in, %s, which its plugin refuses for runs too; remove one of the two", other))
 	}
 	external, ok := entry.Source.(interface{ Binary() plugin.Binary })
 	if !ok {
