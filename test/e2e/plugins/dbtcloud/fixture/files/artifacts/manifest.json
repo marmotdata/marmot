@@ -1,17 +1,28 @@
 {
   "child_map": {
+    "model.shop.amended_orders": [],
     "model.shop.fct_customer_revenue": [],
-    "model.shop.int_orders_dedup": [],
+    "model.shop.int_orders_dedup": [
+      "model.shop.amended_orders"
+    ],
     "model.shop.stg_orders": [
       "model.shop.fct_customer_revenue",
       "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
     ],
     "seed.shop.country_codes": [],
+    "snapshot.shop.orders_snapshot": [
+      "model.shop.amended_orders",
+      "test.shop.not_null_orders_snapshot_dbt_scd_id.1a2b3c4d5e",
+      "test.shop.unique_orders_snapshot_dbt_scd_id.6f7a8b9c0d"
+    ],
     "source.shop.app.orders": [
       "model.shop.int_orders_dedup",
-      "model.shop.stg_orders"
+      "model.shop.stg_orders",
+      "snapshot.shop.orders_snapshot"
     ],
-    "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": []
+    "test.shop.not_null_orders_snapshot_dbt_scd_id.1a2b3c4d5e": [],
+    "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": [],
+    "test.shop.unique_orders_snapshot_dbt_scd_id.6f7a8b9c0d": []
   },
   "disabled": {},
   "docs": {},
@@ -33,6 +44,116 @@
   },
   "metrics": {},
   "nodes": {
+    "model.shop.amended_orders": {
+      "access": "protected",
+      "alias": "amended_orders",
+      "build_path": null,
+      "checksum": {
+        "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "sha256"
+      },
+      "columns": {},
+      "compiled": true,
+      "compiled_code": "with __dbt__cte__int_orders_dedup as (\nselect distinct * from \"warehouse\".\"raw\".\"orders\"\n) select o.id, o.customer_id, s.amount as earlier_amount from __dbt__cte__int_orders_dedup o join \"warehouse\".\"snapshots\".\"orders_snapshot\" s on s.id = o.id",
+      "compiled_path": "target/compiled/shop/models/marts/amended_orders.sql",
+      "config": {
+        "access": "protected",
+        "alias": null,
+        "column_types": {},
+        "contract": {
+          "alias_types": true,
+          "enforced": false
+        },
+        "database": null,
+        "docs": {
+          "node_color": null,
+          "show": true
+        },
+        "enabled": true,
+        "full_refresh": null,
+        "grants": {},
+        "group": null,
+        "incremental_strategy": null,
+        "materialized": "table",
+        "meta": {},
+        "on_configuration_change": "apply",
+        "on_schema_change": "ignore",
+        "packages": [],
+        "persist_docs": {},
+        "post-hook": [],
+        "pre-hook": [],
+        "quoting": {},
+        "schema": null,
+        "tags": [],
+        "unique_key": null
+      },
+      "constraints": [],
+      "contract": {
+        "alias_types": true,
+        "checksum": null,
+        "enforced": false
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [],
+        "nodes": [
+          "model.shop.int_orders_dedup",
+          "snapshot.shop.orders_snapshot"
+        ]
+      },
+      "deprecation_date": null,
+      "description": "Orders beside what they were before",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "extra_ctes": [
+        {
+          "id": "model.shop.int_orders_dedup",
+          "sql": " __dbt__cte__int_orders_dedup as (\nselect distinct * from \"warehouse\".\"raw\".\"orders\"\n)"
+        }
+      ],
+      "extra_ctes_injected": true,
+      "fqn": [
+        "shop",
+        "marts",
+        "amended_orders"
+      ],
+      "group": null,
+      "language": "sql",
+      "latest_version": null,
+      "meta": {},
+      "metrics": [],
+      "name": "amended_orders",
+      "original_file_path": "models/marts/amended_orders.sql",
+      "package_name": "shop",
+      "patch_path": "shop://models/schema.yml",
+      "path": "marts/amended_orders.sql",
+      "raw_code": "select o.id, o.customer_id, s.amount as earlier_amount from {{ ref('int_orders_dedup') }} o join {{ ref('orders_snapshot') }} s on s.id = o.id",
+      "refs": [
+        {
+          "name": "int_orders_dedup",
+          "package": null,
+          "version": null
+        },
+        {
+          "name": "orders_snapshot",
+          "package": null,
+          "version": null
+        }
+      ],
+      "relation_name": "\"warehouse\".\"analytics\".\"amended_orders\"",
+      "resource_type": "model",
+      "schema": "analytics",
+      "sources": [],
+      "tags": [],
+      "unique_id": "model.shop.amended_orders",
+      "unrendered_config": {
+        "materialized": "table"
+      },
+      "version": null
+    },
     "model.shop.fct_customer_revenue": {
       "access": "protected",
       "alias": "customer_revenue",
@@ -446,6 +567,124 @@
       "unique_id": "seed.shop.country_codes",
       "unrendered_config": {}
     },
+    "snapshot.shop.orders_snapshot": {
+      "alias": "orders_snapshot",
+      "build_path": null,
+      "checksum": {
+        "checksum": "1111111111111111111111111111111111111111111111111111111111111111",
+        "name": "sha256"
+      },
+      "columns": {},
+      "compiled": true,
+      "compiled_code": "select * from \"warehouse\".\"raw\".\"orders\"",
+      "compiled_path": "target/compiled/shop/snapshots/orders_snapshot.sql",
+      "config": {
+        "check_cols": "all",
+        "enabled": true,
+        "materialized": "snapshot",
+        "meta": {},
+        "strategy": "check",
+        "tags": [],
+        "target_schema": "snapshots",
+        "unique_key": "id"
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [
+          "macro.dbt.materialization_snapshot_default"
+        ],
+        "nodes": [
+          "source.shop.app.orders"
+        ]
+      },
+      "description": "Orders as they were after each change",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "fqn": [
+        "shop",
+        "orders_snapshot",
+        "orders_snapshot"
+      ],
+      "group": null,
+      "language": "sql",
+      "meta": {},
+      "name": "orders_snapshot",
+      "original_file_path": "snapshots/orders_snapshot.sql",
+      "package_name": "shop",
+      "patch_path": "shop://snapshots/schema.yml",
+      "path": "orders_snapshot.sql",
+      "raw_code": "select * from {{ source('app', 'orders') }}",
+      "refs": [],
+      "relation_name": "\"warehouse\".\"snapshots\".\"orders_snapshot\"",
+      "resource_type": "snapshot",
+      "schema": "snapshots",
+      "sources": [
+        [
+          "app",
+          "orders"
+        ]
+      ],
+      "tags": [],
+      "unique_id": "snapshot.shop.orders_snapshot",
+      "unrendered_config": {
+        "check_cols": "all",
+        "strategy": "check",
+        "target_schema": "snapshots",
+        "unique_key": "id"
+      }
+    },
+    "test.shop.not_null_orders_snapshot_dbt_scd_id.1a2b3c4d5e": {
+      "alias": "not_null_orders_snapshot_dbt_scd_id",
+      "attached_node": "snapshot.shop.orders_snapshot",
+      "checksum": {
+        "checksum": "",
+        "name": "none"
+      },
+      "column_name": "dbt_scd_id",
+      "columns": {},
+      "config": {
+        "enabled": true,
+        "materialized": "test",
+        "severity": "ERROR"
+      },
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [
+          "macro.dbt.test_not_null"
+        ],
+        "nodes": [
+          "snapshot.shop.orders_snapshot"
+        ]
+      },
+      "description": "",
+      "file_key_name": "snapshots.orders_snapshot",
+      "fqn": [
+        "shop",
+        "not_null_orders_snapshot_dbt_scd_id"
+      ],
+      "language": "sql",
+      "meta": {},
+      "name": "not_null_orders_snapshot_dbt_scd_id",
+      "original_file_path": "snapshots/schema.yml",
+      "package_name": "shop",
+      "path": "not_null_orders_snapshot_dbt_scd_id.sql",
+      "raw_code": "{{ test_not_null(**_dbt_generic_test_kwargs) }}",
+      "resource_type": "test",
+      "schema": "analytics_dbt_test__audit",
+      "tags": [],
+      "test_metadata": {
+        "kwargs": {
+          "column_name": "dbt_scd_id",
+          "model": "{{ get_where_subquery(ref('orders_snapshot')) }}"
+        },
+        "name": "not_null",
+        "namespace": null
+      },
+      "unique_id": "test.shop.not_null_orders_snapshot_dbt_scd_id.1a2b3c4d5e"
+    },
     "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": {
       "alias": "not_null_stg_orders_order_id",
       "attached_node": "model.shop.stg_orders",
@@ -495,9 +734,62 @@
         "namespace": null
       },
       "unique_id": "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
+    },
+    "test.shop.unique_orders_snapshot_dbt_scd_id.6f7a8b9c0d": {
+      "alias": "unique_orders_snapshot_dbt_scd_id",
+      "attached_node": "snapshot.shop.orders_snapshot",
+      "checksum": {
+        "checksum": "",
+        "name": "none"
+      },
+      "column_name": "dbt_scd_id",
+      "columns": {},
+      "config": {
+        "enabled": true,
+        "materialized": "test",
+        "severity": "ERROR"
+      },
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [
+          "macro.dbt.test_unique"
+        ],
+        "nodes": [
+          "snapshot.shop.orders_snapshot"
+        ]
+      },
+      "description": "",
+      "file_key_name": "snapshots.orders_snapshot",
+      "fqn": [
+        "shop",
+        "unique_orders_snapshot_dbt_scd_id"
+      ],
+      "language": "sql",
+      "meta": {},
+      "name": "unique_orders_snapshot_dbt_scd_id",
+      "original_file_path": "snapshots/schema.yml",
+      "package_name": "shop",
+      "path": "unique_orders_snapshot_dbt_scd_id.sql",
+      "raw_code": "{{ test_unique(**_dbt_generic_test_kwargs) }}",
+      "resource_type": "test",
+      "schema": "analytics_dbt_test__audit",
+      "tags": [],
+      "test_metadata": {
+        "kwargs": {
+          "column_name": "dbt_scd_id",
+          "model": "{{ get_where_subquery(ref('orders_snapshot')) }}"
+        },
+        "name": "unique",
+        "namespace": null
+      },
+      "unique_id": "test.shop.unique_orders_snapshot_dbt_scd_id.6f7a8b9c0d"
     }
   },
   "parent_map": {
+    "model.shop.amended_orders": [
+      "model.shop.int_orders_dedup",
+      "snapshot.shop.orders_snapshot"
+    ],
     "model.shop.fct_customer_revenue": [
       "model.shop.stg_orders"
     ],
@@ -508,9 +800,18 @@
       "source.shop.app.orders"
     ],
     "seed.shop.country_codes": [],
+    "snapshot.shop.orders_snapshot": [
+      "source.shop.app.orders"
+    ],
     "source.shop.app.orders": [],
+    "test.shop.not_null_orders_snapshot_dbt_scd_id.1a2b3c4d5e": [
+      "snapshot.shop.orders_snapshot"
+    ],
     "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": [
       "model.shop.stg_orders"
+    ],
+    "test.shop.unique_orders_snapshot_dbt_scd_id.6f7a8b9c0d": [
+      "snapshot.shop.orders_snapshot"
     ]
   },
   "saved_queries": {},

@@ -216,9 +216,15 @@
       },
       "depends_on": {
         "nodes": [
-          "source.shop.app.customers"
+          "source.shop.app.customers",
+          "model.shop.eph_of_nothing"
         ]
-      }
+      },
+      "compiled_code": "select * from \"wh\".\"raw\".\"customers_v2\"",
+      "meta": {
+        "team": "crm"
+      },
+      "description": "Customers as they were"
     },
     "model.shop.eph_inner": {
       "unique_id": "model.shop.eph_inner",

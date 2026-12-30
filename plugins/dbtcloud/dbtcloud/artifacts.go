@@ -256,7 +256,9 @@ func (s *artifactSource) discoverModels(ctx context.Context) ([]pluginsdk.Asset,
 	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
 		node := s.manifest.Nodes[nodeID]
 		if node.ResourceType == "snapshot" && namesItsTable(node) {
-			assets = append(assets, s.createMaterializedTableAsset(node, nodeID))
+			snapshot := s.createMaterializedTableAsset(node, nodeID)
+			assets = append(assets, snapshot)
+			lineages = append(lineages, s.dependsOn(ctx, node, nodeID, *snapshot.MRN)...)
 			continue
 		}
 		if node.ResourceType != "model" {
@@ -448,7 +450,13 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	metadata := make(map[string]interface{})
 	if node.ResourceType == "snapshot" {
 		metadata["dbt_unique_id"] = node.UniqueID
+		metadata["dbt_package"] = node.PackageName
+		metadata["project_name"] = s.config.ProjectName
+		metadata["environment"] = s.config.Environment
 		metadata["resource_type"] = "snapshot"
+		for k, v := range node.Meta {
+			metadata[fmt.Sprintf("meta_%s", k)] = v
+		}
 	} else {
 		metadata["dbt_model"] = node.Name
 	}
@@ -610,24 +618,7 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	outputType := s.relationType(node)
 	outputMRN := s.warehouseMRN(adapter, outputType, node.Database, node.Schema, tableName)
 
-	upstream := map[string]string{}
-	linked := map[string]bool{}
-	for _, dep := range s.tablesRead(nodeID, node) {
-		sourceMRN := s.warehouseMRN(adapter, s.relationType(dep), dep.Database, dep.Schema, relationTable(dep))
-		upstream[dep.UniqueID] = sourceMRN
-		// Two sources may name one table.
-		if linked[sourceMRN] {
-			continue
-		}
-		linked[sourceMRN] = true
-		lineages = append(lineages, pluginsdk.LineageEdge{
-			Source: sourceMRN,
-			Target: modelMRN,
-			Type:   "DEPENDS_ON",
-		})
-	}
-
-	s.attachColumnLineage(ctx, node, upstream, lineages)
+	lineages = append(lineages, s.dependsOn(ctx, node, nodeID, modelMRN)...)
 
 	lineages = append(lineages, pluginsdk.LineageEdge{
 		Source: modelMRN,
@@ -638,7 +629,31 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	return lineages
 }
 
-// tablesRead are the nodes whose tables a model reads and this run catalogues, as an edge from anything else would point at no asset. An ephemeral model has no table and is written into the SQL of what reads it, so what it reads itself stands in its place.
+// dependsOn are the edges to a model or snapshot from the tables it reads and this run catalogues, with their columns where the SQL tells them.
+func (s *artifactSource) dependsOn(ctx context.Context, node ManifestNode, nodeID, target string) []pluginsdk.LineageEdge {
+	var edges []pluginsdk.LineageEdge
+	upstream := map[string]string{}
+	linked := map[string]bool{target: true}
+	for _, dep := range s.tablesRead(nodeID, node) {
+		mrnValue := s.warehouseMRN(s.getAdapter(), s.relationType(dep), dep.Database, dep.Schema, relationTable(dep))
+		// The SQL can't be followed without every table in it, one that gets no edge included.
+		upstream[dep.UniqueID] = mrnValue
+		if dep.ResourceType == "source" && !s.config.DiscoverSources {
+			log.Debug().Str("node", dep.UniqueID).Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
+			continue
+		}
+		// Two sources may name one table.
+		if linked[mrnValue] {
+			continue
+		}
+		linked[mrnValue] = true
+		edges = append(edges, pluginsdk.LineageEdge{Source: mrnValue, Target: target, Type: "DEPENDS_ON"})
+	}
+	s.attachColumnLineage(ctx, node, upstream, edges)
+	return edges
+}
+
+// tablesRead are the nodes whose tables a model or snapshot reads. An ephemeral model has no table and is written into the SQL of what reads it, so what it reads itself stands in its place.
 func (s *artifactSource) tablesRead(id string, node ManifestNode) []ManifestNode {
 	seen := map[string]bool{id: true}
 	var out []ManifestNode
@@ -657,26 +672,13 @@ func (s *artifactSource) tablesRead(id string, node ManifestNode) []ManifestNode
 				dep.ResourceType = "source"
 			}
 			dep.UniqueID = depID
-			switch dep.ResourceType {
-			case "model":
-				if s.getMaterialization(dep) == "ephemeral" {
-					read(dep)
-					continue
-				}
-			case "seed":
-			case "snapshot":
-				if !namesItsTable(dep) {
-					continue
-				}
-			case "source":
-				if !s.config.DiscoverSources {
-					log.Debug().Str("node", depID).Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
-					continue
-				}
-			default:
-				continue
+			switch {
+			case dep.ResourceType == "model" && s.getMaterialization(dep) == "ephemeral":
+				read(dep)
+			case dep.ResourceType == "snapshot" && !namesItsTable(dep):
+			case slices.Contains([]string{"model", "seed", "snapshot", "source"}, dep.ResourceType):
+				out = append(out, dep)
 			}
-			out = append(out, dep)
 		}
 	}
 	read(node)
