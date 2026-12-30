@@ -1,0 +1,51 @@
+# Links across systems
+
+Asks what Marmot knows across systems, and whether it's true. A made company has two Kubernetes clusters and a Grafana, which Marmot reads through its own plugins:
+
+| In it | How many |
+|---|---|
+| Clusters | `home` with Flux, and `lab`, which repeats names and addresses of `home`. They're control planes of k3s without a node, so no pod runs |
+| Things to link | 22 data sources, 16 dashboards, 27 alert rules and 6 routes |
+| True links between systems | 54, of five kinds |
+| Traps | 30 in the company, and six more that are set once the links are judged |
+
+`world/` makes the company and writes its truth in the same calls, and never reads Marmot. `world_test.go` works the truth out a second time from the files alone. `truth.json` names each link with its evidence and each trap with its reason.
+
+## The bars
+
+They were set before the first run:
+
+- No wrong link. Whatever the truth doesn't have counts as one, also when no trap explains it.
+- Of each kind of link, 8 in 10 of the true ones.
+- An answer passes when it names every right thing and no wrong one, says how that is known and says what isn't known where that is the truth.
+
+The links a plugin draws inside its own source have no bar. That they are found shows that the checker sees what is there.
+
+## Run the links
+
+```
+cd test/e2e && go run ./cmd/e2e -suite links
+```
+
+`reader_test.go` finds links without knowing where Marmot keeps them. Once links have an API, change `readLinks` there. The fields of a pushed run that claims an address are in `claims` in `later_test.go`, and the places that show links are in `placesLinksShow`.
+
+## Ask the questions
+
+Ten questions and four spares are asked once each through Ask Marmot and by an outside agent over MCP. The suite has to leave the company in Marmot first:
+
+```
+export E2E_STACK_NAME=links E2E_BUILD_TAGS= E2E_PLUGINS=kubernetes,grafana E2E_EXTRA_ENV="$PWD/suites/links/stack.env"
+stack/stack.sh up
+mkdir -p out
+MARMOT_E2E_TARGET="$PWD/stack/.stack-links/env" LINKS_KEEP=1 LINKS_OUT="$PWD/out" go test -tags e2e -count=1 -run TestLinks ./suites/links
+suites/links/ask.sh out
+stack/stack.sh down
+```
+
+`ask.sh` takes the settings of `make evals`: the model, its key, its prices and the most that both routes may cost together. It writes the answers, the transcripts and `marks.txt` to `out`. The marker reads words, not meaning, so read the answers it fails and the ones where it says something was ruled out.
+
+A question that both routes pass before anything is built says nothing about what is built later. It gives way to the next spare that fails, and `marks.txt` says which.
+
+## What it doesn't show
+
+One made company, read once, with one model asked once for each question. The names are clean, the queries are short and all metrics come from a few exporters. A real installation is needed before anybody says how often links are right.

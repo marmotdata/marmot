@@ -12,5 +12,61 @@
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
     "evidence": "probe against Moto: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248",
     "match": "(?s)^\\s+athena_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/workgroup/athena@\\S+/(e2e-analytics|primary))+)\\s*$"
+  },
+  {
+    "id": "LINKS-MRN-JOIN",
+    "test": "suites/links/TestLinks/NoneIsWrong",
+    "summary": "Two Kubernetes objects whose cluster, namespace and name read the same once joined share one MRN, so the second takes the first one's place in the catalogue",
+    "evidence": "the baseline of 2026-12-30: media-tools/loki and media/tools-loki; the namespace media-tools holds the objects of media",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: wrong link: Namespace home/media-tools with (Deployment|Service) home/media/tools-loki, in the lineage API as CONTAINS\\s*$"
+  },
+  {
+    "id": "LINKS-SERVED-BY",
+    "test": "suites/links/TestLinks/served_by",
+    "summary": "Nothing links a data source with the Service its address names",
+    "evidence": "the baseline of 2026-12-30: none of 12 found",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: served by: found 0 of 12 true links, the bar is 80%\\s*$"
+  },
+  {
+    "id": "LINKS-RULE-WATCHES",
+    "test": "suites/links/TestLinks/rule_watches",
+    "summary": "Nothing links an alert rule with what its query names",
+    "evidence": "the baseline of 2026-12-30: none of 13 found",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: rule watches: found 0 of 13 true links, the bar is 80%\\s*$"
+  },
+  {
+    "id": "LINKS-DASHBOARD-WATCHES",
+    "test": "suites/links/TestLinks/dashboard_watches",
+    "summary": "Nothing links a dashboard with what its queries name",
+    "evidence": "the baseline of 2026-12-30: none of 14 found",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: dashboard watches: found 0 of 14 true links, the bar is 80%\\s*$"
+  },
+  {
+    "id": "LINKS-RULE-SHOWN-ON",
+    "test": "suites/links/TestLinks/rule_shown_on",
+    "summary": "Nothing links an alert rule with the dashboard its annotation names",
+    "evidence": "the baseline of 2026-12-30: none of 10 found",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: rule shown on: found 0 of 10 true links, the bar is 80%\\s*$"
+  },
+  {
+    "id": "LINKS-REACHED-AT",
+    "test": "suites/links/TestLinks/reached_at",
+    "summary": "Nothing links a route with the Service behind it",
+    "evidence": "the baseline of 2026-12-30: none of 5 found",
+    "match": "(?s)^\\s+links_test\\.go:\\d+: reached at: found 0 of 5 true links, the bar is 80%\\s*$"
+  },
+  {
+    "id": "LINKS-ADDRESS-SECRETS",
+    "test": "suites/links/TestLinks/a_password_in_an_address",
+    "summary": "The address of a Grafana data source is kept as it was typed, and nothing links it",
+    "evidence": "the baseline of 2026-12-30: three tables hold the made-up password",
+    "match": "(?s)^\\s+later_test\\.go:\\d+: (not found: DataSource (Logs with a password with Service home/monitoring/loki|Orders with a password with Service home/data/postgres)|the table (asset_contributions|assets|search_index) holds the (password|token) of an address)\\s*$"
+  },
+  {
+    "id": "LINKS-MADE-ANEW",
+    "test": "suites/links/TestLinks/a_Service_made_anew",
+    "summary": "Nothing links a data source with a Service that was made anew",
+    "evidence": "the baseline of 2026-12-30: no link before or after",
+    "match": "(?s)^\\s+later_test\\.go:\\d+: once it's made anew on its own port: the link of DataSource Sensors with Service home/data/victoria-metrics is there: false, want true\\s*$"
   }
 ]
