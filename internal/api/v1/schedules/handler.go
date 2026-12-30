@@ -1221,13 +1221,14 @@ func (h *Handler) getJobRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Cancel a running job
-// @Description Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
+// @Description Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it.
 // @Tags ingestion
 // @Param id path string true "Job run ID"
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 204
 // @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postIngestionRunsIDCancel
@@ -1239,9 +1240,29 @@ func (h *Handler) cancelJobRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.service.CancelJobRun(r.Context(), id)
+	// Only half of the end would leave the run going.
+	ctx := context.WithoutCancel(r.Context())
+	job, err := h.service.GetJobRun(ctx, id)
+	if err == nil && job.ScheduleID == nil && job.PluginRunID != nil {
+		principal, ok := common.PrincipalFromContext(ctx)
+		if !ok {
+			common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+			return
+		}
+		run, runErr := h.runService.GetRun(ctx, *job.PluginRunID)
+		if runErr == nil && !runs.MayCancel(principal, run) {
+			common.RespondError(w, http.StatusForbidden, "Only whoever started this run or an administrator can cancel it")
+			return
+		}
+		if runErr != nil && !errors.Is(runErr, runs.ErrNotFound) {
+			err = runErr
+		}
+	}
+	if err == nil {
+		err = runs.CancelJobRun(ctx, h.runService, h.service, job)
+	}
 	if err != nil {
-		if err == runs.ErrJobRunNotFound {
+		if errors.Is(err, runs.ErrJobRunNotFound) {
 			common.RespondError(w, http.StatusNotFound, "Job run not found")
 			return
 		}

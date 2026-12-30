@@ -127,3 +127,118 @@ func TestCleanup_EndsOnlyTheCallersRuns(t *testing.T) {
 		assert.Equal(t, plugin.StatusRunning, status(id))
 	}
 }
+
+func (e batchEnv) cancel(t *testing.T, as auth.Principal, id string) int {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+	e.handler.cancelRun(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, as)))
+	return rec.Code
+}
+
+// A run from outside, with a job run or without, ends when whoever started it or an administrator cancels it.
+func TestCancelRun_FromOutside(t *testing.T) {
+	root := account("root", auth.AdminRoleName)
+	for _, withJob := range []bool{true, false} {
+		for name, as := range map[string]auth.Principal{"whoever started it": person("ana"), "an administrator": root} {
+			t.Run(name, func(t *testing.T) {
+				e := newBatchEnv(t)
+				svc := runs.NewScheduleService(runs.NewSchedulePostgresRepository(e.pool))
+				if withJob {
+					e.handler.scheduleSvc = svc
+				}
+				started := e.start(t, person("ana"), `{"zone":"prod"}`)
+				e.handler.scheduleSvc = svc
+				run, err := e.runs.GetByRunID(t.Context(), started)
+				require.NoError(t, err)
+				for _, other := range []auth.Principal{person("bob"), person("an"), account("ana"), auth.NewOperatorPrincipal()} {
+					assert.Equal(t, http.StatusForbidden, e.cancel(t, other, run.ID))
+				}
+				assert.Equal(t, http.StatusNoContent, e.cancel(t, as, run.ID))
+				run, err = e.runs.GetRun(t.Context(), run.ID)
+				require.NoError(t, err)
+				assert.Equal(t, plugin.StatusCancelled, run.Status)
+				assert.NotNil(t, run.CompletedAt)
+				if withJob {
+					job, err := svc.GetJobRunByPluginRunID(t.Context(), run.ID)
+					require.NoError(t, err)
+					assert.Equal(t, runs.JobStatusCancelled, job.Status)
+				}
+				assert.Equal(t, http.StatusConflict, e.cancel(t, as, run.ID))
+				code, _ := e.call(t, person("ana"), e.handler.batchCreateAssets, pushOf(started))
+				assert.Equal(t, http.StatusConflict, code)
+			})
+		}
+	}
+}
+
+// A run nobody can complete any more, as its account or its pipeline is gone, is one an administrator can end.
+func TestCancelRun_OfNobody(t *testing.T) {
+	e := newBatchEnv(t)
+	e.handler.scheduleSvc = runs.NewScheduleService(runs.NewSchedulePostgresRepository(e.pool))
+	for _, owner := range []string{"", "user:gone", "schedule:gone"} {
+		run, err := e.runs.StartRunAs(t.Context(), "old", "postgresql", "gone", owner, plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusNoContent, e.cancel(t, account("root", auth.AdminRoleName), run.ID), owner)
+		run, err = e.runs.GetRun(t.Context(), run.ID)
+		require.NoError(t, err)
+		assert.Equal(t, plugin.StatusCancelled, run.Status)
+	}
+	assert.Equal(t, http.StatusNotFound, e.cancel(t, account("root", auth.AdminRoleName), "00000000-0000-0000-0000-000000000000"))
+}
+
+// The server ends a run of its own once it is cancelled, and tells what it was doing.
+func TestCancelRun_OfTheServer(t *testing.T) {
+	for name, as := range map[string]auth.Principal{"an administrator": account("root", auth.AdminRoleName), "somebody who manages pipelines": person("bob")} {
+		t.Run(name, func(t *testing.T) {
+			e := newBatchEnv(t)
+			svc := runs.NewScheduleService(runs.NewSchedulePostgresRepository(e.pool))
+			e.handler.scheduleSvc = svc
+			source := &waitingSource{asked: make(chan struct{}), gate: make(chan struct{})}
+			id := "test-cancelled-" + strings.Fields(name)[0]
+			plugin.GetRegistry().Replace(pluginsdk.Meta{ID: id}, source)
+			plugin.GetLoadState().MarkReady()
+			p, err := svc.CreateSchedule(t.Context(), id, id, map[string]any{}, "", true, false, false, nil)
+			require.NoError(t, err)
+			_, err = svc.CreateJobRun(t.Context(), &p.ID, "ana")
+			require.NoError(t, err)
+			s := runs.NewScheduler(svc, e.runs, nil, plugin.GetRegistry(), nil, &runs.SchedulerConfig{DB: e.pool, SchedulerInterval: 100 * time.Millisecond})
+			require.NoError(t, s.Start(context.WithoutCancel(t.Context())))
+			t.Cleanup(s.Stop)
+			select {
+			case <-source.asked:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the run never began")
+			}
+			var runID, jobID string
+			require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT r.id, j.id FROM runs r JOIN ingestion_job_runs j ON j.plugin_run_id = r.id`).Scan(&runID, &jobID))
+			assert.Equal(t, http.StatusNoContent, e.cancel(t, as, runID))
+			require.Eventually(t, func() bool {
+				run, err := e.runs.GetRun(t.Context(), runID)
+				return err == nil && run.Status == plugin.StatusCancelled
+			}, 30*time.Second, 50*time.Millisecond)
+			job, err := svc.GetJobRun(t.Context(), jobID)
+			require.NoError(t, err)
+			assert.Equal(t, runs.JobStatusCancelled, job.Status)
+			assert.False(t, e.exists(t, ordersMRN))
+		})
+	}
+}
+
+// A timeout longer than a year, or one that is no number, ends nothing.
+func TestCleanup_RefusesATimeoutItCannotKeep(t *testing.T) {
+	e := newBatchEnv(t)
+	mine := e.start(t, person("ana"), `{}`)
+	_, err := e.pool.Exec(t.Context(), `UPDATE runs SET started_at = NOW() - INTERVAL '2 hours'`)
+	require.NoError(t, err)
+	for _, timeout := range []string{"525601", "153722868", "9223372036854775807", "99999999999999999999", "0", "-5", "soon"} {
+		req := httptest.NewRequest(http.MethodPost, "/?timeout_minutes="+timeout, nil)
+		rec := httptest.NewRecorder()
+		e.handler.cleanupStaleRuns(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, person("ana"))))
+		assert.Equal(t, http.StatusBadRequest, rec.Code, timeout)
+	}
+	run, err := e.runs.GetByRunID(t.Context(), mine)
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StatusRunning, run.Status)
+}

@@ -104,6 +104,15 @@ func (h *Handler) Routes() []common.Route {
 			},
 		},
 		{
+			Path:    "/api/v1/runs/{id}/cancel",
+			Method:  http.MethodPost,
+			Handler: h.cancelRun,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "ingestion", "manage"),
+			},
+		},
+		{
 			Path:    "/api/v1/runs/{id}/entities",
 			Method:  http.MethodGet,
 			Handler: h.getRunEntities,

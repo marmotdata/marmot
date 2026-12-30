@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
-	"github.com/marmotdata/marmot/internal/core/auth"
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -215,7 +214,7 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The run belongs to whoever started it, so two people running the same pipeline file keep separate baselines and never delete each other's assets as stale.
-	owner := runOwner(principal)
+	owner := runs.OwnerOf(principal)
 	// One person running the same pipeline against two systems, such as the dev.duckdb on two laptops, has a baseline per system: the zone is part of who owns the run.
 	if zone, _ := req.Config["zone"].(string); zone != "" {
 		// What stands behind the last # of the run's writer key is who it belongs to, so a zone with one could name a schedule there.
@@ -477,11 +476,6 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, response)
 }
 
-// runOwner is who the runs a principal starts belong to, before any zone.
-func runOwner(principal auth.Principal) string {
-	return string(principal.Type()) + ":" + principal.ID()
-}
-
 // startedRun reports whether the caller started the run, in any zone, and it is still going, and answers the request itself when not.
 func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID string) bool {
 	run := h.ownRun(w, r, runID)
@@ -507,7 +501,7 @@ func (h *Handler) ownRun(w http.ResponseWriter, r *http.Request, runID string) *
 		respondRunError(w, r, "Failed to get run", err)
 		return nil
 	}
-	if owner := runOwner(principal); run.Owner != owner && !strings.HasPrefix(run.Owner, owner+"/") {
+	if !runs.Owns(principal, run) {
 		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can send what it found, renew it or complete it. Start a run of your own, or use the account that started this one")
 		return nil
 	}
@@ -600,12 +594,17 @@ func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, response)
 }
 
+// maxTimeoutMinutes is a year.
+const maxTimeoutMinutes = 365 * 24 * 60
+
 // @Summary Cleanup stale runs
-// @Description Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone.
+// @Description Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one.
 // @Tags runs
+// @Param timeout_minutes query int false "How long a run may take, from 1 minute to a year (525600)" default(60)
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} map[string]int
+// @Failure 400 {object} common.ErrorResponse
 // @ID postRunsCleanup
 // @Router /api/v1/runs/cleanup [post]
 func (h *Handler) cleanupStaleRuns(w http.ResponseWriter, r *http.Request) {
@@ -616,13 +615,16 @@ func (h *Handler) cleanupStaleRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	timeoutMinutes := 60
 	if t := r.URL.Query().Get("timeout_minutes"); t != "" {
-		if parsed, err := strconv.Atoi(t); err == nil && parsed > 0 {
-			timeoutMinutes = parsed
+		parsed, err := strconv.Atoi(t)
+		if err != nil || parsed < 1 || parsed > maxTimeoutMinutes {
+			common.RespondError(w, http.StatusBadRequest, fmt.Sprintf("timeout_minutes must be a whole number from 1 to %d", maxTimeoutMinutes))
+			return
 		}
+		timeoutMinutes = parsed
 	}
 
 	timeout := time.Duration(timeoutMinutes) * time.Minute
-	count, err := h.runService.CleanupStaleRuns(r.Context(), runOwner(principal), timeout)
+	count, err := h.runService.CleanupStaleRuns(r.Context(), runs.OwnerOf(principal), timeout)
 	if err != nil {
 		respondRunError(w, r, "Failed to clean up stale runs", err)
 		return
@@ -735,6 +737,55 @@ func (h *Handler) getRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, run)
+}
+
+// @Summary Cancel run
+// @Description Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends.
+// @Tags runs
+// @Produce json
+// @Param id path string true "Run ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 204
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse "The run has ended"
+// @Failure 500 {object} common.ErrorResponse
+// @ID postRunsIDCancel
+// @Router /api/v1/runs/{id}/cancel [post]
+func (h *Handler) cancelRun(w http.ResponseWriter, r *http.Request) {
+	principal, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+		return
+	}
+	runID, ok := runIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	// Only half of the end would leave the run going.
+	ctx := context.WithoutCancel(r.Context())
+	run, err := h.runService.GetRun(ctx, runID)
+	if err != nil {
+		respondRunError(w, r, "Failed to get run", err)
+		return
+	}
+	if !runs.MayCancel(principal, run) {
+		common.RespondError(w, http.StatusForbidden, "Only whoever started this run or an administrator can cancel it")
+		return
+	}
+	err = runs.CancelRun(ctx, h.runService, h.scheduleSvc, run)
+	if errors.Is(err, runs.ErrInvalidStatus) {
+		common.RespondError(w, http.StatusConflict, "This run has already ended")
+		return
+	}
+	if err != nil {
+		respondRunError(w, r, "Failed to cancel run", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // respondRunError answers an error from the run service: a missing run with 404, a request the service refused with 400 or 409 and its reason, which the service writes itself, and anything else with only what failed and the request id, logging the detail, so database error text never reaches the caller.

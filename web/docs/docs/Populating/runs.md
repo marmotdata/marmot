@@ -33,7 +33,13 @@ A pipeline runs once at a time. While a run is going, **Run now** tells you so, 
 
 Stop a run of `marmot ingest` with Ctrl-C and it reads **Cancelled** straight away. If it is cut off without warning, such as by a cancelled CI job or a closed laptop, it reads **Running** for another 15 minutes, then **Failed** with "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again." You can run it again at once. Once the stopped one reads **Failed**, the next run puts right what it left half done.
 
-Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running**.
+Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running** until it's cancelled. Whoever started a run or an administrator can cancel it, with the run ID from **More details**:
+
+```bash
+curl -X POST "$MARMOT_HOST/api/v1/ingestion/runs/<run-id>/cancel" -H "X-API-Key: $MARMOT_API_KEY"
+```
+
+For a run that isn't in the **Runs** table, take the ID from `GET /api/v1/runs?statuses=running` and send it to `/api/v1/runs/<id>/cancel`.
 
 ## Open a run
 

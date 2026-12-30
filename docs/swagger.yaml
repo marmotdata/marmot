@@ -18764,10 +18764,10 @@ paths:
     post:
       description: 'Cancels a pending or running job run. A run still discovering
         stops and writes nothing; a run that already began writing to the catalog
-        finishes its write and stays cancelled. Only runs a Marmot server executes
-        for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator
-        or plugin --serve executes elsewhere and has no pipeline, so cancelling it
-        only marks it cancelled, and deleting a pipeline never finds it.'
+        finishes its write and stays cancelled. A run started by the CLI, the Kubernetes
+        operator or plugin --serve executes elsewhere: it ends at once, and its client
+        learns of it with the next thing it sends. Only whoever started such a run
+        or an administrator can cancel it.'
       operationId: postIngestionRunsIDCancel
       parameters:
       - description: Job run ID
@@ -18780,6 +18780,10 @@ paths:
           description: No Content
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Somebody else started the run
           schema:
             $ref: '#/definitions/ErrorResponse'
         "404":
@@ -25436,6 +25440,56 @@ paths:
       summary: Get run
       tags:
       - runs
+  /api/v1/runs/{id}/cancel:
+    post:
+      description: Cancel a run that is still going, with its job run if it has one.
+        You can cancel the runs you started and those a Marmot server does for a pipeline,
+        and an administrator can cancel any, such as one whose client or account is
+        gone. A run a server does stops and writes nothing; one that already began
+        writing to the catalog finishes its write first. A client that is still running
+        learns of it with the next thing it sends.
+      operationId: postRunsIDCancel
+      parameters:
+      - description: Run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: The run has ended
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Cancel run
+      tags:
+      - runs
   /api/v1/runs/{id}/entities:
     get:
       description: Get paginated list of entities for a specific run
@@ -25524,9 +25578,16 @@ paths:
       - runs
   /api/v1/runs/cleanup:
     post:
-      description: Mark your own runs as failed if they've been running too long.
-        Runs somebody else or the server started are left alone.
+      description: 'Mark your own runs as failed if they''ve been running too long.
+        Runs somebody else or the server started are left alone: an administrator
+        can cancel those one by one.'
       operationId: postRunsCleanup
+      parameters:
+      - default: 60
+        description: How long a run may take, from 1 minute to a year (525600)
+        in: query
+        name: timeout_minutes
+        type: integer
       responses:
         "200":
           description: OK
@@ -25534,6 +25595,10 @@ paths:
             additionalProperties:
               type: integer
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
