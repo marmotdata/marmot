@@ -960,6 +960,9 @@
                   "partitions": {
                     "type": "integer"
                   },
+                  "replaced": {
+                    "type": "string"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -2070,6 +2073,9 @@
                   "partitions": {
                     "type": "integer"
                   },
+                  "replaced": {
+                    "type": "string"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -3122,6 +3128,9 @@
                   "partitions": {
                     "type": "integer"
                   },
+                  "replaced": {
+                    "type": "string"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -4121,6 +4130,9 @@
                   },
                   "partitions": {
                     "type": "integer"
+                  },
+                  "replaced": {
+                    "type": "string"
                   },
                   "snippet": {
                     "type": "string"
@@ -5268,6 +5280,9 @@
                   },
                   "partitions": {
                     "type": "integer"
+                  },
+                  "replaced": {
+                    "type": "string"
                   },
                   "snippet": {
                     "type": "string"

@@ -19,6 +19,7 @@ var cautionWords = []struct {
 	{caution.History, "What has the id %s is no longer in force and only kept for history: do not give it as how things are now."},
 	{caution.Pending, "What has the id %s is not in force yet: do not give it as how things are now."},
 	{caution.Overdue, "The review of what has the id %s is overdue: say so if your answer rests on it, and that its owners can tell whether it still holds."},
+	{caution.Superseded, "People said that another table replaces the one with the id %s, and its card names that one: work from the new one and say why, unless the person asked for this one."},
 	{caution.Deprecated, "What has the id %s is tagged deprecated: say so if your answer rests on it, and look for what replaced it."},
 	{caution.NoReads, "The source of what has the id %s counted no read of it in the months its card names: say so if your answer rests on it. That alone does not say which table is right."},
 	{caution.Stale, "What has the id %s may be out of date, as the pipeline that refreshes it has missed more than two runs: say so if your answer rests on it."},

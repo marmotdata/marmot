@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/fault"
 )
@@ -78,6 +79,49 @@ func (s *service) lookAlikes(ctx context.Context, filter Filter, results []*Resu
 		for _, group := range groups {
 			slices.SortStableFunc(group, func(a, b *Result) int { return step(a) - step(b) })
 		}
+	}
+}
+
+// ReplacedTables tells which of some assets are replaced by which table, as far as a viewer may know.
+type ReplacedTables func(ctx context.Context, viewer auth.Principal, assetIDs []string) (map[string]*asset.Replaced, error)
+
+// newFirst says of the results which are replaced and, in a search by words, puts what replaces one right before it when both are on the page. It reads what it needs beside whatever else a page waits for, as lookAlikes does, and the function it returns waits for that.
+func (s *service) newFirst(ctx context.Context, filter Filter, results []*Result) (order func()) {
+	var ids []string
+	for _, r := range results {
+		if r.Type == ResultTypeAsset {
+			ids = append(ids, r.ID)
+		}
+	}
+	if s.replaced == nil || len(ids) == 0 || auth.IsVisitor(filter.Viewer) {
+		return func() {}
+	}
+	var replaced map[string]*asset.Replaced
+	var reading sync.WaitGroup
+	reading.Go(func() {
+		defer fault.Caught(nil, "Reading which tables are replaced failed")
+		ctx, cancel := context.WithTimeout(ctx, orderTime)
+		defer cancel()
+		var err error
+		if replaced, err = s.replaced(ctx, filter.Viewer, ids); err != nil {
+			log.Warn().Err(err).Msg("A search could not read which of its results are replaced")
+		}
+	})
+	return func() {
+		reading.Wait()
+		for _, r := range results {
+			if r.Type == ResultTypeAsset {
+				r.Replaced = replaced[r.ID]
+			}
+		}
+		if !filter.byRelevance() || strings.TrimSpace(filter.Query) == "" {
+			return
+		}
+		if filter.Peek && len(results) >= filter.Limit {
+			// The next page begins with it
+			results = results[:filter.Limit-1]
+		}
+		copy(results, asset.NewFirst(results, func(r *Result) string { return r.ID }, replaced))
 	}
 }
 

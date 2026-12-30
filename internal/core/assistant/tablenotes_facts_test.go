@@ -225,3 +225,12 @@ func TestAResultSaysWhatAPeriodLacksAndWhatIsAddedUpTwice(t *testing.T) {
 		}
 	}
 }
+
+func TestAResultSaysWhichTableReplacesTheOneRead(t *testing.T) {
+	const old = "mrn://table/postgresql/shop.public.orders"
+	a := strings.TrimSuffix(keyedAsset(t, "old", old, "orders", nil, "id*"), "}") + `,"replaced":{"name":"orders_v2","mrn":"` + old + `_v2","said_by":"Ana","said_at":"2026-12-03T10:00:00Z","confirmed":true}}`
+	note := noteBeside(t, "SELECT count(*) AS n FROM orders", map[string]string{old: a})
+	if want := "Replaced by orders_v2 (" + old + "_v2), as Ana said on 3 December 2026. Use the new one and say why, unless this one was asked for."; !strings.Contains(note, want) {
+		t.Errorf("the note is\n%s\nwant in it\n%s", note, want)
+	}
+}

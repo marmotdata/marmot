@@ -246,7 +246,7 @@ func TestMarmotsWarningsStandOutsideTheTag(t *testing.T) {
 
 // Every kind of caution has its words.
 func TestEveryCautionIsSaid(t *testing.T) {
-	kinds := []caution.Kind{caution.Held, caution.Replaced, caution.History, caution.Pending, caution.Overdue, caution.Stale, caution.Placeholder, caution.Deprecated, caution.NoReads, caution.Denied}
+	kinds := []caution.Kind{caution.Held, caution.Replaced, caution.History, caution.Pending, caution.Overdue, caution.Stale, caution.Placeholder, caution.Superseded, caution.Deprecated, caution.NoReads, caution.Denied}
 	for _, k := range kinds {
 		if besideCautions([]caution.Caution{{Kind: k, ID: uuid.NewString()}}) == nil {
 			t.Errorf("%s is not said", k)

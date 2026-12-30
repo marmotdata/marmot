@@ -27,6 +27,8 @@ const (
 	Deprecated  Kind = "deprecated"
 	// NoReads is a table whose source counted no read of it in whole months.
 	NoReads Kind = "no_reads"
+	// Superseded is a table that another one replaces by the word of people.
+	Superseded Kind = "superseded"
 	// Denied is a query refused for want of access, and is about no asset.
 	Denied Kind = "denied"
 )

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -40,6 +41,8 @@ type SourceTable struct {
 	Alike bool `json:"alike,omitempty"`
 	// In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.
 	In string `json:"in,omitempty"`
+	// Replaced is the table that somebody said replaces this one, which the list has before it when both are on it.
+	Replaced *asset.Replaced `json:"replaced,omitempty"`
 } // @name QuerySourceTable
 
 // SourceTablesFilter narrows the tables listed for a source. Metadata pins
@@ -811,7 +814,30 @@ func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal
 	if errors.Is(err, ErrSourceNotFound) {
 		return nil, s.explain(ctx, principal, sourceName, err)
 	}
-	return tables, err
+	if err != nil {
+		return nil, err
+	}
+	return s.newFirst(ctx, principal, tables), nil
+}
+
+// newFirst says of the tables listed which are replaced, and puts what replaces one before it.
+func (s *service) newFirst(ctx context.Context, principal auth.Principal, tables []SourceTable) []SourceTable {
+	if s.opts.Replaced == nil || len(tables) == 0 {
+		return tables
+	}
+	ids := make([]string, len(tables))
+	for i, t := range tables {
+		ids[i] = t.AssetID
+	}
+	replaced, err := s.opts.Replaced(ctx, principal, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which of a source's tables are replaced")
+		return tables
+	}
+	for i := range tables {
+		tables[i].Replaced = replaced[tables[i].AssetID]
+	}
+	return asset.NewFirst(tables, func(t SourceTable) string { return t.AssetID }, replaced)
 }
 
 // AssetPreview is how to preview one catalogued table: the source to run it against and the statement in that source's dialect.

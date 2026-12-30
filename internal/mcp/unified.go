@@ -70,8 +70,10 @@ type SearchHit struct {
 	// Partitions is how many partitions a partitioned table is split into, which a search lists only when asked for one by name.
 	Partitions int `json:"partitions,omitempty"`
 	// Span is what the column of a table that says what period a row is about runs from and to, in a few words.
-	Span  string   `json:"span,omitempty"`
-	Flags []string `json:"flags,omitempty"`
+	Span string `json:"span,omitempty"`
+	// Replaced says which table people said to use in its place.
+	Replaced string   `json:"replaced,omitempty"`
+	Flags    []string `json:"flags,omitempty"`
 }
 
 type SearchOutput struct {
@@ -538,6 +540,9 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		if search.Deprecated(r) {
 			h.Flags = append(h.Flags, "deprecated")
 		}
+		if r.Replaced != nil {
+			h.Replaced = oneLine(r.Replaced.Advice())
+		}
 		if stub, ok := r.Metadata["is_stub"].(bool); ok && stub {
 			h.Flags = append(h.Flags, "placeholder")
 		}
@@ -724,6 +729,9 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		}
 		if h.Span != "" {
 			fmt.Fprintf(&b, "\n  %s", h.Span)
+		}
+		if h.Replaced != "" {
+			fmt.Fprintf(&b, "\n  %s", h.Replaced)
 		}
 		if h.URL != "" {
 			fmt.Fprintf(&b, "\n  url: %s", h.URL)

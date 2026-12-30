@@ -488,9 +488,13 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	for _, a := range assets {
 		shown = append(shown, a.ID)
 	}
-	reads := tc.readsBeside(ctx, shown)
+	reads, replaced := tc.readsBeside(ctx, shown), tc.replacedOf(ctx, shown...)
+	assets = asset.NewFirst(assets, func(a *asset.Asset) string { return a.ID }, replaced)
 	for _, a := range assets {
 		b.WriteString("\n" + assetLine(a, tc.rootURL))
+		if r := replaced[a.ID]; r != nil {
+			b.WriteString("\n  " + oneLine(r.Advice()))
+		}
 		if line := reads[a.ID]; line != "" {
 			b.WriteString("\n  " + line)
 		}
@@ -779,6 +783,15 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 	if a.IsStub {
 		caution.Add(ctx, caution.Placeholder, a.ID)
 		b.WriteString("\nCaution: this is a placeholder created from lineage. No plugin has catalogued it, so its details may be missing.")
+	}
+	replaced := tc.replacedOf(ctx, a.ID)[a.ID]
+	if replaced != nil {
+		lead := "\n"
+		if replaced.Confirmed {
+			caution.Add(ctx, caution.Superseded, a.ID)
+			lead = "\nCaution: "
+		}
+		b.WriteString(lead + oneLine(replaced.Advice()))
 	}
 	if deprecated(a) {
 		caution.Add(ctx, caution.Deprecated, a.ID)
@@ -1076,6 +1089,18 @@ func (tc *ToolContext) readsOf(ctx context.Context, a *asset.Asset) tablefacts.R
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is read")
 	}
 	return reads
+}
+
+// replacedOf says of some assets, by ID, which table somebody said replaces them. People without an account are not told.
+func (tc *ToolContext) replacedOf(ctx context.Context, ids ...string) map[string]*asset.Replaced {
+	if common.IsVisitor(tc.principal) {
+		return nil
+	}
+	replaced, err := tc.measured.Replaced(ctx, tc.sees(ctx), ids...)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which tables are replaced")
+	}
+	return replaced
 }
 
 // readsBeside is readsOf in short for the assets on a page of a search, by ID.

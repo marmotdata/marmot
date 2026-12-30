@@ -91,6 +91,14 @@ func (s *Service) of(ctx context.Context, principal auth.Principal, source *data
 	if err != nil {
 		return nil, fmt.Errorf("listing the tables of a source: %w", err)
 	}
+	// A question about a table that people replaced teaches the wrong one
+	here := map[string]bool{}
+	for _, t := range listed {
+		here[t.AssetID] = true
+	}
+	listed = slices.DeleteFunc(listed, func(t dataquery.SourceTable) bool {
+		return t.Replaced != nil && slices.ContainsFunc(t.Replaced.Newer, func(id string) bool { return here[id] })
+	})
 	mrns := make([]string, len(listed))
 	for i, t := range listed {
 		mrns[i] = t.MRN

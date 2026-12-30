@@ -243,3 +243,45 @@ func TestAnAgentHearsOfARefusedSignInAsWhoItRunsAs(t *testing.T) {
 		assert.Contains(t, failed.Message, "check the sign-in")
 	}
 }
+
+func TestAnAgentIsToldWhichTableReplacesOne(t *testing.T) {
+	a := newActionHarness(t)
+	old, next := orderLinesAsset(), &asset.Asset{ID: "v2", MRN: new("mrn://asset/table/postgresql/shop.order_lines_v2"), Name: new("order_lines_v2"), Type: "Table", Providers: []string{"PostgreSQL"}}
+	for _, one := range []*asset.Asset{old, next} {
+		a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, $2, $3, 'Table', '{PostgreSQL}', 't')`, one.ID, *one.Name, *one.MRN)
+	}
+	a.catalog.assets = map[string]*asset.Asset{*old.MRN: old, *next.MRN: next}
+	a.svc.measured = tablefacts.NewReader(a.svc.store.db, nil, assetdetail.NewStore(a.svc.store.db), nil)
+	for _, who := range []string{"Ana", "Bob"} {
+		_, err := a.svc.measured.SayReplaced(t.Context(), old, next, who, who)
+		require.NoError(t, err)
+	}
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	got, err := g.GetAsset(t.Context(), *old.MRN)
+	require.NoError(t, err)
+	assert.Contains(t, got.Replaced, "and Bob confirmed. Use the new one and say why, unless this one was asked for.")
+	res := &dataquery.QueryResult{Context: []dataquery.AssetContext{{MRN: *old.MRN, Name: "order_lines"}}}
+	for visible, want := range map[bool]bool{true: true, false: false} {
+		id := scopedIdentity{visible: map[string]bool{*old.MRN: true, *next.MRN: visible}}
+		notes, _ := g.tableNotes(t.Context(), id, "SELECT qty FROM order_lines", res, sensitivity.Origin{})
+		assert.Equal(t, want, strings.Contains(strings.Join(notes, "\n"), "Replaced by order_lines_v2"), "may view the new one: %v", visible)
+	}
+}
+
+func TestADraftIsToldWhichTableIsReplaced(t *testing.T) {
+	s := &Service{queries: replacedLister{}, catalog: columnReader{}}
+	cat := &draftCatalogue{CanQuery: []string{"warehouse"}}
+	s.draftTables(t.Context(), identityWith(asUser(person("alice")), "assets:view"), cat, "count the parcels")
+	require.Len(t, cat.Tables, 2)
+	assert.Equal(t, []string{"stock", "parcels"}, []string{cat.Tables[0].Name, cat.Tables[1].Name}, "the new one goes first, though the task speaks of the old one")
+	assert.Equal(t, "stock", cat.Tables[1].ReplacedBy)
+}
+
+type replacedLister struct{ dataquery.Service }
+
+func (replacedLister) ListSourceTables(context.Context, auth.Principal, string, string, int) ([]dataquery.SourceTable, error) {
+	return []dataquery.SourceTable{
+		{AssetID: "a", Name: "parcels", MRN: "mrn://parcels", Replaced: &asset.Replaced{ReplacedBy: asset.ReplacedBy{ID: "b", Name: "stock", Confirmed: true}, Newer: []string{"b"}}},
+		{AssetID: "b", Name: "stock", MRN: "mrn://stock"},
+	}, nil
+}

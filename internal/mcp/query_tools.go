@@ -267,7 +267,10 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 		facts, marks := tc.factsOf(ctx, a)
 		terms, err := tc.assetService.GetTerms(ctx, a.ID)
 		facts = tc.withoutHeld(ctx, facts, a, terms, err, marks)
-		out[c.MRN] = facts.MeasuredIn(source).WithResult(nothing).Lines(statement, tablefacts.Room)
+		if r := tc.replacedOf(ctx, a.ID)[a.ID]; r != nil {
+			out[c.MRN] = []string{oneLine(r.Advice())}
+		}
+		out[c.MRN] = append(out[c.MRN], facts.MeasuredIn(source).WithResult(nothing).Lines(statement, tablefacts.Room)...)
 	}
 	return out
 }

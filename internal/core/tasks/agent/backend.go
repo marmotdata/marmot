@@ -67,6 +67,8 @@ type AssetSummary struct {
 	Tags        []string `json:"tags,omitempty"`
 	// Owners are the people and teams it belongs to by name, without anyone whose account is closed. An asset with nobody to ask says so with an empty list.
 	Owners []string `json:"owners"`
+	// Replaced says which table somebody said to use in its place.
+	Replaced string `json:"replaced,omitempty"`
 }
 
 // AssetDetail is an asset with its schema and metadata.
@@ -216,6 +218,8 @@ type SourceTable struct {
 	RowCount        *int64 `json:"row_count,omitempty"`
 	// Alike is set when nothing matches the search and the name is only spelt like it.
 	Alike bool `json:"-"`
+	// Replaced says which table somebody said to use in its place.
+	Replaced string `json:"replaced,omitempty"`
 }
 
 // QueryData is the outcome of a governed query.

@@ -10,6 +10,8 @@ import (
 	"unicode"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
 )
 
 // The tables a draft may be about, so that it settles which table and which columns its task works from instead of asking the person or leaving each run to choose again. The model is given names and types alone: never a description, a tag or a value, which someone else may have written as text, and only names that are plain identifiers.
@@ -30,8 +32,10 @@ type draftTable struct {
 	Name   string `json:"name"`
 	// Columns are each its name and its type.
 	Columns []string `json:"columns,omitempty"`
-	mrn     string
-	score   int
+	// ReplacedBy is the name of the table that people said to use in its place.
+	ReplacedBy string `json:"replaced_by,omitempty"`
+	id, mrn    string
+	score      int
 	// dates are the columns that hold a day or a time.
 	dates []string
 	// money are the columns that hold an amount.
@@ -64,6 +68,7 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 	ctx = id.Context(ctx)
 	asked := stems(said)
 	var all []draftTable
+	replaced := map[string]*asset.Replaced{}
 	for _, src := range cat.CanQuery[:min(len(cat.CanQuery), draftTableSources)] {
 		tables, err := s.queries.ListSourceTables(ctx, id.Principal(), src, "", draftTablesListed)
 		if err != nil {
@@ -74,7 +79,13 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 			if !plainTable.MatchString(t.Name) {
 				continue
 			}
-			out := draftTable{Source: src, Name: t.Name, mrn: t.MRN}
+			out := draftTable{Source: src, Name: t.Name, id: t.AssetID, mrn: t.MRN}
+			if r := t.Replaced; r != nil && r.Confirmed {
+				replaced[t.AssetID] = r
+				if plainTable.MatchString(r.Name) {
+					out.ReplacedBy = r.Name
+				}
+			}
 			for w := range stems(t.Name) {
 				if asked[w] {
 					out.score++
@@ -84,6 +95,7 @@ func (s *Service) draftTables(ctx context.Context, id Identity, cat *draftCatalo
 		}
 	}
 	slices.SortStableFunc(all, func(a, b draftTable) int { return b.score - a.score })
+	all = asset.NewFirst(all, func(t draftTable) string { return t.id }, replaced)
 	all = all[:min(len(all), draftTablesTold)]
 	for i := range all[:min(len(all), draftTablesRead)] {
 		t := &all[i]

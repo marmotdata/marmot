@@ -47,6 +47,8 @@ type Result struct {
 	Partitions int `json:"partitions,omitempty"`
 	// Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.
 	Span *ResultSpan `json:"span,omitempty"`
+	// Replaced is the table that somebody said replaces this one.
+	Replaced *asset.Replaced `json:"replaced,omitempty"`
 	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
 	MatchedColumn string `json:"matched_column,omitempty"`
 	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
@@ -228,6 +230,7 @@ type service struct {
 	repo      Repository
 	validator *validator.Validate
 	reads     ReadCounts
+	replaced  ReplacedTables
 }
 
 // Option sets what a search can do without.
@@ -236,6 +239,11 @@ type Option func(*service)
 // WithReads has tables that nobody reads go after others of their name.
 func WithReads(reads ReadCounts) Option {
 	return func(s *service) { s.reads = reads }
+}
+
+// WithReplaced has what replaces another table go before it, and the other say so.
+func WithReplaced(replaced ReplacedTables) Option {
+	return func(s *service) { s.replaced = replaced }
 }
 
 func NewService(repo Repository, options ...Option) Service {
@@ -271,9 +279,10 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 	if err != nil {
 		return nil, fmt.Errorf("searching: %w", err)
 	}
-	order := s.lookAlikes(ctx, filter, results)
+	order, newFirst := s.lookAlikes(ctx, filter, results), s.newFirst(ctx, filter, results)
 	s.EnrichResults(ctx, results)
 	order()
+	newFirst()
 
 	return &Response{
 		Results: results,

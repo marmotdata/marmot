@@ -23,6 +23,8 @@ type catalog struct {
 	lines  []string
 	// marked are the tags of a table.
 	marked map[string][]string
+	// replaced is which table took the place of one.
+	replaced map[string]string
 }
 
 const mrnOf = "mrn://asset/table/postgresql/shop.public."
@@ -35,12 +37,15 @@ func (c catalog) ListSourceTables(context.Context, auth.Principal, string, strin
 	var out []dataquery.SourceTable
 	for _, line := range c.lines {
 		name, _, _ := strings.Cut(line, ": ")
-		t := dataquery.SourceTable{MRN: mrnOf + name, Name: name, Schema: "public", SampleStatement: "SELECT *\nFROM \"" + name + "\"\nLIMIT 10"}
+		t := dataquery.SourceTable{AssetID: name, MRN: mrnOf + name, Name: name, Schema: "public", SampleStatement: "SELECT *\nFROM \"" + name + "\"\nLIMIT 10"}
 		if c.plugin == "neo4j" {
 			t.SampleStatement = "MATCH (n:`" + name + "`)\nRETURN n\nLIMIT 10"
 		}
 		if n, ok := c.rows[name]; ok {
 			t.RowCount = &n
+		}
+		if by := c.replaced[name]; by != "" {
+			t.Replaced = &asset.Replaced{Newer: []string{by}}
 		}
 		out = append(out, t)
 	}
@@ -282,4 +287,14 @@ func TestTheSourceWithTheMostToAskIsTaken(t *testing.T) {
 	got, err = s.For(t.Context(), nil, "poor")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"How many payments each month?"}, asked(got))
+}
+
+func TestNoQuestionIsAboutATableThatPeopleReplaced(t *testing.T) {
+	c := catalog{lines: []string{shop[2], "parcels: id integer, status character varying(20)"}}
+	about := func() string { return strings.Join(c.ask(t), " ") }
+	assert.Contains(t, about(), "How many orders for each status?")
+	c.replaced = map[string]string{"orders": "parcels"}
+	assert.NotContains(t, about(), "orders")
+	c.replaced = map[string]string{"orders": "elsewhere"}
+	assert.Contains(t, about(), "How many orders for each status?", "what replaces it is in another source")
 }

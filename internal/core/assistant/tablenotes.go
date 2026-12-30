@@ -105,7 +105,11 @@ func (t *turnRows) tableNote(ctx context.Context, tr *transport, source, stateme
 		}
 		facts := a.facts(false)
 		facts, from = facts.WithResult(nothing).Told(statement, listed[id], from, judge)
-		note := a.note(statement, facts.Lines(statement, tablefacts.Room)...)
+		lines := facts.Lines(statement, tablefacts.Room)
+		if a != nil && a.Replaced != nil {
+			lines = append([]string{catalogueLine(a.Replaced.Advice())}, lines...)
+		}
+		note := a.note(statement, lines...)
 		if note != "" {
 			b.WriteString(note)
 			b.WriteString("\n")
@@ -138,9 +142,10 @@ func (t *turnRows) everyTable(ctx context.Context, tr *transport) string {
 	n := 0
 	for _, source := range list.Sources {
 		var tables []struct {
-			AssetID string `json:"asset_id"`
-			Name    string `json:"name"`
-			Schema  string `json:"schema"`
+			AssetID  string          `json:"asset_id"`
+			Name     string          `json:"name"`
+			Schema   string          `json:"schema"`
+			Replaced *asset.Replaced `json:"replaced"`
 		}
 		if !getJSON(ctx, tr, "/api/v1/query/sources/"+url.PathEscape(source.Name)+"/tables?"+url.Values{"limit": {strconv.Itoa(maxEveryTable + 1)}}.Encode(), &tables) {
 			continue
@@ -155,6 +160,9 @@ func (t *turnRows) everyTable(ctx context.Context, tr *transport) string {
 				t.tables.assets[table.AssetID] = a
 			}
 			fmt.Fprintf(&b, "- %s in source %s: %s\n", strings.TrimPrefix(catalogueLine(table.Schema)+"."+catalogueLine(table.Name), "."), catalogueLine(source.Name), a.columns(maxNoteRunes))
+			if table.Replaced != nil {
+				fmt.Fprintf(&b, "  %s\n", catalogueLine(table.Replaced.Advice()))
+			}
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
@@ -234,6 +242,8 @@ type noteAsset struct {
 	// TestedKeys are those tests showed and nobody turned off.
 	TestedKeys []tablefacts.Tested `json:"tested_keys"`
 	Tags       []string            `json:"tags"`
+	// Replaced is the table that somebody said replaces it.
+	Replaced *asset.Replaced `json:"replaced"`
 	// held is whether a column is sensitive, once judge was asked.
 	held func(column string) bool
 }

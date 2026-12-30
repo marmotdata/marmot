@@ -167,6 +167,8 @@ type Options struct {
 	PipelineIdentity func(ctx context.Context, source *Source, config map[string]any, actor string) (context.Context, error)
 	// Connections exchanges a connection in a source's decrypted config, such as a Connect to GitHub grant, for a short-lived credential before the plugin sees it. When nil, configs reach the plugin as stored.
 	Connections ConnectionInjector
+	// Replaced says which of some assets are replaced by which table, as far as the principal may know. When nil, tables are listed without that.
+	Replaced func(ctx context.Context, principal auth.Principal, assetIDs []string) (map[string]*asset.Replaced, error)
 }
 
 // ConnectionInjector sets a short-lived credential in an in-memory plugin config in place of its connection. *githubconnect.Injector satisfies it.

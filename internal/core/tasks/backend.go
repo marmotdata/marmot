@@ -115,8 +115,11 @@ func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*
 	if err != nil {
 		return nil, err
 	}
-	for _, a := range assets {
-		page.Assets = append(page.Assets, summarize(a, owners))
+	replaced := g.replaced(ctx, id, assets...)
+	for _, a := range asset.NewFirst(assets, func(a *asset.Asset) string { return a.ID }, replaced) {
+		s := summarize(a, owners)
+		s.Replaced = replacedLine(replaced[a.ID])
+		page.Assets = append(page.Assets, s)
 	}
 	g.recordSummaries(page.Assets...)
 	return page, nil
@@ -176,6 +179,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		return nil, err
 	}
 	detail := &agent.AssetDetail{AssetSummary: summarize(a, owners)}
+	detail.Replaced = replacedLine(g.replaced(ctx, id, a)[a.ID])
 	if detail.HeldBack, err = g.heldBack(ctx, a); err != nil {
 		return nil, err
 	}
@@ -311,7 +315,7 @@ func (g *governed) ListTables(ctx context.Context, source, search string) ([]age
 	for _, t := range tables {
 		out = append(out, agent.SourceTable{
 			MRN: t.MRN, Name: t.Name, Schema: t.Schema, Description: t.Description,
-			SampleStatement: t.SampleStatement, RowCount: t.RowCount, Alike: t.Alike,
+			SampleStatement: t.SampleStatement, RowCount: t.RowCount, Alike: t.Alike, Replaced: replacedLine(t.Replaced),
 		})
 	}
 	return out, nil
@@ -415,6 +419,9 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		a = told[0]
 		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses().WithResult(tablefacts.Nothing(res.Rows))
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
+		if said := replacedLine(g.replaced(ctx, id, a)[a.ID]); said != "" {
+			out = append(out, tableName(c)+": "+said)
+		}
 		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))
 		}
@@ -474,6 +481,21 @@ func (g *governed) described(ctx context.Context, a *asset.Asset) *tablefacts.De
 	}
 	return d
 }
+
+// replaced says which of some assets somebody said are replaced, by ID, as far as the principal may view the other.
+func (g *governed) replaced(ctx context.Context, id Identity, assets ...*asset.Asset) map[string]*asset.Replaced {
+	ids := make([]string, len(assets))
+	for i, a := range assets {
+		ids[i] = a.ID
+	}
+	replaced, err := g.svc.measured.Replaced(ctx, views(id), ids...)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which tables are replaced")
+	}
+	return replaced
+}
+
+func replacedLine(r *asset.Replaced) string { return sensitivity.NoAddress(r.Advice()) }
 
 // views asks which assets the principal may view.
 func views(id Identity) tablefacts.Sees {

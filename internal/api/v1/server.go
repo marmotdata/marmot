@@ -694,7 +694,14 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if !config.Query.Enabled {
 		reads.WithoutCounts()
 	}
-	searchSvc := searchService.NewService(searchRepo, searchService.WithReads(reads))
+	// Which table replaces another is a person's word and no count, so it is told either way
+	replaced := func(ctx context.Context, viewer authService.Principal, assetIDs []string) (map[string]*asset.Replaced, error) {
+		if sight.IsVisitor(viewer) {
+			return nil, nil
+		}
+		return reads.Replaced(ctx, sight.ByMRN(db, assetSight, viewer), assetIDs...)
+	}
+	searchSvc := searchService.NewService(searchRepo, searchService.WithReads(reads), searchService.WithReplaced(replaced))
 	var finalSearchSvc searchService.Service = searchSvc
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
@@ -813,6 +820,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				Grantors:             queryGrantors(db),
 				PipelineIdentity:     queryPipelineIdentity(workloadIssuer),
 				Connections:          githubConnections,
+				Replaced:             replaced,
 			},
 		)
 	}
@@ -976,7 +984,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		health.NewHandler(),
 		// Agents read the alerts, so with them turned off nothing is
 		health.NewStatementsHandler(coreHealth.NewStore(db, healthAccess, server.agents != nil && server.actions.hub != nil), userSvc, authSvc, config),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight).WithNotices(notificationSvc),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured).WithLinks(links),

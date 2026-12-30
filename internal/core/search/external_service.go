@@ -103,6 +103,9 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 	if n, ok := s.pgSvc.(columnNamer); ok {
 		n.NameMatchedColumns(ctx, filter.Query, results)
 	}
+	if p, ok := s.pgSvc.(*service); ok {
+		p.newFirst(ctx, filter, results)()
+	}
 	if facets != nil && facets.Owners == nil {
 		facets.Owners = []OwnerFacetValue{}
 	}
