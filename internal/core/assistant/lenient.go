@@ -118,7 +118,7 @@ func unwrapped(schema any, value json.RawMessage) (json.RawMessage, bool) {
 }
 
 // lookups are the tools that only read, besides call_api, whose operation says.
-var lookups = strings.Fields("search fetch get_lineage search_knowledge read_knowledge get_my_attention list_queryable_sources query_data find_operation describe_operation search_docs read_docs_page")
+var lookups = strings.Fields("search fetch get_lineage answer search_knowledge read_knowledge get_my_attention list_queryable_sources query_data find_operation describe_operation search_docs read_docs_page")
 
 func isLookup(name string) bool { return slices.Contains(lookups, name) }
 

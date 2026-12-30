@@ -342,6 +342,31 @@ func assetsToldOf(ctx context.Context, tr *transport, id string, body any) []str
 	return mrns
 }
 
+// answerNames is what the answer tool gives beside its words.
+type answerNames struct {
+	IDs     []string `json:"ids"`
+	Entries []string `json:"entries"`
+}
+
+func namesIn(structured any) (a answerNames, ok bool) {
+	raw, err := json.Marshal(structured)
+	return a, err == nil && structured != nil && json.Unmarshal(raw, &a) == nil
+}
+
+// answerOrigin is where an answer of the catalogue came from: the title of a knowledge entry in it is judged as the entry is.
+func answerOrigin(ctx context.Context, tr *transport, text string, a answerNames) sensitivity.Origin {
+	from := []sensitivity.Origin{ofCatalog}
+	for i, id := range a.Entries {
+		if i == maxEntriesNamed {
+			// The rest are as one that can't be looked up
+			from = append(from, sensitivity.Origin{Kind: sensitivity.Knowledge})
+			break
+		}
+		from = append(from, entryOrigin(ctx, tr, id))
+	}
+	return withAddresses(ctx, together(ctx, from...), text)
+}
+
 // fetchOrigin tells a knowledge entry and an agent, whose card has what its runs found, from the rest of what fetch reads.
 func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.Origin {
 	var out struct {

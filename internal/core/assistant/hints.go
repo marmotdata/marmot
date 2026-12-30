@@ -526,12 +526,12 @@ const assistantTools = plainTools + `|` + ourTools
 
 const (
 	// plainTools have a name that could be somebody's table or column, or a word of an answer.
-	plainTools = `search|fetch|navigate`
+	plainTools = `search|fetch|answer|navigate`
 	ourTools   = `get_lineage|search_knowledge|read_knowledge|get_my_attention|list_queryable_sources|query_data|call_api|find_operation|describe_operation|show_items|discover_link|search_docs|read_docs_page|draft_agent|prepare_connection`
 	// callOpens is what stands between a tool's name and its first field in a call written as text.
 	callOpens = "[*_`]*\\s*(?:(?:```)?json\\s*)?(?:\\(\\s*\\{?|\\{)\\s*[\"']?"
 	// plainFields are the fields of the plain tools.
-	plainFields = `(?:query|q|kinds?|types?|providers?|tags?|owner|limit|cursor|ids?|path|label)`
+	plainFields = `(?:query|q|kinds?|types?|providers?|tags?|owner|limit|cursor|ids?|question|about|path|label)`
 )
 
 // ownItem is one of Marmot's tools or operations in a list, with what the model says of it in brackets, when that has no figure in it. ownName is a tool whose name cannot be somebody's own word, as search can: it is in code marks or is made of several words.

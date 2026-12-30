@@ -420,6 +420,7 @@ var catalogTools = map[string]bool{
 	"search":                 true,
 	"fetch":                  true,
 	"get_lineage":            true,
+	"answer":                 true,
 	"search_knowledge":       true,
 	"read_knowledge":         true,
 	"get_my_attention":       true,

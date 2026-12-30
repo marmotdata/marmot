@@ -13,6 +13,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/answers"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
 
@@ -39,8 +40,10 @@ type AnswerInput struct {
 type AnswerOutput struct {
 	Counts map[string]answers.Count `json:"counts"`
 	// IDs are of the assets named, the cause first in an answer to why.
-	IDs  []string `json:"ids"`
-	Text string   `json:"text"`
+	IDs []string `json:"ids"`
+	// Entries are those of them that are knowledge entries, for whoever judges by itself what an entry may be shown to.
+	Entries []string `json:"entries,omitempty"`
+	Text    string   `json:"text"`
 }
 
 func (tc *ToolContext) answer(ctx context.Context, _ *mcpsdk.CallToolRequest, in AnswerInput) (*mcpsdk.CallToolResult, AnswerOutput, error) {
@@ -68,7 +71,22 @@ func (tc *ToolContext) answer(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 	tc.recordLookup(ctx, lookups.CategoryLineage)
 	text := answerText(a)
-	return textResult(text), AnswerOutput{Counts: a.Says.Counts, IDs: a.IDs, Text: text}, nil
+	return textResult(text), AnswerOutput{Counts: a.Says.Counts, IDs: a.IDs, Entries: entriesIn(a), Text: text}, nil
+}
+
+// entriesIn are the ids of the knowledge entries an answer names.
+func entriesIn(a *answers.Answer) []string {
+	var out []string
+	named := slices.Clone(a.About)
+	for _, l := range a.Lists {
+		named = append(named, l.Things...)
+	}
+	for _, t := range named {
+		if _, entry := knowledge.KindOfType(t.Type); entry && !slices.Contains(out, t.ID) {
+			out = append(out, t.ID)
+		}
+	}
+	return out
 }
 
 // notHere is the same for something the caller may not see and for something that isn't there.

@@ -1714,6 +1714,7 @@
 	"assistant_settings_retention_help": "Counted from the last message in each conversation.",
 	"assistant_settings_saved": "Settings saved",
 	"assistant_steps_all": "Looked things up {count} times",
+	"assistant_steps_answer": "Counted from the catalog {count} times",
 	"assistant_steps_failed": "{line}, {failed} failed",
 	"assistant_steps_fetch": "Read {count} things from the catalog",
 	"assistant_steps_get_lineage": "Traced lineage {count} times",
@@ -1757,6 +1758,7 @@
 			}
 		}
 	],
+	"assistant_tool_answer": "Counted from the catalog",
 	"assistant_tool_fetch": "Read from the catalog",
 	"assistant_tool_get_lineage": "Traced lineage",
 	"assistant_tool_list_queryable_sources": "Listed the sources you can query",

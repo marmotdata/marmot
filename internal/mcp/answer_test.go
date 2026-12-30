@@ -291,3 +291,13 @@ func TestWhyInWords(t *testing.T) {
 	require.NotEmpty(t, out.IDs)
 	assert.Equal(t, "orders", out.IDs[0])
 }
+
+// Whoever judges what a model may be shown is told which of the things named are knowledge entries.
+func TestAnswerTellsEntriesApart(t *testing.T) {
+	a := &answers.Answer{About: []answers.Thing{{ID: "orders", Type: "Table"}}, Lists: []answers.List{
+		{Things: []answers.Thing{{ID: "pay", Type: "Decision"}, {ID: "board", Type: "Dashboard"}}},
+		{Things: []answers.Thing{{ID: "pay", Type: "Decision"}, {ID: "keep", Type: "policy"}}},
+	}}
+	assert.Equal(t, []string{"pay", "keep"}, entriesIn(a))
+	assert.Empty(t, entriesIn(&answers.Answer{}))
+}

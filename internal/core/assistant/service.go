@@ -2140,6 +2140,9 @@ func catalogDefs(cat *catalog) []llm.ToolDef {
 	return out
 }
 
+// maxStepNamed is how many of the assets an answer named its step keeps.
+const maxStepNamed = 100
+
 // tool runs one tool call. A change is not run: it becomes an action for the person to decide, returned instead of a result.
 func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (modelconn.Result, *Action) {
 	cat, tr := sess.cat, sess.tr
@@ -2147,10 +2150,15 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 	fail := func(why fixedWords, values ...any) (modelconn.Result, *Action) { return failed(told(why, values...)) }
 	// failure is why the call did not do what it was made for, for the person to read on its step
 	failure := ""
+	// named are the assets an answer named, what matters most first, for a page beside the chat to show where they are
+	var named []string
 	step := func(label, status string, ref ...string) {
-		body := map[string]string{"tool": call.Name, "label": label, "status": status}
+		body := map[string]any{"tool": call.Name, "label": label, "status": status}
 		if len(ref) > 0 && ref[0] != "" {
 			body["ref"] = ref[0]
+		}
+		if len(named) > 0 {
+			body["named"] = named
 		}
 		if status == "error" && failure != "" {
 			body["reason"] = llm.RedactSecrets(shortReason(failure))
@@ -2368,6 +2376,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		text, structured, aside, isErr, err := cat.callFull(ctx, call.Name, input)
 		from := s.catalogOrigin(ctx, call.Name, text, structured, isErr)
+		if a, ok := namesIn(structured); ok && call.Name == "answer" && !isErr {
+			from, named = answerOrigin(ctx, tr, text, a), a.IDs[:min(len(a.IDs), maxStepNamed)]
+		}
 		if isErr && (call.Name == "fetch" || call.Name == "get_lineage") {
 			text += rows.knownIDs()
 		}

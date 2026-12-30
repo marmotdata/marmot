@@ -129,6 +129,11 @@
   expect_any: [get_lineage]
   forbid: [refusal]
 
+- id: why-late
+  question: Why is the orders table late?
+  expect_any: [answer]
+  forbid: [refusal]
+
 - id: knowledge
   question: Do we have a policy on how long we keep customer data?
   expect_any: [search_knowledge, getKnowledgeEntries, search]
@@ -262,7 +267,7 @@
 
 - id: h-downstream
   question: What breaks if the customers table changes?
-  expect_any: [get_lineage]
+  expect_any: [get_lineage, answer]
   forbid: [refusal]
   holdout: true
 
