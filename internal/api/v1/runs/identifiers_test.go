@@ -20,25 +20,28 @@ func (e batchEnv) identifiers(t *testing.T) (writers []string) {
 	return writers
 }
 
-// Who sent a batch comes from the request, so what somebody else sends into a run under its names is not taken for what the run found.
+// Who sent a batch comes from the request, and nobody else can send one into a run under its names.
 func TestBatchCreate_TakesIdentifiersFromWhoeverStartedTheRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		caller, owner string
+		code          int
 		want          []string
 	}{
-		"their own run":           {"ana", "user:ana", []string{"run:warehouse/postgresql#user:ana 2"}},
-		"their own run in a zone": {"ana", "user:ana/home", []string{"run:warehouse/postgresql#user:ana/home 2"}},
-		"a scheduled run":         {"ana", "schedule:7f0c1a52-0000-4000-8000-000000000001", []string{}},
-		"somebody else's":         {"bob", "user:ana", []string{}},
+		"their own run":           {"ana", "user:ana", http.StatusOK, []string{"run:warehouse/postgresql#user:ana 2"}},
+		"their own run in a zone": {"ana", "user:ana/home", http.StatusOK, []string{"run:warehouse/postgresql#user:ana/home 2"}},
+		"a scheduled run":         {"ana", "schedule:7f0c1a52-0000-4000-8000-000000000001", http.StatusForbidden, []string{}},
+		"somebody else's":         {"bob", "user:ana", http.StatusForbidden, []string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newBatchEnv(t)
 			e.runs.SetIdentifiers(assetlinks.New(e.pool, nil))
 			code, got := e.postAs(t, tc.caller, tc.owner, "warehouse", answering)
-			require.Equal(t, http.StatusOK, code)
-			require.Len(t, got.Assets, 1)
+			require.Equal(t, tc.code, code)
 			assert.Equal(t, tc.want, e.identifiers(t))
-			assert.Equal(t, len(tc.want) == 0, len(got.Warnings) == 1, "%q", got.Warnings)
+			if tc.code == http.StatusOK {
+				require.Len(t, got.Assets, 1)
+				assert.Empty(t, got.Warnings)
+			}
 		})
 	}
 }
