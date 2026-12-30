@@ -106,6 +106,10 @@ func TestDiscoverCataloguesFoldersFilesAndText(t *testing.T) {
 
 	sizes := map[string]float64{}
 	for _, s := range result.Statistics {
+		if s.MetricName == openStatistic {
+			assert.Contains(t, docs, s.AssetMRN)
+			continue
+		}
 		assert.Equal(t, "asset.size_bytes", s.MetricName)
 		sizes[s.AssetMRN] = s.Value
 	}
