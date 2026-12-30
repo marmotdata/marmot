@@ -65,12 +65,12 @@
 	});
 	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0 && flowIds.has(n.id)) ?? []);
 	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0 && flowIds.has(n.id)) ?? []);
-	// What deploys, exposes or runs it, or the other way round, opens the page, so there is no lack of lineage to tell of
+	// What deploys, exposes or runs it, or the other way round, opens the page, so there is lineage to look at though no data flows
 	let placed = $derived(
 		(lineage?.edges ?? []).some(
 			(e) =>
 				edgeKind(e.type) !== 'CONTAINS' &&
-				!isFlowEdge(e.type) &&
+				!isFlowEdge(e) &&
 				(e.source === asset.mrn || e.target === asset.mrn)
 		)
 	);
@@ -179,13 +179,15 @@
 	<AboutPanel assetId={asset.id} />
 
 	<!-- With contents but no flows, "What it contains" says all there is, so an empty "Where it flows" would only add noise. -->
-	{#if nearest.length > 0 || (contained.length === 0 && !placed)}
+	{#if nearest.length > 0 || contained.length === 0 || placed}
 		<mm-blade-section
 			heading={isAgent ? m.asset_page_what_it_reads() : m.asset_page_where_it_flows()}
 			flush={nearest.length > 0}
 		>
-			{#if nearest.length > 0}
+			{#if nearest.length > 0 || placed}
 				<mm-link slot="actions" href="?tab=lineage">{m.asset_page_open_lineage()}</mm-link>
+			{/if}
+			{#if nearest.length > 0}
 				<mm-list dense aria-label={m.asset_page_nearest_lineage()}>
 					{#each nearest as { n, dir } (n.id)}
 						<mm-list-item href={href(n)} secondary={nodeSecondary(n, dir)}>
@@ -198,6 +200,8 @@
 				</mm-list>
 			{:else if lineageError}
 				<mm-text variant="dense" tone="secondary" block>{m.asset_lineage_load_error()}</mm-text>
+			{:else if placed}
+				<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_flow()}</mm-text>
 			{:else if lineage}
 				<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_lineage()}</mm-text>
 			{:else}

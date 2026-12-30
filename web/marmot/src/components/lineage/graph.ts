@@ -8,7 +8,7 @@ import type {
 	LineageGraphNode
 } from '@marmotdata/elements/classes/lineage-canvas.js';
 import type { Asset } from '#lib/assets/types.ts';
-import { discoverPath, mrnShortName } from '#lib/mrn.ts';
+import { discoverPath, mrnShortName, parseMRN } from '#lib/mrn.ts';
 import type { LineageEdge, LineageNode, LineageResponse } from '#lib/lineage/types.ts';
 
 const KINDS = new Set<LineageEdgeKind>([
@@ -36,13 +36,31 @@ export function edgeKind(type: string | undefined): LineageEdgeKind {
 // One thing deploys, exposes or runs another without moving data into it. The canvas has no kind for these, so it draws them as references.
 const ACTS = new Set<string>(['DEPLOYS', 'EXPOSES', 'RUNS']);
 
+// A workload runs an image and gives it nothing, but a job runs a pipeline, whose tables are then its work.
+const WORKLOADS = new Set([
+	'container',
+	'cronjob',
+	'daemonset',
+	'deployment',
+	'pod',
+	'replicaset',
+	'statefulset'
+]);
+
+function isWorkload(mrn: string): boolean {
+	const m = parseMRN(mrn);
+	return !!m && (WORKLOADS.has(m.type) || (m.type === 'job' && m.provider === 'kubernetes'));
+}
+
 function isContainment(type: string | undefined): boolean {
 	return edgeKind(type) === 'CONTAINS';
 }
 
 /** Whether a stored edge moves data. CONTAINS (a repository holds a branch) is structure, and a service in front of a workload is not flow either. */
-export function isFlowEdge(type: string | undefined): boolean {
-	return !isContainment(type) && !ACTS.has((type ?? '').toUpperCase());
+export function isFlowEdge(e: Pick<LineageEdge, 'source' | 'type'>): boolean {
+	const type = (e.type ?? '').toUpperCase();
+	if (type === 'RUNS') return !isWorkload(e.source);
+	return !isContainment(type) && !ACTS.has(type);
 }
 
 /** The assets one data-flow edge away from `mrn`. */
@@ -52,7 +70,7 @@ export function flowNeighbourIds(
 ): Set<string> {
 	const ids = new Set<string>();
 	for (const e of edges) {
-		if (!isFlowEdge(e.type) || e.source === e.target) continue;
+		if (!isFlowEdge(e) || e.source === e.target) continue;
 		if (e.source === mrn) ids.add(e.target);
 		else if (e.target === mrn) ids.add(e.source);
 	}
@@ -117,8 +135,7 @@ export function partOfLink(
 ): LinkPart | undefined {
 	const edges = (data?.edges ?? []).filter(
 		(e) =>
-			isFlowEdge(e.type) &&
-			((e.source === a && e.target === b) || (e.source === b && e.target === a))
+			isFlowEdge(e) && ((e.source === a && e.target === b) || (e.source === b && e.target === a))
 	);
 	const partition = edges[0]?.partition;
 	if (partition && edges.every((e) => e.partition === partition)) return { partition };
@@ -399,7 +416,7 @@ export function buildGraph(
 	).map((e) => ({
 		source: e.source,
 		target: e.target,
-		kind: edgeKind(e.type),
+		kind: isFlowEdge(e) && ACTS.has((e.type ?? '').toUpperCase()) ? 'FEEDS' : edgeKind(e.type),
 		origin: edgeOrigin(e),
 		...(e.observation_count ? { observations: e.observation_count } : {}),
 		...(e.last_seen_at ? { lastSeen: e.last_seen_at } : {}),

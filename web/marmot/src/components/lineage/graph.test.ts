@@ -148,6 +148,17 @@ test('deleting a line takes every declared relation it stands for and nothing el
 	assert.deepEqual(linksOfLine(all, seen), [seen]);
 });
 
+test('a job feeds the pipeline it runs, and a workload nothing', () => {
+	const weekly = 'mrn://asset/job/databricks/weekly';
+	const api = 'mrn://asset/deployment/kubernetes/prod.default.api';
+	assert.deepEqual([...flowNeighbourIds([edge(weekly, 'ingest', 'RUNS')], weekly)], ['ingest']);
+	assert.equal(flowNeighbourIds([edge(api, 'image', 'RUNS')], api).size, 0);
+	assert.equal(
+		flowNeighbourIds([edge('mrn://asset/job/kubernetes/n', 'image', 'RUNS')], 'image').size,
+		0
+	);
+});
+
 test('a service, a workload and what deploys it have no data flow and are not contents', () => {
 	const api: LineageResponse = {
 		nodes: [

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -148,7 +149,7 @@ func TestLinksThatMoveNoDataAreNotSaidToFeed(t *testing.T) {
 	workload := tableAsset(a1, "api", "Deployment", "Kubernetes")
 	flux := tableAsset("f", "apps", "Kustomization", "Flux")
 	svc := tableAsset("s", "api-svc", "Service", "Kubernetes")
-	job := tableAsset("j", "nightly", "Job", "Databricks")
+	job := tableAsset("j", "nightly", "CronJob", "Kubernetes")
 	tc := readContext(&readAssets{assets: []*asset.Asset{workload}})
 	tc.lineageService = edgeLineage{
 		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: flux, Depth: -1}, {Asset: svc, Depth: -1}, {Asset: job, Depth: -1}}},
@@ -165,4 +166,65 @@ func TestLinksThatMoveNoDataAreNotSaidToFeed(t *testing.T) {
 	assert.Contains(t, linked, "; nightly runs api")
 	assert.Contains(t, text, "UPSTREAM: nothing is recorded as feeding api.")
 	assert.NotContains(t, text, " feeds ")
+}
+
+// Every relation the plugins send, from which type of source, and whether main took it for a flow of data before links between systems were told. Only what stands in front of a workload or puts it there is told otherwise now.
+func TestWhichRelationsMoveData(t *testing.T) {
+	const flows, links = true, false
+	for _, tc := range []struct {
+		relation, provider, from string
+		main, now                bool
+		sentBy                   string
+	}{
+		{"DEPLOYS", "Kubernetes", "Kustomization", flows, links, "kubernetes/profile_flux.go: an object's labels and the inventory"},
+		{"DEPLOYS", "Kubernetes", "HelmRelease", flows, links, "kubernetes/profile_flux.go: an object's labels"},
+		{"DEPLOYS", "Argo CD", "Application", flows, links, "argo/argocd.go: its namespaces and resources"},
+		{"EXPOSES", "Kubernetes", "Service", flows, links, "kubernetes/source.go: the workloads behind it, also through eks and gke"},
+		{"RUNS", "Databricks", "Job", flows, flows, "databricks/lineage.go: the pipelines its tasks run"},
+		{"RUNS", "Kubernetes", "Deployment", flows, links, "nobody yet: the image it runs"},
+		{"RUNS", "Kubernetes", "Job", flows, links, "nobody yet: the image it runs"},
+
+		{"CONTAINS", "PostgreSQL", "Database", links, links, "most plugins"},
+		{"FOREIGN_KEY", "PostgreSQL", "Table", links, links, "databases"},
+		{"REFERENCES", "Elasticsearch", "Alias", links, links, "elasticsearch, opensearch, qdrant, weaviate, outline, mediawiki, neo4j"},
+
+		{"CONSUMES", "Kafka", "Topic", flows, flows, "asyncapi"},
+		{"USES", "Kafka", "Topic", flows, flows, "asyncapi"},
+		{"CREATES", "DBT", "Model", flows, flows, "dbt, dbtcloud"},
+		{"DEPENDS_ON", "PostgreSQL", "Table", flows, flows, "most plugins"},
+		{"DLQ", "SQS", "Queue", flows, flows, "sqs, lambda, rabbitmq"},
+		{"FEEDS", "Kafka", "Topic", flows, flows, "most plugins"},
+		{"PRODUCES", "Databricks", "Pipeline", flows, flows, "most plugins"},
+		{"TRIGGERS", "Temporal", "Schedule", flows, flows, "temporal"},
+		{"VIEW_OF", "PostgreSQL", "Table", flows, flows, "databases"},
+		{"DIRECT", "Airflow", "DAG", flows, flows, "the server"},
+		{"", "Airflow", "DAG", flows, flows, "the server"},
+		{"AGENT_LOOKUP", "PostgreSQL", "Table", flows, flows, "the server"},
+		{"DATA_QUERY", "PostgreSQL", "Table", flows, flows, "the server"},
+		{"SOMETHING_NEW", "Kubernetes", "Deployment", flows, flows, "anybody"},
+	} {
+		source := mrn.Asset(tc.from, tc.provider, "x").String()
+		assert.Equal(t, tc.now, movesData(lineage.LineageEdge{Source: source, Target: "mrn://asset/thing/test/y", Type: tc.relation}), "%s from %s %s", tc.relation, tc.provider, tc.from)
+	}
+	assert.True(t, movesData(lineage.LineageEdge{Source: "not an mrn", Type: "RUNS"}))
+}
+
+// A job that runs a pipeline feeds what the pipeline makes, however it is asked.
+func TestAJobFeedsWhatItsPipelineProduces(t *testing.T) {
+	weekly := tableAsset(a1, "weekly", "Job", "Databricks")
+	ingest := tableAsset("p", "ingest", "Pipeline", "Databricks")
+	sales := tableAsset("s", "lake.raw.sales", "Table", "Databricks")
+	tc := readContext(&readAssets{assets: []*asset.Asset{weekly}})
+	tc.lineageService = edgeLineage{
+		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: ingest, Depth: 1}, {Asset: sales, Depth: 2}}},
+		edges: []lineage.LineageEdge{
+			{Source: *weekly.MRN, Target: *ingest.MRN, Type: "RUNS"},
+			{Source: *ingest.MRN, Target: *sales.MRN, Type: "PRODUCES"},
+		},
+	}
+	text, _ := must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: a1}))
+	down := part(t, text, "DOWNSTREAM: weekly feeds these (2):")
+	assert.Contains(t, down, "; weekly runs ingest")
+	assert.Contains(t, down, "; ingest produces lake.raw.sales")
+	assert.NotContains(t, text, "not recorded as feeding")
 }

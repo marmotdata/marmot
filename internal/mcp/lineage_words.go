@@ -2,8 +2,11 @@ package mcp
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/marmotdata/plugin-sdk/mrn"
 
 	"github.com/marmotdata/marmot/internal/core/agent"
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -26,10 +29,21 @@ func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.T
 // movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
 func movesData(e lineage.LineageEdge) bool {
 	switch edgeTypeOf(e) {
-	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes, edgeRuns:
+	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes:
 		return false
+	case edgeRuns:
+		// A job runs a pipeline, whose tables are then its work. A workload runs an image and gives it nothing.
+		return !isWorkload(e.Source)
 	}
 	return true
+}
+
+// workloads are the types that run images.
+var workloads = []string{"container", "cronjob", "daemonset", "deployment", "pod", "replicaset", "statefulset"}
+
+func isWorkload(assetMRN string) bool {
+	m, err := mrn.ParseMRN(assetMRN)
+	return err == nil && (slices.Contains(workloads, m.Type) || m.Type == "job" && m.Provider == "kubernetes")
 }
 
 // edgeSentence says what an edge means with its source and target named, such as "orders has a foreign key to customers".

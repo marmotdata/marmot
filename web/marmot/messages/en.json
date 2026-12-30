@@ -1156,6 +1156,7 @@
 	"asset_page_more_actions": "More actions for {name}",
 	"asset_page_more_details": "More details",
 	"asset_page_nearest_lineage": "Nearest lineage",
+	"asset_page_no_flow": "No data flows here. The lineage shows what else this is linked to.",
 	"asset_page_no_lineage": "No lineage yet. It appears when a pipeline or OpenLineage event declares inputs and outputs.",
 	"asset_page_no_matching_runs": "No runs match",
 	"asset_page_no_notes": "No notes yet.",
