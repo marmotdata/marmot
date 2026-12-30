@@ -100,7 +100,17 @@ func TestHarmlessFunctions(t *testing.T) {
 	plan := func(call string) (*pluginsdk.QueryPlan, error) {
 		return s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT " + call + " FROM t"})
 	}
+	// MySQL 26.10 dropped some of the built-ins, so it calls a stored function that has the name of one
+	gone := map[string]bool{}
+	for _, name := range []string{"md5", "sha", "sha1"} {
+		if _, err := db.ExecContext(t.Context(), "DO "+name+"(1)"); err != nil {
+			gone[name] = true
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(safeFunctions)) {
+		if gone[name] {
+			continue
+		}
 		calls := []string{name + "()", name + "(1)", name + "('a', 1)", name + "('a')", name + "(g)", name + "(g, g)", name + "(g, 1)", name + "(j, j)", name + "('a', 1, 1)", name + "('a', 1, 1, 1)"}
 		if call := functionCalls[name]; call != "" {
 			calls = []string{call}
@@ -150,9 +160,29 @@ func TestHarmlessFunctions(t *testing.T) {
 		for _, blank := range []string{"", " "} {
 			var got string
 			taken := conn.QueryRowContext(t.Context(), "SELECT "+name+blank+"(1)").Scan(&got) == nil && got == "4711"
-			assert.Equal(t, blank != "" && needBracket[name], taken, "%s%s(1) calls the stored function", name, blank)
+			assert.Equal(t, gone[name] || blank != "" && needBracket[name], taken, "%s%s(1) calls the stored function", name, blank)
+			if !taken {
+				continue
+			}
+			p, err := plan(name + blank + "(1)")
+			if assert.NoError(t, err, name) {
+				assert.True(t, p.Incomplete, "%s%s(1) calls the stored function", name, blank)
+			}
 		}
 	}
+
+	// A login that may only call the function sees that it is there
+	for _, s := range []string{"DROP USER IF EXISTS marmot_caller", "CREATE USER marmot_caller IDENTIFIED BY 'caller'", "GRANT SELECT ON marmot_functions.t TO marmot_caller", "GRANT EXECUTE ON FUNCTION marmot_functions.md5 TO marmot_caller"} {
+		_, err := conn.ExecContext(t.Context(), s)
+		require.NoError(t, err, s)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP USER IF EXISTS marmot_caller") })
+	caller := pluginsdk.RawConfig{"host": host, "port": port, "user": "marmot_caller", "password": "caller", "database": "marmot_functions"}
+	p, err := s.PlanQuery(t.Context(), caller, pluginsdk.QueryRequest{Statement: "SELECT md5(1) FROM t"})
+	if assert.NoError(t, err) {
+		assert.True(t, p.Incomplete)
+	}
+
 	// What can stand before a bracket without being called is no name for a function
 	for _, name := range slices.Sorted(maps.Keys(beforeBrackets)) {
 		if safeFunctions[name] {

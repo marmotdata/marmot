@@ -397,7 +397,11 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		// A stored function can run a query of its own that reads tables
 		// this plan never sees, so a table grant only means something if
 		// the plan names everything the statement reads.
-		if calls := opaqueCalls(req.Statement); len(calls) > 0 {
+		stored, err := storedFunctions(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if calls := opaqueCalls(req.Statement, stored); len(calls) > 0 {
 			plan.Incomplete = true
 			log.Info().Strs("functions", calls).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
 		}
@@ -407,6 +411,24 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	return plan, nil
+}
+
+// storedFunctions returns the lower-cased names of the stored functions that a plain name can call.
+func storedFunctions(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT LOWER(ROUTINE_NAME) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'FUNCTION'")
+	if err != nil {
+		return nil, fmt.Errorf("listing stored functions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	stored := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("listing stored functions: %w", err)
+		}
+		stored[name] = true
+	}
+	return stored, rows.Err()
 }
 
 // ExecuteQuery runs the statement in a read-only transaction and streams

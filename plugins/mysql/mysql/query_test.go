@@ -123,10 +123,10 @@ func TestReferencesUserVariable(t *testing.T) {
 }
 
 func TestOpaqueCalls(t *testing.T) {
-	assert.Empty(t, opaqueCalls("SELECT COUNT(*), UPPER(name) FROM customers"))
-	assert.Equal(t, []string{"add_one"}, opaqueCalls("SELECT add_one(amount) FROM orders"))
-	assert.Equal(t, []string{"otherdb.add_one"}, opaqueCalls("SELECT otherdb.add_one(amount) FROM orders"))
-	assert.Empty(t, opaqueCalls("SELECT 'call add_one(1) in this string' FROM orders"), "a call inside a string literal is not a call")
+	assert.Empty(t, opaqueCalls("SELECT COUNT(*), UPPER(name) FROM customers", nil))
+	assert.Equal(t, []string{"add_one"}, opaqueCalls("SELECT add_one(amount) FROM orders", nil))
+	assert.Equal(t, []string{"otherdb.add_one"}, opaqueCalls("SELECT otherdb.add_one(amount) FROM orders", nil))
+	assert.Empty(t, opaqueCalls("SELECT 'call add_one(1) in this string' FROM orders", nil), "a call inside a string literal is not a call")
 }
 
 // Two sources served by one process must each keep their own connection;
@@ -633,7 +633,7 @@ func TestReadsHoweverTheyAreWritten(t *testing.T) {
 }
 
 func TestOpaqueCallsHoweverTheyAreWritten(t *testing.T) {
-	opaque := func(statement string) bool { return len(opaqueCalls(statement)) > 0 }
+	opaque := func(statement string) bool { return len(opaqueCalls(statement, nil)) > 0 }
 	refusesEveryVariation(t, syntax, opaque, "select {add_one} ( a ) from t", "select a , {shop} . {add_one} ( # ) from t", "select 'it''s' , {shop} . lower ( a ) from t", "select a from t where a = # and {add_one} ( a ) = #")
 	for _, s := range []string{"SELECT `lower`(a)", "SELECT count (a)", "SELECT ſum(a)", "SELECT x\u00a0lower(a)", "SELECT shop.lower(a)", "SELECT any (1)", "SELECT a = any (1)", "SELECT 1 AS a, peek (1)", "SELECT 'a", "SELECT 1abs(1)", "SELECT 7month(1)", "SELECT $abs(1)", "SELECT 1_000(1)", "SELECT $(1)", "SELECT 1AND (2)", "SELECT sum\n(a)", "SELECT trim/**/(a)"} {
 		assert.True(t, opaque(s), s)
@@ -643,6 +643,6 @@ func TestOpaqueCallsHoweverTheyAreWritten(t *testing.T) {
 		"SELECT SUM(a) OVER (PARTITION BY b) FROM t USE INDEX (PRIMARY) UNION (SELECT 1)", "SELECT 1 AND (2), COALESCE (note, 1), LOWER (x), ROUND /* a */ (x, 1)", "SELECT id FROM t PARTITION (p0) UNION ALL (SELECT 1)",
 		"SELECT * FROM t WHERE MATCH (a) AGAINST ('x') AND b = ANY (SELECT 1)", "SELECT CAST(a AS DECIMAL (10, 2)) FROM t STRAIGHT_JOIN (SELECT 1) AS d (b)",
 	} {
-		assert.Empty(t, opaqueCalls(s), s)
+		assert.Empty(t, opaqueCalls(s, nil), s)
 	}
 }

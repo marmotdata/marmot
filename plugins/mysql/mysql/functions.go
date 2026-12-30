@@ -118,8 +118,10 @@ var beforeBrackets = toSet(
 // opaqueCalls returns the statement's calls to functions that are not known
 // to be safe, scanning the statement text itself rather than the plan,
 // because MySQL's EXPLAIN FORMAT=JSON does not surface a function used only
-// in the select list the way it surfaces one used in a condition.
-func opaqueCalls(statement string) []string {
+// in the select list the way it surfaces one used in a condition. A name in
+// stored is that of a stored function, which MySQL calls once a release has
+// dropped the built-in, as 26.10 did with md5 and sha1.
+func opaqueCalls(statement string, stored map[string]bool) []string {
 	words, err := syntax.read(statement)
 	if err != nil {
 		return []string{"<unreadable statement>"}
@@ -146,7 +148,7 @@ func opaqueCalls(statement string) []string {
 			schema = words.at(i-3).text + "."
 		}
 		// A built-in is called by its plain name. In quotes or in a schema the name can be that of a stored function
-		safe := schema == "" && name.kind == kindWord && name.exact && (safeFunctions[name.text] && (name.to == words[i].from || !needBracket[name.text]) || beforeBrackets[name.text])
+		safe := schema == "" && name.kind == kindWord && name.exact && (safeFunctions[name.text] && !stored[name.text] && (name.to == words[i].from || !needBracket[name.text]) || beforeBrackets[name.text])
 		if called := schema + name.text; !safe && !slices.Contains(calls, called) {
 			calls = append(calls, called)
 		}
