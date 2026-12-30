@@ -168,8 +168,6 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 	for _, statement := range []string{
 		"SELECT id FROM marmot_reads_other.twice",
 		"SELECT id FROM merged",
-		// MariaDB leaves the query out of its trace here
-		"SELECT id FROM payroll WHERE name = '😀'",
 		"SELECT o.id FROM kept FOR SYSTEM_TIME ALL JOIN payroll o",
 		"SELECT id FROM `marmot_reads_other`.elsewhere",
 		"SELECT id FROM view_twice",
@@ -184,6 +182,12 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		if assert.NoError(t, err, statement) {
 			assert.True(t, plan.Incomplete, statement)
 		}
+	}
+
+	// Before 13.1 MariaDB leaves the query out of its trace here. It either names the table or isn't sure
+	emoji, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT id FROM payroll WHERE name = '😀'"})
+	if assert.NoError(t, err) && !emoji.Incomplete {
+		assert.Equal(t, []string{"mrn://asset/table/mariadb/marmot_reads.payroll"}, emoji.ReferencedMRNs)
 	}
 
 	// Whether or not it is sure of the rest, a table outside the reach of a WITH that has its name is named
