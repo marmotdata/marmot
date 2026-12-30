@@ -196,6 +196,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		log.Info().Int("items", n).Msg("Left out shelves, books, chapters and pages that only some people may see")
 		letGo(ctx, result, append(w.left, w.pastMax()...))
 	}
+	if n := len(w.unknown); n > 0 {
+		log.Warn().Int("items", n).Msg("BookStack does not say who may see some shelves, books, chapters and pages, so search and assistants leave their texts closed. The metadata of each page says what opens it")
+	}
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("BookStack discovery completed")
 	return result, nil
 }

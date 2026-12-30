@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,14 +30,34 @@ func sent(r *pluginsdk.DiscoveryResult) map[string]bool {
 	return out
 }
 
+// texts tells of each text whether it is marked as open. One that isn't says why.
+func texts(t *testing.T, r *pluginsdk.DiscoveryResult) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for _, d := range r.Documentation {
+		out[d.MRN] = false
+	}
+	for _, s := range r.Statistics {
+		require.Equal(t, "marmot.text.open", s.MetricName)
+		require.Contains(t, out, s.AssetMRN)
+		out[s.AssetMRN] = true
+	}
+	assets := byMRN(r)
+	for m, opened := range out {
+		_, reason := assets[m].Metadata["text_closed_reason"]
+		assert.Equal(t, opened, !reason, m)
+	}
+	return out
+}
+
 func TestWhoMaySee(t *testing.T) {
 	const deploy, loose, chapter = "page/10", "page/11", "chapter/2"
 	for name, c := range map[string]struct {
 		set    map[string]permissions
 		roles  map[int][]string
 		refuse map[string]int
-		// closed are the items left out, by kind and ID.
-		closed []string
+		// closed are the items left out, by kind and ID, and untold the pages that come with their text closed.
+		closed, untold []string
 	}{
 		"nothing set":                                  {},
 		"a page for one role":                          {set: map[string]permissions{loose: onlyRole4}, closed: []string{loose}},
@@ -54,10 +75,13 @@ func TestWhoMaySee(t *testing.T) {
 			closed: []string{"shelf/5", "shelf/6", "book/1", chapter, deploy, loose, "page/12"}},
 		"a role that sees nothing by default is let in": {roles: map[int][]string{2: viewAll, 4: nil}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}},
 
-		"no answer for a page":                                {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusForbidden}, closed: []string{loose}},
-		"a page that just went":                               {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusNotFound}, closed: []string{loose}},
+		"no answer for a page":  {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
+		"a page that just went": {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusNotFound}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
+		"no answer for a book": {refuse: map[string]int{"/api/content-permissions/book/1": http.StatusForbidden}, set: map[string]permissions{"book/1": onlyRole4, loose: everyone},
+			untold: []string{deploy, "page/12"}},
 		"roles unread, nothing set":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}},
-		"roles unread, a role let in where others may be out": {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}, closed: []string{loose}},
+		"roles unread, a role let in where others may be out": {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}, untold: []string{loose}},
+		"roles unread, for one role":                          {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, closed: []string{loose}},
 		"roles unread, a role shut out":                       {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: false}, fallback: &yes}}, closed: []string{loose}},
 		"roles unread, open to all":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}, fallback: &yes}}},
 	} {
@@ -65,7 +89,7 @@ func TestWhoMaySee(t *testing.T) {
 			f := newFake(t)
 			all := sent(discover(t, f, map[string]any{"include_limited": true}))
 			require.Len(t, all, 9)
-			assert.Zero(t, f.callsTo("GET /api/content-permissions/"), "nobody asks when everything comes in")
+			assert.Zero(t, f.callsTo("GET /api/content-permissions/")+f.callsTo("GET /api/search?"), "nobody asks when everything comes in")
 			for k, v := range c.set {
 				f.set[k] = v
 			}
@@ -81,6 +105,18 @@ func TestWhoMaySee(t *testing.T) {
 				delete(all, m)
 			}
 			assert.Equal(t, all, sent(r))
+			untold := []string{}
+			for m, opened := range texts(t, r) {
+				if !opened {
+					untold = append(untold, m)
+				}
+			}
+			want := []string{}
+			for _, k := range c.untold {
+				kind, id, _ := strings.Cut(k, "/")
+				want = append(want, f.mrn(kind, id))
+			}
+			assert.ElementsMatch(t, want, untold)
 			for _, l := range r.Lineage {
 				assert.True(t, all[strings.TrimPrefix(l.Source, "mrn://asset/")] && all[strings.TrimPrefix(l.Target, "mrn://asset/")], l)
 			}
@@ -105,28 +141,67 @@ func TestLimitedContentIsNeverRead(t *testing.T) {
 	discover(t, f, nil)
 	assert.Zero(t, f.callsTo("GET /api/pages/10"))
 	assert.Zero(t, f.callsTo("GET /api/chapters/2"))
-	assert.Equal(t, 1, f.callsTo("GET /api/content-permissions/book/1"), "each item is asked for once")
+	assert.Zero(t, f.callsTo("GET /api/content-permissions/book/1"), "a book without permissions of its own is not asked for")
 }
 
-func TestARunThatIsNotToldWhoMaySeeFails(t *testing.T) {
-	for _, code := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError} {
-		f := newFake(t)
-		f.refuse["/api/content-permissions/"] = code
-		_, err := (&Source{noSleep: true}).Discover(t.Context(), f.config(nil))
-		require.Error(t, err)
-		if code != http.StatusInternalServerError {
-			require.ErrorIs(t, err, errBlind)
-		}
-		assert.Len(t, discover(t, f, map[string]any{"include_limited": true}).Assets, 9)
-	}
+func TestOnlyWhatHasPermissionsOfItsOwnIsAskedFor(t *testing.T) {
 	f := newFake(t)
-	f.refuse["/api/content-permissions/page/11"] = http.StatusInternalServerError
-	_, err := (&Source{noSleep: true}).Discover(t.Context(), f.config(nil))
-	require.Error(t, err, "an outage is not taken for a limit")
-	f = newFake(t)
-	f.refuse["/api/roles/2"] = http.StatusInternalServerError
-	_, err = (&Source{noSleep: true}).Discover(t.Context(), f.config(nil))
-	require.Error(t, err)
+	f.set["page/12"] = permissions{roles: map[int]bool{4: true}}
+	discover(t, f, nil)
+	assert.Equal(t, 1, f.callsTo("GET /api/search?"))
+	assert.Equal(t, 1, f.callsTo("GET /api/content-permissions/"))
+
+	// BookStack gives at most 100 items of a search at once.
+	for i := range 150 {
+		f.set["page/"+strconv.Itoa(1000+i)] = onlyRole4
+	}
+	f.set["page/12"] = onlyRole4
+	r := discover(t, f, nil)
+	assert.NotContains(t, byMRN(r), f.mrn("page", "12"))
+	assert.Equal(t, 3, f.callsTo("GET /api/search?"))
+}
+
+func TestWithoutTheRightToTellARunGoesOnWithTextsClosed(t *testing.T) {
+	bare := func(f *fake) {
+		f.refuse["/api/content-permissions/"], f.refuse["/api/roles"] = http.StatusForbidden, http.StatusForbidden
+	}
+	// A plain token still learns which pages have no permissions of their own.
+	f := newFake(t)
+	f.set["page/11"] = onlyRole4
+	bare(f)
+	r := discover(t, f, nil)
+	assert.Len(t, r.Assets, 9)
+	assert.False(t, texts(t, r)[f.mrn("page", "11")])
+	assert.True(t, texts(t, r)[f.mrn("page", "10")])
+
+	// Nothing is told when the search is refused, or lists fewer than it counts.
+	for _, blind := range []func(*fake){
+		func(f *fake) { f.refuse["/api/search"] = http.StatusForbidden },
+		func(f *fake) { f.unlisted = 1 },
+	} {
+		f = newFake(t)
+		f.set["page/11"] = onlyRole4
+		blind(f)
+		r = discover(t, f, nil)
+		assert.Len(t, r.Assets, 9)
+		for m, opened := range texts(t, r) {
+			assert.False(t, opened, m)
+		}
+	}
+	// An account that sees only what everyone may says so with include_limited.
+	for m, opened := range texts(t, discover(t, f, map[string]any{"include_limited": true})) {
+		assert.True(t, opened, m)
+	}
+}
+
+func TestAnOutageIsNotTakenForALimit(t *testing.T) {
+	for _, path := range []string{"/api/search", "/api/content-permissions/page/11", "/api/roles/2"} {
+		f := newFake(t)
+		f.set["page/11"] = onlyRole4
+		f.refuse[path] = http.StatusInternalServerError
+		_, err := (&Source{noSleep: true}).Discover(t.Context(), f.config(nil))
+		require.Error(t, err, path)
+	}
 }
 
 func TestToolsAnswerForALimitedPageAsForNone(t *testing.T) {
@@ -190,8 +265,7 @@ func TestToolsAnswerForALimitedPageAsForNone(t *testing.T) {
 	f.refuse["/api/content-permissions/"] = http.StatusForbidden
 	for _, tool := range []string{toolReadPage, toolSearchPages} {
 		_, err = run(f.toolConfig(), tool, map[string]any{"page_id": 11, "query": "x"})
-		assert.Equal(t, codes.PermissionDenied, code(err))
-		assert.ErrorContains(t, err, "include_limited")
+		require.NoError(t, err, "a token that can't tell goes on reading as it did")
 	}
 }
 
@@ -232,10 +306,11 @@ func TestATriggerPassesOverLimitedPages(t *testing.T) {
 	f.mu.Unlock()
 	save(11, 12)
 	assert.Equal(t, "12", next(), "who may see a page is asked for anew")
+	f.mu.Lock()
+	f.set["page/12"], f.refuse["/api/content-permissions/"] = onlyRole4, http.StatusForbidden
+	f.mu.Unlock()
+	save(12)
+	assert.Equal(t, "12", next(), "a token that can't tell goes on reporting")
 	cancel()
 	require.NoError(t, <-done)
-
-	f.refuse["/api/content-permissions/"] = http.StatusForbidden
-	err := s.Watch(t.Context(), f.config(nil), triggerPageUpdated, map[string]any{"books": []string{"handbook"}}, func(pluginsdk.TriggerEvent) error { return nil })
-	assert.Equal(t, codes.PermissionDenied, code(err))
 }

@@ -144,7 +144,7 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale), errors.Is(err, ErrTooLarge):
 		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs), errors.Is(err, errBlind):
+	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())

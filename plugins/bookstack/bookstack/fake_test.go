@@ -3,6 +3,7 @@ package bookstack
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,7 +17,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// The fake is a small in-memory BookStack answering the requests the plugin makes, in the shapes BookStack's API docs (/api/docs) and its API controllers give: /api/system, /api/books and /api/books/{id} with its contents tree, /api/shelves and /api/shelves/{id}, /api/chapters/{id}, /api/pages with filters, /api/pages/{id} (GET, PUT, DELETE), POST /api/pages and /api/search/book/{id}. Every answer also carries fields the plugin must never pass on: people's email addresses, page comments and a revision changelog.
+// The fake is a small in-memory BookStack answering the requests the plugin makes, in the shapes BookStack's API docs (/api/docs) and its API controllers give: /api/system, /api/books and /api/books/{id} with its contents tree, /api/shelves and /api/shelves/{id}, /api/chapters/{id}, /api/pages with filters, /api/pages/{id} (GET, PUT, DELETE), POST /api/pages, /api/search and /api/search/book/{id}. Every answer also carries fields the plugin must never pass on: people's email addresses, page comments and a revision changelog.
 
 const (
 	fakeTokenID     = "tokenid"
@@ -57,6 +58,8 @@ type fake struct {
 	// set holds the permissions set on items, by "kind/id"; an item without any inherits. refuse holds the statuses to answer with instead, by the start of the path.
 	set    map[string]permissions
 	refuse map[string]int
+	// unlisted is how many items the search counts and does not list.
+	unlisted int
 	// roles are the wiki's roles beside Admin and Public, by ID, with what each may do.
 	roles   map[int][]string
 	pages   []*fakePage
@@ -271,6 +274,23 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/content-permissions/"):
 		f.write(w, f.set[strings.TrimPrefix(p, "/api/content-permissions/")].answer())
+	case r.Method == http.MethodGet && p == "/api/search":
+		if q.Get("query") != "{is_restricted}" {
+			f.fail(w, http.StatusBadRequest, "the fake knows no such search")
+			return
+		}
+		data := []any{}
+		for _, k := range slices.Sorted(maps.Keys(f.set)) {
+			if kind, id, _ := strings.Cut(k, "/"); f.set[k].fallback != nil || len(f.set[k].roles) > 0 {
+				n, _ := strconv.Atoi(id)
+				data = append(data, map[string]any{"id": n, "type": kind, "name": k, "preview_html": map[string]any{"name": k, "content": trapComment}})
+			}
+		}
+		total, count, page := len(data)+f.unlisted, 0, 0
+		count, _ = strconv.Atoi(q.Get("count"))
+		page, _ = strconv.Atoi(q.Get("page"))
+		from := min((page-1)*count, len(data))
+		f.write(w, map[string]any{"data": data[from:min(from+count, len(data))], "total": total})
 	case r.Method == http.MethodGet && p == "/api/roles":
 		data := []any{map[string]any{"id": 1, "display_name": "Admin", "system_name": "admin"}, map[string]any{"id": 3, "display_name": "Public", "system_name": "public"}}
 		for id := range f.roles {

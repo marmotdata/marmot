@@ -31,12 +31,14 @@ type wiki struct {
 	notRead []pluginsdk.NotRead
 	limits  *limits
 	// left holds what only some may see. A book in closedBooks is still read, as a page in it can be open to everyone.
-	left        []leftOut
+	left []leftOut
+	// unknown holds the MRNs of what BookStack does not tell of.
+	unknown     map[string]bool
 	closedBooks map[int64]bool
 }
 
 func newWiki(config *Config, c *client) *wiki {
-	return &wiki{config: config, c: c, base: c.base, bookByID: map[int64]*book{}, chapters: map[int64]*chapter{}, limits: newLimits(c), closedBooks: map[int64]bool{}}
+	return &wiki{config: config, c: c, base: c.base, bookByID: map[int64]*book{}, chapters: map[int64]*chapter{}, limits: newLimits(c), unknown: map[string]bool{}, closedBooks: map[int64]bool{}}
 }
 
 // host is the wiki's host as the config names it, the first part of every MRN.
@@ -107,12 +109,17 @@ func (w *wiki) leaveOut(ctx context.Context, assetType string, items []item) (bo
 	if w.config.IncludeLimited {
 		return false, nil
 	}
-	limited, err := w.limits.limited(ctx, items)
-	if err != nil || !limited {
+	mrn := w.mrn(assetType, items[0].id)
+	s, err := w.limits.of(ctx, items)
+	switch {
+	case err != nil:
 		return false, err
+	case s == limited:
+		w.left = append(w.left, leftOut{mrn, assetType})
+	case s == unknown:
+		w.unknown[mrn] = true
 	}
-	w.left = append(w.left, leftOut{w.mrn(assetType, items[0].id), assetType})
-	return true, nil
+	return s == limited, nil
 }
 
 func (w *wiki) readBooks(ctx context.Context) error {
@@ -135,9 +142,6 @@ func (w *wiki) readBooks(ctx context.Context) error {
 		}
 		w.books = append(w.books, &b)
 		w.bookByID[b.ID] = &b
-	}
-	if w.limits.blind() {
-		return errBlind
 	}
 	return nil
 }
@@ -491,6 +495,14 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 		if w.config.IncludeContent {
 			if md := pageText(p); md != "" {
 				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
+				switch {
+				case w.unknown[mrn]:
+					metadata["text_closed_reason"] = closedReason
+				case p.Draft && !w.config.IncludeLimited:
+					metadata["text_closed_reason"] = "It is a draft, which only its author sees. include_limited opens it."
+				default:
+					result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+				}
 			}
 		}
 	}

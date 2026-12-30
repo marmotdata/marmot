@@ -2,7 +2,6 @@ package bookstack
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -79,12 +78,6 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if pw.books, err = resolveBooks("books", slugs, all); err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
-	// A token that is told nothing of who may see the books could never report a page.
-	for _, b := range pw.books {
-		if _, err := pw.w.hidden(ctx, bookItems(b.ID)); err != nil {
-			return wireError(err)
-		}
-	}
 	return pw.run(ctx)
 }
 
@@ -122,7 +115,7 @@ func (pw *pageWatch) run(ctx context.Context) error {
 				return nil
 			}
 			// A token that stops working ends the watch; anything else is retried on the next poll.
-			if s := statusOf(err); s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, errBlind) {
+			if s := statusOf(err); s == http.StatusUnauthorized || s == http.StatusForbidden {
 				return status.Error(codes.PermissionDenied, err.Error())
 			}
 			log.Warn().Err(err).Msg("BookStack poll failed; trying again at the next poll")

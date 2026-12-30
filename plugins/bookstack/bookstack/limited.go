@@ -2,9 +2,9 @@ package bookstack
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -18,8 +18,21 @@ const (
 	kindContentPage = "page"
 )
 
-// errBlind is returned when BookStack tells the token's user nothing about who may see its content.
-var errBlind = errors.New(`BookStack does not tell the token's user who may see its content. Give the user's role the permission "Manage all book, chapter & page permissions", or use an account that sees only what everyone may and turn on include_limited`)
+// closedReason says what opens a text of which BookStack does not tell who may see it.
+const closedReason = `BookStack does not say who may see it. Give the role of the token's user the permission "Manage all book, chapter & page permissions", or use an account that sees only what everyone may and turn on include_limited.`
+
+// openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
+const openMark = "marmot.text.open"
+
+// sight is who may see something.
+type sight int
+
+const (
+	// unknown is what BookStack does not tell. It is catalogued with its text closed.
+	unknown sight = iota
+	open
+	limited
+)
 
 type item struct {
 	kind string
@@ -44,7 +57,10 @@ type contentPermissions struct {
 type limits struct {
 	c     *client
 	items map[item]*contentPermissions
-	told  bool
+
+	ownRead bool
+	// own holds the items with permissions of their own. It is nil when BookStack does not tell which those are.
+	own map[item]bool
 
 	rolesRead bool
 	// readers holds the roles that may view all of each kind by default. It is nil when the token's user may not read roles.
@@ -67,20 +83,23 @@ func pageItems(page, chapter, book int64) []item {
 	return append(out, item{kindBook, book})
 }
 
-// limited reports whether only some may see the first of the items, each of which sits in the next. What BookStack does not tell counts as limited.
-func (l *limits) limited(ctx context.Context, items []item) (bool, error) {
+// of tells who may see the first of the items, each of which sits in the next.
+func (l *limits) of(ctx context.Context, items []item) (sight, error) {
+	if err := l.readOwn(ctx); err != nil || l.own == nil {
+		return unknown, err
+	}
 	if err := l.readRoles(ctx); err != nil {
-		return true, err
+		return unknown, err
 	}
 	roles := map[int64]bool{}
 	var fallback *bool
 	for _, i := range items {
-		p, err := l.read(ctx, i)
-		if err != nil {
-			return true, err
+		if !l.own[i] {
+			continue
 		}
-		if p.refused {
-			return true, nil
+		p, err := l.read(ctx, i)
+		if err != nil || p.refused {
+			return unknown, err
 		}
 		for _, r := range p.Roles {
 			if _, nearer := roles[r.RoleID]; !nearer {
@@ -93,20 +112,23 @@ func (l *limits) limited(ctx context.Context, items []item) (bool, error) {
 		}
 	}
 	if l.readers == nil {
-		// A role that is let in on an inheriting item may be one that sees nothing by default, and then others don't see the item either.
-		if fallback == nil {
-			return len(roles) > 0, nil
-		}
 		for _, view := range roles {
 			if !view {
-				return true, nil
+				return limited, nil
 			}
 		}
-		return !*fallback, nil
+		switch {
+		case fallback != nil && !*fallback:
+			return limited, nil
+		case fallback == nil && len(roles) > 0:
+			// The role let in may be one that sees nothing by default, and then others don't see the item either.
+			return unknown, nil
+		}
+		return open, nil
 	}
 	readers := l.readers[items[0].kind]
-	if len(readers) == 0 {
-		return fallback == nil || !*fallback, nil
+	if len(readers) == 0 && (fallback == nil || !*fallback) {
+		return limited, nil
 	}
 	for _, id := range readers {
 		view, set := roles[id]
@@ -114,22 +136,56 @@ func (l *limits) limited(ctx context.Context, items []item) (bool, error) {
 			view = fallback == nil || *fallback
 		}
 		if !view {
-			return true, nil
+			return limited, nil
 		}
 	}
-	return false, nil
+	return open, nil
 }
 
-// hidden is limited for a tool or trigger. It fails where BookStack tells nothing at all, as answering that nothing is there would be wrong.
+// hidden is what a tool or trigger asks before it touches something. What BookStack does not tell stays open to them.
 func (w *wiki) hidden(ctx context.Context, items []item) (bool, error) {
 	if w.config.IncludeLimited {
 		return false, nil
 	}
-	limited, err := w.limits.limited(ctx, items)
-	if err == nil && limited && w.limits.blind() {
-		return true, errBlind
+	s, err := w.limits.of(ctx, items)
+	return s == limited, err
+}
+
+// readOwn learns which items have permissions of their own, which BookStack's search tells anyone who sees them.
+func (l *limits) readOwn(ctx context.Context) error {
+	if l.ownRead {
+		return nil
 	}
-	return limited, err
+	own := map[item]bool{}
+	for page, seen := 1, 0; ; page++ {
+		var found struct {
+			Data []struct {
+				ID   int64  `json:"id"`
+				Type string `json:"type"`
+			} `json:"data"`
+			Total int `json:"total"`
+		}
+		err := l.c.get(ctx, "/api/search", url.Values{"query": {"{is_restricted}"}, "count": {strconv.Itoa(searchPageSize)}, "page": {strconv.Itoa(page)}}, &found)
+		if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+			l.ownRead = true
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("searching for content with permissions of its own: %w", err)
+		}
+		for _, i := range found.Data {
+			own[item{i.Type, i.ID}] = true
+		}
+		if seen += len(found.Data); len(found.Data) > 0 && seen < found.Total {
+			continue
+		}
+		// Content that changed between two pages of the search can move past it.
+		if len(own) >= found.Total {
+			l.own = own
+		}
+		l.ownRead = true
+		return nil
+	}
 }
 
 func (l *limits) read(ctx context.Context, i item) (*contentPermissions, error) {
@@ -140,7 +196,6 @@ func (l *limits) read(ctx context.Context, i item) (*contentPermissions, error) 
 	err := l.c.get(ctx, "/api/content-permissions/"+i.kind+"/"+strconv.FormatInt(i.id, 10), nil, p)
 	switch s := statusOf(err); {
 	case err == nil:
-		l.told = true
 	case s == http.StatusForbidden || s == http.StatusNotFound:
 		p = &contentPermissions{refused: true}
 	default:
@@ -149,9 +204,6 @@ func (l *limits) read(ctx context.Context, i item) (*contentPermissions, error) 
 	l.items[i] = p
 	return p, nil
 }
-
-// blind says that everything asked so far was refused.
-func (l *limits) blind() bool { return len(l.items) > 0 && !l.told }
 
 // readRoles learns which roles see content by default. Visitors who are not signed in don't count, nor do admins, who see everything.
 func (l *limits) readRoles(ctx context.Context) error {

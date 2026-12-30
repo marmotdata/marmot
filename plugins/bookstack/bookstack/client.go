@@ -24,8 +24,10 @@ const (
 	maxBody        = 32 << 20
 	requestTimeout = 2 * time.Minute
 	// pageSize is how many items one listing request asks for; BookStack allows up to 500.
-	pageSize  = 500
-	userAgent = "marmot-plugin-bookstack/1 (+https://github.com/marmotdata/marmot)"
+	pageSize = 500
+	// searchPageSize is the same for a search, which allows up to 100.
+	searchPageSize = 100
+	userAgent      = "marmot-plugin-bookstack/1 (+https://github.com/marmotdata/marmot)"
 )
 
 // apiError is an HTTP status outside 2xx, with the message BookStack gave in its body.
