@@ -5,6 +5,7 @@ import {
 	addressFor,
 	chooseRunner,
 	noService,
+	originOf,
 	privateDataOf,
 	providers,
 	ruleWithholds,
@@ -92,6 +93,19 @@ test('a key does not overrule who a person chose', () => {
 	const confirmed = chooseRunner(typeKey(noService, openAIKey), 'openai');
 	assert.equal(confirmed.apiKey, openAIKey);
 	assert.equal(typeKey(confirmed, openRouterKey).runner, 'openai');
+});
+
+test('a key belongs to one server, whatever the path', () => {
+	const at = (baseURL: string, more: Partial<Service> = {}) =>
+		originOf({ ...noService, baseURL, ...more });
+	assert.equal(at('https://gateway.example.com/v1'), at('gateway.example.com/v2'));
+	for (const other of ['https://example.com/v1', 'https://gateway.example.com:8443/v1', ''])
+		assert.notEqual(at(other), at('https://gateway.example.com/v1'), other);
+	const anthropic = chooseRunner(noService, 'anthropic');
+	assert.equal(
+		originOf(anthropic),
+		originOf({ ...anthropic, baseURL: 'https://api.anthropic.com' })
+	);
 });
 
 test('a connected model shows who runs it', () => {

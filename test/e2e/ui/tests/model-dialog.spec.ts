@@ -209,3 +209,91 @@ test('a connected model keeps its choice, and another address asks again', async
 	await expect.poll(() => sent.saved.length).toBe(2);
 	expect(sent.saved[1]).toMatchObject({ base_url: 'https://api.openai.com/v1', private_data: 'withheld', api_key: 'kestrel-key-78' });
 });
+
+const more = (page: Page) => dialog(page).getByRole('button', { name: 'More settings' });
+
+test('a local model has the box under More settings, and a ticked one never goes away by itself', async ({ page }) => {
+	const elsewhere = { location_suggested: 'external', location_reason: '', location_reason_code: 'hosted_behind_local' };
+	const sent = await fake(page, { where: { 'kelp:cloud': elsewhere } });
+	await settings(page);
+	await runner(page, 'Your own machine or network').check({ force: true });
+	await address(page).fill('http://localhost:1/v1');
+	await address(page).press('Tab');
+	const model = dialog(page).getByRole('combobox', { name: 'Model' });
+	await expect(model).toHaveValue('kelp-large');
+	await expect(box(page)).toBeHidden();
+	await more(page).click();
+	await expect(box(page)).toBeVisible();
+	await expect(box(page)).not.toBeChecked();
+	await more(page).click();
+
+	// Ticked for a name that shows a hosted model, then the same proxy under a name that shows nothing
+	await model.fill('kelp:cloud');
+	await page.keyboard.press('Escape');
+	await model.press('Tab');
+	await expect(box(page)).toBeVisible();
+	await box(page).check({ force: true });
+	await model.fill('kelp-plain');
+	await page.keyboard.press('Escape');
+	await model.press('Tab');
+	await page.waitForTimeout(800);
+	await expect(box(page)).toBeVisible();
+	await expect(box(page)).toBeChecked();
+	await save(page);
+	await expect.poll(() => sent.saved.length).toBe(1);
+	expect(sent.saved[0]).toMatchObject({ model: 'kelp-plain', location: 'local', private_data: 'withheld' });
+});
+
+test('a model nobody said anything of is not opened by a change of its address', async ({ page }) => {
+	const unplaced = { ...hosted, base_url: 'http://localhost:1/v1', location: undefined, private_data: undefined, has_api_key: false, location_suggested: 'local' };
+	const sent = await fake(page, { models: [unplaced] });
+	await page.goto('/settings/models');
+	await page.getByRole('button', { name: 'Actions for Kelp' }).click();
+	await page.getByRole('menuitem', { name: 'Edit' }).click();
+	await expect(box(page)).toBeChecked();
+	await address(page).fill('http://localhost:2/v1');
+	await address(page).press('Tab');
+	await page.waitForTimeout(800);
+	await expect(box(page)).toBeChecked();
+	await save(page, 'Save model');
+	await expect.poll(() => sent.saved.length).toBe(1);
+	expect(sent.saved[0]).toMatchObject({ base_url: 'http://localhost:2/v1', private_data: 'withheld' });
+});
+
+test('under a stricter rule the form says that a model counts as local, until someone says where it runs', async ({ page }) => {
+	await fake(page, { rule: { ...perModel, allowed: 'local', chosen: true } });
+	await settings(page);
+	await runner(page, 'Your own machine or network').check({ force: true });
+	await address(page).fill('http://localhost:1/v1');
+	await address(page).press('Tab');
+	const counts = dialog(page).getByText('This model counts as local');
+	await expect(counts).toBeVisible();
+	await more(page).click();
+	await dialog(page).getByRole('combobox', { name: 'Where it runs' }).click();
+	await page.getByRole('option', { name: 'External' }).click();
+	await expect(counts).toHaveCount(0);
+	await expect(box(page)).toBeChecked();
+	await expect(box(page)).toBeDisabled();
+});
+
+test('a key that one service took does not follow to another address', async ({ page }) => {
+	const sent = await fake(page);
+	await settings(page);
+	await runner(page, 'Another service').check({ force: true });
+	await address(page).fill('https://gateway.example.test/v1');
+	await address(page).press('Tab');
+	await key(page).fill('kestrel-key-77');
+	await key(page).press('Tab');
+	await expect.poll(() => sent.asked.at(-1)?.api_key).toBe('kestrel-key-77');
+	await expect(dialog(page).getByRole('combobox', { name: 'Model' })).toHaveValue('kelp-large');
+	// The same service under another path is still the one the key is for
+	await address(page).fill('https://gateway.example.test/v2');
+	await address(page).press('Tab');
+	await expect.poll(() => sent.asked.at(-1)?.base_url).toBe('https://gateway.example.test/v2');
+	expect(sent.asked.at(-1)?.api_key).toBe('kestrel-key-77');
+	await address(page).fill('https://other.example.test/v1');
+	await address(page).press('Tab');
+	await expect(key(page)).toHaveValue('');
+	await expect.poll(() => sent.asked.at(-1)?.base_url).toBe('https://other.example.test/v1');
+	expect(sent.asked.filter((a) => a.base_url.includes('other.example')).some((a) => a.api_key)).toBe(false);
+});

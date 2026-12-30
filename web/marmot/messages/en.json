@@ -4187,6 +4187,7 @@
 	"models_cost_plus": "{amount}, plus {tokens} tokens on models with no price",
 	"models_cost_under": "under {amount}",
 	"models_cost_unknown": "Cost unknown",
+	"models_counts_local": "This model counts as local, so it may be sent private data. If its server passes requests on, change Where it runs under More settings.",
 	"models_create_error": "The model could not be added. Try again.",
 	"models_created": "{name} is connected",
 	"models_default_from_config": "Set in Marmot's configuration. To change it, change {setting} there and restart Marmot.",

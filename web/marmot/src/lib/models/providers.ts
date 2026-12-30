@@ -128,6 +128,12 @@ export function addressFor(s: Service): { protocol: ModelProtocol; base_url: str
 	return { protocol, base_url };
 }
 
+/** The server a service answers at, which a key is given for. */
+export const originOf = (s: Service): string =>
+	hostOf(
+		withScheme(s.baseURL) || (protocolOf(s) === 'anthropic' ? 'https://api.anthropic.com' : '')
+	);
+
 /** Where a model runs, from who was said to run it. Its address and name can only make that less near: undefined while they are being looked at, and external when nobody can tell. */
 export function runsAt(
 	runner: Runner,
@@ -145,6 +151,10 @@ export const ruleWithholds = (
 	location: ModelLocation | ''
 ): boolean =>
 	!!allowed && !permits(allowed, { location: location || undefined, private_data: 'allowed' });
+
+/** Whether the rule for the whole instance goes by where a model runs and by nothing else. */
+export const strictOn = (allowed: SensitiveData['allowed'] | undefined): boolean =>
+	allowed === 'local' || allowed === 'local_private';
 
 /** What to save about private data, or nothing where the connection as saved would do what the box says already. So one that nobody chose for keeps going by its location. */
 export function privateDataOf(box: {

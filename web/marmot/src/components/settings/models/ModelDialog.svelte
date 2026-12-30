@@ -35,6 +35,7 @@
 		addressFor,
 		chooseRunner,
 		noService,
+		originOf,
 		privateDataOf,
 		protocolOf,
 		providerOf,
@@ -42,6 +43,7 @@
 		ruleWithholds,
 		runnerOf,
 		runsAt,
+		strictOn,
 		typeKey,
 		type Runner,
 		type Service
@@ -106,6 +108,8 @@
 	let asking: AbortController | null = null;
 	let asked = '';
 	let answer: Promise<void> = Promise.resolve();
+	// The service that took the key as it stands in the form
+	let took: string | undefined;
 	let timer: ReturnType<typeof setTimeout>;
 	let modelField = $state<HTMLElement>();
 
@@ -131,6 +135,11 @@
 
 	function askNow() {
 		clearTimeout(timer);
+		// A key one service took is not for the next
+		if (took !== undefined && took !== originOf(service)) {
+			service.apiKey = '';
+			took = undefined;
+		}
 		const at = addressFor(service);
 		const api_key = service.apiKey.trim() || undefined;
 		const to = at && { ...at, api_key, id: editing?.id };
@@ -140,9 +149,11 @@
 		offered = null;
 		if (!to || (hosted && !api_key && !keyStored)) return;
 		const stop = (asking = new AbortController());
+		const origin = originOf(service);
 		answer = offeredModels(to, stop.signal)
 			.then((found) => {
 				if (stop.signal.aborted) return;
+				if (api_key && found.models.length) took = origin;
 				// The field changes into a list, which would take the cursor from someone typing in it
 				const here = !!modelField?.contains(document.activeElement);
 				offered = here && service.model.trim() ? { ...found, models: [] } : found;
@@ -275,7 +286,9 @@
 		}
 	});
 
-	// Whether private data is kept from the model. Nothing is asked of one that is clearly local
+	// Somebody said where it runs, so that is no guess
+	let said = $derived(corrected?.at === at && !!corrected.where);
+	// Whether private data is kept from the model. Nothing is asked of one that is clearly local, whose box waits in the fold
 	let withhold = $state(false);
 	let touched = $state(false);
 	let box = $state<HTMLElement>();
@@ -283,12 +296,17 @@
 	let asksPrivate = $derived.by(() => {
 		if (!service.runner) return false;
 		if (editing?.private_data === 'withheld') return true;
-		if (!location) return !!editing || service.runner !== 'own';
+		if (!location) return !!editing || service.runner !== 'own' || withhold;
 		return location !== 'local' || suggestion?.location_reason_code === 'hosted_behind_local';
 	});
 	let locked = $derived(ruleWithholds(allowed, location));
+	// A tick holds until somebody takes it back or says where the model runs: a guess never undoes it
+	let keeps = $derived(withhold && (touched || !said));
+	$effect(() => {
+		if (opened && keeps && location === 'local' && !asksPrivate) more = true;
+	});
 	let privateData = $derived(
-		asksPrivate && !locked
+		(asksPrivate || keeps) && !locked
 			? privateDataOf({ withhold, touched, editing, moved, allowed, location })
 			: undefined
 	);
@@ -297,6 +315,11 @@
 		rule?.untraced === 'allowed' &&
 			(locked || withhold) &&
 			(privateData ?? editing?.private_data) !== 'withheld'
+	);
+
+	// Under a stricter rule being local is what lets private data through, so a guess of that is said
+	let countsLocal = $derived(
+		location === 'local' && !said && (!editing || moved) && !keeps && strictOn(allowed)
 	);
 
 	let known = $derived(defaultPrices(location, suggestion ?? null));
@@ -333,6 +356,7 @@
 		problem = conn?.last_test_ok === false ? (conn.last_test_message ?? '') : '';
 		tried = false;
 		offered = null;
+		took = undefined;
 		guessed = asked = '';
 		typing = unlisted = false;
 		opened = true;
@@ -546,6 +570,7 @@
 				: '')}
 		autocomplete="off"
 		onmm-input={text((v) => {
+			took = undefined;
 			take(typeKey(service, v));
 			typing = true;
 			askFor(600);
@@ -555,6 +580,30 @@
 			askNow();
 		}}
 	></mm-text-field>
+{/snippet}
+
+{#snippet privateBox(checked: boolean)}
+	<div class="mm-stack" style="--mm-gap: var(--space-1)">
+		<mm-checkbox
+			bind:this={box}
+			label={m.models_withhold_label()}
+			description={m.models_withhold_help()}
+			{checked}
+			disabled={locked}
+			onmm-change={(e: CustomEvent<{ checked: boolean }>) => {
+				withhold = e.detail.checked;
+				touched = true;
+			}}
+		></mm-checkbox>
+		{#if locked || partly}
+			<span class="mm-caption why">
+				{#if locked}
+					{allowed === 'local' ? m.models_withhold_local() : m.models_withhold_local_private()}
+				{/if}
+				{#if partly}{m.models_withhold_partly()}{/if}
+			</span>
+		{/if}
+	</div>
 {/snippet}
 
 <mm-dialog
@@ -637,29 +686,8 @@
 				{/if}
 			</div>
 		{/if}
-		{#if asksPrivate}
-			<div class="mm-stack" style="--mm-gap: var(--space-1)">
-				<mm-checkbox
-					bind:this={box}
-					label={m.models_withhold_label()}
-					description={m.models_withhold_help()}
-					checked={withhold || locked}
-					disabled={locked}
-					onmm-change={(e: CustomEvent<{ checked: boolean }>) => {
-						withhold = e.detail.checked;
-						touched = true;
-					}}
-				></mm-checkbox>
-				{#if locked || partly}
-					<span class="mm-caption why">
-						{#if locked}
-							{allowed === 'local' ? m.models_withhold_local() : m.models_withhold_local_private()}
-						{/if}
-						{#if partly}{m.models_withhold_partly()}{/if}
-					</span>
-				{/if}
-			</div>
-		{/if}
+		{#if asksPrivate}{@render privateBox(withhold || locked)}{/if}
+		{#if countsLocal}<span class="mm-caption">{m.models_counts_local()}</span>{/if}
 		<mm-disclosure
 			summary={m.models_more_settings()}
 			open={more}
@@ -739,6 +767,7 @@
 						{/each}
 					</mm-select>
 				{/if}
+				{#if location === 'local' && !asksPrivate}{@render privateBox(keeps)}{/if}
 				<div class="mm-stack" style="--mm-gap: var(--space-2)">
 					<strong>{m.models_price_heading()}</strong>
 					{#if known?.source === 'list'}

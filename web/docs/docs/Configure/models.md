@@ -33,7 +33,7 @@ Marmot needs the address of the service that runs the model, and a key if the se
    If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
 2. Choose **Who runs the model?** For a provider in the list, enter the **API key**. For **Your own machine or network** or **Another service**, enter the **Address**, and a key if it needs one. If you paste a key first and its form shows whose it is, Marmot chooses the provider.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
-4. To keep personal and confidential data from the model, tick **Don't send private data to this model**. See [where sensitive data may go](#choose-where-sensitive-data-may-go). The form leaves the box out for a local model.
+4. To keep personal and confidential data from the model, tick **Don't send private data to this model**. See [where sensitive data may go](#choose-where-sensitive-data-may-go). For a local model the box is under **More settings**.
 5. Optional: open **More settings** to change the name, a provider's address, where the model runs, the context window or the other values Marmot fills in, or to enter your own prices. Marmot fills in the [list prices it knows](#how-marmot-estimates-cost).
 6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
@@ -438,24 +438,24 @@ Anthropic accepts each identity token only once, so the file has to hold a new o
 
 Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
 
-Marmot recognises sensitive data by tags, glossary terms, descriptions and well-known names such as `email`, not by the values, so it misses data that nothing marks. Mark what must stay:
+Marmot recognises sensitive data by tags, glossary terms, descriptions and well-known names such as `email`, not by the values, so it misses data that nothing marks. A mark keeps data from the models that may not receive it, which you choose [for each model](#choose-for-each-model) or [for every model](#choose-for-every-model). Mark what must stay:
 
 - **A table**: add a [tag](../assets.md) such as `pii` or `confidential`.
 - **A whole source**: add a glossary term named **Confidential** to all its assets with an [asset rule](../asset-rules.md).
-- **A knowledge entry**: add a tag if it must stay on local models. Everyone who may read knowledge sees what is saved as an entry, whatever it was written from.
+- **A knowledge entry**: add a tag, as for a table. Everyone who may read knowledge sees what is saved as an entry, whatever it was written from.
 
 To be certain that nothing leaves your network, connect only local models.
 
 ### Choose for each model
 
-When you add a model that doesn't run on your own machine or network, its form has the box **Don't send private data to this model**. Private data is what Marmot recognises as sensitive, and what it can't trace to the catalog, such as what tools, alerts and webhooks return.
+The form of a model has the box **Don't send private data to this model**. For a model on your own machine or network it's under **More settings**. Private data is what Marmot recognises as sensitive, and what it can't trace to the catalog, such as what tools, alerts and webhooks return.
 
 - **Not ticked**, as it is at first, the model may be sent all of it.
 - **Ticked**, the model is sent none of it. Answers and agents that need it stop, or go on with another model.
 
 If you change who runs a model or its address, check the box again before you save. A stricter rule for every model always wins. The box is then ticked and says why.
 
-Marmot works out where a model runs from who runs it and its address. To correct that, open **More settings** and change **Where it runs**:
+Marmot works out where a model runs from who runs it and its address. It can't see whether a server on your network, such as a gateway, passes requests on to a hosted model. If yours does, tick the box or correct where the model runs. To correct it, open **More settings** and change **Where it runs**:
 
 | Location | Meaning |
 | --- | --- |
