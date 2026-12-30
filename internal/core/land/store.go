@@ -134,9 +134,9 @@ type Thing struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	MRN  string `json:"mrn"`
-	// Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, or something it names that is there.
-	Rule string `json:"rule" enums:"product,container,installs,word,names"`
-	// Through is the id of what it names, when that is why.
+	// Rule is why it is there: a data product or a container it is in, the container of all that it installs, the first word of its name, something it names that is there, or, of a job, that all it writes is there, or all it reads when it writes nothing.
+	Rule string `json:"rule" enums:"product,container,installs,word,names,writes,reads"`
+	// Through is the id of what it names, writes or reads, when that is why.
 	Through string `json:"through,omitempty"`
 	// Fog is 1 for a thing that isn't understood and 0 for one that is, and Lacks why. They are told, as what rests on it is, of the things of a place on which most rests, which are listed first.
 	Fog   *int     `json:"fog,omitempty"`
@@ -509,6 +509,9 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 			}
 		}
 		if err := l.lay(ctx, p.land, p.things); err != nil {
+			return err
+		}
+		if err := l.jobsByData(ctx, tx, p.land, p.things, r.byMRN); err != nil {
 			return err
 		}
 		shown := func(k *place) *place {

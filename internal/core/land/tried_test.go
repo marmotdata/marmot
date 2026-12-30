@@ -184,6 +184,18 @@ func TestWhatIsHiddenMightAsWellNotBeThere(t *testing.T) {
 					c.exec(`INSERT INTO lineage_edges (event_id, source_mrn, target_mrn, type) SELECT $1, 'mrn://asset/' || $2::text, 'mrn://asset/' || $3::text, $4::text WHERE NOT EXISTS (SELECT 1 FROM lineage_edges WHERE source_mrn = 'mrn://asset/' || $2 AND target_mrn = 'mrn://asset/' || $3)`, c.event, a, b, kind)
 				}
 			}
+			for _, w := range numbered(40, "%s") {
+				// Each in a scheduler of its own, so that only its data can place it
+				j := c.add([]string{"Job", "Task", "Dag", "Pipeline"}[r.IntN(4)], "Runner-"+w, w, w+"step")
+				for _, i := range r.Perm(len(all))[:r.IntN(4)] {
+					if r.IntN(2) == 0 {
+						c.link(j, "PRODUCES", all[i])
+					} else {
+						c.link(all[i], "FEEDS", j)
+					}
+				}
+				all = append(all, j)
+			}
 			var products []string
 			for i := range 6 {
 				in := map[string]bool{}
@@ -200,6 +212,13 @@ func TestWhatIsHiddenMightAsWellNotBeThere(t *testing.T) {
 				}
 			}
 			c.refresh()
+			byData := 0
+			for _, l := range c.lies() {
+				if l.rule == ruleWrites || l.rule == ruleReads {
+					byData++
+				}
+			}
+			require.Greater(t, byData, 5)
 			var stored []string
 			rows, err := c.db.Query(t.Context(), `SELECT id::text FROM land_places ORDER BY id`)
 			require.NoError(t, err)

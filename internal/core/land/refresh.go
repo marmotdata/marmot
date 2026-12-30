@@ -106,10 +106,14 @@ func (p *pass) run(ctx context.Context) (more bool, err error) {
 	if err := p.write(ctx, nil); err != nil {
 		return false, err
 	}
+	placed, err := p.placeJobs(ctx)
+	if err != nil {
+		return false, err
+	}
 	if err := p.arrive(ctx); err != nil {
 		return false, err
 	}
-	if err := p.revise(ctx, drained > 0 || renamed); err != nil {
+	if err := p.revise(ctx, drained > 0 || renamed || placed); err != nil {
 		return false, err
 	}
 	return drained == atOnce || p.land.state == growing && p.land.things >= 2*p.land.splitWith, nil
@@ -282,6 +286,9 @@ func (p *pass) anew(ctx context.Context) error {
 		p.land.state = live
 	}
 	if err := p.write(ctx, g); err != nil {
+		return err
+	}
+	if _, err := p.placeJobs(ctx); err != nil {
 		return err
 	}
 	sources := map[string]bool{}
@@ -749,8 +756,8 @@ func (p *pass) waiting(ctx context.Context, at *place, things []*item) ([]*item,
 // errNoPlace is a fault of the pass itself.
 var errNoPlace = errors.New("a place holds fewer things than none")
 
-// write saves the places and things that are not as they were, or all that were gathered.
-func (p *pass) write(ctx context.Context, all *gathering) error {
+// savePlaces saves the places that are not as they were.
+func (p *pass) savePlaces(ctx context.Context) error {
 	b := &pgx.Batch{}
 	for _, k := range p.land.kids {
 		for _, in := range k.kids {
@@ -803,6 +810,14 @@ func (p *pass) write(ctx context.Context, all *gathering) error {
 	}
 	if err := p.tx.SendBatch(ctx, b).Close(); err != nil {
 		return fmt.Errorf("saving places: %w", err)
+	}
+	return nil
+}
+
+// write saves the places and things that are not as they were, or all that were gathered.
+func (p *pass) write(ctx context.Context, all *gathering) error {
+	if err := p.savePlaces(ctx); err != nil {
+		return err
 	}
 	if all != nil {
 		if _, err := p.tx.Exec(ctx, `DELETE FROM land_members`); err != nil {

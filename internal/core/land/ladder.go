@@ -46,6 +46,9 @@ const (
 	ruleInstalls  = "installs"
 	ruleWord      = "word"
 	ruleNames     = "names"
+	// ruleWrites and ruleReads are of jobs, after every other rule.
+	ruleWrites = "writes"
+	ruleReads  = "reads"
 	// ruleHolds is of a container: it is around things and lies nowhere itself.
 	ruleHolds = "holds"
 )
@@ -601,7 +604,8 @@ func (l *ladder) hub(p *place, t *item) *item {
 	var hub *item
 	for _, n := range t.named {
 		at := l.seatOf(n).in
-		if n == t || at == nil || at.parent != p || at.rung != rungWord || at.state != live || n.namers*common > l.all {
+		// A job placed by its data came after all this, and would not be found if everything were placed anew
+		if byData := l.seatOf(n).rule == ruleWrites || l.seatOf(n).rule == ruleReads; n == t || at == nil || byData || at.parent != p || at.rung != rungWord || at.state != live || n.namers*common > l.all {
 			continue
 		}
 		if hub == nil || cmp.Or(cmp.Compare(n.namers, hub.namers), byMRN(n, hub)) < 0 {

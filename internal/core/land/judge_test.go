@@ -1150,3 +1150,143 @@ func TestAPlaceThatIsGoneAnswersAsOneThatNeverWas(t *testing.T) {
 		assert.Contains(t, []int{http.StatusNotFound, http.StatusBadRequest}, status, "%s: %s", odd, body)
 	}
 }
+
+// job is a job of a scheduler of its own, as three things of one source would make a place of that.
+func job(typ, name string) thing {
+	scheduler := "Scheduler " + name
+	return thing{mrn.Asset(typ, scheduler, name).String(), typ, scheduler, name, map[string]any{"job": name}, false}
+}
+
+func TestAJobLiesWhereAllItWritesLiesOrElseWhereAllItReadsDoes(t *testing.T) {
+	w := newWorld(t)
+	all, _ := company()
+	w.add(all...)
+	sales, billing := tables("sales", "%s", 30), tables("Billing", "%s", 20)
+	stub := table("sales", "unread")
+	stub.stub = true
+	w.add(stub)
+	jobs := map[string]thing{}
+	for _, name := range []string{"load", "mixed", "sync", "both", "idle", "chained", "blind"} {
+		jobs[name] = job("Job", name)
+		w.add(jobs[name])
+	}
+	flow, step := job("Dag", "nightly"), job("Task", "refund")
+	three := []thing{object("CronJob", "monitoring", "sweep"), object("CronJob", "monitoring", "rotate"), object("CronJob", "monitoring", "report")}
+	w.add(three...)
+	w.add(flow, step)
+	w.link("PRODUCES", jobs["load"], sales[:3]...)
+	w.link("FEEDS", billing[0], jobs["load"])
+	w.link("PRODUCES", jobs["mixed"], sales[0], billing[0])
+	w.link("FEEDS", sales[1], jobs["mixed"])
+	w.link("FEEDS", billing[1], jobs["sync"])
+	w.link("CONSUMES", billing[2], jobs["sync"])
+	w.link("FEEDS", billing[1], jobs["both"])
+	w.link("FEEDS", sales[1], jobs["both"])
+	w.link("TRIGGERS", jobs["load"], jobs["chained"])
+	w.link("PRODUCES", jobs["blind"], stub)
+	w.link("FEEDS", sales[2], jobs["blind"])
+	w.link("CONTAINS", flow, step)
+	w.link("PRODUCES", step, billing[3])
+	w.link("PRODUCES", three[0], billing[4])
+	w.place()
+	s := w.land()
+	for name, want := range map[string]struct{ place, rule string }{
+		"load": {"sales", "writes"}, "sync": {"Billing", "reads"},
+		"mixed": {}, "both": {}, "idle": {}, "chained": {}, "blind": {},
+	} {
+		assert.Equal(t, []string{want.place}, s.in(jobs[name]), name)
+		assert.Equal(t, want.rule, s.lies[jobs[name].id()].Rule, name)
+	}
+	assert.Equal(t, []string{"Billing"}, s.in(flow, step), "a flow writes what its tasks write")
+	assert.Equal(t, []string{"monitoring"}, s.in(three...), "a place that a job has comes first")
+
+	// Only links come now, and nothing else about any of them changes
+	w.link("PRODUCES", jobs["idle"], sales[4])
+	w.link("PRODUCES", jobs["load"], billing[5])
+	w.link("PRODUCES", jobs["sync"], sales[5])
+	w.place(sales[4])
+	after := w.land()
+	w.stays(s, after, jobs["idle"])
+	assert.Equal(t, []string{"sales"}, after.in(jobs["idle"], jobs["load"]))
+	assert.Equal(t, []string{"Billing"}, after.in(jobs["sync"]))
+	again := func() seen { w.place(); return w.land() }()
+	assert.Equal(t, after.lies, again.lies)
+	assert.Equal(t, after.answer, again.answer)
+}
+
+func TestAJobWithAPlaceKeepsIt(t *testing.T) {
+	w := newWorld(t)
+	all, payments := company()
+	w.add(all...)
+	sales := tables("sales", "%s", 30)
+	runs := []thing{object("Job", "payments", "nightly-report"), object("Job", "payments", "nightly-fetch")}
+	chosen := job("Job", "chosen")
+	w.add(append(runs, chosen)...)
+	w.product("Checkout", append(slices.Clone(payments[:4]), chosen)...)
+	for _, j := range append(runs, chosen) {
+		w.link("PRODUCES", j, sales[:2]...)
+	}
+	w.place()
+	s := w.land()
+	assert.Equal(t, []string{"payments"}, s.in(runs...))
+	assert.Equal(t, []string{"Checkout"}, s.in(chosen))
+}
+
+func TestAJobLiesInsideWhereItsDataDoes(t *testing.T) {
+	w := newWorld(t)
+	all, _ := company()
+	w.add(all...)
+	var many []thing
+	for _, word := range []string{"order", "invoice", "refund", "stock", "parcel"} {
+		many = append(many, tables("shipping", word+"_%s", 20)...)
+	}
+	w.add(many...)
+	one, two := job("Job", "alone"), job("Job", "wide")
+	w.add(one, two)
+	w.link("PRODUCES", one, many[0], many[1])
+	w.link("PRODUCES", two, many[0], many[21])
+	w.place()
+	s := w.land()
+	assert.Equal(t, []string{"shipping"}, s.in(one, two))
+	assert.Equal(t, s.lies[many[0].id()].Inner, s.lies[one.id()].Inner)
+	assert.NotEmpty(t, s.lies[one.id()].Inner)
+	assert.Empty(t, s.lies[two.id()].Inner)
+}
+
+// What a job writes that somebody may not see must not show in where the job lies for them.
+func TestTwinsOfJobs(t *testing.T) {
+	all, _ := company()
+	sales, billing := tables("sales", "%s", 30), tables("Billing", "%s", 20)
+	hidden := append(tables("sales", "hidden_%s", 4), job("Task", "hidden_step"))
+	jobs := []thing{job("Job", "load"), job("Job", "copy"), job("Dag", "nightly"), job("Job", "idle")}
+	whole, twin := newWorld(t), newWorld(t)
+	for _, w := range []*world{whole, twin} {
+		w.add(all...)
+		w.add(jobs...)
+		w.link("PRODUCES", jobs[0], billing[0])
+		w.link("FEEDS", billing[1], jobs[1])
+		w.link("FEEDS", billing[2], jobs[2])
+	}
+	whole.add(hidden...)
+	whole.link("PRODUCES", jobs[0], hidden[0])
+	whole.link("PRODUCES", jobs[1], hidden[1])
+	whole.link("CONTAINS", jobs[2], hidden[4])
+	whole.link("PRODUCES", hidden[4], sales[0])
+	whole.link("PRODUCES", jobs[3], hidden[2])
+	whole.place()
+	twin.place()
+	unseen := ids(hidden)
+	sees := func(id string) bool { return !slices.Contains(unseen, id) }
+	_, a := whole.get("/api/v1/land", sees)
+	_, b := twin.get("/api/v1/land", sees)
+	require.Equal(t, masked(t, b), masked(t, a))
+	var at, bt answer
+	require.NoError(t, json.Unmarshal([]byte(a), &at))
+	require.NoError(t, json.Unmarshal([]byte(b), &bt))
+	for i := range at.Places {
+		_, a := whole.get("/api/v1/land/"+at.Places[i].ID, sees)
+		_, b := twin.get("/api/v1/land/"+bt.Places[i].ID, sees)
+		assert.Equal(t, masked(t, b), masked(t, a), at.Places[i].Name)
+	}
+	assert.Equal(t, 1, at.Unsorted, "only the idle job is left over")
+}
