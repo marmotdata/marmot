@@ -18,4 +18,4 @@ Every asset's name starts with the wiki's host, so two wikis never share an asse
 
 ## Limits
 
-The plugin reads 50 pages at a time with their text and waits whenever the wiki reports replication lag above five seconds, as Wikimedia asks of bots. A run stops after `max_pages` pages and keeps up to 128 KiB of each page's text. Templates, references and files are left out of the converted text.
+The plugin reads 50 pages at a time with their text and waits whenever the wiki reports replication lag above five seconds, as Wikimedia asks of bots. A namespace that comes back empty loses the pages Marmot had of it, since a login that may no longer read them looks the same as pages somebody deleted. A run stops after `max_pages` pages and keeps up to 128 KiB of each page's text. Templates, references and files are left out of the converted text.

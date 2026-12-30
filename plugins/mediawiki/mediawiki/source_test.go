@@ -2,6 +2,7 @@ package mediawiki
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -159,6 +160,19 @@ func TestDiscoverMaxPages(t *testing.T) {
 	assert.Equal(t, []pluginsdk.NotRead{{Type: pageType, Reason: reason}, {Type: categoryType, Reason: reason}}, r.NotRead)
 	assert.Empty(t, discover(t, f, nil).NotRead)
 	assert.Contains(t, Meta().Features, "Unread Parts")
+}
+
+func TestAWikiWithoutPagesCountsAsUnread(t *testing.T) {
+	f := newFake(t)
+	seedWiki(f)
+	// Namespace 0 has pages and namespace 4 has none, which looks as if they were deleted.
+	require.False(t, slices.ContainsFunc(f.pages, func(p *fakePage) bool { return p.ns == 4 }))
+	assert.Empty(t, discover(t, f, map[string]any{"namespaces": []any{0, 4}}).NotRead)
+
+	f.pages = nil
+	r := discover(t, f, map[string]any{"namespaces": []any{0, 4}})
+	require.Len(t, r.NotRead, 2)
+	assert.Equal(t, []string{pageType, categoryType}, []string{r.NotRead[0].Type, r.NotRead[1].Type})
 }
 
 func TestDiscoverIsIdempotent(t *testing.T) {

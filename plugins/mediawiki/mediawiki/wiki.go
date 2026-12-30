@@ -237,12 +237,18 @@ func (w *wiki) read(ctx context.Context) error {
 			return fmt.Errorf("listing the pages of namespace %d: %w", id, err)
 		}
 	}
+	if len(w.pages) == 0 {
+		w.unread("The wiki listed no page in any of the pipeline's namespaces. The login may have lost the right to read them.")
+	}
 	return w.readCategories(ctx)
 }
 
-// stoppedAtMaxPages names the pages past max_pages as not read, with the categories that only those may be in.
 func (w *wiki) stoppedAtMaxPages() {
-	reason := fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages)
+	w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages))
+}
+
+// unread names the pages the run did not send as not read, with the categories that only those may be in.
+func (w *wiki) unread(reason string) {
 	w.notRead = []pluginsdk.NotRead{{Type: pageType, Reason: reason}, {Type: categoryType, Reason: reason}}
 }
 
