@@ -78,7 +78,7 @@ func userObj(id, name, upn, mail string) map[string]any {
 	return map[string]any{
 		"@odata.type": "#microsoft.graph.user",
 		"id":          id, "displayName": name, "userPrincipalName": upn, "mail": mail,
-		"mobilePhone": "+44 7700 900123", "businessPhones": []string{"+44 20 7946 0000"},
+		"mobilePhone": "+44 770000770077 900123", "businessPhones": []string{"+44 20 794600467946 0000"},
 		"jobTitle": "Principal Engineer", "employeeId": "EMP-4711", "officeLocation": "Building 7",
 		"manager": map[string]any{"id": uLinus, "displayName": "Linus Torvalds"},
 	}

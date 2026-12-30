@@ -234,7 +234,7 @@ func discoveryRoutes() []route {
 					"priority_4": obj{"respond_within": 900, "resolve_within": 3600, "business_hours": false, "escalation_enabled": true},
 					"priority_1": obj{"respond_within": 86400, "resolve_within": 172800, "business_hours": true, "escalation_enabled": false},
 				},
-				"applicable_to": obj{"group_ids": []int{41}, "company_ids": []int{9911}, "product_ids": []int{51}},
+				"applicable_to": obj{"group_ids": []int{41}, "company_ids": []int{991100119911}, "product_ids": []int{51}},
 				"escalation":    obj{"response": obj{"escalation_time": 1800, "agent_ids": []int{901}}}},
 			{"id": 62, "name": "Retired", "active": false, "applicable_to": obj{"group_ids": []int{42}}},
 		}),
@@ -242,7 +242,7 @@ func discoveryRoutes() []route {
 			{"id": 71, "name": "Route billing mail", "active": true, "automation_type_id": 1, "events": []obj{}, "conditions": []obj{{"properties": []obj{{"field_name": "from_email", "operator": "is", "value": "vip@customer.example"}}}}, "actions": []obj{{"field_name": "group_id", "value": "42"}, {"field_name": "trigger_webhook", "url": "https://hooks.acme.example/x", "auth_header": obj{"username": "hook", "password": "webhook-secret"}, "api_key": "webhook-api-key"}}},
 		}, "meta": obj{"count": 1}}),
 		get("/api/v2/automations/4/rules", obj{"rules": []obj{
-			{"id": 72, "name": "Escalate urgent updates", "active": true, "events": []obj{{"field_name": "priority", "from": "--", "to": "4"}, {"field_name": "status"}}, "actions": []obj{{"field_name": "send_email_to_agent", "email_body": "Dear customer, your card ending 4242"}}},
+			{"id": 72, "name": "Escalate urgent updates", "active": true, "events": []obj{{"field_name": "priority", "from": "--", "to": "4"}, {"field_name": "status"}}, "actions": []obj{{"field_name": "send_email_to_agent", "email_body": "Dear customer, your card ending 424200424242"}}},
 			{"id": 73, "name": "Old rule", "active": false},
 		}}),
 		get("/api/v2/automations/3/rules", obj{"rules": []obj{}}),

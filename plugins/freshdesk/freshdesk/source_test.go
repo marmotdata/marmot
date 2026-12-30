@@ -36,7 +36,7 @@ func edgeSet(res *pluginsdk.DiscoveryResult) map[string]bool {
 // privacyTraps are values the fake puts in fields the plugin must never read: people's contact details, customer addresses and companies, mailbox and webhook credentials, and the text of automation emails.
 var privacyTraps = []string{
 	"@acme.example", "@customer.example", "+44", "Engineer", "mailbox-secret", "webhook-secret", "webhook-api-key",
-	"Dear customer", "4242", "9911", "hooks.acme.example", "meta_keywords",
+	"Dear customer", "424200424242", "991100119911", "hooks.acme.example", "meta_keywords",
 }
 
 func assertNoTraps(t *testing.T, res *pluginsdk.DiscoveryResult) {

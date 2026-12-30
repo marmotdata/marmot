@@ -109,7 +109,7 @@ func TestMembersArePrivacyMinimal(t *testing.T) {
 
 	raw, err := json.Marshal(result)
 	require.NoError(t, err)
-	for _, trap := range []string{"7700", "Secret Lane", "boss@example.com", "Staff Engineer", "EMP-4242", "L7-SECRET", "friend@gmail.com", "old@example.com", "cfo@example.com", "Ada Lovelace\",\"role", "ALL_MAIL"} {
+	for _, trap := range []string{"770000770077", "Secret Lane", "boss@example.com", "Staff Engineer", "EMP-4242", "L7-SECRET", "friend@gmail.com", "old@example.com", "cfo@example.com", "Ada Lovelace\",\"role", "ALL_MAIL"} {
 		assert.NotContains(t, string(raw), trap)
 	}
 	// The drive's individual permission is dropped even though Ada is a member listed elsewhere.

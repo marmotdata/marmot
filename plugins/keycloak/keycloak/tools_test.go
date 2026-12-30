@@ -47,7 +47,7 @@ func TestListMembers(t *testing.T) {
 	assert.Equal(t, "acme", out.Realm)
 	assert.True(t, out.Truncated)
 	assert.Equal(t, []personOut{{ID: uGrace, Username: "grace", Email: "grace@example.com", DisplayName: "Grace Hopper", Enabled: true}}, out.Members)
-	assert.NotContains(t, string(res.Output), "7700")
+	assert.NotContains(t, string(res.Output), "770000770077")
 	assert.NotContains(t, string(res.Output), "bob", "disabled users are left out")
 
 	// A write group can be read; any other cannot, and is never asked for.

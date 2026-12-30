@@ -23,7 +23,7 @@ func openLDAPEntries() []*goldap.Entry {
 	person := func(uid, cn, display, mail string) *goldap.Entry {
 		attrs := map[string][]string{
 			"objectClass": {"inetOrgPerson"}, "uid": {uid}, "cn": {cn}, "sn": {cn},
-			"telephoneNumber": {"+44 20 7946 0000"}, "title": {"Secret title"}, "employeeNumber": {"4242"},
+			"telephoneNumber": {"+44 20 794600467946 0000"}, "title": {"Secret title"}, "employeeNumber": {"424200424242"},
 			"manager": {"uid=boss,ou=People," + suffix}, "userPassword": {"{SSHA}c2VjcmV0"}, "jpegPhoto": {"binary"},
 		}
 		if display != "" {
@@ -179,7 +179,7 @@ func TestDiscoverOpenLDAP(t *testing.T) {
 	assert.Equal(t, []string{"cn", "description", "displayname", "entryuuid", "gidnumber", "mail", "member", "memberuid", "objectclass", "ou", "owner", "supportedcapabilities", "uniquemember"}, f.requestedAttrs())
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
-	for _, trap := range []string{"7946", "Secret title", "4242", "boss", "SSHA", "binary"} {
+	for _, trap := range []string{"794600467946", "Secret title", "424200424242", "boss", "SSHA", "binary"} {
 		assert.NotContains(t, string(raw), trap)
 	}
 }

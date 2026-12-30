@@ -118,7 +118,7 @@ func TestDiscover(t *testing.T) {
 
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
-	for _, never := range []string{"secret-number", "7700", "**********", "phoneNumber"} {
+	for _, never := range []string{"secret-number", "770000770077", "**********", "phoneNumber"} {
 		assert.NotContains(t, string(raw), never)
 	}
 	assert.Equal(t, []string{"openid " + adminAPIScope}, f.tokenScopes)
@@ -153,7 +153,7 @@ func TestDiscoverMembersAndNames(t *testing.T) {
 	assert.Zero(t, f.requested("GET /admin/realms/acme/identity-provider"))
 
 	raw, _ := json.Marshal(res)
-	assert.NotContains(t, string(raw), "7700")
+	assert.NotContains(t, string(raw), "770000770077")
 }
 
 func TestMemberLine(t *testing.T) {

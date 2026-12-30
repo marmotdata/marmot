@@ -102,7 +102,7 @@ func newFake(t *testing.T) *fake {
 	}
 	user := func(id, username, first, last, email string, enabled bool) map[string]any {
 		return map[string]any{"id": id, "username": username, "firstName": first, "lastName": last, "email": email, "enabled": enabled,
-			"attributes": map[string]any{"phoneNumber": []string{"+44 7700 900000"}}, "createdTimestamp": 1700000000000}
+			"attributes": map[string]any{"phoneNumber": []string{"+44 770000770077 900000"}}, "createdTimestamp": 1700000000000}
 	}
 	f.users = map[string]map[string]any{
 		uAda:   user(uAda, "ada", "Ada", "Lovelace", "ada@example.com", true),

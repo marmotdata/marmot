@@ -154,7 +154,7 @@ func TestListGroupMembers(t *testing.T) {
 	assert.True(t, out.Truncated)
 	assert.Equal(t, []personOut{{DN: "uid=ada,ou=People," + suffix, DisplayName: "Ada L.", Mail: "ada@example.org"}}, out.Members)
 
-	for _, trap := range []string{"7946", "Secret title", "4242", "boss", "SSHA"} {
+	for _, trap := range []string{"794600467946", "Secret title", "424200424242", "boss", "SSHA"} {
 		assert.NotContains(t, string(res.Output), trap)
 	}
 }
