@@ -52,11 +52,11 @@ func viewsNotRead(views []unreadView) []pluginsdk.NotRead {
 	for _, v := range views[:min(len(views), maxNamedViews)] {
 		names = append(names, v.name)
 	}
-	reason := "The SQL of the view " + names[0] + " took too long to read, so the links it had stay as they were."
+	reason := "The SQL of the view " + names[0] + " took too long to read, so the columns it takes from other tables stay as they were."
 	if more := len(views) - len(names); more > 0 {
-		reason = fmt.Sprintf("The SQL of %d views took too long to read, so the links they had stay as they were: %s and %d more.", len(views), strings.Join(names, ", "), more)
+		reason = fmt.Sprintf("The SQL of %d views took too long to read, so the columns they take from other tables stay as they were: %s and %d more.", len(views), strings.Join(names, ", "), more)
 	} else if len(names) > 1 {
-		reason = fmt.Sprintf("The SQL of %d views took too long to read, so the links they had stay as they were: %s and %s.", len(views), strings.Join(names[:len(names)-1], ", "), names[len(names)-1])
+		reason = fmt.Sprintf("The SQL of %d views took too long to read, so the columns they take from other tables stay as they were: %s and %s.", len(views), strings.Join(names[:len(names)-1], ", "), names[len(names)-1])
 	}
 	parts := make([]pluginsdk.NotRead, len(views))
 	for i, v := range views {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,7 +75,7 @@ func (s *Source) readViews(ctx context.Context, dbName string, dbAssets []plugin
 	return views, nil
 }
 
-// lineage links every view to what it reads, and names the views whose SQL could not be read in time.
+// lineage links every view to what it reads, and names the views whose SQL could not be read in time. A view whose SQL is not read is linked to the tables PostgreSQL records for it, without columns.
 func (d *databaseViews) lineage(ctx context.Context) ([]pluginsdk.LineageEdge, []unreadView) {
 	var edges []pluginsdk.LineageEdge
 	var unread []unreadView
@@ -87,10 +89,12 @@ func (d *databaseViews) lineage(ctx context.Context) ([]pluginsdk.LineageEdge, [
 		})
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			unread = append(unread, unreadView{view, d.database + "." + v.name.String()})
+			edges = append(edges, d.tableLinks(v, view)...)
 			continue
 		}
 		if err != nil {
-			log.Info().Err(err).Str("view", v.name.String()).Msg("The view's SQL could not be read, so it has no lineage")
+			log.Info().Err(err).Str("view", v.name.String()).Msg("The view's SQL could not be read, so its links name no columns")
+			edges = append(edges, d.tableLinks(v, view)...)
 			continue
 		}
 		for source, columns := range result {
@@ -101,9 +105,20 @@ func (d *databaseViews) lineage(ctx context.Context) ([]pluginsdk.LineageEdge, [
 		}
 	}
 	if len(unread) > 0 {
-		log.Warn().Str("database", d.database).Int("count", len(unread)).Msg("The SQL of some views took too long to read, so their links stay as they were")
+		log.Warn().Str("database", d.database).Int("count", len(unread)).Msg("The SQL of some views took too long to read, so the columns of their links stay as they were")
 	}
 	return edges, unread
+}
+
+// tableLinks links a view to the assets PostgreSQL records that it reads.
+func (d *databaseViews) tableLinks(v viewRead, view string) []pluginsdk.LineageEdge {
+	var edges []pluginsdk.LineageEdge
+	for _, source := range slices.Sorted(maps.Keys(d.reads.linkable(v))) {
+		if source != view {
+			edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: view, Type: "DEPENDS_ON"})
+		}
+	}
+	return edges
 }
 
 // addViewSQL gives each view the SQL it is defined by, unless that shows a secret.
