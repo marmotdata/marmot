@@ -1751,6 +1751,7 @@ func (s *service) ProcessRunHistory(ctx context.Context, runID string, runHistor
 			RunFacets:    rh.RunFacets,
 			JobFacets:    rh.JobFacets,
 			CreatedAt:    time.Now(),
+			SentBy:       WriterKey(run.PipelineName, run.SourceName, run.Owner),
 		}
 
 		if err := s.lineageService.StoreRunHistory(ctx, entry); err != nil {

@@ -4,6 +4,16 @@ import { formatList, formatNumber } from '#lib/utils/format.ts';
 
 export type NeedKind = 'change' | 'pipeline' | 'review';
 
+/** A job of the catalog whose newest run failed in the last day. It waits for nobody in particular. */
+export interface FailedJob {
+	id: string;
+	name: string;
+	mrn: string;
+	at: string;
+	/** How many other jobs failed too. */
+	others: number;
+}
+
 /** One thing that waits for the person looking. */
 export interface Need {
 	kind: NeedKind;
@@ -21,7 +31,8 @@ export interface Needs {
 	/** The kinds that were read, with how many wait. */
 	looked: { kind: NeedKind; total: number }[];
 	/** The kinds that could not be read. */
-	unread: NeedKind[];
+	unread: (NeedKind | 'job')[];
+	failed?: FailedJob;
 }
 
 export function needTitle(n: Need): string {
@@ -47,6 +58,13 @@ export function needWhy(n: Need): string {
 	return n.why === 'set_up' ? m.home_needs_set_up() : m.home_needs_unowned();
 }
 
+/** Which job failed, and how many more did. */
+export function failedTitle({ name, others }: FailedJob): string {
+	return others
+		? m.home_needs_jobs({ name: visible(name), count: others, formatted: formatNumber(others) })
+		: m.home_needs_pipeline({ name: visible(name) });
+}
+
 /** What waits beside the rows, by kind, since each kind has a page of its own that lists it. */
 export function moreNeeds(needs: Needs): { kind: NeedKind; label: string }[] {
 	const words = {
@@ -63,11 +81,12 @@ export function moreNeeds(needs: Needs): { kind: NeedKind; label: string }[] {
 }
 
 /** The kinds as a sentence names them. */
-export function kindsInWords(kinds: NeedKind[]): string {
+export function kindsInWords(kinds: Needs['unread']): string {
 	const words = {
 		change: m.home_needs_kind_changes,
 		pipeline: m.home_needs_kind_pipelines,
-		review: m.home_needs_kind_reviews
+		review: m.home_needs_kind_reviews,
+		job: m.home_needs_kind_jobs
 	};
 	return formatList(kinds.map((k) => words[k]()));
 }

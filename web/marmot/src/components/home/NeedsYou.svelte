@@ -4,22 +4,26 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { getNeeds } from '#lib/home/api.ts';
+	import { assetRouteParams } from '#lib/mrn.ts';
+	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import {
+		failedTitle,
 		kindsInWords,
 		moreNeeds,
 		needTitle,
 		needWhy,
+		type FailedJob,
 		type Need,
 		type NeedKind,
 		type Needs
 	} from '#lib/home/needs.ts';
 
-	// What waits for whoever is looking, under the ask box on Home. It says that nothing does only when every kind they may see was read, and names those.
+	// What waits for whoever is looking, under the ask box on Home. It says that nothing does only when every kind they may see was read, and never that all is well. A job of the catalog that failed is told of in one line.
 	let {
 		nothingThere = '',
 		quiet = false
 	}: {
-		/** What to say in place of "Nothing needs you" where there is nothing yet that could. */
+		/** What to say in place of "Nothing waits for you" where there is nothing yet that could. */
 		nothingThere?: string;
 		/** Say nothing at all when nothing waits, as the page says it already. */
 		quiet?: boolean;
@@ -42,6 +46,10 @@
 			: n.kind === 'pipeline'
 				? resolve('/runs/[id]', { id: n.id })
 				: resolve('/knowledge/[id]', { id: n.id });
+	const jobPage = (job: FailedJob) => {
+		const route = assetRouteParams(job.mrn);
+		return route ? resolve('/discover/[type]/[service]/[name]', route) : undefined;
+	};
 	const listOf = (kind: NeedKind) =>
 		kind === 'change'
 			? resolve('/actions')
@@ -91,6 +99,16 @@
 	</div>
 {/snippet}
 
+{#snippet jobFailed(job: FailedJob)}
+	<div class="line">
+		<mm-icon name="error" aria-hidden="true"></mm-icon>
+		<p>
+			<mm-link href={jobPage(job)}>{failedTitle(job)}</mm-link>
+			<time datetime={job.at}>{formatRelativeTime(job.at)}</time>
+		</p>
+	</div>
+{/snippet}
+
 {#if failed}
 	{@render line('error', m.home_needs_unread(), '', true)}
 {:else if !needs}
@@ -129,6 +147,12 @@
 			</div>
 		{/if}
 	</section>
+	{#if needs.failed}{@render jobFailed(needs.failed)}{/if}
+{:else if needs.failed}
+	{@render jobFailed(needs.failed)}
+	{#if unread.length > 0}
+		{@render line('error', m.home_needs_unread_some({ things: kindsInWords(unread) }), '', true)}
+	{/if}
 {:else if unread.length > 0}
 	{@render line('error', m.home_needs_unread_some({ things: kindsInWords(unread) }), '', true)}
 {:else if quiet}
@@ -136,11 +160,7 @@
 {:else if nothingThere}
 	{@render line('info', nothingThere)}
 {:else if needs.looked.length > 0}
-	{@render line(
-		'check-circle',
-		m.home_needs_none(),
-		m.home_needs_looked({ things: kindsInWords(needs.looked.map((l) => l.kind)) })
-	)}
+	{@render line('inbox', m.home_needs_none())}
 {/if}
 
 <style>

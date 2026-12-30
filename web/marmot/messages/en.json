@@ -3219,9 +3219,24 @@
 	"home_needs_admin": "An administrator needs to do this step.",
 	"home_needs_heading": "Needs you",
 	"home_needs_kind_changes": "changes to approve",
+	"home_needs_jobs": [
+		{
+			"declarations": [
+				"input name",
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{name} and {formatted} more job failed their last run",
+				"countPlural=other": "{name} and {formatted} more jobs failed their last run"
+			}
+		}
+	],
+	"home_needs_kind_jobs": "failed jobs",
 	"home_needs_kind_pipelines": "your pipelines",
 	"home_needs_kind_reviews": "your entries to review",
-	"home_needs_looked": "Checked: {things}.",
 	"home_needs_may": "You can approve it",
 	"home_needs_more_changes": [
 		{
@@ -3255,7 +3270,7 @@
 	],
 	"home_needs_named": "You're named to approve it",
 	"home_needs_named_team": "Your team is named to approve it",
-	"home_needs_none": "Nothing needs you.",
+	"home_needs_none": "Nothing waits for you.",
 	"home_needs_nothing_connected": "Nothing is connected yet.",
 	"home_needs_nothing_to_see": "Nothing here that you can see yet.",
 	"home_needs_open": "Open",

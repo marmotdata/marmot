@@ -48,6 +48,10 @@ func (none) List(context.Context, knowledge.ListFilter) ([]knowledge.Summary, in
 	return nil, 0, nil
 }
 
+type noJobs struct{}
+
+func (noJobs) Failed(context.Context, auth.Principal) (*core.Failed, error) { return nil, nil }
+
 func TestWhatWaitsIsToldToAPersonAndNobodyElse(t *testing.T) {
 	for name, c := range map[string]struct {
 		key       string
@@ -61,7 +65,7 @@ func TestWhatWaitsIsToldToAPersonAndNobodyElse(t *testing.T) {
 	} {
 		cfg := &config.Config{}
 		cfg.Auth.Anonymous.Enabled, cfg.Auth.Anonymous.Role = c.anonymous, "user"
-		route := NewHandler(core.NewService(one{}, one{}, none{}), users{}, nil, cfg).Routes()[0]
+		route := NewHandler(core.NewService(one{}, one{}, none{}, noJobs{}), users{}, nil, cfg).Routes()[0]
 		handle := route.Handler
 		for i := len(route.Middleware) - 1; i >= 0; i-- {
 			handle = route.Middleware[i](handle)

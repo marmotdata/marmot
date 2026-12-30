@@ -180,6 +180,9 @@ func (a *answering) climb(ctx context.Context, from []node) (*climbed, error) {
 	return up, nil
 }
 
+// FailedWords are what sources write, in small letters, when the last run of a job failed.
+var FailedWords = []string{"fail", "failed", "failure", "error", "errored", "crashed", "timeout", "timed_out", "upstream_failed"}
+
 // lastRuns reads how the last run of each thing went, by id, for those that did not end well or go on, and which have any. The newest run counts alone: one that went well makes good what failed before.
 func (a *answering) lastRuns(ctx context.Context, of []node) (map[string]*Run, map[string]bool, error) {
 	ids := make([]string, len(of))
@@ -221,12 +224,12 @@ func (a *answering) lastRuns(ctx context.Context, of []node) (map[string]*Run, m
 			}
 			told[id] = true
 			run := &Run{}
-			switch strings.ToLower(strings.TrimSpace(state)) {
-			case "fail", "failed", "failure", "error", "errored", "crashed", "timeout", "timed_out", "upstream_failed":
+			switch word := strings.ToLower(strings.TrimSpace(state)); {
+			case slices.Contains(FailedWords, word):
 				run.State, run.Error = RunFailed, shownError(words)
-			case "abort", "aborted", "cancelled", "canceled", "stopped", "killed":
+			case slices.Contains([]string{"abort", "aborted", "cancelled", "canceled", "stopped", "killed"}, word):
 				run.State, run.Error = RunStopped, shownError(words)
-			case "running", "started", "start":
+			case slices.Contains([]string{"running", "started", "start"}, word):
 				run.State = RunGoing
 			default:
 				return

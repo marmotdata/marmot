@@ -28,6 +28,8 @@ const (
 	KindChange   Kind = "change"
 	KindPipeline Kind = "pipeline"
 	KindReview   Kind = "review"
+	// KindJob is of a job of the catalog that failed, which waits for nobody in particular. Only Unread names it.
+	KindJob Kind = "job"
 )
 
 // Why something waits for this person rather than for somebody else.
@@ -68,6 +70,8 @@ type Needs struct {
 	Looked []Count `json:"looked"`
 	// Unread are the kinds that could not be read, so nobody can say that nothing waits.
 	Unread []Kind `json:"unread" swaggertype:"array,string"`
+	// Failed is set when the newest run of a job of the catalog failed in the last day. It is told to whoever may view that job, and is nothing that waits for them.
+	Failed *Failed `json:"failed,omitempty"`
 } // @name HomeNeeds
 
 type Changes interface {
@@ -82,14 +86,19 @@ type Entries interface {
 	List(ctx context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error)
 }
 
+type Jobs interface {
+	Failed(ctx context.Context, by auth.Principal) (*Failed, error)
+}
+
 type Service struct {
 	changes   Changes
 	pipelines Pipelines
 	entries   Entries
+	jobs      Jobs
 }
 
-func NewService(changes Changes, pipelines Pipelines, entries Entries) *Service {
-	return &Service{changes: changes, pipelines: pipelines, entries: entries}
+func NewService(changes Changes, pipelines Pipelines, entries Entries, jobs Jobs) *Service {
+	return &Service{changes: changes, pipelines: pipelines, entries: entries, jobs: jobs}
 }
 
 // Needs returns what waits for by, what is theirs first. Nothing waits for a machine, a channel or a visitor, whatever they may do.
@@ -123,6 +132,15 @@ func (s *Service) Needs(ctx context.Context, by auth.Principal) *Needs {
 	}
 	slices.SortStableFunc(out.Rows, func(a, b Row) int { return cmp.Compare(ranks[a.Why], ranks[b.Why]) })
 	out.Rows = out.Rows[:min(len(out.Rows), maxRows)]
+	if by.HasPermission("assets", "view") {
+		within, cancel := context.WithTimeout(ctx, patience)
+		defer cancel()
+		var err error
+		if out.Failed, err = s.jobs.Failed(within, by); err != nil {
+			log.Error().Err(err).Msg("Failed to read which jobs failed")
+			out.Unread = append(out.Unread, KindJob)
+		}
+	}
 	return out
 }
 

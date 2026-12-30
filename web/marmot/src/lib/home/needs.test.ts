@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { kindsInWords, moreNeeds, needTitle, needWhy, type Need, type Needs } from './needs.ts';
+import {
+	failedTitle,
+	kindsInWords,
+	moreNeeds,
+	needTitle,
+	needWhy,
+	type Need,
+	type Needs
+} from './needs.ts';
 
 const need = (n: Partial<Need>): Need => ({
 	kind: 'change',
@@ -50,4 +58,18 @@ test('what is not a row is counted by kind', () => {
 
 test('what was looked at is named', () => {
 	assert.equal(kindsInWords(['change', 'pipeline']), 'changes to approve and your pipelines');
+});
+
+test('jobs that failed are one line with a count, whatever their name holds', () => {
+	const job = { id: '1', name: 'load_payouts', mrn: '', at: '', others: 0 };
+	assert.equal(failedTitle(job), 'load_payouts failed its last run');
+	assert.equal(
+		failedTitle({ ...job, others: 1 }),
+		'load_payouts and 1 more job failed their last run'
+	);
+	assert.equal(
+		failedTitle({ ...job, name: 'lo\u202ead', others: 1200 }),
+		'lo[U+202E]ad and 1,200 more jobs failed their last run'
+	);
+	assert.equal(kindsInWords(['job']), 'failed jobs');
 });

@@ -601,12 +601,12 @@ func (r *PostgresRepository) StoreRunHistory(ctx context.Context, entry *RunHist
 		INSERT INTO run_history (
 			id, asset_id, run_id, job_namespace, job_name,
 			event_type, event_time, sent_time, producer, run_facets, job_facets,
-			inputs, outputs, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			inputs, outputs, created_at, sent_by
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULLIF($15, ''))
 		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING`,
 		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
 		entry.EventType, eventTime, sentTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
-		inputsJSON, outputsJSON, entry.CreatedAt,
+		inputsJSON, outputsJSON, entry.CreatedAt, entry.SentBy,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to store run history: %w", err)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/stretchr/testify/assert"
@@ -38,6 +39,7 @@ type communityFixture struct {
 	glossary glossary.Service
 	terms    *glossary.PostgresRepository
 	lineage  lineage.Service
+	db       *pgxpool.Pool
 }
 
 func newCommunityFixture(t *testing.T, approved approvals) communityFixture {
@@ -52,7 +54,7 @@ func newCommunityFixture(t *testing.T, approved approvals) communityFixture {
 	if approved != nil {
 		svc.(*service).SetCommunityApprovals(approved)
 	}
-	return communityFixture{svc: svc, assets: assets, glossary: glossaryService, terms: terms, lineage: lineageService}
+	return communityFixture{svc: svc, assets: assets, glossary: glossaryService, terms: terms, lineage: lineageService, db: pool}
 }
 
 // batch is one run's worth of entities.
@@ -309,6 +311,16 @@ func TestDeclaredSectionsOnlyReachOwnedAssets(t *testing.T) {
 	stored, err := f.svc.ProcessRunHistory(ctx, run.RunID, []RunHistoryInput{{AssetMRN: foreign, RunID: "a", EventType: "COMPLETE"}, {AssetMRN: *mine.MRN, RunID: "b", EventType: "COMPLETE"}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, stored)
+	// The pipeline that describes the job sends one too, and this one was sent by hand
+	scheduled, err := f.svc.StartRunAs(ctx, "p", "alice/foo", "tester", "schedule:p", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	_, err = f.svc.ProcessRunHistory(ctx, scheduled.RunID, []RunHistoryInput{{AssetMRN: *mine.MRN, RunID: "c", EventType: "COMPLETE"}})
+	require.NoError(t, err)
+	for id, want := range map[string]bool{"b": false, "c": true} {
+		var describes bool
+		require.NoError(t, f.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM run_history h JOIN asset_contributions c ON c.asset_id = h.asset_id AND c.writer = h.sent_by WHERE h.run_id = $1)`, id).Scan(&describes))
+		assert.Equal(t, want, describes, "whether who sent result %s describes the job", id)
+	}
 }
 
 func TestACommunityPluginCannotRebindAForeignHostsZone(t *testing.T) {

@@ -24,6 +24,8 @@ type world struct {
 	asked       []string
 	filter      runs.ScheduleFilter
 	review      knowledge.ListFilter
+	failed      *Failed
+	failedErr   error
 }
 
 func (w *world) List(_ context.Context, _ auth.Principal, f actions.Filter) ([]*actions.Proposal, int, error) {
@@ -39,6 +41,10 @@ func (w *world) SearchSchedules(_ context.Context, f runs.ScheduleFilter) ([]*ru
 	return w.pipelines, len(w.pipelines), nil
 }
 
+func (w *world) Failed(context.Context, auth.Principal) (*Failed, error) {
+	return w.failed, w.failedErr
+}
+
 type entries struct{ *world }
 
 func (e entries) List(_ context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error) {
@@ -48,7 +54,7 @@ func (e entries) List(_ context.Context, f knowledge.ListFilter) ([]knowledge.Su
 
 func (w *world) needs(t *testing.T, may ...string) *Needs {
 	t.Helper()
-	return NewService(w, w, entries{w}).Needs(t.Context(), person(may...))
+	return NewService(w, w, entries{w}, w).Needs(t.Context(), person(may...))
 }
 
 func person(may ...string) auth.Principal {
@@ -148,8 +154,21 @@ func TestNothingWaitsForWhoIsNobodyInParticular(t *testing.T) {
 	w := &world{changes: []*actions.Proposal{change("a")}}
 	admin := auth.NewUserPrincipal(&user.User{ID: "me", Username: "me", Roles: []user.Role{{Name: auth.AdminRoleName}}})
 	for name, p := range map[string]auth.Principal{"nobody": nil, "a channel": auth.Narrow(admin, admin)} {
-		n := NewService(w, w, entries{w}).Needs(t.Context(), p)
+		n := NewService(w, w, entries{w}, w).Needs(t.Context(), p)
 		assert.Equal(t, &Needs{Rows: []Row{}, Looked: []Count{}, Unread: []Kind{}}, n, name)
 	}
 	assert.Empty(t, w.asked)
+}
+
+func TestAJobThatFailedIsToldOnlyToWhoeverMayViewAssets(t *testing.T) {
+	w := &world{failed: &Failed{ID: "load_payouts"}}
+	n := w.needs(t, "assets", "view")
+	assert.Equal(t, w.failed, n.Failed)
+	assert.Empty(t, n.Rows, "it waits for nobody")
+	assert.Nil(t, w.needs(t, "ingestion", "view").Failed)
+
+	w = &world{failedErr: errors.New("no")}
+	n = w.needs(t, "assets", "view")
+	assert.Equal(t, []Kind{KindJob}, n.Unread, "what could not be read is said to be")
+	assert.Nil(t, n.Failed)
 }

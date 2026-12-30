@@ -124,6 +124,8 @@ type RunHistoryEntry struct {
 	Inputs       []Dataset              `json:"inputs,omitempty"`
 	Outputs      []Dataset              `json:"outputs,omitempty"`
 	CreatedAt    time.Time              `json:"created_at"`
+	// SentBy is the writer of assets that sent it, by the key its contributions have.
+	SentBy string `json:"-"`
 }
 
 // ProcessOpenLineageEvent files one OpenLineage event: the job and the datasets it read and wrote become assets, linked by lineage, and a run event is recorded in the job's run history. A JobEvent files the job and its lineage with no run, and a DatasetEvent files only the dataset.
@@ -622,6 +624,7 @@ func (s *service) storeRunHistory(ctx context.Context, event *RunEvent, jobAsset
 		Inputs:       event.Inputs,
 		Outputs:      event.Outputs,
 		CreatedAt:    time.Now(),
+		SentBy:       openLineageWriter,
 	}
 	if entry.Inputs == nil {
 		entry.Inputs = []Dataset{}
