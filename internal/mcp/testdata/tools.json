@@ -8,7 +8,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
+        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -21,7 +21,7 @@
               "type": "integer"
             },
             "question": {
-              "description": "stops, what, where_changed or waits",
+              "description": "stops, what, where_changed, waits or why",
               "type": "string"
             }
           },
@@ -53,12 +53,22 @@
               },
               "type": "object"
             },
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
             "text": {
               "type": "string"
             }
           },
           "required": [
             "counts",
+            "ids",
             "text"
           ],
           "type": "object"
@@ -1076,7 +1086,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
+        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -1089,7 +1099,7 @@
               "type": "integer"
             },
             "question": {
-              "description": "stops, what, where_changed or waits",
+              "description": "stops, what, where_changed, waits or why",
               "type": "string"
             }
           },
@@ -1121,12 +1131,22 @@
               },
               "type": "object"
             },
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
             "text": {
               "type": "string"
             }
           },
           "required": [
             "counts",
+            "ids",
             "text"
           ],
           "type": "object"
@@ -2164,7 +2184,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
+        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -2177,7 +2197,7 @@
               "type": "integer"
             },
             "question": {
-              "description": "stops, what, where_changed or waits",
+              "description": "stops, what, where_changed, waits or why",
               "type": "string"
             }
           },
@@ -2209,12 +2229,22 @@
               },
               "type": "object"
             },
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
             "text": {
               "type": "string"
             }
           },
           "required": [
             "counts",
+            "ids",
             "text"
           ],
           "type": "object"
@@ -3194,7 +3224,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
+        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -3207,7 +3237,7 @@
               "type": "integer"
             },
             "question": {
-              "description": "stops, what, where_changed or waits",
+              "description": "stops, what, where_changed, waits or why",
               "type": "string"
             }
           },
@@ -3239,12 +3269,22 @@
               },
               "type": "object"
             },
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
             "text": {
               "type": "string"
             }
           },
           "required": [
             "counts",
+            "ids",
             "text"
           ],
           "type": "object"
@@ -4172,7 +4212,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
+        "description": "Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -4185,7 +4225,7 @@
               "type": "integer"
             },
             "question": {
-              "description": "stops, what, where_changed or waits",
+              "description": "stops, what, where_changed, waits or why",
               "type": "string"
             }
           },
@@ -4217,12 +4257,22 @@
               },
               "type": "object"
             },
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
             "text": {
               "type": "string"
             }
           },
           "required": [
             "counts",
+            "ids",
             "text"
           ],
           "type": "object"

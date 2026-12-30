@@ -48,10 +48,10 @@ type NotFoundResponse struct {
 } // @name AnswerNotFound
 
 // @Summary Answer a question about an asset
-// @Description Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.
+// @Description Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed), what is installed after it (waits) or what failed or stopped on the way to it (why). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.
 // @Tags answers
 // @Produce json
-// @Param question query string true "What to ask" Enums(stops, what, where_changed, waits)
+// @Param question query string true "What to ask" Enums(stops, what, where_changed, waits, why)
 // @Param about query string true "ID, MRN or name of an asset"
 // @Param shown query int false "How many assets each list names; its total counts all" default(20) minimum(1) maximum(500)
 // @Security ApiKeyAuth
@@ -86,7 +86,7 @@ func (h *Handler) getAnswer(w http.ResponseWriter, r *http.Request) {
 	var missing *answers.NotFound
 	switch {
 	case errors.Is(err, answers.ErrQuestion):
-		common.RespondError(w, http.StatusBadRequest, "question must be stops, what, where_changed or waits")
+		common.RespondError(w, http.StatusBadRequest, "question must be stops, what, where_changed, waits or why")
 	case errors.As(err, &missing):
 		near := missing.Near
 		if near == nil {

@@ -634,7 +634,7 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 
 ### Ask what depends on an asset
 
-`GET /api/v1/answers` counts across the graph for you. Ask one of four questions about an asset, by its ID, MRN or name:
+`GET /api/v1/answers` counts across the graph for you. Ask one of five questions about an asset, by its ID, MRN or name:
 
 | Question | Answers |
 |---|---|
@@ -642,12 +642,15 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 | `what` | What the asset is part of, needs and is needed by |
 | `where_changed` | Where the asset is changed, such as the release that installs it |
 | `waits` | What is installed after it |
+| `why` | What failed or stopped in its last run on the way to the asset, with when and the source's own error |
 
 ```bash
 curl -G https://marmot.example.com/api/v1/answers \
   -H "X-API-Key: $MARMOT_API_KEY" \
   -d question=stops -d about=analytics.public.orders
 ```
+
+A `why` answer that finds nothing wrong says so, and `not_looked_at` names the sources that send no results of their runs. `ids` lists every asset the answer names, with the cause first.
 
 Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know, a source it hasn't read lately or what the source doesn't tell it, like which dashboards watch a service. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
 

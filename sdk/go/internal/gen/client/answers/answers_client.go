@@ -67,7 +67,7 @@ type ClientService interface {
 
 // GetAnswers answers a question about an asset.
 //
-// Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view..
+// Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed), what is installed after it (waits) or what failed or stopped on the way to it (why). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -86,7 +86,7 @@ func (a *Client) GetAnswers(params *GetAnswersParams, authInfo runtime.ClientAut
 
 // GetAnswersContext answers a question about an asset.
 //
-// Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view..
+// Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed), what is installed after it (waits) or what failed or stopped on the way to it (why). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view..
 //
 // Do not use the deprecated [GetAnswersParams.Context] with this method: it would be ignored.
 func (a *Client) GetAnswersContext(ctx context.Context, params *GetAnswersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAnswersOK, error) {

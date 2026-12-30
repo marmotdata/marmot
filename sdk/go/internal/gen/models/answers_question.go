@@ -38,6 +38,9 @@ const (
 
 	// AnswersQuestionWaits captures enum value "waits"
 	AnswersQuestionWaits AnswersQuestion = "waits"
+
+	// AnswersQuestionWhy captures enum value "why"
+	AnswersQuestionWhy AnswersQuestion = "why"
 )
 
 // for schema
@@ -45,7 +48,7 @@ var answersQuestionEnum []any
 
 func init() {
 	var res []AnswersQuestion
-	if err := json.Unmarshal([]byte(`["stops","what","where_changed","waits"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["stops","what","where_changed","waits","why"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

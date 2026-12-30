@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -38,6 +38,10 @@ class Answer(BaseModel):
         default=None,
         description="About is what the answer is about, the outermost first when several things of one name belong together.",
     )
+    ids: list[StrictStr] | None = Field(
+        default=None,
+        description="IDs are of all the things named here, once each and what matters most first, so that a page can show them.",
+    )
     known: list[AnswerSource] | None = None
     lists: list[AnswerList] | None = None
     next: list[AnswerNext] | None = None
@@ -46,6 +50,7 @@ class Answer(BaseModel):
     says: AnswerSentence | None = None
     __properties: ClassVar[list[str]] = [
         "about",
+        "ids",
         "known",
         "lists",
         "next",
@@ -142,6 +147,7 @@ class Answer(BaseModel):
                 "about": [AnswerThing.from_dict(_item) for _item in obj["about"]]
                 if obj.get("about") is not None
                 else None,
+                "ids": obj.get("ids"),
                 "known": [AnswerSource.from_dict(_item) for _item in obj["known"]]
                 if obj.get("known") is not None
                 else None,

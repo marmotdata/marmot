@@ -74,7 +74,7 @@ func TestTheRoute(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, ask(cfg, "", "what", "orders").Code)
 	assert.Equal(t, http.StatusForbidden, ask(cfg, "none", "what", "orders").Code)
-	assert.Equal(t, http.StatusBadRequest, ask(cfg, "views", "why", "orders").Code)
+	assert.Equal(t, http.StatusBadRequest, ask(cfg, "views", "whether", "orders").Code)
 	assert.Equal(t, http.StatusBadRequest, ask(cfg, "views", "what", "").Code)
 
 	id, mrn, name := ask(cfg, "views", "what", "00000000-0000-0000-0000-000000000000"), ask(cfg, "views", "what", "mrn://asset/table/test/gone"), ask(cfg, "views", "what", "zebra")

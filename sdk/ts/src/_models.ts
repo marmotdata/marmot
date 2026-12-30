@@ -27,6 +27,7 @@ export type AnswerList = S["AnswerList"];
 export type AnswerNext = S["AnswerNext"];
 export type AnswerNotFound = S["AnswerNotFound"];
 export type AnswerNotLooked = S["AnswerNotLooked"];
+export type AnswerRun = S["AnswerRun"];
 export type AnswerSentence = S["AnswerSentence"];
 export type AnswerSource = S["AnswerSource"];
 export type AnswerThing = S["AnswerThing"];

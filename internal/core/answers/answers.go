@@ -23,7 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
-// Question is one of the four things that can be asked about an asset.
+// Question is one of the things that can be asked about an asset.
 type Question string
 
 const (
@@ -35,10 +35,12 @@ const (
 	WhereChanged Question = "where_changed"
 	// Waits asks what is installed after a thing.
 	Waits Question = "waits"
+	// Why asks what went wrong on the way to a thing.
+	Why Question = "why"
 )
 
 // Questions are all that can be asked.
-var Questions = []Question{Stops, What, WhereChanged, Waits}
+var Questions = []Question{Stops, What, WhereChanged, Waits, Why}
 
 // What an answer says, each a sentence for whoever shows it to word.
 const (
@@ -51,6 +53,8 @@ const (
 	SaysWaits        = "waits"
 	SaysWaitsNothing = "waits_nothing"
 	SaysWhich        = "which"
+	SaysWhy          = "why"
+	SaysNoCause      = "why_not_known"
 )
 
 // The lists of an answer.
@@ -71,6 +75,11 @@ const (
 	ListWaitsThen   = "waits_then"
 	ListWaitsFor    = "waits_for"
 	ListWhich       = "which"
+	// ListCauses are where something went wrong first, ListFailedAfter what went wrong after one of them, ListGoing what still runs and ListWay the things between the first cause and the one asked about.
+	ListCauses      = "causes"
+	ListFailedAfter = "failed_after"
+	ListGoing       = "running"
+	ListWay         = "way"
 )
 
 // What an answer did not look at.
@@ -89,6 +98,8 @@ const (
 	NotAcross = "other_sources"
 	// NotRecorded is something people ask of such a thing that its source doesn't tell Marmot, so that none found is not none.
 	NotRecorded = "not_recorded"
+	// NotRuns is a source of which no run is known among what was looked at, or all of them where none is named.
+	NotRuns = "no_run_results"
 )
 
 const (
@@ -111,6 +122,8 @@ type Thing struct {
 	Of   *Count `json:"of,omitempty"`
 	// Address is where a repository is, without anything that could be a secret in it.
 	Address string `json:"address,omitempty"`
+	// Run is how its last run went, in an answer to why.
+	Run *Run `json:"run,omitempty"`
 } // @name AnswerThing
 
 // Count is a number of things. With more set there are more than that.
@@ -171,9 +184,11 @@ type Answer struct {
 	Known     []Known     `json:"known"`
 	NotLooked []NotLooked `json:"not_looked_at"`
 	Next      []Next      `json:"next"`
+	// IDs are of all the things named here, once each and what matters most first, so that a page can show them.
+	IDs []string `json:"ids"`
 } // @name Answer
 
-// ErrQuestion is a question that is none of the four.
+// ErrQuestion is a question that is none of these.
 var ErrQuestion = errors.New("no such question")
 
 // NotFound is returned for something the viewer can't see just as for something that isn't there.
@@ -249,6 +264,7 @@ func (s *Service) Ask(ctx context.Context, viewer auth.Principal, q Question, ab
 			return nil, err
 		}
 	}
+	a.name()
 	return &a.Answer, nil
 }
 
@@ -296,6 +312,8 @@ func (a *answering) answer(ctx context.Context, about string) error {
 		err = a.changed(ctx)
 	case Waits:
 		err = a.waits(ctx)
+	case Why:
+		err = a.why(ctx)
 	}
 	if err != nil {
 		return err

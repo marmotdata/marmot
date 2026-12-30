@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,10 +27,10 @@ func (s *Server) WithAnswers(a Answerer) *Server {
 	return s
 }
 
-const answerDescription = `Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits). Use it for how many and what breaks, and repeat its numbers and what it says isn't known. It can't say what changed lately.`
+const answerDescription = `Marmot's own count for one asset: what stops if it does (stops), what it is part of, needs and is needed by (what), where to change it (where_changed), what installs after it (waits), what went wrong upstream of it (why). Use it for how many, what breaks and what caused it, and repeat its numbers and what it says isn't known. It can't say what changed lately.`
 
 type AnswerInput struct {
-	Question string `json:"question" jsonschema:"stops, what, where_changed or waits"`
+	Question string `json:"question" jsonschema:"stops, what, where_changed, waits or why"`
 	About    string `json:"about" jsonschema:"Asset ID, MRN or exact name"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"Names per list, default 20, at most 500"`
 }
@@ -37,7 +38,9 @@ type AnswerInput struct {
 // AnswerOutput has the numbers beside the words, which are all a client needs that shows only the structured part.
 type AnswerOutput struct {
 	Counts map[string]answers.Count `json:"counts"`
-	Text   string                   `json:"text"`
+	// IDs are of the assets named, the cause first in an answer to why.
+	IDs  []string `json:"ids"`
+	Text string   `json:"text"`
 }
 
 func (tc *ToolContext) answer(ctx context.Context, _ *mcpsdk.CallToolRequest, in AnswerInput) (*mcpsdk.CallToolResult, AnswerOutput, error) {
@@ -54,7 +57,7 @@ func (tc *ToolContext) answer(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	var missing *answers.NotFound
 	switch {
 	case errors.Is(err, answers.ErrQuestion):
-		return toolError(codeInvalidArgument, "question must be stops, what, where_changed or waits."), AnswerOutput{}, nil
+		return toolError(codeInvalidArgument, "question must be stops, what, where_changed, waits or why."), AnswerOutput{}, nil
 	case errors.As(err, &missing):
 		return toolError(codeNotFound, notHere(missing.Near)), AnswerOutput{}, nil
 	case errors.Is(err, answers.ErrBusy):
@@ -65,7 +68,7 @@ func (tc *ToolContext) answer(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 	tc.recordLookup(ctx, lookups.CategoryLineage)
 	text := answerText(a)
-	return textResult(text), AnswerOutput{Counts: a.Says.Counts, Text: text}, nil
+	return textResult(text), AnswerOutput{Counts: a.Says.Counts, IDs: a.IDs, Text: text}, nil
 }
 
 // notHere is the same for something the caller may not see and for something that isn't there.
@@ -94,6 +97,10 @@ var listWords = map[string]string{
 	answers.ListWaitsFirst:  "Installed right after it",
 	answers.ListWaitsThen:   "Installed after those",
 	answers.ListWaitsFor:    "Installed before it",
+	answers.ListCauses:      "Bad results, the furthest upstream",
+	answers.ListFailedAfter: "Bad results that followed",
+	answers.ListGoing:       "Still running",
+	answers.ListWay:         "The path from the first of these, in order",
 }
 
 // answerText puts an answer into short plain words. Whatever a source wrote is in quotes.
@@ -125,11 +132,22 @@ func answerText(a *answers.Answer) string {
 		if l.Code == answers.ListInstalls && a.Question == answers.Stops {
 			words = "Installed by it or from it, and running on if it stops"
 		}
+		if l.Code == answers.ListNeededBy && a.Question == answers.Why {
+			words = "Its readers, who are not the cause"
+		}
 		fmt.Fprintf(&b, "\n\n%s (%s)", words, howMany(l.Total))
 		if len(l.Things) == 0 {
 			continue
 		}
-		b.WriteString(":" + grouped(l))
+		if l.Code == answers.ListWay {
+			steps := make([]string, len(l.Things))
+			for i, t := range l.Things {
+				steps[i] = thingWords(t)
+			}
+			b.WriteString(": " + strings.Join(steps, ", then "))
+		} else {
+			b.WriteString(":" + grouped(l))
+		}
 		if more := l.Total.N - len(l.Things); more > 0 || l.Total.More {
 			fmt.Fprintf(&b, "\n- and %s not named here", howMany(answers.Count{N: more, More: l.Total.More}))
 		}
@@ -165,6 +183,10 @@ func saysWords(a *answers.Answer, it string) string {
 		return "Where it is changed is not known: nothing Marmot has read says what installs or writes it."
 	case answers.SaysWaits:
 		return fmt.Sprintf("When it is installed, %s for it, and %s for those. That is only the order of an install: they run on without it.", thingsDo(n[answers.ListWaitsFirst], "waits", "wait"), thingsDo(n[answers.ListWaitsThen], "waits", "wait"))
+	case answers.SaysWhy:
+		return fmt.Sprintf("Upstream of %s, %s. Give that first, with its time and its source's own words, as the likely cause and not a proven one.", it, thingsDo(n[answers.ListCauses], "has a bad result", "have a bad result"))
+	case answers.SaysNoCause:
+		return fmt.Sprintf("No bad result is known upstream of %s, so the cause isn't known, nor whether there is one. Say that, and don't offer its readers as the cause.", it)
 	case answers.SaysWaitsNothing:
 		return "Nothing that Marmot knows of waits for it when it is installed."
 	}
@@ -181,6 +203,27 @@ func grouped(l answers.List) string {
 				of = *t.Of
 			}
 			fmt.Fprintf(&b, "\n- %s: loses %d of its %s parts", thingWords(t), t.Lost, howMany(of))
+		}
+		return b.String()
+	}
+	if slices.ContainsFunc(l.Things, func(t answers.Thing) bool { return t.Run != nil }) {
+		var b strings.Builder
+		for _, t := range l.Things {
+			fmt.Fprintf(&b, "\n- %s, id %s", thingWords(t), oneLine(t.ID))
+			if t.Run == nil {
+				continue
+			}
+			b.WriteString(": " + t.Run.State)
+			if t.Run.At != nil {
+				on := " on "
+				if t.Run.State == answers.RunGoing {
+					on = " since "
+				}
+				b.WriteString(on + t.Run.At.UTC().Format("2006-01-02 15:04 UTC"))
+			}
+			if t.Run.Error != "" {
+				b.WriteString(", and its source says " + named(t.Run.Error))
+			}
 		}
 		return b.String()
 	}
@@ -223,7 +266,7 @@ func kindWords(t answers.Thing) string {
 
 // gapWords says what an answer doesn't know, which goes with its numbers.
 func gapWords(gaps []answers.NotLooked) string {
-	said, left := []string{}, []string{}
+	said, left, silent := []string{}, []string{}, []string{}
 	for _, g := range gaps {
 		switch g.Code {
 		case answers.NotOnlyRead:
@@ -242,9 +285,18 @@ func gapWords(gaps []answers.NotLooked) string {
 			said = append(said, fmt.Sprintf("%s was last read on %s, longer ago than its schedule allows.", named(g.Source), g.Day))
 		case answers.NotAcross:
 			said = append(said, "Something here is linked to another source, which was not followed.")
+		case answers.NotRuns:
+			if g.Source == "" {
+				said = append(said, "No source here sends results of its runs.")
+			} else {
+				silent = append(silent, named(g.Source))
+			}
 		case answers.NotRecorded:
 			left = append(left, g.What)
 		}
+	}
+	if len(silent) > 0 {
+		said = append(said, "No result of a run is known here from "+strings.Join(silent, ", ")+".")
 	}
 	text := "\n\nNot known: " + strings.Join(said, " ")
 	if line := unrecordedWords(left); line != "" {

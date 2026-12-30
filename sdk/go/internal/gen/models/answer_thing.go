@@ -32,6 +32,11 @@ type AnswerThing struct {
 	// of
 	Of *AnswerCount `json:"of,omitempty"`
 
+	// Run is how its last run went, in an answer to why.
+	Run struct {
+		AnswerRun
+	} `json:"run,omitempty"`
+
 	// source
 	Source string `json:"source,omitempty"`
 
@@ -44,6 +49,10 @@ func (m *AnswerThing) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateOf(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateRun(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -76,11 +85,23 @@ func (m *AnswerThing) validateOf(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AnswerThing) validateRun(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Run) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 // ContextValidate validate this answer thing based on the context it is used
 func (m *AnswerThing) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateOf(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateRun(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -111,6 +132,11 @@ func (m *AnswerThing) contextValidateOf(ctx context.Context, formats strfmt.Regi
 			return err
 		}
 	}
+
+	return nil
+}
+
+func (m *AnswerThing) contextValidateRun(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

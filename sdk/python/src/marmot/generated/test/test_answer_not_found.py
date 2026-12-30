@@ -43,6 +43,7 @@ class TestAnswerNotFound(unittest.TestCase):
                         of = marmot.generated.models.answer_count.AnswerCount(
                             more = True,
                             n = 56, ),
+                        run = null,
                         source = '',
                         type = '', )
                     ],

@@ -50,6 +50,7 @@ __all__ = [
     "AnswerNext",
     "AnswerNotFound",
     "AnswerNotLooked",
+    "AnswerRun",
     "AnswerSentence",
     "AnswerSource",
     "AnswerThing",
@@ -734,6 +735,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.answer_next import AnswerNext
     from marmot.generated.models.answer_not_found import AnswerNotFound
     from marmot.generated.models.answer_not_looked import AnswerNotLooked
+    from marmot.generated.models.answer_run import AnswerRun
     from marmot.generated.models.answer_sentence import AnswerSentence
     from marmot.generated.models.answer_source import AnswerSource
     from marmot.generated.models.answer_thing import AnswerThing
@@ -1455,6 +1457,7 @@ else:
         "AnswerNext": ".answer_next",
         "AnswerNotFound": ".answer_not_found",
         "AnswerNotLooked": ".answer_not_looked",
+        "AnswerRun": ".answer_run",
         "AnswerSentence": ".answer_sentence",
         "AnswerSource": ".answer_source",
         "AnswerThing": ".answer_thing",

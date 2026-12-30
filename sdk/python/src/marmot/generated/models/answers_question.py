@@ -29,6 +29,7 @@ class AnswersQuestion(str, Enum):
     What = "what"
     WhereChanged = "where_changed"
     Waits = "waits"
+    Why = "why"
 
     @classmethod
     def from_json(cls, json_str: str) -> Self:

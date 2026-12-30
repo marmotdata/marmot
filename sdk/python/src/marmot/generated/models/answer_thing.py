@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.answer_count import AnswerCount
+from marmot.generated.models.answer_run import AnswerRun
 
 
 class AnswerThing(BaseModel):
@@ -39,9 +40,21 @@ class AnswerThing(BaseModel):
     )
     name: StrictStr | None = None
     of: AnswerCount | None = None
+    run: AnswerRun | None = Field(
+        default=None, description="Run is how its last run went, in an answer to why."
+    )
     source: StrictStr | None = None
     type: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["address", "id", "lost", "name", "of", "source", "type"]
+    __properties: ClassVar[list[str]] = [
+        "address",
+        "id",
+        "lost",
+        "name",
+        "of",
+        "run",
+        "source",
+        "type",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,6 +96,9 @@ class AnswerThing(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of of
         if self.of:
             _dict["of"] = self.of.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of run
+        if self.run:
+            _dict["run"] = self.run.to_dict()
         return _dict
 
     @classmethod
@@ -101,6 +117,7 @@ class AnswerThing(BaseModel):
                 "lost": obj.get("lost"),
                 "name": obj.get("name"),
                 "of": AnswerCount.from_dict(obj["of"]) if obj.get("of") is not None else None,
+                "run": AnswerRun.from_dict(obj["run"]) if obj.get("run") is not None else None,
                 "source": obj.get("source"),
                 "type": obj.get("type"),
             }

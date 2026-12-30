@@ -22,6 +22,9 @@ type Answer struct {
 	// About is what the answer is about, the outermost first when several things of one name belong together.
 	About []*AnswerThing `json:"about"`
 
+	// IDs are of all the things named here, once each and what matters most first, so that a page can show them.
+	IDs []string `json:"ids"`
+
 	// known
 	Known []*AnswerSource `json:"known"`
 

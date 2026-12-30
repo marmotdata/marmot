@@ -172,6 +172,12 @@ definitions:
         items:
           $ref: '#/definitions/AnswerThing'
         type: array
+      ids:
+        description: IDs are of all the things named here, once each and what matters
+          most first, so that a page can show them.
+        items:
+          type: string
+        type: array
       known:
         items:
           $ref: '#/definitions/AnswerSource'
@@ -252,6 +258,18 @@ definitions:
           or deployed_to.'
         type: string
     type: object
+  AnswerRun:
+    properties:
+      at:
+        description: At is when it ended, or began if it still runs. It is left out
+          where the source doesn't say.
+        type: string
+      error:
+        description: Error is what the source says went wrong, in its own words.
+        type: string
+      state:
+        type: string
+    type: object
   AnswerSentence:
     properties:
       code:
@@ -290,6 +308,10 @@ definitions:
         type: string
       of:
         $ref: '#/definitions/AnswerCount'
+      run:
+        allOf:
+        - $ref: '#/definitions/AnswerRun'
+        description: Run is how its last run went, in an answer to why.
       source:
         type: string
       type:
@@ -12495,12 +12517,14 @@ definitions:
     - what
     - where_changed
     - waits
+    - why
     type: string
     x-enum-varnames:
     - Stops
     - What
     - WhereChanged
     - Waits
+    - Why
   asset.ContributionFields:
     properties:
       description:
@@ -14718,13 +14742,13 @@ paths:
     get:
       description: 'Ask what stops working when an asset stops (stops), what it is
         and hangs together with (what), where it is changed, such as the release or
-        repository it is installed from, and not what changed lately (where_changed)
-        or what is installed after it (waits). The answer is data: codes, counts and
-        lists of assets, with where it comes from and what wasn''t looked at. A name
-        matches as a whole or by its last part, whatever its case. When unrelated
-        assets have the same name the answer has no about and lists them, so that
-        you can ask again with the id of one. Every answer counts only what you may
-        view.'
+        repository it is installed from, and not what changed lately (where_changed),
+        what is installed after it (waits) or what failed or stopped on the way to
+        it (why). The answer is data: codes, counts and lists of assets, with where
+        it comes from and what wasn''t looked at. A name matches as a whole or by
+        its last part, whatever its case. When unrelated assets have the same name
+        the answer has no about and lists them, so that you can ask again with the
+        id of one. Every answer counts only what you may view.'
       operationId: getAnswers
       parameters:
       - description: What to ask
@@ -14733,6 +14757,7 @@ paths:
         - what
         - where_changed
         - waits
+        - why
         in: query
         name: question
         required: true

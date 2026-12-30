@@ -1683,7 +1683,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.",
+                "description": "Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed), what is installed after it (waits) or what failed or stopped on the way to it (why). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.",
                 "produces": [
                     "application/json"
                 ],
@@ -1698,7 +1698,8 @@ const docTemplate = `{
                             "stops",
                             "what",
                             "where_changed",
-                            "waits"
+                            "waits",
+                            "why"
                         ],
                         "type": "string",
                         "description": "What to ask",
@@ -26944,6 +26945,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/AnswerThing"
                     }
                 },
+                "ids": {
+                    "description": "IDs are of all the things named here, once each and what matters most first, so that a page can show them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "known": {
                     "type": "array",
                     "items": {
@@ -27060,6 +27068,22 @@ const docTemplate = `{
                 }
             }
         },
+        "AnswerRun": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "description": "At is when it ended, or began if it still runs. It is left out where the source doesn't say.",
+                    "type": "string"
+                },
+                "error": {
+                    "description": "Error is what the source says went wrong, in its own words.",
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
         "AnswerSentence": {
             "type": "object",
             "properties": {
@@ -27110,6 +27134,14 @@ const docTemplate = `{
                 },
                 "of": {
                     "$ref": "#/definitions/AnswerCount"
+                },
+                "run": {
+                    "description": "Run is how its last run went, in an answer to why.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AnswerRun"
+                        }
+                    ]
                 },
                 "source": {
                     "type": "string"
@@ -43781,13 +43813,15 @@ const docTemplate = `{
                 "stops",
                 "what",
                 "where_changed",
-                "waits"
+                "waits",
+                "why"
             ],
             "x-enum-varnames": [
                 "Stops",
                 "What",
                 "WhereChanged",
-                "Waits"
+                "Waits",
+                "Why"
             ]
         },
         "asset.ContributionFields": {

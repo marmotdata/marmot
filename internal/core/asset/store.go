@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/query"
+	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/rs/zerolog/log"
 )
 
@@ -1398,7 +1399,7 @@ func (r *PostgresRepository) GetRunHistory(ctx context.Context, assetID string, 
 			EndTime:      endTime,
 			Type:         jobType,
 			EventTime:    eventTime,
-			ErrorMessage: runErrorMessage(runFacetsJSON),
+			ErrorMessage: RunError(runFacetsJSON),
 		}
 
 		if run.StartTime != nil && run.EndTime != nil {
@@ -1761,8 +1762,8 @@ func (r *PostgresRepository) GetMyAssets(ctx context.Context, userID string, tea
 // maxRunErrorLength keeps a run's error to a readable summary; the full facet stays in the run history.
 const maxRunErrorLength = 2000
 
-// runErrorMessage reads why a run failed from its merged run facets: the OpenLineage errorMessage facet, or the spark.exception facet openlineage-spark sends instead.
-func runErrorMessage(runFacetsJSON []byte) string {
+// RunError reads why a run failed from its run facets: the OpenLineage errorMessage facet, the spark.exception facet openlineage-spark sends instead or the error_message of a plugin.
+func RunError(runFacetsJSON []byte) string {
 	if len(runFacetsJSON) == 0 {
 		return ""
 	}
@@ -1790,6 +1791,10 @@ func runErrorMessage(runFacetsJSON []byte) string {
 			msg = string(r[:maxRunErrorLength]) + "…"
 		}
 		return msg
+	}
+	var words string
+	if raw, ok := facets["error_message"]; ok && json.Unmarshal(raw, &words) == nil {
+		return safetext.Truncate(strings.TrimSpace(words), maxRunErrorLength)
 	}
 	return ""
 }
