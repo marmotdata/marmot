@@ -189,7 +189,11 @@ export class Scene {
 			await this.#ready(at);
 			await pause();
 			if (this.#gone) return false;
-			this.#stand(this.#at);
+			const { ground } = this.#stand(this.#at);
+			await pause();
+			if (this.#gone) return false;
+			// Turned over meanwhile, the new ground has been told already
+			if (ground === this.#look?.to.ground) this.#on.onground(ground);
 			await pause();
 			this.#wake();
 		}
@@ -546,14 +550,15 @@ export class Scene {
 	}
 
 	#show(): void {
-		this.#stand(this.#at);
+		this.#on.onground(this.#stand(this.#at).ground);
 		this.#wake();
 		this.#draw(performance.now());
 		this.names();
 	}
 
 	/** Shows one level by itself and tells the page. */
-	#stand(at: string): void {
+	/** Stands at a level. Whoever calls it tells of the ground. */
+	#stand(at: string): Level {
 		const level = this.#level(at);
 		this.#at = at;
 		this.#look = {
@@ -565,7 +570,7 @@ export class Scene {
 			reach: 1
 		};
 		this.#aimCamera();
-		this.#on.onground(level.ground);
+		return level;
 	}
 
 	*#shape(file: LandFile): Pieces<Level> {
@@ -619,7 +624,7 @@ export class Scene {
 				reach: 1 + 0.45 * smoothstep(0, 0.2, Math.min(e, 1 - e))
 			};
 		});
-		if (!this.#gone) this.#stand(to);
+		if (!this.#gone) this.#on.onground(this.#stand(to).ground);
 	}
 
 	/** Moves something over a while, or at once where nothing should move. */
