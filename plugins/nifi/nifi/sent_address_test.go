@@ -12,3 +12,9 @@ func TestProcessorPropertiesAreSentWithoutSecrets(t *testing.T) {
 		"HTTP URL": "https://h.example.com:8443/x", "Broken": maskedValue, "Parameter": "http://#{api.host}:#{port}/x", "Topic": "#{topic}",
 	}, publicProperties(processorConfig{Properties: map[string]*string{"HTTP URL": &address, "Broken": &broken, "Parameter": &parameter, "Topic": &words}}))
 }
+
+func TestHostHintHasNoSecret(t *testing.T) {
+	assert.Equal(t, "h:9092", hostWithDefault("u:p4ss@h", "9092"))
+	assert.Equal(t, "h:9093", hostWithDefault("p4ss@h:9093", "9092"))
+	assert.Empty(t, hostWithDefault("u:p4/ss@h:9093", "9092"))
+}

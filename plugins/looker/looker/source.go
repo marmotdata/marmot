@@ -244,7 +244,7 @@ func (d *discovery) discoverConnections(ctx context.Context) error {
 		}
 		m := map[string]any{"connection_name": conn.Name}
 		setString(m, "dialect", conn.dialectName())
-		setString(m, "host", conn.Host)
+		setString(m, "host", plainHost(conn.Host))
 		setString(m, "port", conn.Port)
 		setString(m, "database", conn.Database)
 		setString(m, "schema", conn.Schema)

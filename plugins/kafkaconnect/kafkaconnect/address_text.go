@@ -3,20 +3,30 @@ package kafkaconnect
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // This file is the same in every plugin that stores text its source may have written an address into.
 
-// spacedPassword is a user and password before an @ with a blank in them, which would end the address too early.
-var spacedPassword = regexp.MustCompile(`://[^/?#@\s]*:[^/?#@]*\s[^/?#@]*@`)
+var (
+	// spacedPassword is a user and password before an @ with a blank in them, which would end the address too early.
+	spacedPassword = regexp.MustCompile(`://[^/?#@\s]*:[^/?#@]*\s[^/?#@]*@|(?i:jdbc:oracle:[a-z0-9]+:)[^/@\s]+/[^@]*\s[^@]*@`)
+	// principal is what stands before the : of somebody's name, such as user:ana@example.com.
+	principal = regexp.MustCompile(`(?i)^(user|group|serviceaccount|principal|owner|mailto|email)$`)
+	// addressStart is where an address in a text is found.
+	addressStart = regexp.MustCompile(`(?i)jdbc:|://`)
+)
 
 // cleanAddressesIn cleans every address in a text and leaves the rest of it as it is. A text that is an address, or has one in it, that can't be read gives "".
 func cleanAddressesIn(text string) string {
-	if bare := strings.TrimSpace(text); !strings.Contains(bare, "://") {
-		// user:password@host without a scheme, but not image:tag@sha256:digest
-		user, host, ok := strings.Cut(bare, "@")
-		if ok && strings.Contains(user, ":") && !strings.ContainsAny(user, " \t\r\n/{\"") && !strings.HasPrefix(host, "sha256:") || strings.HasPrefix(strings.ToLower(bare), "jdbc:") {
-			return cleanAddress(bare, true)
+	masked, templates := maskTemplates(text)
+	return unmaskTemplates(cleanText(masked), templates)
+}
+
+func cleanText(text string) string {
+	if !addressStart.MatchString(text) {
+		if bare := strings.TrimSpace(text); startsWithUser(bare) {
+			return cleanMasked(bare, true)
 		}
 		return text
 	}
@@ -25,20 +35,27 @@ func cleanAddressesIn(text string) string {
 	}
 	var out strings.Builder
 	for {
-		at := strings.Index(text, "://")
-		if at < 0 {
+		found := addressStart.FindStringIndex(text)
+		if found == nil {
 			out.WriteString(text)
 			return out.String()
 		}
-		start := at
-		for start > 0 && isSchemeByte(text[start-1]) {
-			start--
+		start, end := found[0], found[1]
+		for start > 0 {
+			r, size := utf8.DecodeLastRuneInString(text[:start])
+			if !isSchemeRune(r) {
+				break
+			}
+			start -= size
 		}
-		for start < at && !isLetter(text[start]) {
-			start++
+		for start < found[0] {
+			r, size := utf8.DecodeRuneInString(text[start:])
+			if isLetter(r) || isTemplate(r) {
+				break
+			}
+			start += size
 		}
-		end := at + len("://")
-		for end < len(text) && !strings.ContainsRune(" \t\r\n\"'`<>\\", rune(text[end])) && !startsAnother(text[end:]) {
+		for end < len(text) && !strings.ContainsRune(" \t\r\n\"'`<>", rune(text[end])) && !quotes(text[end:]) && !startsAnother(text[end:]) {
 			end++
 		}
 		address := text[start:end]
@@ -51,7 +68,13 @@ func cleanAddressesIn(text string) string {
 			}
 			address = address[:len(address)-1]
 		}
-		clean := cleanAddress(address, true)
+		if !strings.Contains(address, "//") && !strings.ContainsAny(address, "@=") {
+			// A driver such as jdbc:postgresql, or a database in a file or in memory
+			out.WriteString(text[:end])
+			text = text[end:]
+			continue
+		}
+		clean := cleanMasked(address, true)
 		if clean == "" {
 			return ""
 		}
@@ -61,20 +84,52 @@ func cleanAddressesIn(text string) string {
 	}
 }
 
+// startsWithUser reports whether s, which has no scheme, begins with the user and password or the token of a server. An address such as token@example.com is taken for somebody's e-mail.
+func startsWithUser(s string) bool {
+	rest, slashes := strings.CutPrefix(s, "//")
+	end := cutAt(rest, "/?#")
+	authority, tail := rest[:end], rest[end:]
+	if at := strings.LastIndex(authority, "@"); at >= 0 {
+		user, host := authority[:at], authority[at+1:]
+		name, _, hasPassword := strings.Cut(user, ":")
+		if strings.ContainsAny(user, " \t\r\n\"'(") || isVersion(host) {
+			return false
+		}
+		if slashes || hasNumberedPort(host) {
+			return true
+		}
+		if hasPassword {
+			return !principal.MatchString(name) || tail != ""
+		}
+		return user != "" && strings.Contains(host, ".") && strings.HasPrefix(tail, "/")
+	}
+	// A password with a / in it
+	name, port, hasPort := strings.Cut(authority, ":")
+	at := strings.LastIndex(tail, "@")
+	if name == "" || !hasPort || at < 0 || strings.ContainsAny(authority+tail[:at], " \t\r\n\"'(") {
+		return false
+	}
+	host := tail[at+1:]
+	host = host[:cutAt(host, "/?#")]
+	return hasNumberedPort(host) || !isPort(port) && !isVersion(host) && (slashes || strings.Contains(host, "."))
+}
+
+// quotes reports whether s begins with a quote written as \" in a string.
+func quotes(s string) bool {
+	return len(s) > 1 && s[0] == '\\' && (s[1] == '"' || s[1] == '\'')
+}
+
 // startsAnother reports whether s begins with a comma and another address, as in a list of them.
 func startsAnother(s string) bool {
 	if s[0] != ',' {
 		return false
 	}
-	i := 1
-	for i < len(s) && isSchemeByte(s[i]) {
-		i++
-	}
-	return i > 1 && strings.HasPrefix(s[i:], "//") && s[i-1] == ':'
+	scheme, _, ok := strings.Cut(s[1:], "://")
+	return ok && scheme != "" && !strings.ContainsFunc(scheme, func(r rune) bool { return !isSchemeRune(r) })
 }
 
-func isSchemeByte(b byte) bool {
-	return isLetter(b) || b >= '0' && b <= '9' || strings.IndexByte("+.:-", b) >= 0
+func isSchemeRune(r rune) bool {
+	return isLetter(r) || r >= '0' && r <= '9' || strings.ContainsRune("+.:-", r) || isTemplate(r)
 }
 
-func isLetter(b byte) bool { return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+func isLetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }

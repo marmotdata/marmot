@@ -205,9 +205,17 @@ func debeziumHost(cfg connectorConfig, defaultPort string) string {
 	return ""
 }
 
+// plainHost is a host as its source writes it, cleaned only when it holds more than that.
+func plainHost(host string) string {
+	if strings.ContainsAny(host, "@?;") {
+		return cleanAddress(host, false)
+	}
+	return host
+}
+
 // hostPort joins a host and port into a lowercase host:port, taking a port already on the host first and the default last. It returns "" for an empty host.
 func hostPort(host, port, defaultPort string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.ToLower(plainHost(strings.TrimSpace(host)))
 	if host == "" {
 		return ""
 	}
@@ -386,6 +394,9 @@ func jdbcOracle(conn jdbcURL, cfg connectorConfig, parts []string) []string {
 func parseJDBCURL(raw string) (jdbcURL, bool) {
 	raw = strings.TrimSpace(raw)
 	if !strings.HasPrefix(strings.ToLower(raw), "jdbc:") {
+		return jdbcURL{}, false
+	}
+	if strings.Contains(raw, "@") && cleanAddress(raw, true) == "" {
 		return jdbcURL{}, false
 	}
 	rest := raw[len("jdbc:"):]

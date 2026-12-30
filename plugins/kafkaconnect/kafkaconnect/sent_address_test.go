@@ -23,3 +23,11 @@ func TestConnectorConfigIsSentWithoutSecrets(t *testing.T) {
 		"empty":          "",
 	}))
 }
+
+func TestHostHintHasNoSecret(t *testing.T) {
+	assert.Equal(t, "h:9092", hostPort("u:p4ss@h", "", "9092"))
+	assert.Equal(t, "h:9093", hostPort("p4ss@h:9093", "", "9092"))
+	assert.Empty(t, hostPort("u:p4/ss@h:9093", "", "9092"))
+	_, ok := parseJDBCURL("jdbc:mysql://u:p4/ss@h/shop")
+	assert.False(t, ok)
+}
