@@ -3,6 +3,7 @@ package dbt
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -70,7 +71,8 @@ func (s *Source) attachColumnLineage(ctx context.Context, node ManifestNode, ups
 		return
 	}
 
-	sources := make([]sqllineage.ExtractSource, 0, len(upstream))
+	// An incremental model reads its own table too, and SQL with a table the reader doesn't know loses its columns. It comes first, so that a source of the same name stands.
+	sources := []sqllineage.ExtractSource{d.extractSource("self", node, s.nodeColumns(node.UniqueID, node))}
 	for depID, depMRN := range upstream {
 		dep, ok := s.lookupNode(depID)
 		if !ok {
@@ -85,8 +87,7 @@ func (s *Source) attachColumnLineage(ctx context.Context, node ManifestNode, ups
 	}
 	req.Sources = sources
 
-	var extractor sqllineage.Extractor
-	result, err := extractor.Extract(ctx, req)
+	result, err := extractColumns(ctx, req)
 	if err != nil {
 		log.Debug().Err(err).Str("model", node.UniqueID).Msg("model column lineage extract failed; keeping table-level lineage")
 		return
@@ -106,6 +107,31 @@ func (s *Source) attachColumnLineage(ctx context.Context, node ManifestNode, ups
 		}
 		e.ColumnLineage = colEdges
 	}
+}
+
+var (
+	withQuery    = regexp.MustCompile(`(?i)\bwith\s+(?:recursive\s+)?(?:"[^"]+"|\w+)\s*(?:\([^()]*\)\s*)?as\b`)
+	setOperation = regexp.MustCompile(`(?i)\b(?:union|intersect|except)\b`)
+)
+
+// extractColumns reads the columns of a query, or none when it would read only some branches of a union. The PostgreSQL reader passes over a branch that reads a WITH query, and tells nothing of any union inside a subquery, so a table lost by nesting the SQL shows there is one.
+func extractColumns(ctx context.Context, req sqllineage.ExtractRequest) (map[string][]pluginsdk.ColumnEdge, error) {
+	var extractor sqllineage.Extractor
+	result, err := extractor.Extract(ctx, req)
+	if err != nil || len(result) == 0 || req.Dialect != "postgres" && req.Dialect != "redshift" || !withQuery.MatchString(req.SQL) || !setOperation.MatchString(req.SQL) {
+		return result, err
+	}
+	req.SQL = "select * from (" + strings.TrimRight(req.SQL, "; \t\r\n") + "\n) as nested"
+	nested, err := extractor.Extract(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	for mrn := range result {
+		if _, ok := nested[mrn]; !ok {
+			return nil, nil
+		}
+	}
+	return result, nil
 }
 
 // extractSource describes one upstream relation by the name its SQL uses:

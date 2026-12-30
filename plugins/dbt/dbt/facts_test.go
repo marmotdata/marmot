@@ -272,8 +272,9 @@ func TestFactsOfASnapshot(t *testing.T) {
 		test("fk", "relationships", `"column_name":"customer_id","to":"ref('customers')","field":"id"`, ""),
 		test("values", "accepted_values", `"column_name":"status","values":["new","paid"]`, ""),
 	}, ",")
-	got := discover(t, project(t, "postgres", nodes, "", "", ""), nil)["mrn://asset/table/postgresql/wh.snap.past"]
-	assert.Equal(t, []any{key("", "dbt_scd_id")}, got["unique_keys"], "id is unique among the current rows alone")
+	passed := strings.Join([]string{result("u", "pass", "0"), result("n", "pass", "0"), result("current", "pass", "0"), result("filled", "pass", "0")}, ",")
+	got := discover(t, project(t, "postgres", nodes, "", passed, ""), nil)["mrn://asset/table/postgresql/wh.snap.past"]
+	assert.Equal(t, []any{key("2026-11-30", "dbt_scd_id")}, got["unique_keys"], "id is unique among the current rows alone")
 	require.Len(t, got["foreign_keys"], 1)
 	assert.Equal(t, "marts.customers", got["foreign_keys"].([]any)[0].(map[string]any)["referenced_table"])
 	require.Len(t, got["accepted_values"], 1)

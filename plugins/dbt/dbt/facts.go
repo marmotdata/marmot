@@ -68,6 +68,8 @@ type tableFacts struct {
 	usedBy     []string
 	owners     []string
 	ownersFrom string
+	// history is whether a snapshot builds the table, which keeps the earlier rows of each thing beside the current one.
+	history bool
 }
 
 // reference is a foreignKey with the join it is, to tell its direction once every test is read.
@@ -90,6 +92,11 @@ func (s *Source) facts() map[string]map[string]any {
 		return tables[mrn]
 	}
 
+	for id, node := range s.manifest.Nodes {
+		if mrn, ok := s.tableMRN(id); ok && node.ResourceType == "snapshot" {
+			at(mrn).history = true
+		}
+	}
 	replaced := s.replacedTests()
 	for _, id := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
 		node := s.manifest.Nodes[id]
@@ -345,16 +352,19 @@ func (s *Source) replacedTests() map[string]bool {
 
 // readTest adds what one generic test says of its table. A test that fails, is switched off or looks at only some of the rows says nothing.
 func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replaced map[string]bool) {
+	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
+	own := s.testedNode(test)
+	mrn, ok := s.tableMRN(own)
 	tested, believed := s.standing(test)
+	// What is unique now seldom stays so in a snapshot, so a test of its key counts only once it has passed.
+	if ok && tested == "" && !slices.Contains([]string{"accepted_values", "relationships"}, kind) && at(mrn).history {
+		believed = false
+	}
 	how := doubted
 	if believed {
 		how = stands
 	}
 	s.readMeant(test, at, how)
-
-	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
-	own := s.testedNode(test)
-	mrn, ok := s.tableMRN(own)
 	if !ok {
 		return
 	}
