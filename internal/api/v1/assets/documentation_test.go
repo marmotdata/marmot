@@ -12,9 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -49,23 +52,38 @@ func TestDocumentationRefusesTheSourcesPipelineRunsUse(t *testing.T) {
 	assert.Equal(t, "wiki", stored[0].Source)
 }
 
+// tokenOfApp knows one token that an app holds, and any other as a person's own.
+type tokenOfApp struct{ auth.Service }
+
+func (tokenOfApp) ValidateToken(_ context.Context, token string) (*auth.Claims, error) {
+	if token == "app" {
+		return &auth.Claims{ClientID: "some-app"}, nil
+	}
+	return &auth.Claims{}, nil
+}
+
 // Ask Marmot reads through the same route as people and hears less: what may be limited at its source, or is marked, stays out.
 func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	db := pgtest.TempDB(t)
 	docs := assetdocs.NewService(assetdocs.NewPostgresRepository(db))
-	h := &Handler{assetDocsService: docs, assetService: asset.NewService(asset.NewPostgresRepository(db, noRecorder{}))}
+	h := &Handler{assetDocsService: docs, assetService: asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), authService: tokenOfApp{}}
 	mrn := "mrn://asset/page/confluence/7"
 	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ('p7', 'Refunds', $1, 'Page', '{Confluence}', '{}', '{}', '{}', 'test')`, mrn)
 	require.NoError(t, err)
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/atlassian|confluence", "open words", true))
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/notion|notion", "canary", false))
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:weekly/atlassian|confluence", "canary of old", false))
-	read := func(ctx context.Context) string {
+	readAs := func(ctx context.Context, name, token string) string {
+		ctx = context.WithValue(ctx, common.PrincipalContextKey, auth.Principal(auth.NewUserPrincipal(&user.User{ID: "u1", Username: name})))
+		ctx = context.WithValue(ctx, common.ContextKey("credential"), auth.Credential{Type: auth.CredentialSession})
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
-		h.getAssetDocumentation(rec, httptest.NewRequest(http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil).WithContext(ctx))
+		h.getAssetDocumentation(rec, req)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		return rec.Body.String()
 	}
+	read := func(ctx context.Context) string { return readAs(ctx, "alice", "own") }
 	person, model := read(t.Context()), read(origin.WithAssistant(t.Context()))
 	assert.Contains(t, person, "canary")
 	var got []AssetDocumentation
@@ -88,6 +106,11 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	assert.Contains(t, model, "open words")
 	assert.Contains(t, model, "can't tell who may see it")
 	assert.Contains(t, model, "after the next run with a newer plugin")
+	for who, heard := range map[string]string{"an app that signs in as somebody": readAs(t.Context(), "alice", "app"), "somebody without an account": readAs(t.Context(), "anonymous", "own")} {
+		assert.NotContains(t, heard, "canary", who)
+		assert.Contains(t, heard, "open words", who)
+		assert.Contains(t, heard, `"limited":true`, who)
+	}
 
 	_, err = db.Exec(t.Context(), `UPDATE assets SET tags = '{pii}' WHERE id = 'p7'`)
 	require.NoError(t, err)

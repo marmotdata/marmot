@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
@@ -125,7 +126,7 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	docs, err := h.documentationOf(r.Context(), mrn)
+	docs, err := h.documentationOf(r, mrn)
 	if err != nil {
 		log.Error().Err(err).Str("mrn", mrn).Msg("Failed to get documentation")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to get documentation")
@@ -140,8 +141,11 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 	common.RespondJSON(w, http.StatusOK, docs)
 }
 
-// documentationOf is an asset's documentation with where each document is from. Ask Marmot hears less than a person who looks for it: a document that isn't for a model says why in place of its content.
-func (h *Handler) documentationOf(ctx context.Context, mrn string) ([]AssetDocumentation, error) {
+// documentationOf is an asset's documentation with where each document is from. Ask Marmot, and an app that signs in as somebody, hears less than a person who looks for it: a document that isn't for a model says why in place of its content. So does one that may be limited for somebody without an account.
+func (h *Handler) documentationOf(r *http.Request, mrn string) ([]AssetDocumentation, error) {
+	ctx := r.Context()
+	forModel := origin.IsAssistant(ctx) || apiauth.IssuedToApp(r, h.authService)
+	reader, _ := common.PrincipalFromContext(ctx)
 	stored, err := h.assetDocsService.Get(ctx, mrn)
 	if err != nil || len(stored) == 0 {
 		return nil, err
@@ -164,7 +168,7 @@ func (h *Handler) documentationOf(ctx context.Context, mrn string) ([]AssetDocum
 	docs := make([]AssetDocumentation, 0, len(stored))
 	for _, d := range stored {
 		t, known := texts[d.Source]
-		if origin.IsAssistant(ctx) {
+		if forModel || common.IsVisitor(reader) && !d.Open() {
 			if !known {
 				continue
 			}
