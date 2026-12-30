@@ -25,16 +25,17 @@ Everyone who can use Ask Marmot, agents and people's own agents over MCP then re
 
 ## Which pipelines can have tools
 
-A pipeline can have tools when its plugin has them and it signs in with a stored credential, with [Marmot's identity](../workload-identity.md) or with what the server's own environment gives it. These can't use the built-in runner:
+A pipeline can have tools when its plugin has them and it signs in with a stored credential, with [Marmot's identity](../workload-identity.md), with **Connect to GitHub** or with what the server's own environment gives it. These can't use the built-in runner:
 
 | Pipeline | What to do |
 | --- | --- |
-| It signs in through a connection, such as a GitHub App | Use an access token |
 | It signs in with Marmot's identity and still has a token or password | Remove the token or password |
 | It uses a community plugin | There is no way to run its tools here |
 | A runner of your own serves it | Name its tools in that runner's policy file |
 
 A pipeline that signs in with Marmot's identity can have tools but no events, because its tokens last 5 minutes and watching needs a sign-in that lasts. Use a stored credential to watch for events.
+
+A pipeline connected with **Connect to GitHub** can have tools that read, but no changes and no events. See [let people and agents read repositories](github-app.md#let-people-and-agents-read-repositories).
 
 The runner serves up to 100 pipelines.
 

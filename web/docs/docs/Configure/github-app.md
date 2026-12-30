@@ -7,7 +7,7 @@ title: GitHub App
 
 A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and gives each run a one-hour token for the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
 
-The App Marmot creates has read-only access to repository contents, metadata, issues and pull requests. That covers cataloging repositories. A pipeline connected in the UI only reads: to let a pipeline's tools change repositories, give it an access token instead of a connection.
+The App Marmot creates has read-only access to repository contents, metadata, issues, pull requests, checks, commit statuses and workflow runs. That covers cataloging repositories and letting people and agents read them live. A pipeline connected in the UI only reads: to let a pipeline's tools change repositories, give it an access token instead of a connection.
 
 ## Before you start
 
@@ -23,7 +23,7 @@ The App Marmot creates has read-only access to repository contents, metadata, is
 3. Select **Create GitHub App**. GitHub opens with the App's name and permissions filled in.
 4. Select **Create GitHub App** on GitHub. GitHub sends you back to **Settings → Integrations**, which now shows the App.
 
-To use an App you already have, open **Use an existing GitHub App** and enter its App ID, client ID, a client secret and its private key. The App needs read access to contents, issues, metadata and pull requests, and the callback URL shown under the form.
+To use an App you already have, open **Use an existing GitHub App** and enter its App ID, client ID, a client secret and its private key. The App needs read access to Contents, Issues, Metadata and Pull requests, and the callback URL shown under the form. For tools that read checks and workflow runs, give it read access to Actions, Checks and Commit statuses too.
 
 ## Install the App
 
@@ -41,6 +41,23 @@ Repeat for each account. To change the repositories later, open the installation
 
 The pipeline's token only reaches the repositories in the installation that you can access yourself on GitHub.
 
+## Let people and agents read repositories
+
+1. In the pipeline's form, or later on its **Tools** tab, switch on **Let people and agents read live data through this source**.
+2. Tick the private repositories tools may read, or select **Choose all**. None is ticked to begin with. Public repositories in the connection can be read without choosing them.
+
+Everyone who can use tools in Marmot can then read the repositories you chose, whatever they may see on GitHub, and the files go to the AI model in use. Connecting again never adds a repository to the choice.
+
+Each question gets a token of its own, for one repository, which Marmot ends with the answer. Before a private repository is read, Marmot checks with GitHub that the person who connected can still read it, and remembers a yes for 5 minutes.
+
+### Allow more on an App you already have
+
+An App made before Marmot asked for checks and workflow runs can read files and pull requests, but not those. To add them:
+
+1. On GitHub, open the App's settings and select **Permissions & events**.
+2. Under **Repository permissions**, give **Actions**, **Checks** and **Commit statuses** read-only access, then save.
+3. GitHub asks the owner of each account the App is installed on to accept. Until they do, everything else keeps working.
+
 ## Connections only read
 
 **Connect to GitHub** in a pipeline's form always makes a read-only connection. Granting the App write access on GitHub doesn't change that, and neither does connecting again. If you gave the App write access for this, set those permissions back to **Read-only** or **No access** under **Permissions & events** on GitHub.
@@ -57,6 +74,8 @@ Run the pipeline. It catalogs the repositories you chose.
 | --- | --- |
 | `some repositories are no longer available to the GitHub App; connect to GitHub again` | The repositories were removed from the installation's **Repository access**. Add them back, or connect to GitHub again. |
 | `the GitHub App is no longer installed or no longer grants access; connect to GitHub again` | Install the App on the account again, then connect to GitHub again. |
+| `Tools cannot use the GitHub connection of pipeline "…" as it is` | The pipeline was connected before Marmot noted who connected it, or the connection no longer works. Edit the pipeline and connect to GitHub again. Runs keep working meanwhile. |
+| `… can no longer read "…"` | Whoever connected lost access to that repository on GitHub. Someone who can read it connects to GitHub again. |
 
 ## Next steps
 
