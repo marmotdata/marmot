@@ -46,6 +46,7 @@ type Handler struct {
 	connections          connectionInjector
 	plugins              pluginInstaller
 	queries              func() (dataquery.QueryRunner, func())
+	toolsOn              func(ctx context.Context, scheduleID string) ([]string, error)
 	// teardownWait bounds how long a delete with teardown waits for a cancelled run that is already writing to finish.
 	teardownWait time.Duration
 }
@@ -66,6 +67,24 @@ type pluginInstaller interface {
 // SetPluginInstaller lets saving, validating and testing a pipeline install its core plugin. Without it only plugins already loaded can be used.
 func (h *Handler) SetPluginInstaller(p pluginInstaller) {
 	h.plugins = p
+}
+
+// SetTools lets someone who may manage tools change what they may see or change without entering a pipeline's secret again, as far as what is switched on allows. on is what is switched on for a pipeline. Without it the secret is always asked for.
+func (h *Handler) SetTools(on func(ctx context.Context, scheduleID string) ([]string, error)) {
+	h.toolsOn = on
+}
+
+// toolSwitches is what the caller may do with a pipeline's tools and what is switched on. When that cannot be read the secret is asked for.
+func (h *Handler) toolSwitches(r *http.Request, scheduleID string) runs.ToolSwitches {
+	if h.toolsOn == nil || !common.HasPermission(r.Context(), "tool", "manage") {
+		return runs.ToolSwitches{}
+	}
+	on, err := h.toolsOn(r.Context(), scheduleID)
+	if err != nil {
+		log.Warn().Err(err).Str("schedule_id", scheduleID).Msg("Could not read which tools of a pipeline are switched on")
+		return runs.ToolSwitches{}
+	}
+	return runs.ToolSwitches{Managed: true, On: on}
 }
 
 // ensurePlugin installs the core plugin a request names, when the caller may manage pipelines, so its settings can be checked against the installed binary. It answers the request itself and returns false when the plugin cannot be installed. Community plugins are installed by their approval instead, so they pass through.
@@ -393,7 +412,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, common.HasPermission(r.Context(), "tool", "manage")); err != nil {
+		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, h.toolSwitches(r, existing.ID)); err != nil {
 			respondRestoreError(w, req.PluginID, err)
 			return
 		}
@@ -873,7 +892,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, common.HasPermission(r.Context(), "tool", "manage")); err != nil {
+	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, h.toolSwitches(r, existing.ID)); err != nil {
 		respondRestoreError(w, req.PluginID, err)
 		return
 	}

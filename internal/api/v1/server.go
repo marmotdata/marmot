@@ -901,6 +901,13 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if pluginVersions != nil {
 		schedulesHandler.SetPluginInstaller(pluginVersions)
 	}
+	schedulesHandler.SetTools(func(ctx context.Context, id string) ([]string, error) {
+		on, err := localRunner.runner.Tools().Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return on.Tools, nil
+	})
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 

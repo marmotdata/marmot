@@ -3,8 +3,10 @@ package schedules
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -313,18 +315,31 @@ func TestSettingNamesAPluginReadsDifferently(t *testing.T) {
 func TestUpdateSchedule_AToolListKeepsTheSecretForWhoManagesTools(t *testing.T) {
 	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "bookstack", Name: "bookstack", ConfigSpec: []pluginsdk.ConfigField{
 		{Name: "host"}, {Name: "password", Sensitive: true}, {Name: "tools", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "books", IsArray: true}}},
+	}, SupportsTools: true, Tools: []pluginsdk.ToolSpec{
+		{Name: "read_page", Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead}, {Name: "edit_page", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded},
 	}}, nil))
 	t.Cleanup(func() { plugin.GetRegistry().RemoveCore("bookstack") })
 	for name, tc := range map[string]struct {
 		host  string
 		perms []string
+		on    []string
 		want  int
 	}{
-		"manages tools":                  {"db.internal", []string{"ingestion:manage", "tool:manage"}, http.StatusOK},
-		"manages pipelines alone":        {"db.internal", []string{"ingestion:manage"}, http.StatusBadRequest},
-		"manages tools and moves a host": {"db2.internal", []string{"ingestion:manage", "tool:manage"}, http.StatusBadRequest},
+		"manages tools":                    {"db.internal", []string{"ingestion:manage", "tool:manage"}, nil, http.StatusOK},
+		"manages tools, a read is on":      {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"read_page"}, http.StatusOK},
+		"manages tools, a write is on":     {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"read_page", "edit_page"}, http.StatusBadRequest},
+		"manages tools, that is not known": {"db.internal", []string{"ingestion:manage", "tool:manage"}, []string{"unread"}, http.StatusBadRequest},
+		"manages pipelines alone":          {"db.internal", []string{"ingestion:manage"}, nil, http.StatusBadRequest},
+		"manages tools and moves a host":   {"db2.internal", []string{"ingestion:manage", "tool:manage"}, nil, http.StatusBadRequest},
 	} {
 		h, repo, enc := newTestHandler(t, storedSchedule("bookstack"))
+		h.SetTools(func(_ context.Context, id string) ([]string, error) {
+			assert.Equal(t, "sched-1", id)
+			if slices.Contains(tc.on, "unread") {
+				return nil, errors.New("no database")
+			}
+			return tc.on, nil
+		})
 		body, err := json.Marshal(UpdateScheduleRequest{Name: "warehouse", PluginID: "bookstack", CronExpression: "0 3 * * *",
 			Config: map[string]interface{}{"host": tc.host, "password": plugin.SensitiveMask, "tools": map[string]interface{}{"books": []interface{}{"runbooks"}}}})
 		require.NoError(t, err)

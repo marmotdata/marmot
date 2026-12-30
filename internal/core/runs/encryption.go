@@ -97,16 +97,23 @@ func redactWarnings(warnings []string, config map[string]interface{}) []string {
 	return redacted
 }
 
-// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached. Whoever may manage tools may change what a core plugin's reads may see beside it
-func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}, managesTools bool) error {
+// ToolSwitches is what whoever saves a pipeline may do with its tools, and what is switched on.
+type ToolSwitches struct {
+	// Managed is set for someone who may manage tools and only when what is switched on was read.
+	Managed bool
+	On      []string
+}
+
+// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached. Whoever may manage tools may change what a core plugin's reads may see beside it, and what its writes may change only while none is switched on
+func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}, tools ToolSwitches) error {
 	entry, err := plugin.GetRegistry().Get(pluginID)
 	if err != nil {
 		return fmt.Errorf("getting plugin: %w", err)
 	}
 
 	var free []string
-	if managesTools {
-		free = plugin.ToolListSettings(pluginID)
+	if tools.Managed {
+		free = plugin.ToolListSettings(pluginID, tools.On, entry.Meta.Tools)
 	}
 	return plugin.RestoreMaskedFieldsBeside(config, previous, entry.Meta.ConfigSpec, free)
 }

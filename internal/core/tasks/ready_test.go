@@ -159,14 +159,24 @@ func TestARunWhoseToolsNeverComeSaysSo(t *testing.T) {
 
 // Waiting cannot help these, so they are said at once.
 func TestARunWhoseToolIsGoneForGoodSaysThatInstead(t *testing.T) {
-	for name, c := range map[string]struct{ do, want string }{
-		"the pipeline":     {`DELETE FROM ingestion_schedules`, "which no longer exists. Take it out of the agent, or add the pipeline again. Nothing was done."},
-		"the switch":       {`UPDATE ingestion_schedules SET served_by_type = NULL, served_by_id = NULL`, "which is switched off. Switch it on, and it can run again. Nothing was done."},
-		"what it may do":   {`UPDATE task_action_bindings SET risk = risk + 1, approvals = 2`, "has changed since this agent was saved. Look at it and save the agent again. Nothing was done."},
-		"the tool of that": {`UPDATE task_action_bindings SET action = 'gone'`, `has no action "gone". Nothing was done.`},
+	const nothing = `There is no pipeline "k8s" that you can use. Check its name, or ask an administrator. Nothing was done.`
+	for name, c := range map[string]struct {
+		do, want string
+		// unseen is set for an agent that acts as someone who may not see pipelines.
+		unseen bool
+	}{
+		"the pipeline":         {`DELETE FROM ingestion_schedules`, "which no longer exists. Take it out of the agent, or add the pipeline again. Nothing was done.", false},
+		"the switch":           {`UPDATE ingestion_schedules SET served_by_type = NULL, served_by_id = NULL`, "which is switched off. Switch it on, and it can run again. Nothing was done.", false},
+		"the pipeline, unseen": {`DELETE FROM ingestion_schedules`, nothing, true},
+		"the switch, unseen":   {`UPDATE ingestion_schedules SET served_by_type = NULL, served_by_id = NULL`, nothing, true},
+		"what it may do":       {`UPDATE task_action_bindings SET risk = risk + 1, approvals = 2`, "has changed since this agent was saved. Look at it and save the agent again. Nothing was done.", false},
+		"the tool of that":     {`UPDATE task_action_bindings SET action = 'gone'`, `has no action "gone". Nothing was done.`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, h, m, _ := lateRun(t)
+			if !c.unseen {
+				a.access.perms = append(a.access.perms, "ingestion:view")
+			}
 			if strings.Contains(c.do, "bindings") {
 				h.there.Store(true)
 			}
@@ -426,6 +436,7 @@ func TestH3ARunnerThatLeft(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, h, m, _ := lateRun(t)
+			a.access.perms = append(a.access.perms, "ingestion:view")
 			h.left = true
 			a.exec(t, c.do)
 			if r := a.runOne(t); r.Status != c.status || !strings.Contains(r.Error, c.want) || len(m.inside.Requests()) != 0 {

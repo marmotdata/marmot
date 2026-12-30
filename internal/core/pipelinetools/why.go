@@ -71,8 +71,8 @@ type Why struct {
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
 
-	// hidden is set when whoever this is told to may not see pipelines, may when they can put it right.
-	hidden, may bool
+	// hidden is set when whoever this is told to may not see pipelines, may when they can put it right, said when they may hear what the system said of a sign-in, which can name the account and address the pipeline uses.
+	hidden, may, said bool
 }
 
 // maxNamed bounds the tools a reason names, to stay one short sentence.
@@ -130,7 +130,10 @@ func (w *Why) Error() string {
 	case CauseNoPlugin:
 		return "The " + w.Plugin + " plugin of pipeline " + name + " is not installed. " + who + "install it in Settings > Plugins."
 	case CauseSignIn:
-		return strings.TrimRight(w.Err.Error(), ". ") + ". " + w.CheckSignIn()
+		if w.said {
+			return strings.TrimRight(w.Err.Error(), ". ") + ". " + w.checkSignIn()
+		}
+		return "The system behind pipeline " + name + " did not accept the account it signs in with. " + w.checkSignIn()
 	}
 	// The same whether it is not there or whoever asks may not hear that it is, so it must be true of both
 	return "There is no pipeline " + name + " that you can use. Check its name, or ask an administrator."
@@ -163,7 +166,8 @@ func (w *Why) For(by auth.Principal) *Why {
 	case CauseNoPlugin:
 		told.may = manages
 	case CauseSignIn:
-		told.may = manages && !w.Served
+		// The rule for a run's error: connection detail is for whoever manages pipelines
+		told.may, told.said = manages && !w.Served, manages
 	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoneServed, CauseNoQueries, CauseEmptyList:
 		told.may = manages && by.HasPermission("tool", "manage")
 	}
@@ -175,7 +179,7 @@ func (w *Why) For(by auth.Principal) *Why {
 		case CauseEmptyList:
 			told.ID, told.ReadGap = "", plugin.ReadGap{}
 		case CauseSignIn:
-			// The system's words are the answer to what they were let ask, and where the pipeline runs is not
+			// Where the pipeline runs is not theirs to know
 			told = Why{Cause: CauseSignIn, Pipeline: w.Pipeline, Err: w.Err, hidden: true}
 		case CauseToolOff, CauseNoTool, CauseStarting, CauseNotRunning:
 			// Something there is for them already
@@ -206,8 +210,8 @@ func RunsNone(pipeline string, served *pluginserve.ServedTools) *Why {
 	return &Why{Cause: CauseNoneServed, Pipeline: pipeline, Err: errors.New(reason)}
 }
 
-// CheckSignIn is the one thing to do about a CauseSignIn, without what the system said.
-func (w *Why) CheckSignIn() string {
+// checkSignIn is the one thing to do about a CauseSignIn.
+func (w *Why) checkSignIn() string {
 	switch {
 	case w.hidden:
 		return "An administrator can check the sign-in."

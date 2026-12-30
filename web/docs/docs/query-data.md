@@ -90,7 +90,7 @@ The query appears under **History** with its row count. If a result says **The r
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
 | `Queries are switched off for pipeline "…"` | An administrator [turns on querying](#turn-on-querying-for-a-source) for it |
 | `Pipeline "…" is served from outside Marmot and answers no queries` | Whoever runs its plugin [allows queries there](Configure/serving-plugins.md), if the plugin supports them |
-| The source's own error, then `check the sign-in in the pipeline's settings` | An administrator corrects the username, password or key in the pipeline's settings |
+| `The system behind pipeline "…" did not accept the account it signs in with` | An administrator corrects the username, password or key in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
 | `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
 

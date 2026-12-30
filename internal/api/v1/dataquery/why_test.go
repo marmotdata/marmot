@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
@@ -67,19 +68,20 @@ func TestTheQueryPageHearsWhyASourceAnswersNothing(t *testing.T) {
 			}
 		}
 	}
-	refused := &dataquery.SignInError{Err: fmt.Errorf("%w: Invalid password", dataquery.ErrQueryFailed)}
+	refused := &dataquery.SignInError{Err: fmt.Errorf("%w: password authentication failed for user reader at 10.0.0.1", dataquery.ErrQueryFailed)}
+	const kept = `The system behind pipeline "on" did not accept the account it signs in with. `
 	editor := auth.NewServiceAccountPrincipal("3", "editor", nil, []string{"assets:query", "ingestion:view", "ingestion:manage"})
 	for _, asked := range []struct {
 		who  auth.Principal
 		want string
-	}{{person, "An administrator can check the sign-in in the pipeline's settings."}, {key, "An administrator can check the sign-in."}, {editor, "You can check the sign-in in the pipeline's settings."}} {
+	}{{person, kept + "An administrator can check the sign-in in the pipeline's settings."}, {key, kept + "An administrator can check the sign-in."}, {editor, "query failed: password authentication failed for user reader at 10.0.0.1. You can check the sign-in in the pipeline's settings."}} {
 		rec := httptest.NewRecorder()
 		respondServiceError(rec, p.WhyNoQueries(t.Context(), asked.who, "on", refused))
 		var body SourceUnavailableResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Equal(t, "query failed: Invalid password. "+asked.want, body.Error)
-		assert.Equal(t, strings.HasPrefix(asked.want, "You can"), body.PipelineID != "", "only who may change them is led to the settings")
+		assert.Equal(t, asked.want, body.Error)
+		assert.Equal(t, asked.who.ID() == editor.ID(), body.PipelineID != "", "only who may change them is led to the settings")
 	}
 	require.EqualError(t, p.WhyNoQueries(t.Context(), key, "on", dataquery.ErrSourceNotFound), nothing("on"), "it is there and has nothing for them, which they are not told")
 	assert.NoError(t, p.WhyNoQueries(t.Context(), person, "on", dataquery.ErrQueryFailed), "nothing here stands in its way, so the first error stands")
@@ -134,6 +136,37 @@ func TestNeitherAQueryNorAListOfTablesTellsThatASourceIsThere(t *testing.T) {
 				}
 				assert.Equal(t, missing, answer(name, query), "%s, admits %v, query %v", name, admits, query)
 			}
+		}
+	}
+}
+
+// The log keeps what a source said of a refused sign-in, and shows it to whoever may manage pipelines.
+func TestALoggedRefusedSignInIsReadAsItWasTold(t *testing.T) {
+	const words = "password authentication failed for user reader at 10.0.0.1"
+	db := pgtest.TempDB(t)
+	repo := dataquery.NewPostgresRepository(db)
+	h := NewHandler(dataquery.NewService(repo, NewScheduleSourceProvider(runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))), nil, nil, nil, nil, dataquery.Options{}), nil, nil, nil)
+	var ids []string
+	for _, decision := range []string{dataquery.DecisionAllowed, dataquery.DecisionDenied} {
+		said := words
+		q := &dataquery.Query{PrincipalType: "service_account", PrincipalID: "1", AuditSubject: "service_account:x", Client: dataquery.ClientAPI, SourceName: "shop", Statement: "SELECT 1", Decision: decision, DecisionDetail: map[string]any{"reason": words}, Status: dataquery.StatusRunning}
+		require.NoError(t, repo.CreateQuery(t.Context(), q))
+		require.NoError(t, repo.CompleteQuery(t.Context(), q.ID, dataquery.QueryOutcome{Status: dataquery.StatusFailed, Reason: dataquery.ReasonSourceError, Error: &said}))
+		ids = append(ids, q.ID)
+	}
+	for may, perms := range map[bool][]string{false: {"assets:query", "ingestion:view", "access:view"}, true: {"assets:query", "ingestion:manage"}} {
+		read := func(handler http.HandlerFunc, id string) string {
+			req := httptest.NewRequestWithContext(context.WithValue(t.Context(), common.PrincipalContextKey, auth.NewServiceAccountPrincipal("1", "x", nil, perms)), http.MethodGet, "/", nil)
+			req.SetPathValue("id", id)
+			rec := httptest.NewRecorder()
+			handler(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.Contains(t, rec.Body.String(), ids[0])
+			return rec.Body.String()
+		}
+		for name, got := range map[string]string{"one": read(h.getQuery, ids[0]), "the list": read(h.listQueries, ""), "the export": read(h.exportQueries, "")} {
+			assert.Equal(t, may, strings.Contains(got, words), "%s: %s", name, got)
+			assert.Equal(t, !may, strings.Contains(got, "The source did not accept the pipeline's sign-in."), "%s: %s", name, got)
 		}
 	}
 }

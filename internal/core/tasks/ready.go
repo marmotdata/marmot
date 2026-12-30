@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -28,8 +29,8 @@ type missingTool struct {
 	passing bool
 }
 
-// missingTool is what t cannot use now, first what nobody can wait out, or nil. Nothing is missing for a task whose tools are paused, which runs without them as before.
-func (s *Service) missingTool(ctx context.Context, t *Task) (*missingTool, error) {
+// missingTool is what t cannot use now, first what nobody can wait out, or nil, in the words by may hear. Nothing is missing for a task whose tools are paused, which runs without them as before.
+func (s *Service) missingTool(ctx context.Context, t *Task, by auth.Principal) (*missingTool, error) {
 	if s.actions == nil || len(t.Actions) == 0 {
 		return nil, nil
 	}
@@ -47,16 +48,21 @@ func (s *Service) missingTool(ctx context.Context, t *Task) (*missingTool, error
 		case errors.Is(err, errReportUnknown):
 			return nil, err
 		case errors.As(err, &nobody) && nobody.why.Cause == pipelinetools.CauseNoneServed:
-			return &missingTool{why: fmt.Sprintf("This agent cannot use %s. %s", tool, nobody.why)}, nil
+			return &missingTool{why: fmt.Sprintf("This agent cannot use %s. %s", tool, nobody.why.For(by))}, nil
 		case errors.As(err, &nobody):
 			pipelines, err := s.store.switches(ctx, []string{b.Source}, nil)
 			if err != nil {
 				return nil, err
 			}
+			on := slices.ContainsFunc(pipelines, func(p *pipelineSwitches) bool { return p.has(SwitchTool, b.Action) })
+			if !on && !by.HasPermission("ingestion", "view") {
+				// Gone and switched off read the same to them, as in chat
+				return &missingTool{why: fmt.Sprintf("This agent cannot use %s. %s", tool, &pipelinetools.Why{Cause: pipelinetools.CauseMissing, Pipeline: b.Source})}, nil
+			}
 			if len(pipelines) == 0 {
 				return &missingTool{why: fmt.Sprintf("This agent uses %s of the pipeline %q, which no longer exists. Take it out of the agent, or add the pipeline again.", tool, b.Source)}, nil
 			}
-			if !slices.ContainsFunc(pipelines, func(p *pipelineSwitches) bool { return p.has(SwitchTool, b.Action) }) {
+			if !on {
 				return &missingTool{why: fmt.Sprintf("This agent uses %s of the pipeline %q, which is switched off. Switch it on, and it can run again.", tool, b.Source)}, nil
 			}
 			passing = cmp.Or(passing, &missingTool{passing: true, why: fmt.Sprintf("This agent uses %s of the pipeline %q, whose runner is not running yet.", tool, b.Source)})

@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -279,7 +278,7 @@ func told(err error, by auth.Principal) error {
 	}
 	out := *r
 	out.SignIn = r.SignIn.For(by)
-	out.Message = strings.TrimRight(r.Message, ". ") + ". " + out.SignIn.CheckSignIn()
+	out.Message = out.SignIn.Error()
 	return &out
 }
 

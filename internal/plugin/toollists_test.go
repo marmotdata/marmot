@@ -36,17 +36,18 @@ func TestEveryToolListIsInItsPlugin(t *testing.T) {
 				require.True(t, ok && group == "tools", path)
 				assert.Regexp(t, `\[\]string\s+`+"`"+`json:"`+regexp.QuoteMeta(name)+`,omitempty"`, src, "%s has no list %s", id, path)
 			}
+			assert.Subset(t, list.Settings, list.ReadsOnly, id)
 			if list.Switch != "" {
 				assert.Regexp(t, `bool\s+`+"`"+`json:"`+strings.TrimPrefix(list.Switch, "tools.")+`,omitempty"`, src, "%s has no switch %s", id, list.Switch)
-				assert.NotContains(t, ToolListSettings(id), list.Switch, "a switch takes the secret again")
+				assert.NotContains(t, ToolListSettings(id, nil, nil), list.Switch, "a switch takes the secret again")
 			}
 			for _, tool := range list.Tools {
 				assert.Contains(t, src, `"`+tool+`"`, "%s has no tool %s", id, tool)
 			}
 		}
 	}
-	assert.NotContains(t, ToolListSettings("zendesk"), "tools.help_center_brand", "it says where the secret is sent")
-	assert.Empty(t, ToolListSettings("alice/atlassian"))
+	assert.NotContains(t, ToolListSettings("zendesk", nil, nil), "tools.help_center_brand", "it says where the secret is sent")
+	assert.Empty(t, ToolListSettings("alice/atlassian", nil, nil))
 }
 
 type listedConfig struct {
@@ -89,7 +90,7 @@ func TestASecretIsKeptWhenOnlyAToolListChanged(t *testing.T) {
 				return c
 			}
 			config, previous := build(tc.host, SensitiveMask, tc.to), build("a", "stored", tc.from)
-			err := RestoreMaskedFieldsBeside(config, previous, spec, ToolListSettings("atlassian"))
+			err := RestoreMaskedFieldsBeside(config, previous, spec, ToolListSettings("atlassian", nil, nil))
 			if tc.kept {
 				require.NoError(t, err)
 				assert.Equal(t, "stored", config["token"])
@@ -181,8 +182,30 @@ func TestAListCarriesNothingElseWithIt(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(tc.config), &config), name)
 			require.NoError(t, json.Unmarshal([]byte(previous), &stored))
 			config["token"], stored["token"] = SensitiveMask, "stored"
-			err := RestoreMaskedFieldsBeside(config, stored, spec, ToolListSettings("zendesk"))
+			err := RestoreMaskedFieldsBeside(config, stored, spec, ToolListSettings("zendesk", nil, nil))
 			assert.Equal(t, kept, err == nil && config["token"] == "stored", "%s, from %s", name, previous)
+		}
+	}
+}
+
+// Changing what a write may change takes the secret again while a write is on, for every list that is not known to be for reads alone.
+func TestAListThatAWriteGoesByTakesTheSecretWhileAWriteIsOn(t *testing.T) {
+	read := pluginsdk.ToolSpec{Name: "look", Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead}
+	write := pluginsdk.ToolSpec{Name: "change", Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskBounded}
+	manifest := []pluginsdk.ToolSpec{read, write}
+	readsOnly := map[string][]string{
+		"dropbox": {"tools.folders"}, "gitbook": {"tools.spaces"}, "guru": {"tools.collections"}, "salesforce": {"tools.count_objects", "tools.reports"}, "sns": {"tools.topics"}, "wikijs": {"tools.paths"},
+		"entraid": {"tools.read_groups"}, "googleworkspace": {"tools.read_groups"}, "keycloak": {"tools.read_groups"}, "ldap": {"tools.read_groups"}, "okta": {"tools.read_groups"},
+	}
+	for id, lists := range toolLists {
+		var all []string
+		for _, list := range lists {
+			all = append(all, list.Settings...)
+		}
+		assert.Equal(t, all, ToolListSettings(id, nil, manifest), id)
+		assert.Equal(t, all, ToolListSettings(id, []string{"look"}, manifest), id)
+		for _, on := range [][]string{{"change"}, {"look", "change"}, {"look", "of another version"}} {
+			assert.Equal(t, readsOnly[id], ToolListSettings(id, on, manifest), "%s with %v on", id, on)
 		}
 	}
 }

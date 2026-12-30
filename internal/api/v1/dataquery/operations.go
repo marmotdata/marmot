@@ -319,6 +319,9 @@ func (h *Handler) listQueries(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
+	for _, q := range queries {
+		asReadBy(r, q)
+	}
 	common.RespondJSON(w, http.StatusOK, ListQueriesResponse{Queries: queries, Total: total, Limit: limit, Offset: max(filter.Offset, 0)})
 }
 
@@ -432,6 +435,7 @@ func (h *Handler) exportQueries(w http.ResponseWriter, r *http.Request) {
 		if written >= exportMax {
 			return errStop
 		}
+		asReadBy(r, q)
 		if err := out.Write(exportRow(q)); err != nil {
 			return err
 		}
@@ -539,7 +543,15 @@ func (h *Handler) getQuery(w http.ResponseWriter, r *http.Request) {
 		respondServiceError(w, dataquery.ErrQueryNotFound)
 		return
 	}
+	asReadBy(r, query)
 	common.RespondJSON(w, http.StatusOK, query)
+}
+
+// asReadBy leaves in a logged query what the caller may read of it.
+func asReadBy(r *http.Request, q *dataquery.Query) {
+	if !common.HasPermission(r.Context(), "ingestion", "manage") {
+		q.HideSignIn()
+	}
 }
 
 // clientOf names the client behind a REST query: the marmot CLI identifies itself in its User-Agent and the web UI sends X-Marmot-Client on every request, so editor queries are told apart from other API calls. Both are informational and taken at the caller's word.

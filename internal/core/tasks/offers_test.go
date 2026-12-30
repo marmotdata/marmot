@@ -9,6 +9,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -180,8 +181,10 @@ func TestARunnerThatAllowsNoToolsSaysTheOneReason(t *testing.T) {
 		t.Errorf("the reason: %v", err)
 	}
 	// It is there, so nothing is waited for and no switch of Marmot's would help
-	if missing, err := a.svc.missingTool(t.Context(), saved); err != nil || missing == nil || missing.passing || !strings.Contains(missing.why, reason) {
-		t.Errorf("before a run: %+v, %v", missing, err)
+	for want, by := range map[string]auth.Principal{nothing: auth.NewServiceAccountPrincipal("1", "x", nil, nil), reason: auth.NewServiceAccountPrincipal("1", "x", nil, []string{"ingestion:view"})} {
+		if missing, err := a.svc.missingTool(t.Context(), saved, by); err != nil || missing == nil || missing.passing || !strings.Contains(missing.why, want) {
+			t.Errorf("before a run: %+v, %v", missing, err)
+		}
 	}
 	for _, may := range []bool{false, true} {
 		want := nothing

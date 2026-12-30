@@ -1,6 +1,7 @@
 package dataquery
 
 import (
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -25,3 +26,16 @@ type SignInError struct{ Err error }
 func (e *SignInError) Error() string { return e.Err.Error() }
 
 func (e *SignInError) Unwrap() error { return e.Err }
+
+// HideSignIn takes out of a logged query what its source said when it did not accept Marmot's sign-in, which can name the account and address the pipeline uses. For a reader who may not manage pipelines.
+func (q *Query) HideSignIn() {
+	const instead = "The source did not accept the pipeline's sign-in."
+	if q.Error != nil && SignInRefused(*q.Error, q.Statement) {
+		hidden := instead
+		q.Error = &hidden
+	}
+	if reason, _ := q.DecisionDetail["reason"].(string); q.OutcomeReason == ReasonSourceError && SignInRefused(reason, q.Statement) {
+		q.DecisionDetail = maps.Clone(q.DecisionDetail)
+		q.DecisionDetail["reason"] = instead
+	}
+}

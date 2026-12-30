@@ -197,7 +197,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	var missing *missingTool
 	err = s.withBindings(bg, []*Task{t})
 	if err == nil {
-		missing, err = s.missingTool(bg, t)
+		missing, err = s.missingTool(bg, t, id.Principal())
 	}
 	if err != nil || missing != nil {
 		cancel(nil)

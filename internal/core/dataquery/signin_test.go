@@ -24,3 +24,20 @@ func TestSignInRefused(t *testing.T) {
 	assert.False(t, SignInRefused(`column "unauthorized" does not exist`, `SELECT Unauthorized FROM orders`), "the system only quotes the question")
 	assert.True(t, SignInRefused(`Unauthorized: invalid password`, `SELECT unauthorized FROM orders`))
 }
+
+func TestHideSignInLeavesEveryOtherFailure(t *testing.T) {
+	const refused, other, instead = "password authentication failed for user reader at 10.0.0.1", "relation \"shop\" does not exist", "The source did not accept the pipeline's sign-in."
+	for _, c := range []struct{ said, reason, want string }{{refused, ReasonSourceError, instead}, {other, ReasonSourceError, other}} {
+		said, detail := c.said, map[string]any{"reason": c.said, "rule": "x"}
+		q := &Query{Statement: "SELECT 1", Error: &said, DecisionDetail: detail, OutcomeReason: c.reason}
+		q.HideSignIn()
+		assert.Equal(t, c.want, *q.Error)
+		assert.Equal(t, map[string]any{"reason": c.want, "rule": "x"}, q.DecisionDetail)
+		assert.Equal(t, c.said, detail["reason"], "what was logged stays")
+		assert.Equal(t, c.said, said)
+	}
+	q := &Query{DecisionDetail: map[string]any{"reason": refused}, OutcomeReason: ReasonPolicy}
+	q.HideSignIn()
+	assert.Equal(t, refused, q.DecisionDetail["reason"], "Marmot's own words are not a source's")
+	(&Query{}).HideSignIn()
+}

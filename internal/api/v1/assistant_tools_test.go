@@ -775,7 +775,7 @@ func TestAPipelineWithNothingForSomeoneReadsLikeOneThatIsNotThere(t *testing.T) 
 	// What stands in the way of a switched on one is said too, by the name they gave and never of where it runs
 	r.runner.failing = map[string]string{"prod": "Unauthorized"}
 	r.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid() WHERE name = 'prod'`)
-	assert.Contains(t, r.over("agents", "run_action", `{"pipeline":"prod","tool":"status"}`), "Unauthorized. An administrator can check the sign-in.")
+	assert.Contains(t, r.over("agents", "run_action", `{"pipeline":"prod","tool":"status"}`), `The system behind pipeline "prod" did not accept the account it signs in with. An administrator can check the sign-in.`)
 	narrow := auth.NewServiceAccountPrincipal("1", "x", nil, []string{"tool:use", "assets:view"})
 	for name, id := range assets {
 		assert.NoError(t, r.broker.WhyNone(t.Context(), narrow, id), "they did not name %s", name)
@@ -814,11 +814,15 @@ func TestARefusedSignInSaysWhatToDoOnEveryRoad(t *testing.T) {
 	r.narrowKey()
 	r.runner.failing = map[string]string{"prod": "/api/datasources: Unauthorized: Invalid API key"}
 	const args = `{"pipeline":"prod","tool":"status"}`
-	const said = "The read was /api/datasources: Unauthorized: Invalid API key. "
-	for who, may := range map[string]string{"ada": "You can check the sign-in in the pipeline's settings.", "alice": "An administrator can check the sign-in in the pipeline's settings.", "agents": "An administrator can check the sign-in."} {
-		assert.Contains(t, r.over(who, "run_action", args), said+may, who)
+	const kept = `The system behind pipeline "prod" did not accept the account it signs in with. An administrator can check the sign-in`
+	for who, want := range map[string]string{"ada": "The read was /api/datasources: Unauthorized: Invalid API key. You can check the sign-in in the pipeline's settings.", "alice": kept + " in the pipeline's settings.", "agents": kept + "."} {
+		got := r.over(who, "run_action", args)
+		assert.Contains(t, got, want, who)
+		assert.Equal(t, who == "ada", strings.Contains(got, "/api/datasources"), "%s: what the system said is for who may change its settings", who)
 	}
-	assert.Contains(t, r.inChat("run_action", args), said+"An administrator can check the sign-in in the pipeline's settings.")
+	chat := r.inChat("run_action", args)
+	assert.Contains(t, chat, "did not accept the account it signs in with. An administrator can check the sign-in in the pipeline's settings.")
+	assert.NotContains(t, chat, "/api/datasources")
 	r.runner.failing = map[string]string{"prod": "folder 7 is not in the tools scope"}
 	assert.NotContains(t, r.over("alice", "run_action", args), "sign-in")
 }
