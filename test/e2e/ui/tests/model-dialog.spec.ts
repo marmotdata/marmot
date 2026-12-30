@@ -55,7 +55,7 @@ test.afterEach(async ({ page }) => {
 test('nobody is chosen at first, and a key goes nowhere before somebody is', async ({ page }) => {
 	const sent = await fake(page);
 	await settings(page);
-	await expect(dialog(page).getByRole('radio')).toHaveCount(7);
+	await expect(dialog(page).getByRole('radio')).toHaveCount(10);
 	await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(0);
 	await expect(address(page)).toHaveCount(0);
 	await expect(box(page)).toHaveCount(0);

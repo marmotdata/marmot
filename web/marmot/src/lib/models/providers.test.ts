@@ -32,9 +32,12 @@ test('each provider settles its address and API', () => {
 	assert.deepEqual(at, {
 		anthropic: ['anthropic', ''],
 		deepseek: ['openai', 'https://api.deepseek.com'],
+		gemini: ['openai', 'https://generativelanguage.googleapis.com/v1beta/openai'],
 		groq: ['openai', 'https://api.groq.com/openai/v1'],
+		mistral: ['openai', 'https://api.mistral.ai/v1'],
 		openai: ['openai', 'https://api.openai.com/v1'],
-		openrouter: ['openai', 'https://openrouter.ai/api/v1']
+		openrouter: ['openai', 'https://openrouter.ai/api/v1'],
+		xai: ['openai', 'https://api.grok.com/v1']
 	});
 	const names = providers.map((p) => p.name);
 	assert.deepEqual(names, [...names].sort(), 'none comes first for another reason than its name');

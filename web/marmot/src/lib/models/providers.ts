@@ -13,7 +13,17 @@ import type {
 
 /** Who runs a model: a provider by its id, own for one on hardware or a network of one's own, other for the rest, and empty until someone has said. */
 export type Runner =
-	'anthropic' | 'deepseek' | 'groq' | 'openai' | 'openrouter' | 'own' | 'other' | '';
+	| 'anthropic'
+	| 'deepseek'
+	| 'gemini'
+	| 'groq'
+	| 'mistral'
+	| 'openai'
+	| 'openrouter'
+	| 'xai'
+	| 'own'
+	| 'other'
+	| '';
 
 export interface Provider {
 	id: Runner;
@@ -23,7 +33,7 @@ export interface Provider {
 	protocol: ModelProtocol;
 }
 
-/** The providers whose API Marmot speaks in full, by the alphabet. One whose API asks for more than Marmot keeps, such as the thought signatures of Gemini, is left to its address. */
+/** The providers whose API Marmot speaks in full, by the alphabet. */
 export const providers: Provider[] = [
 	{ id: 'anthropic', name: 'Anthropic', base_url: '', protocol: 'anthropic' },
 	{
@@ -32,14 +42,22 @@ export const providers: Provider[] = [
 		base_url: 'https://api.deepseek.com',
 		protocol: 'openai'
 	},
+	{
+		id: 'gemini',
+		name: 'Google Gemini',
+		base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+		protocol: 'openai'
+	},
 	{ id: 'groq', name: 'Groq', base_url: 'https://api.groq.com/openai/v1', protocol: 'openai' },
+	{ id: 'mistral', name: 'Mistral', base_url: 'https://api.mistral.ai/v1', protocol: 'openai' },
 	{ id: 'openai', name: 'OpenAI', base_url: 'https://api.openai.com/v1', protocol: 'openai' },
 	{
 		id: 'openrouter',
 		name: 'OpenRouter',
 		base_url: 'https://openrouter.ai/api/v1',
 		protocol: 'openai'
-	}
+	},
+	{ id: 'xai', name: 'xAI', base_url: 'https://api.grok.com/v1', protocol: 'openai' }
 ];
 
 export const providerOf = (runner: Runner): Provider | undefined =>
