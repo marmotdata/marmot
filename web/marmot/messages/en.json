@@ -3253,7 +3253,7 @@
 	"home_learned_join_some": "{of} joins to {other} by {columns}, {found} of {formatted} values match",
 	"home_learned_link": "{of} is linked to {other}",
 	"home_learned_replaces": "{of} replaces {other}",
-	"home_learned_span": "{of} holds {said}",
+	"home_learned_span": "{of}: {said}",
 	"home_learned_repeats": "{of} may hold the same thing twice, by {columns}",
 	"home_learned_none": "Nothing yet. It shows here as Marmot finds it.",
 	"home_learned_title": "What Marmot learned",

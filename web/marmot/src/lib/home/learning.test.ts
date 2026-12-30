@@ -103,8 +103,8 @@ test('what was learned is a sentence whose names lead somewhere', () => {
 	assert.equal(said({ ...join, what: 'link' }), 'parts is linked to colours');
 	assert.equal(said({ ...join, what: 'replaces' }), 'parts replaces colours');
 	assert.equal(
-		said({ ...join, what: 'span', said: 'sold_on from 2020-01-01 to 2026-12-29' }),
-		'parts holds sold_on from 2020-01-01 to 2026-12-29'
+		said({ ...join, what: 'span', said: 'sold_on runs from 2020-01-01 to 2026-12-29' }),
+		'parts: sold_on runs from 2020-01-01 to 2026-12-29'
 	);
 	assert.equal(
 		said({ ...join, what: 'repeats', columns: ['kind'] }),
