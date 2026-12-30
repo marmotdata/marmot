@@ -51,7 +51,7 @@ var ErrNotInAdvance = errors.New("Marmot has to ask about this each time") //nol
 // ErrNoRule means there is no such rule for the person asking.
 var ErrNoRule = errors.New("rule not found")
 
-// ErrNoPipeline means there is no pipeline with that id.
+// ErrNoPipeline means there is no pipeline with that id or name.
 var ErrNoPipeline = errors.New("pipeline not found")
 
 // StandingRule is what somebody said about changes that are still to come.

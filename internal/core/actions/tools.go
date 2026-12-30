@@ -77,6 +77,9 @@ func (s *Service) notServed(ctx context.Context, pipeline string) error {
 	case on:
 		return refused("The runner for pipeline %q is not running. Try again once it is back.", pipeline)
 	}
+	if _, err := s.pipelineID(ctx, pipeline); err != nil {
+		return err
+	}
 	return refused("Nothing runs tools for pipeline %q yet. Switch its tools on, or connect a runner that allows them.", pipeline)
 }
 

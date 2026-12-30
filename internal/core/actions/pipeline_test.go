@@ -373,3 +373,29 @@ func TestAPipelineThatCannotHaveToolsSaysWhy(t *testing.T) {
 	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
 	require.ErrorIs(t, err, ErrToolOff)
 }
+
+// Someone who asks by an old name must not be sent to an administrator to switch on a tool that is on.
+func TestAPipelineThatIsNotThereIsNotCalledSwitchedOff(t *testing.T) {
+	h := newHarness(t)
+	h.switches.set("scale", false)
+	h.switches.set("workload_status", false)
+	h.hub.unserved = true
+	gone := h.request("bob", "workload_status")
+	gone.Pipeline = "old-name"
+	for what, ask := range map[string]func() error{
+		"asked":     func() error { _, err := h.Propose(t.Context(), gone); return err },
+		"described": func() error { _, err := h.Describe(t.Context(), h.principal("bob"), "old-name", "scale"); return err },
+		"listed":    func() error { _, err := h.ForPipeline(t.Context(), h.principal("bob"), "old-name"); return err },
+	} {
+		err := ask()
+		require.ErrorIs(t, err, ErrNoPipeline, what)
+		code, message, known := CodeOf(err)
+		assert.True(t, known, what)
+		assert.Equal(t, "not_found", code, what)
+		assert.Equal(t, `there is no pipeline "old-name"`, message, what)
+	}
+	_, err := h.Describe(t.Context(), h.principal("bob"), pipeline, "scale")
+	require.ErrorIs(t, err, ErrToolOff)
+	_, err = h.ForPipeline(t.Context(), h.principal("bob"), pipeline)
+	require.ErrorContains(t, err, "Nothing runs tools")
+}

@@ -174,7 +174,7 @@ func (g *governed) actionError(ctx context.Context, kind string, b ActionBinding
 		}
 		return &agent.ToolError{Denied: refusal.Denied, Declined: refusal.Declined, Message: refusal.Message, From: from}
 	}
-	for _, known := range []error{actions.ErrUnavailable, actions.ErrPaused, actions.ErrToolOff, actions.ErrNotAllowed} {
+	for _, known := range []error{actions.ErrUnavailable, actions.ErrPaused, actions.ErrToolOff, actions.ErrNoPipeline, actions.ErrNotAllowed} {
 		if errors.Is(err, known) {
 			// The service refuses these before it has anything to record.
 			err = denied("%s.", capitalize(err.Error()))

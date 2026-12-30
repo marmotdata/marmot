@@ -352,16 +352,16 @@ func (f *facts) toolOn(ctx context.Context, pipeline, tool string) (bool, error)
 	return t.on, t.err
 }
 
-// whyOff is ErrToolOff, or why the pipeline cannot have tools at all, such as a plugin Marmot refused: switching the tool on would not help then.
+// whyOff is ErrToolOff, or why switching the tool on would not help: the pipeline is not there, or cannot have tools at all, such as for a plugin Marmot refused.
 func (f *facts) whyOff(ctx context.Context, p *Proposal) error {
 	id := p.PipelineID
 	if id == "" {
 		var err error
 		if id, err = f.s.pipelineID(ctx, p.Source); err != nil {
-			return ErrToolOff
+			return err
 		}
 	}
-	if _, _, err := f.pipeline(ctx, id); errors.Is(err, pipelinetools.ErrNotEligible) {
+	if _, _, err := f.pipeline(ctx, id); errors.Is(err, pipelinetools.ErrNotEligible) || errors.Is(err, ErrPipelineDeleted) {
 		return err
 	}
 	return ErrToolOff

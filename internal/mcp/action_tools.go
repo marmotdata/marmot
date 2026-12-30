@@ -666,6 +666,9 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 		// It says what is wrong with the pipeline, which switching the tool on would not put right.
 		return toolError(codeUnavailable, sentence(err)+". Tell the user.")
 	}
+	if errors.Is(err, actions.ErrNoPipeline) {
+		return toolError(codeNotFound, sentence(err)+".")
+	}
 	for _, known := range []struct {
 		err  error
 		code string
