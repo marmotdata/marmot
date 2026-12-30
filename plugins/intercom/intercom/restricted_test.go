@@ -1,15 +1,12 @@
 package intercom
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -141,18 +138,50 @@ func TestSearchReadsOnToItsLimit(t *testing.T) {
 	assert.JSONEq(t, `{"query": "nothing has these words", "articles": []}`, string(res.Output))
 }
 
-func TestDiscoverWarnsWhenNoArticleCarriesAnAudience(t *testing.T) {
-	old := log.Logger
-	t.Cleanup(func() { log.Logger = old })
-	for name, audience := range map[string]map[string]any{"none": nil, "one": {"202": "everyone"}, "one on a draft": {"203": "everyone"}} {
-		var out bytes.Buffer
-		log.Logger = zerolog.New(&out)
+func TestOnlyTheTextsOfArticlesForEveryoneAreOpen(t *testing.T) {
+	run := func(audience, extra map[string]any) (map[string]bool, map[string]bool) {
 		f := newFake(t)
 		f.audience = audience
-		_, err := f.source().Discover(t.Context(), baseConfig())
+		config := baseConfig()
+		config["include_drafts"] = true
+		for k, v := range extra {
+			config[k] = v
+		}
+		res, err := f.source().Discover(t.Context(), config)
 		require.NoError(t, err)
-		assert.Equal(t, audience == nil, strings.Contains(out.String(), "says of no article who may see it"), name)
+		open, closed := map[string]bool{}, map[string]bool{}
+		for _, s := range res.Statistics {
+			assert.Equal(t, "marmot.text.open", s.MetricName)
+			open[s.AssetMRN[strings.LastIndex(s.AssetMRN, ".")+1:]] = true
+		}
+		for _, a := range res.Assets {
+			if a.Metadata["text_closed_reason"] != nil {
+				closed[a.Metadata["article_id"].(string)] = true
+			}
+		}
+		return open, closed
 	}
+	is := func(ids ...string) map[string]bool {
+		out := map[string]bool{}
+		for _, id := range ids {
+			out[id] = true
+		}
+		return out
+	}
+	open, closed := run(nil, nil)
+	assert.Empty(t, open)
+	assert.Equal(t, is("201", "202", "203", "204"), closed)
+	open, closed = run(map[string]any{"201": "everyone", "202": "all_leads", "203": "everyone", "204": "everyone"}, nil)
+	assert.Equal(t, is("201", "202", "204"), open)
+	assert.Equal(t, is("203"), closed, "a draft is open to nobody but teammates")
+	open, _ = run(map[string]any{"201": "some_new_audience"}, nil)
+	assert.Empty(t, open, "an audience nobody here knows opens nothing")
+	open, closed = run(map[string]any{"201": "restricted"}, nil)
+	assert.Empty(t, open)
+	assert.Equal(t, is("202", "203", "204"), closed, "the one for a chosen audience is left out")
+	open, closed = run(map[string]any{"201": "restricted"}, map[string]any{"include_limited": true})
+	assert.Equal(t, is("201", "202", "203", "204"), open)
+	assert.Empty(t, closed)
 }
 
 func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {

@@ -75,7 +75,7 @@ func TestDiscover(t *testing.T) {
 		"help_center_id": "11", "help_center": "Acme Help", "default_locale": "en",
 		"created_at": "2023-11-14T22:15:00Z", "updated_at": "2023-11-14T22:16:40Z",
 		"url": "https://help.acme.test/en/articles/201", "labels": []string{"billing"},
-		"owner": "Ada Admin", "owners": []string{"Ada Admin"},
+		"owner": "Ada Admin", "owners": []string{"Ada Admin"}, "text_closed_reason": closedReason,
 	}, a.Metadata)
 	assert.Contains(t, a.Tags, "billing")
 	require.Len(t, a.ExternalLinks, 1)

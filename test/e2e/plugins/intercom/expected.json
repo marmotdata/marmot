@@ -13,7 +13,8 @@
     "Discover tags: Tag named name, metadata tag_id",
     "source.go readConversationSchema: one Conversation Schema 'Conversations' (MRN id conversations), description fixed, metadata workspace_id, columns from non-archived attributes in order: column_name full_name, data_type, is_nullable true, description = description or label; legacy_flag is archived so left out",
     "source.go readTicketTypes: archived ticket type 41 skipped; Ticket Type metadata ticket_type_id, archived, category; columns ordered by order: _default_title_ (not required so nullable) then Severity (required_to_create so not nullable)",
-    "add: tags = config tags interpolated (e2e) plus article labels; Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "add: tags = config tags interpolated (e2e) plus article labels; Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "texts.go sayWhoMaySee: 201 is published for everyone, so its text is marked with marmot.text.open; help_center_audience of 202 is null, so it gets closedReason as text_closed_reason"
   ],
   "assets": [
     {
@@ -93,6 +94,7 @@
       "description": "Our three plans and what they cost",
       "tags": ["e2e"],
       "metadata": {
+        "text_closed_reason": "Intercom does not say who may see the article. Turn on include_limited if everyone may see every article.",
         "article_id": "202",
         "state": "published",
         "collection_id": "100",

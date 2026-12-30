@@ -347,7 +347,7 @@ func (e *engine) scopedDraft(ctx context.Context, id string) (*article, error) {
 		if err := e.c.at(audienceVersion).get(ctx, "/articles/"+url.PathEscape(id), nil, &seen); err != nil && !refused(err) {
 			return nil, fmt.Errorf("article %s: reading who may see it: %w", id, err)
 		}
-		if seen.ID == "" || seen.restricted() {
+		if seen.ID == "" || seen.restricted() && !e.config.IncludeLimited {
 			return nil, fmt.Errorf("article %s: %w", id, ErrNotFound)
 		}
 		return nil, fmt.Errorf("article %s is in collection %s, which is %w: allow it in tools.collections", id, firstNonEmpty(string(a.ParentID), "none"), ErrOutOfScope)
@@ -535,7 +535,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 				if int64(len(hits)) == limit {
 					break
 				}
-				if a.ID == "" || a.State != "published" || a.restricted() {
+				if a.ID == "" || a.State != "published" || a.restricted() && !e.config.IncludeLimited {
 					continue
 				}
 				snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))

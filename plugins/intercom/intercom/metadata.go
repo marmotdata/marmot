@@ -35,19 +35,20 @@ type SectionFields struct {
 // ArticleFields represents Intercom help center article metadata fields
 // +marmot:metadata
 type ArticleFields struct {
-	ArticleID     string   `json:"article_id" metadata:"article_id" description:"ID of the article"`
-	State         string   `json:"state" metadata:"state" description:"Whether the article is published or a draft"`
-	CollectionID  string   `json:"collection_id" metadata:"collection_id" description:"ID of the collection or section the article is in"`
-	Collection    string   `json:"collection" metadata:"collection" description:"Name of the collection or section the article is in"`
-	HelpCenterID  string   `json:"help_center_id" metadata:"help_center_id" description:"ID of the help center the article is in"`
-	HelpCenter    string   `json:"help_center" metadata:"help_center" description:"Name of the help center the article is in"`
-	DefaultLocale string   `json:"default_locale" metadata:"default_locale" description:"Locale the article was written in"`
-	Labels        []string `json:"labels" metadata:"labels" description:"The article's Intercom tags, also sent as tags"`
-	CreatedAt     string   `json:"created_at" metadata:"created_at" description:"When the article was created"`
-	UpdatedAt     string   `json:"updated_at" metadata:"updated_at" description:"When the article was last changed"`
-	URL           string   `json:"url" metadata:"url" description:"The article in the help center"`
-	Owner         string   `json:"owner" metadata:"owner" description:"Display name of the teammate who wrote the article"`
-	Owners        []string `json:"owners" metadata:"owners" description:"Display name of the teammate who wrote the article"`
+	ArticleID        string   `json:"article_id" metadata:"article_id" description:"ID of the article"`
+	State            string   `json:"state" metadata:"state" description:"Whether the article is published or a draft"`
+	CollectionID     string   `json:"collection_id" metadata:"collection_id" description:"ID of the collection or section the article is in"`
+	Collection       string   `json:"collection" metadata:"collection" description:"Name of the collection or section the article is in"`
+	HelpCenterID     string   `json:"help_center_id" metadata:"help_center_id" description:"ID of the help center the article is in"`
+	HelpCenter       string   `json:"help_center" metadata:"help_center" description:"Name of the help center the article is in"`
+	DefaultLocale    string   `json:"default_locale" metadata:"default_locale" description:"Locale the article was written in"`
+	Labels           []string `json:"labels" metadata:"labels" description:"The article's Intercom tags, also sent as tags"`
+	CreatedAt        string   `json:"created_at" metadata:"created_at" description:"When the article was created"`
+	UpdatedAt        string   `json:"updated_at" metadata:"updated_at" description:"When the article was last changed"`
+	URL              string   `json:"url" metadata:"url" description:"The article in the help center"`
+	Owner            string   `json:"owner" metadata:"owner" description:"Display name of the teammate who wrote the article"`
+	Owners           []string `json:"owners" metadata:"owners" description:"Display name of the teammate who wrote the article"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the article, and what opens it"`
 }
 
 // TeamFields represents Intercom team metadata fields
