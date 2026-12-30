@@ -95,14 +95,14 @@ func TestAVisitorDoesNotSeeWhoSaidThatATableIsNotAboutPeople(t *testing.T) {
 	m.with(map[string]string{"columns": `[{"name":"theme","type":"keyword"}]`})
 	a, err := m.h.assetService.Get(t.Context(), m.id)
 	require.NoError(t, err)
-	require.NoError(t, m.h.details.SayNotPeople(t.Context(), m.id, assetdetail.NotPeople{Name: *a.Name, By: "ada", At: time.Now()}))
+	require.NoError(t, m.h.details.SayNotPeople(t.Context(), m.id, assetdetail.NotPeople{Name: *a.Name, By: "oliver", At: time.Now()}))
 	someone, visitor := auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"}), auth.NewUserPrincipal(&user.User{Username: "anonymous"})
 	for name, handle := range map[string]http.HandlerFunc{"its markers": m.h.listFieldAnnotations, "the asset": func(w http.ResponseWriter, r *http.Request) {
 		common.RespondJSON(w, http.StatusOK, m.h.enrichAssetResponse(r, a))
 	}} {
-		assert.Contains(t, m.as(someone, http.MethodGet, nil, handle).Body.String(), `"not_by":"ada"`, name)
+		assert.Contains(t, m.as(someone, http.MethodGet, nil, handle).Body.String(), `"not_by":"oliver"`, name)
 		w := m.as(visitor, http.MethodGet, nil, handle)
 		require.Equal(t, http.StatusOK, w.Code)
-		assert.NotContains(t, w.Body.String(), "ada", name)
+		assert.NotContains(t, w.Body.String(), "oliver", name, "a name that no id can hold")
 	}
 }
