@@ -138,7 +138,7 @@ var ofOneSource = []string{"run:one/test#user:a", "run:two/test#user:b", "run:th
 func TestWhatIsNotedIsEnough(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: the same order every time
 	f := newFixture(t, nil)
 	ids := f.shares(6, ofOneSource...)
 	most := 0
@@ -183,7 +183,7 @@ func TestWhatIsNotedAtTheSameTimeIsEnough(t *testing.T) {
 		})
 		for w, writer := range ofOneSource {
 			sending.Go(func() {
-				r := rand.New(rand.NewPCG(uint64(round), uint64(w)))
+				r := rand.New(rand.NewPCG(uint64(round), uint64(w))) //nolint:gosec // G404: the same order every time
 				for range 12 {
 					_, err := f.Record(ctx, saying(t, r, writer, Standing(1+r.IntN(2)), ids))
 					assert.NoError(t, err)

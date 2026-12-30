@@ -113,7 +113,7 @@ func (h *healthHarness) report(t *testing.T, viewer auth.Principal, ask health.A
 
 func labelled(fp, since string, labels ...string) watchedAlert {
 	a := watchedAlert{Fingerprint: fp, State: "active", Since: since, Labels: map[string]string{"alertname": fp}}
-	for i := 0; i < len(labels); i += 2 {
+	for i := 0; i+1 < len(labels); i += 2 {
 		a.Labels[labels[i]] = labels[i+1]
 	}
 	return a
