@@ -2432,7 +2432,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.",
+                "description": "Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion.",
                 "produces": [
                     "application/json"
                 ],
@@ -2601,7 +2601,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Documentation that plugins and ` + "`" + `marmot ingest` + "`" + ` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.",
+                "description": "Documentation that plugins and ` + "`" + `marmot ingest` + "`" + ` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -26944,7 +26944,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "limited": {
-                    "description": "Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.",
+                    "description": "Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it. Without permission to manage ingestion, its content is a notice that says so and links to the source.",
                     "type": "boolean"
                 },
                 "limited_reason": {

@@ -50,7 +50,7 @@ type AssetDocumentation struct {
 	ReadAt *time.Time `json:"read_at,omitempty"`
 	// ChangedAt is when it last changed at the source, where the source says so.
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
-	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.
+	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it. Without permission to manage ingestion, its content is a notice that says so and links to the source.
 	Limited bool `json:"limited,omitempty"`
 	// LimitedReason is why the plugin can't tell who may see a limited document, in its own words.
 	LimitedReason string `json:"limited_reason,omitempty"`
@@ -99,7 +99,7 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 }
 
 // @Summary Get plugin-sourced asset documentation
-// @Description Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
+// @Description Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags assets
 // @Produce json
 // @Param mrn path string true "Asset MRN" format(url)
@@ -141,11 +141,11 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 	common.RespondJSON(w, http.StatusOK, docs)
 }
 
-// documentationOf is an asset's documentation with where each document is from. Ask Marmot, and an app that signs in as somebody, hears less than a person who looks for it: a document that isn't for a model says why in place of its content. So does one that may be limited for somebody without an account.
+// documentationOf is an asset's documentation with where each document is from. Ask Marmot, and an app that signs in as somebody, hears less than a person who looks for it: a document that isn't for a model says why in place of its content. So does one that may be limited at its source, for everybody who may not manage ingestion.
 func (h *Handler) documentationOf(r *http.Request, mrn string) ([]AssetDocumentation, error) {
 	ctx := r.Context()
 	forModel := origin.IsAssistant(ctx) || apiauth.IssuedToApp(r, h.authService)
-	reader, _ := common.PrincipalFromContext(ctx)
+	managesIngestion := common.CanManageIngestion(r)
 	stored, err := h.assetDocsService.Get(ctx, mrn)
 	if err != nil || len(stored) == 0 {
 		return nil, err
@@ -168,7 +168,7 @@ func (h *Handler) documentationOf(r *http.Request, mrn string) ([]AssetDocumenta
 	docs := make([]AssetDocumentation, 0, len(stored))
 	for _, d := range stored {
 		t, known := texts[d.Source]
-		if forModel || common.IsVisitor(reader) && !d.Open() {
+		if forModel || !d.Open() && !managesIngestion {
 			if !known {
 				continue
 			}
@@ -253,7 +253,7 @@ func (h *Handler) batchCreateDocumentation(w http.ResponseWriter, r *http.Reques
 }
 
 // @Summary Get plugin-sourced asset documentation (query)
-// @Description Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Description Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path. A document that may be limited at its source has a notice in place of its content for callers without permission to manage ingestion.
 // @Tags assets
 // @Produce json
 // @Security ApiKeyAuth

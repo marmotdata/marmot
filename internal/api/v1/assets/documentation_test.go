@@ -68,13 +68,15 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	docs := assetdocs.NewService(assetdocs.NewPostgresRepository(db))
 	h := &Handler{assetDocsService: docs, assetService: asset.NewService(asset.NewPostgresRepository(db, noRecorder{})), authService: tokenOfApp{}}
 	mrn := "mrn://asset/page/confluence/7"
-	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ('p7', 'Refunds', $1, 'Page', '{Confluence}', '{}', '{}', '{}', 'test')`, mrn)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ('p7', 'Refunds', $1, 'Page', '{Confluence}', '{}', '{"url": "https://wiki.example.com/7"}', '{}', 'test')`, mrn)
 	require.NoError(t, err)
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/atlassian|confluence", "open words", true))
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:nightly/notion|notion", "canary", false))
 	require.NoError(t, docs.Upsert(t.Context(), mrn, "run:weekly/atlassian|confluence", "canary of old", false))
-	readAs := func(ctx context.Context, name, token string) string {
-		ctx = context.WithValue(ctx, common.PrincipalContextKey, auth.Principal(auth.NewUserPrincipal(&user.User{ID: "u1", Username: name})))
+	require.NoError(t, docs.Create(t.Context(), assetdocs.Documentation{MRN: mrn, Source: "handbook", Content: "words by hand"}))
+	manager := []user.Role{{Name: "keeper", Permissions: []user.Permission{{ResourceType: "ingestion", Action: "manage"}}}}
+	readAs := func(ctx context.Context, name, token string, roles ...user.Role) string {
+		ctx = context.WithValue(ctx, common.PrincipalContextKey, auth.Principal(auth.NewUserPrincipal(&user.User{ID: "u1", Username: name, Roles: roles})))
 		ctx = context.WithValue(ctx, common.ContextKey("credential"), auth.Credential{Type: auth.CredentialSession})
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/documentation?mrn="+url.QueryEscape(mrn), nil).WithContext(ctx)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -83,7 +85,7 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		return rec.Body.String()
 	}
-	read := func(ctx context.Context) string { return readAs(ctx, "alice", "own") }
+	read := func(ctx context.Context) string { return readAs(ctx, "alice", "own", manager...) }
 	person, model := read(t.Context()), read(origin.WithAssistant(t.Context()))
 	assert.Contains(t, person, "canary")
 	var got []AssetDocumentation
@@ -106,8 +108,14 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	assert.Contains(t, model, "open words")
 	assert.Contains(t, model, "can't tell who may see it")
 	assert.Contains(t, model, "after the next run with a newer plugin")
-	for who, heard := range map[string]string{"an app that signs in as somebody": readAs(t.Context(), "alice", "app"), "somebody without an account": readAs(t.Context(), "anonymous", "own")} {
+	for who, heard := range map[string]string{
+		"an app that signs in as somebody":      readAs(t.Context(), "alice", "app", manager...),
+		"somebody without an account":           readAs(t.Context(), "anonymous", "own"),
+		"somebody who may not manage ingestion": readAs(t.Context(), "bob", "own", user.Role{Name: "viewer", Permissions: []user.Permission{{ResourceType: "assets", Action: "view"}, {ResourceType: "ingestion", Action: "view"}}}),
+	} {
 		assert.NotContains(t, heard, "canary", who)
+		assert.Contains(t, heard, "words by hand", who)
+		assert.Contains(t, heard, "this link to it: https://wiki.example.com/7", who)
 		assert.Contains(t, heard, "open words", who)
 		assert.Contains(t, heard, `"limited":true`, who)
 	}
