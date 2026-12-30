@@ -1,4 +1,5 @@
 import { HALF } from './ground.ts';
+import type { Pieces } from './pieces.ts';
 
 /** Where places lie when the server hasn't said: by their sizes and the links they share, with no chance in it, so that the same places always lie the same. */
 export interface Laid {
@@ -15,11 +16,11 @@ const APART = 0.76;
 const POWER = 0.36;
 
 /** Lays places of these sizes side by side. `near` says how much two of them belong together, from 0 to 1. */
-export function arrange(
+export function* arranging(
 	sizes: number[],
 	near: (i: number, j: number) => number = () => 0,
 	tall: number[] = sizes.map(() => 0)
-): Laid[] {
+): Pieces<Laid[]> {
 	const n = sizes.length;
 	if (n === 0) return [];
 	const [W, D] = [HALF.x, HALF.z];
@@ -44,7 +45,10 @@ export function arrange(
 			const d = Math.sqrt((i + 0.4) / n) * 0.8;
 			return { x: Math.cos(turn) * d * W, y: Math.sin(turn) * d * D };
 		});
-		for (let t = 0; t < TURNS; t++) settle(at, t);
+		for (let t = 0; t < TURNS; t++) {
+			settle(at, t);
+			if (t % 20 === 0) yield;
+		}
 		for (let t = 0; t < 30; t++) part(at);
 		const cost = strain(at);
 		// Turned about it costs the same but may hide less, as a high place hides what lies behind it

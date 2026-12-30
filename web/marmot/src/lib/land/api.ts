@@ -1,8 +1,9 @@
 import { fetchApi } from '#lib/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatNumber } from '#lib/utils/format.ts';
-import { fileOf, type LandBody } from './body.ts';
+import { filing, type LandBody } from './body.ts';
 import { above, type LandFile } from './file.ts';
+import { inPieces } from './pieces.ts';
 
 /** Under this many places or things a table says more than a land would. */
 const PLACES = 4;
@@ -28,12 +29,12 @@ export class LandReader {
 		if (!res.ok) throw new Error(res.statusText);
 		const body = (await res.json()) as LandBody;
 		if (body.state && body.state !== 'ready') return null;
-		// Laying the places out is a piece of work of its own
-		await new Promise((resolve) => setTimeout(resolve));
-		const file = fileOf(body, at, way, {
-			more: (places) => m.land_more_places({ formatted: formatNumber(places) }),
-			unsorted: m.land_unsorted()
-		});
+		const file = await inPieces(
+			filing(body, at, way, {
+				more: (places) => m.land_more_places({ formatted: formatNumber(places) }),
+				unsorted: m.land_unsorted()
+			})
+		);
 		this.#files.set(at, file);
 		return file;
 	}

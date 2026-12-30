@@ -1,6 +1,7 @@
 import { RISE } from './camera.ts';
 import { GLOW } from './glow.ts';
 import type { Painter, Scenery, Shape } from './painter.ts';
+import { pause, type Pieces } from './pieces.ts';
 import { SHADERS, type ShaderName } from './shaders.ts';
 
 /** Floats of one dot, one patch of mist, one mote and one corner of a way. */
@@ -36,30 +37,28 @@ interface Program {
 	uniforms: Record<string, WebGLUniformLocation>;
 }
 
-/** Whether there is a graphics card, and not only a processor that pretends to be one. */
-export function hasCard(): boolean {
-	const gl = document
-		.createElement('canvas')
-		.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
-	if (!gl) return false;
-	const info = gl.getExtension('WEBGL_debug_renderer_info');
-	const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-	gl.getExtension('WEBGL_lose_context')?.loseContext();
-	return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
-}
+/** A processor can pretend to be a graphics card, but is too slow at it. */
+const PRETENDS = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
-/** Draws the land with the graphics card, or null where that can't be done. */
-export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
+/** Draws the land with the graphics card, or null where there is none. */
+export async function cardPainter(canvas: HTMLCanvasElement): Promise<Painter | null> {
 	const context = canvas.getContext('webgl2', {
 		antialias: (devicePixelRatio || 1) < 1.5,
 		alpha: true,
 		premultipliedAlpha: true,
-		powerPreference: 'low-power'
+		powerPreference: 'low-power',
+		failIfMajorPerformanceCaveat: true
 	});
 	if (!context) return null;
 	const gl = context;
-	const programs = compile(gl);
-	if (!programs) return null;
+	await pause();
+	const info = gl.getExtension('WEBGL_debug_renderer_info');
+	const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+	const programs = PRETENDS.test(name) ? null : await compile(gl);
+	if (!programs) {
+		gl.getExtension('WEBGL_lose_context')?.loseContext();
+		return null;
+	}
 
 	const buffer = (data: AllowSharedBufferSource, old?: WebGLBuffer) => {
 		const b = old ?? gl.createBuffer();
@@ -95,6 +94,11 @@ export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
 		gl.deleteVertexArray(d.array);
 	};
 
+	const dark = () => {
+		drop(motes);
+		drop(ways);
+		motes = ways = null;
+	};
 	const blank = texture(new Float32Array(4), 1, 1);
 	let glow: WebGLTexture | null = null;
 	let mesh: Drawn | null = null;
@@ -104,11 +108,14 @@ export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
 
 	return {
 		still: false,
-		prepare(half, plain) {
+		*prepare(half, plain) {
+			const m = meshOf(half, plain);
+			yield;
+			const g = yield* grainsOf(half, plain);
 			drop(mesh);
 			drop(grains);
-			mesh = meshOf(half, plain);
-			grains = grainsOf(half, plain);
+			mesh = m;
+			grains = g;
 		},
 		load(ground): CardShape {
 			const dots = new Float32Array(ground.dots.length * DOT);
@@ -166,7 +173,7 @@ export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
 			buffer(s.dots, s.dotBuffer);
 		},
 		light(field, flying, lines) {
-			this.dark();
+			dark();
 			glow = texture(field, GLOW.columns, GLOW.rows, glow ?? undefined);
 			if (flying.length) {
 				const f = flying.flatMap((one) =>
@@ -209,11 +216,7 @@ export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
 				ways = { array: array(b, 3), buffers: [b], count: f.length / CORNER };
 			}
 		},
-		dark() {
-			drop(motes);
-			drop(ways);
-			motes = ways = null;
-		},
+		dark,
 		draw,
 		end() {
 			gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -335,17 +338,22 @@ export function cardPainter(canvas: HTMLCanvasElement): Painter | null {
 		return { array: v, buffers: [points, index], count: corners.length };
 	}
 
-	function grainsOf(half: { x: number; z: number }, plain: boolean): Drawn {
+	function* grainsOf(half: { x: number; z: number }, plain: boolean): Pieces<Drawn> {
 		const step = Math.sqrt((half.x * half.z * 4) / (plain ? 40000 : 150000));
+		const across = Math.ceil((2 * half.x) / step);
+		const down = Math.ceil((2 * half.z) / (step * 0.87));
+		const at = new Float32Array(across * down * 2);
 		// Seeded, so that the same land has the same grains
 		let seed = 7;
-		const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-		const at: number[] = [];
-		let row = 0;
-		for (let z = -half.z; z < half.z; z += step * 0.87, row++)
-			for (let x = -half.x + (row & 1 ? step / 2 : 0); x < half.x; x += step)
-				at.push(x + (chance() - 0.5) * step * 0.85, z + (chance() - 0.5) * step * 0.85);
-		const b = buffer(new Float32Array(at));
+		const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+		for (let j = 0, k = 0; j < down; j++) {
+			for (let i = 0; i < across; i++) {
+				at[k++] = (i + (j & 1) / 2 + chance() * 0.85) * step - half.x;
+				at[k++] = (j * 0.87 + chance() * 0.85) * step - half.z;
+			}
+			if (j % 16 === 0) yield;
+		}
+		const b = buffer(at);
 		return { array: array(b, 1, 2), buffers: [b], count: at.length / 2 };
 	}
 }
@@ -368,7 +376,10 @@ function pair(
 	}
 }
 
-function compile(gl: WebGL2RenderingContext): Record<ShaderName, Program> | null {
+/** How often it asks whether the driver is done, in milliseconds. */
+const ASK = 20;
+
+async function compile(gl: WebGL2RenderingContext): Promise<Record<ShaderName, Program> | null> {
 	const names = Object.keys(SHADERS) as ShaderName[];
 	// All are started before any is asked about, so that the driver can work on them side by side
 	const programs = names.map((name) => {
@@ -385,8 +396,12 @@ function compile(gl: WebGL2RenderingContext): Record<ShaderName, Program> | null
 		gl.linkProgram(program);
 		return program;
 	});
+	const done = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
 	const out = {} as Record<ShaderName, Program>;
 	for (const [i, program] of programs.entries()) {
+		await pause();
+		while (done && !gl.isContextLost() && !gl.getProgramParameter(program, done))
+			await new Promise((resolve) => setTimeout(resolve, ASK));
 		if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
 			if (!gl.isContextLost()) console.error('land:', names[i], gl.getProgramInfoLog(program));
 			return null;

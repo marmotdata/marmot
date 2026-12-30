@@ -1,6 +1,7 @@
-import { arrange } from './arrange.ts';
+import { arranging } from './arrange.ts';
 import { inside, type LandCount, type LandFile, type LandPart, type LandPlace } from './file.ts';
 import { HALF, INNER } from './ground.ts';
+import { atOnce, type Pieces } from './pieces.ts';
 
 /** What GET /land and GET /land/{id} answer. Everything that isn't known yet is left out. */
 export interface LandBody {
@@ -60,9 +61,22 @@ export interface Rest {
 type Piece = PlaceBody & { type?: string; mrn?: string; single?: boolean };
 
 /** Turns the server's answer into the file of a level. Until the server keeps where places lie they are laid here. */
-export function fileOf(body: LandBody, at: string, way: LandFile | null, words: Rest): LandFile {
+export const fileOf = (...given: Parameters<typeof filing>): LandFile => atOnce(filing(...given));
+
+/** The same in pieces. */
+export function* filing(
+	body: LandBody,
+	at: string,
+	way: LandFile | null,
+	words: Rest
+): Pieces<LandFile> {
 	const pieces = piecesOf(body, words);
-	const level = lay(pieces, body.ties);
+	const level = yield* lay(pieces, body.ties);
+	const within: Lies[][] = [];
+	for (const p of pieces) {
+		within.push(yield* lay(p.places ?? []));
+		yield;
+	}
 	return {
 		at,
 		trail: way
@@ -76,7 +90,7 @@ export function fileOf(body: LandBody, at: string, way: LandFile | null, words: 
 			const lies = level[i];
 			const parts = (p.places ?? []).map((q): Piece => q);
 			const [kx, ky] = [(lies.r * INNER) / HALF.x, (lies.r * INNER) / HALF.z];
-			const laid = lay(parts);
+			const laid = within[i];
 			return {
 				...marksOf(p),
 				...lies,
@@ -136,13 +150,15 @@ function marksOf({ height, relief, fog, gold, red }: Marks): Omit<Marks, 'x' | '
 	return { height, relief, fog, gold, red };
 }
 
-function lay(pieces: Piece[], ties: LandBody['ties'] = []): { x: number; y: number; r: number }[] {
+type Lies = { x: number; y: number; r: number };
+
+function* lay(pieces: Piece[], ties: LandBody['ties'] = []): Pieces<Lies[]> {
 	if (pieces.every((p) => p.x !== undefined && p.y !== undefined && p.r !== undefined))
 		return pieces.map((p) => ({ x: p.x as number, y: p.y as number, r: p.r as number }));
 	const near = new Map(
 		ties.flatMap(([a, b, v]) => [[inside(a, b), v] as const, [inside(b, a), v]])
 	);
-	return arrange(
+	return yield* arranging(
 		pieces.map((p) => p.things),
 		(i, j) => near.get(inside(pieces[i].id, pieces[j].id)) ?? 0,
 		pieces.map((p) => p.height ?? 0)

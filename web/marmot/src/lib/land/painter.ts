@@ -1,5 +1,6 @@
 import type { Ground } from './ground.ts';
 import type { Mote, Way } from './glow.ts';
+import type { Pieces } from './pieces.ts';
 
 export type Colour = [number, number, number];
 
@@ -61,7 +62,7 @@ export interface Scenery {
 export interface Painter {
 	readonly still: boolean;
 	/** Makes the ground's mesh ready for a frame, coarser where `plain`. */
-	prepare(half: { x: number; z: number }, plain: boolean): void;
+	prepare(half: { x: number; z: number }, plain: boolean): Pieces<void>;
 	load(ground: Ground): Shape;
 	/** Takes what two shapes have in common out of the first, so that it stays lit while one turns into the other. */
 	share(from: Shape, to: Shape): void;

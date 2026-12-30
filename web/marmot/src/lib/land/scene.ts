@@ -7,12 +7,13 @@ import {
 	type Fit,
 	type Frame as ViewFrame
 } from './camera.ts';
-import { cardPainter, hasCard } from './card.ts';
+import { cardPainter } from './card.ts';
 import { above, inside, placeOf, type LandFile } from './file.ts';
 import { glowFrom, type Light } from './glow.ts';
-import { HALF, shapeGround, smoothstep, type Ground, type Lying } from './ground.ts';
+import { HALF, shaping, smoothstep, type Ground, type Lying } from './ground.ts';
 import { readInk } from './ink.ts';
 import type { Ink, Painter, Shape, Window } from './painter.ts';
+import { atOnce, inPieces, pause, type Pieces } from './pieces.ts';
 import { stillPainter } from './still.ts';
 import { putTags, type Box, type Slot, type Tag } from './tags.ts';
 
@@ -76,7 +77,12 @@ const FLIGHT = 950;
 const AWAKE = 900;
 /** Frames slower than this many milliseconds, about thirty in a row, and the land is drawn plainer, then as a still. */
 const SLOW = 30;
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve));
+/** The addresses on the way to a level, the whole first and itself last. */
+const wayTo = (at: string): string[] =>
+	at
+		.split('/')
+		.filter(Boolean)
+		.reduce((way, id) => [...way, inside(way[way.length - 1], id)], ['']);
 const ease = (t: number) => smoothstep(0, 1, t);
 
 /** The land in a frame. It moves only when somebody points, goes in or the file changes, and draws nothing in between. */
@@ -173,20 +179,19 @@ export class Scene {
 		this.#at = at;
 		// In pieces, so that a slow machine can answer in between
 		await pause();
-		const card = !this.#o.still && hasCard() ? cardPainter(this.#canvas) : null;
+		const card = this.#o.still ? null : await cardPainter(this.#canvas);
+		if (this.#gone) return false;
 		if (!card) this.#place(this.#fresh());
 		this.#painter = card ?? stillPainter(this.#canvas);
 		if (this.still) this.#risen = 1;
-		await pause();
-		if (this.#gone) return false;
 		if (this.#measure()) {
-			this.#painter.prepare(this.#frame.half, this.#frame.tall);
-			await pause();
-			const level = this.#shape(this.#files.get(at) as LandFile);
+			await inPieces(this.#painter.prepare(this.#frame.half, this.#frame.tall));
+			await this.#ready(at);
 			await pause();
 			if (this.#gone) return false;
-			this.#levels.set(at, level);
-			this.#show();
+			this.#stand(this.#at);
+			await pause();
+			this.#wake();
 		}
 		this.#sizes.observe(this.#stage);
 		this.#sight.observe(this.#stage);
@@ -204,14 +209,19 @@ export class Scene {
 			return;
 		}
 		if (JSON.stringify(file) === JSON.stringify(was.ground.file)) return;
+		const { tall } = this.#frame;
+		const now = await inPieces(this.#shape(file));
+		// Somebody went elsewhere or turned the page over meanwhile: the next file will do
+		if (this.#gone || this.#look?.to !== was || this.#at !== file.at || this.#frame.tall !== tall) {
+			this.#painter?.free(now.shape);
+			return;
+		}
 		this.light(null);
 		for (const [at, level] of this.#levels) if (at !== file.at) this.#painter?.free(level.shape);
 		this.#levels.clear();
-		this.#files.clear();
+		const way = wayTo(file.at);
+		for (const at of [...this.#files.keys()]) if (!way.includes(at)) this.#files.delete(at);
 		this.#files.set(file.at, file);
-		await this.#need(file.at);
-
-		const now = this.#shape(file);
 		const fitted = this.#fit(was);
 		if (stillFits(now.ground, this.#frame, fitted)) {
 			now.fit = fitted;
@@ -270,6 +280,8 @@ export class Scene {
 			this.#at = to;
 			return true;
 		}
+		await this.#ready(to);
+		if (this.#trip !== trip || this.#gone) return false;
 		const legs: [from: string, to: string][] = [];
 		let at = this.#at;
 		while (at && !`${to}/`.startsWith(`${at}/`)) legs.push([at, (at = above(at))]);
@@ -457,9 +469,7 @@ export class Scene {
 
 	/** Reads the file of a level and of every level on the way to it. */
 	async #need(at: string): Promise<LandFile | null> {
-		const way = [''];
-		for (const id of at.split('/').filter(Boolean)) way.push(inside(way[way.length - 1], id));
-		for (const one of way) {
+		for (const one of wayTo(at)) {
 			if (this.#files.has(one)) continue;
 			const file = await this.#o.source(one);
 			if (!file) return null;
@@ -531,7 +541,7 @@ export class Scene {
 		}
 		for (const level of this.#levels.values()) this.#painter.free(level.shape);
 		this.#levels.clear();
-		this.#painter.prepare(half, tall || this.#plain);
+		atOnce(this.#painter.prepare(half, tall || this.#plain));
 		this.#show();
 	}
 
@@ -558,16 +568,31 @@ export class Scene {
 		this.#on.onground(level.ground);
 	}
 
-	#shape(file: LandFile): Level {
+	*#shape(file: LandFile): Pieces<Level> {
 		const { half, tall } = this.#frame;
-		const ground = shapeGround(file, half, tall ? 150 : 220, tall ? 180 : 162);
+		const ground = yield* shaping(file, half, tall ? 150 : 220, tall ? 180 : 162);
+		yield;
 		return { ground, shape: (this.#painter as Painter).load(ground) };
+	}
+
+	/** Shapes a level and the ones on the way to it before they are needed, so that going there doesn't stutter. */
+	async #ready(at: string): Promise<void> {
+		for (const one of wayTo(at)) {
+			const file = this.#files.get(one);
+			if (!file || this.#levels.has(one) || !this.#painter) continue;
+			const { tall } = this.#frame;
+			const level = await inPieces(this.#shape(file));
+			// Turned over or changed meanwhile, it is shaped when it is needed
+			if (tall !== this.#frame.tall || this.#files.get(one) !== file || this.#levels.has(one))
+				this.#painter?.free(level.shape);
+			else this.#levels.set(one, level);
+		}
 	}
 
 	#level(at: string): Level {
 		let level = this.#levels.get(at);
 		if (!level) {
-			level = this.#shape(this.#files.get(at) as LandFile);
+			level = atOnce(this.#shape(this.#files.get(at) as LandFile));
 			this.#levels.set(at, level);
 		}
 		return level;

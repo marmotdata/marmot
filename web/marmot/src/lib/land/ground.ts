@@ -1,4 +1,5 @@
 import type { LandFile, LandPart, LandPlace } from './file.ts';
+import { atOnce, type Pieces } from './pieces.ts';
 
 /** Half the width and depth of the land in the file. */
 export const HALF = { x: 1.42, z: 1.05 };
@@ -76,12 +77,16 @@ export interface Ground {
 }
 
 /** Shapes the ground from one file and nothing else. Each part of it is worked out only from what lies there, so a change in one place leaves the rest as it was. */
-export function shapeGround(
+export const shapeGround = (...given: Parameters<typeof shaping>): Ground =>
+	atOnce(shaping(...given));
+
+/** The same in pieces. */
+export function* shaping(
 	file: LandFile,
 	half: { x: number; z: number },
 	columns: number,
 	rows: number
-): Ground {
+): Pieces<Ground> {
 	const kx = half.x / HALF.x;
 	const kz = half.z / HALF.z;
 	const kr = Math.sqrt(kx * kz) * (kx < 1 ? 0.98 : 1);
@@ -113,7 +118,7 @@ export function shapeGround(
 	const first = new Float32Array(size);
 	const second = new Float32Array(size);
 	const owner = new Int16Array(size).fill(-1);
-	for (const p of places)
+	for (const p of places) {
 		near(p.x, p.z, p.r * 2.4, (q, d2) => {
 			const v = Math.exp(-d2 / (p.r * p.r));
 			if (v > first[q]) {
@@ -122,13 +127,21 @@ export function shapeGround(
 				owner[q] = p.index;
 			} else if (v > second[q]) second[q] = v;
 		});
+		yield;
+	}
 
 	// Heights are summed as fourth powers, so that the higher of two slopes wins and no edge shows
 	const height = new Float32Array(size);
 	const land = new Float32Array(size);
 	const field = new Float32Array(size);
-	for (const p of places) raise(p);
-	for (const [i, j, near01] of file.ties) range(by.get(i), by.get(j), near01);
+	for (const p of places) {
+		raise(p);
+		yield;
+	}
+	for (const [i, j, near01] of file.ties) {
+		range(by.get(i), by.get(j), near01);
+		yield;
+	}
 
 	function raise(p: Lying) {
 		const rr = p.r * p.r;
@@ -191,6 +204,7 @@ export function shapeGround(
 	const weight = new Float32Array(size);
 	const misty = new Float32Array(size);
 	for (const c of cells) {
+		yield;
 		const w = Math.max(0.1, c.r * 0.9);
 		near(c.x, c.z, w * 1.7, (q, d2) => {
 			const v = c.r * c.r * (Math.exp((-2.2 * d2) / (w * w)) - 0.0017);
@@ -207,6 +221,7 @@ export function shapeGround(
 		});
 	}
 	for (let q = 0; q < size; q++) {
+		if (q % 4096 === 0) yield;
 		height[q] = height[q] ** 0.25 * smoothstep(0.12, 0.8, land[q]);
 		shape[q * 4] = height[q];
 		shape[q * 4 + 3] = smoothstep(0.16, 0.62, land[q]);
@@ -220,6 +235,7 @@ export function shapeGround(
 					(1 - smoothstep(0.05, 0.13, height[q]))
 				: 0;
 	}
+	yield;
 	for (let j = 1; j < rows - 1; j++)
 		for (let i = 1; i < columns - 1; i++) {
 			const q = j * columns + i;
@@ -242,6 +258,7 @@ export function shapeGround(
 		);
 	};
 
+	yield;
 	// Flat ground has no summit: its name stays at the middle, or a neighbour's new slope would drag it about
 	for (const p of places) {
 		let best = -1;

@@ -32,7 +32,7 @@ export function stillPainter(canvas: HTMLCanvasElement): Painter {
 	const nothing = () => {};
 	return {
 		still: true,
-		prepare: nothing,
+		*prepare() {},
 		share: nothing,
 		free: nothing,
 		load: (g) => ({ ground: g }),
