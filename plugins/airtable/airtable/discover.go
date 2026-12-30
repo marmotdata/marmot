@@ -180,6 +180,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	b.result.Lineage = dropShadowedReferences(b.result.Lineage)
+	sayWhoMaySee(b.result, config.IncludeLimited, func(string) string { return closedReason })
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

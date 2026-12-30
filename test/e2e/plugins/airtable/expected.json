@@ -12,6 +12,7 @@
     "discover.go lineage: multipleRecordLinks -> REFERENCES this table -> linked table (Projects -> Tasks, Tasks -> Projects, Projects -> Clients, Clients -> Projects); rollup Projects.Hours via Tasks link -> DEPENDS_ON Tasks -> Projects with column Estimate -> Hours (rollup); lookup Tasks.Project status via Project link -> DEPENDS_ON Projects -> Tasks with column Status -> Project status (lookup)",
     "discover.go dropShadowedReferences: a REFERENCES edge whose source and target also have a DEPENDS_ON edge is dropped (Marmot keeps one edge per pair), so Projects -> Tasks and Tasks -> Projects stay DEPENDS_ON only and the Clients links stay REFERENCES",
     "documentation: only Projects' description spans two lines (not compared here)",
+    "texts.go sayWhoMaySee: include_limited is off and Airtable does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: Projects",
     "counts: 12 assets (2 bases, 5 tables, 5 views); 14 edges (5 base->table, 5 table->view, 2 REFERENCES, 2 DEPENDS_ON), all resolved",
     "privacy: the records with e2e-trap@private.example and E2E-TRAP-RECORD exist only in fixture/preview, loaded for the preview call alone; no asset may carry them"
   ],
@@ -45,6 +46,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Airtable does not say who may see the base. Use an account that sees only what everyone may and turn on include_limited.",
         "table_id": "tblE2eProjects000",
         "base_id": "appE2eOps00000000",
         "base": "Operations",

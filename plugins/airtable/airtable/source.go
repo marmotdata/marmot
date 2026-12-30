@@ -42,6 +42,8 @@ type Config struct {
 
 	IncludeViews bool `json:"include_views" group:"What to include" label:"Views" description:"Catalog each table's views, such as grids, forms and kanbans." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Texts of unknown access" description:"Open the texts to search and assistants although Airtable does not say who may see them. Turn it on when the account sees only what everyone may." default:"false"`
+
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Record preview" description:"Let people preview ten records of a table. Needs the data.records:read scope; discovery never reads records either way." default:"false"`
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`

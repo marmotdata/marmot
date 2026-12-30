@@ -87,7 +87,7 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, "Projects", *proj.Name)
 	assert.Equal(t, "Every client project. One row per engagement.", *proj.Description)
 	assert.Equal(t, map[string]any{
-		"table_id": tblProj, "base_id": baseOps, "base": "Operations", "primary_field": "Name",
+		"table_id": tblProj, "base_id": baseOps, "base": "Operations", "primary_field": "Name", "text_closed_reason": closedReason,
 		"url": "https://airtable.com/" + baseOps + "/" + tblProj,
 	}, proj.Metadata)
 
