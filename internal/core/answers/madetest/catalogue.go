@@ -17,12 +17,19 @@ const (
 	order
 	apart
 	unheard // no table has the relation
+	unsaid  // what Marmot saw somebody do
 )
 
 // Thing is one asset.
 type Thing struct {
 	MRN, Name, Type, Provider string
 	New, Placeholder          bool
+	// Alike is one of many made the same way, of which Asks takes the first few
+	Alike bool
+	// Unseen is an agent's own asset or an unconfirmed fact
+	Unseen bool
+	// Old is an MRN it had before
+	Old string
 }
 
 // Link is one link between two assets.
@@ -71,6 +78,10 @@ func (c *Catalogue) LastRead(provider string) time.Time {
 
 func (c *Catalogue) thing(provider, typ, name string) *Thing {
 	t := &Thing{MRN: strings.ToLower(fmt.Sprintf("mrn://asset/%s/%s/%s", typ, strings.ReplaceAll(provider, " ", "-"), strings.NewReplacer("/", ".", " ", "-").Replace(name))), Name: name, Type: typ, Provider: provider}
+	return c.add(t)
+}
+
+func (c *Catalogue) add(t *Thing) *Thing {
 	if c.byMRN[t.MRN] != nil {
 		panic("made twice: " + t.MRN)
 	}
@@ -114,6 +125,24 @@ func (c *Catalogue) hide(things ...*Thing) {
 	}
 }
 
+// Twin is the catalogue as if what is hidden had never been. Whoever may not see it gets the same answers from both.
+func (c *Catalogue) Twin() *Catalogue {
+	twin := *c
+	twin.Name, twin.Things, twin.Links, twin.Hidden, twin.byMRN = c.Name+" twin", nil, nil, nil, map[string]*Thing{}
+	for _, t := range c.Things {
+		if !t.Unseen && !slices.Contains(c.Hidden, t.MRN) {
+			twin.Things = append(twin.Things, t)
+			twin.byMRN[t.MRN] = t
+		}
+	}
+	for _, l := range c.Links {
+		if twin.byMRN[l.From.MRN] != nil && twin.byMRN[l.To.MRN] != nil {
+			twin.Links = append(twin.Links, l)
+		}
+	}
+	return &twin
+}
+
 // last is the last part of a name.
 func last(name string) string {
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -126,12 +155,15 @@ func called(t *Thing, name string) bool {
 	return strings.EqualFold(t.Name, name) || strings.EqualFold(last(t.Name), name)
 }
 
-// Asks are all four questions about every name, every last part of one, every MRN and every missing name, and again for somebody who may not see all.
+// Asks are all four questions about every name but those of things made alike, every last part of one, every MRN and every missing name, and again for somebody who may not see all.
 func (c *Catalogue) Asks() []Ask {
 	names := map[string]bool{}
 	for _, t := range c.Things {
-		if !t.Placeholder {
+		if !t.Placeholder && !t.Alike {
 			names[t.Name], names[last(t.Name)], names[strings.ToUpper(last(t.Name))], names[t.MRN] = true, true, true, true
+			if t.Old != "" {
+				names[t.Old] = true
+			}
 		}
 	}
 	for _, n := range c.Missing {

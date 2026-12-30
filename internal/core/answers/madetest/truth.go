@@ -7,14 +7,15 @@ import (
 
 // truth is what is true of one question, in sets of MRNs.
 type truth struct {
-	outcome     Outcome
-	about       set
-	families    []set
-	lists       map[string]set
-	partly      map[string][2]int
-	mustSay     set
-	maySay      set
-	steps       bool
+	outcome  Outcome
+	about    set
+	families []set
+	lists    map[string]set
+	partly   map[string][2]int
+	mustSay  set
+	maySay   set
+	// more are the lists cut by the steps of a walk
+	more        set
 	known, late set
 }
 
@@ -25,7 +26,7 @@ func (s set) has(t *Thing) bool { return s[t.MRN] }
 // walker works the truth out in the plainest way there is: it goes through all links again and again until nothing changes. It takes nothing from the service, and goes by what each link was made to mean.
 type walker struct {
 	c     *Catalogue
-	hides set
+	hides set // also what nobody sees
 	links []Link
 	// holds are the parts directly in each thing
 	holds map[string][]string
@@ -36,11 +37,19 @@ func (c *Catalogue) seenBy(hidden []string) *walker {
 	for _, h := range hidden {
 		w.hides[h] = true
 	}
+	for _, t := range c.Things {
+		if t.Unseen {
+			w.hides[t.MRN] = true
+		}
+	}
 	for _, l := range c.Links {
 		if w.hides.has(l.From) || w.hides.has(l.To) {
 			continue
 		}
 		w.links = append(w.links, l)
+		if l.means == unsaid {
+			w.links = w.links[:len(w.links)-1]
+		}
 		if l.means == part {
 			w.holds[l.From.MRN] = append(w.holds[l.From.MRN], l.To.MRN)
 		}
@@ -82,6 +91,11 @@ func (w *walker) around(of set) set {
 
 // families are the things of a name, those that belong together in one.
 func (w *walker) families(name string) []set {
+	for _, t := range w.c.Things {
+		if t.Old != "" && t.Old == name {
+			name = t.MRN
+		}
+	}
 	var all []set
 	for _, t := range w.c.Things {
 		if w.hides.has(t) || t.Placeholder {
@@ -207,10 +221,25 @@ func (w *walker) stops(things, above set) (lost set, partly map[string][2]int, m
 	return lost, partly, more
 }
 
-// Truth is what is true of a question.
+func only(list string, more bool) set {
+	if more {
+		return set{list: true}
+	}
+	return set{}
+}
+
+// relation is how a relation may be named.
+func relation(name string) string {
+	if name == "" || strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != "" {
+		return OtherRelation
+	}
+	return name
+}
+
+// truth is what is true of a question.
 func (c *Catalogue) truth(ask Ask) truth {
 	w := c.seenBy(ask.Hidden)
-	t := truth{lists: map[string]set{}, partly: map[string][2]int{}, mustSay: set{}, maySay: set{}, known: set{}, late: set{}, families: w.families(ask.Name)}
+	t := truth{lists: map[string]set{}, partly: map[string][2]int{}, more: set{}, mustSay: set{}, maySay: set{}, known: set{}, late: set{}, families: w.families(ask.Name)}
 	switch len(t.families) {
 	case 0:
 		t.outcome = Unknown
@@ -232,11 +261,16 @@ func (c *Catalogue) truth(ask Ask) truth {
 	}
 	switch ask.Question {
 	case Stops:
-		t.lists[ListStops], t.partly, t.steps = w.stops(things, above)
+		var more bool
+		t.lists[ListStops], t.partly, more = w.stops(things, above)
+		t.more = only(ListStops, more)
 	case Waits:
-		after, more := w.reach(things, func(l Link) (*Thing, *Thing, bool) { return l.From, l.To, l.means == order })
+		after, later := w.reach(things, func(l Link) (*Thing, *Thing, bool) { return l.From, l.To, l.means == order })
 		before, earlier := w.reach(things, func(l Link) (*Thing, *Thing, bool) { return l.To, l.From, l.means == order })
-		t.lists[ListAfter], t.lists[ListBefore], t.steps = after, before, more || earlier
+		t.lists[ListAfter], t.lists[ListBefore], t.more = after, before, only(ListAfter, later)
+		if earlier {
+			t.more[ListBefore] = true
+		}
 	case What:
 		for _, l := range w.links {
 			if l.means == part && t.about.has(l.From) && !t.about.has(l.To) {
@@ -287,9 +321,9 @@ func (c *Catalogue) truth(ask Ask) truth {
 		if !spoken.has(l.From) && !spoken.has(l.To) {
 			continue
 		}
-		t.maySay[l.Relation] = true
+		t.maySay[relation(l.Relation)] = true
 		if l.means == unheard && (ask.Question == Stops || ask.Question == What) {
-			t.mustSay[l.Relation] = true
+			t.mustSay[relation(l.Relation)] = true
 		}
 	}
 	for m := range spoken {

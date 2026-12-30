@@ -1,0 +1,494 @@
+package madetest
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Kind is a way for an answer to be wrong.
+type Kind string
+
+// The kinds of fault.
+const (
+	Failed        Kind = "failed"         // an error in place of an answer
+	WrongOutcome  Kind = "wrong outcome"  // answered, asked back or unknown when another was right
+	WrongThing    Kind = "wrong thing"    // about something not named so, or not about all of it
+	WrongChoices  Kind = "wrong choices"  // asks which with fewer than two, not all, or one not named so
+	WrongNear     Kind = "wrong near"     // offers a name that nothing has, or the very name it says is unknown
+	Untrue        Kind = "untrue"         // a list holds what isn't so
+	LeftOut       Kind = "left out"       // a list lacks what is so
+	WrongCount    Kind = "wrong count"    // a number isn't the number of things
+	WrongShape    Kind = "wrong shape"    // twice in a list, an unknown list, or a list where none belongs
+	WrongPart     Kind = "wrong part"     // the parts lost of a container
+	WrongRelation Kind = "wrong relation" // a relation not followed and not said, or said and not there
+	WrongCap      Kind = "wrong cap"      // a cap reached and not said, or said and not reached
+	WrongSource   Kind = "wrong source"   // how it is known, and how long ago
+	Betrayed      Kind = "betrayed"       // what the person may not see is named
+	Differs       Kind = "differs"        // hidden things change the answer, though they aren't named
+	Unsteady      Kind = "unsteady"       // asked twice, answered in two ways
+	Disagree      Kind = "disagree"       // two roads give different answers
+	BadWords      Kind = "bad words"      // a hole in a sentence, or a sender's text let through as it is
+)
+
+// Fault is one thing wrong with an answer.
+type Fault struct {
+	Kind   Kind
+	Detail string
+}
+
+const shown = 20
+
+// Judge compares an answer with the truth. No fault means that it is right, which "unknown" and an empty list are where that is the truth.
+func (c *Catalogue) Judge(ask Ask, a Answer, err error) []Fault {
+	if err != nil {
+		return []Fault{{Failed, err.Error()}}
+	}
+	j := &judged{c: c, ask: ask, a: a, t: c.truth(ask)}
+	j.hidden()
+	j.words()
+	if a.Outcome != j.t.outcome {
+		j.fault(WrongOutcome, "%q, and it is %q", a.Outcome, j.t.outcome)
+		return j.faults
+	}
+	switch a.Outcome {
+	case Unknown:
+		j.empty()
+		j.near()
+	case Which:
+		j.empty()
+		j.choices()
+	case Answered:
+		j.compare(WrongThing, WrongThing, "about", a.About, j.t.about)
+		j.lists()
+		j.parts()
+		j.rest()
+	}
+	return j.faults
+}
+
+type judged struct {
+	c      *Catalogue
+	ask    Ask
+	a      Answer
+	t      truth
+	faults []Fault
+}
+
+func (j *judged) fault(k Kind, format string, args ...any) {
+	j.faults = append(j.faults, Fault{k, fmt.Sprintf(format, args...)})
+}
+
+// compare finds what is in a list and not so, what is so and not in it, and what is in it twice.
+func (j *judged) compare(extra, missing Kind, what string, got []string, want set) {
+	have := set{}
+	for _, m := range got {
+		if have[m] {
+			j.fault(WrongShape, "%s has %q twice", what, m)
+		}
+		have[m] = true
+		if !want[m] {
+			j.fault(extra, "%s has %q", what, m)
+		}
+	}
+	for _, m := range slices.Sorted(maps.Keys(want)) {
+		if !have[m] {
+			j.fault(missing, "%s lacks %q", what, m)
+		}
+	}
+}
+
+// capped says whether a true list is longer than a walk may find.
+func (j *judged) capped() bool {
+	return (j.ask.Question == Stops || j.ask.Question == Waits) && slices.ContainsFunc(slices.Collect(maps.Values(j.t.lists)), func(l set) bool { return len(l) > MaxThings })
+}
+
+func (j *judged) empty() {
+	for name, l := range j.a.Lists {
+		if len(l.MRNs) > 0 || l.Total != 0 || l.More {
+			j.fault(WrongShape, "%s where nothing is answered", name)
+		}
+	}
+	if len(j.a.About)+len(j.a.Partly)+len(j.a.NotFollowed)+len(j.a.Capped)+len(j.a.Known)+len(j.a.Stale) > 0 {
+		j.fault(WrongShape, "says something about a thing where nothing is answered")
+	}
+}
+
+func (j *judged) near() {
+	if len(j.a.Choices) > 0 {
+		j.fault(WrongChoices, "choices for an unknown name")
+	}
+	w := j.c.seenBy(j.ask.Hidden)
+	for _, n := range j.a.Near {
+		has := slices.ContainsFunc(j.c.Things, func(t *Thing) bool { return !w.hides.has(t) && (t.MRN == n || called(t, n)) })
+		if !has || strings.EqualFold(n, j.ask.Name) {
+			j.fault(WrongNear, "%q", n)
+		}
+	}
+}
+
+func (j *judged) choices() {
+	if len(j.a.Choices) < 2 {
+		j.fault(WrongChoices, "%d to choose from", len(j.a.Choices))
+	}
+	met := make([]bool, len(j.t.families))
+	seen := set{}
+	for _, m := range j.a.Choices {
+		i := slices.IndexFunc(j.t.families, func(f set) bool { return f[m] })
+		if i < 0 {
+			j.fault(WrongChoices, "%q isn't called that", m)
+			continue
+		}
+		if seen[m] {
+			j.fault(WrongShape, "%q twice to choose from", m)
+		}
+		met[i], seen[m] = true, true
+	}
+	for i, ok := range met {
+		if !ok {
+			j.fault(WrongChoices, "leaves out %v", slices.Sorted(maps.Keys(j.t.families[i])))
+		}
+	}
+}
+
+func (j *judged) lists() {
+	for _, name := range slices.Sorted(maps.Keys(j.a.Lists)) {
+		if !slices.Contains(Lists[j.ask.Question], name) {
+			j.fault(WrongShape, "%q is no list of %s", name, j.ask.Question)
+		}
+	}
+	walk := j.ask.Question == Stops || j.ask.Question == Waits
+	for _, name := range Lists[j.ask.Question] {
+		got, want := j.a.Lists[name], j.t.lists[name]
+		total, more := len(want), j.t.more[name]
+		if walk && total > MaxThings {
+			total, more = MaxThings, true
+		}
+		if got.Total != total {
+			j.fault(WrongCount, "%s says %d, and it is %d", name, got.Total, total)
+		}
+		if got.More != more {
+			j.fault(WrongCap, "%s says more=%v, and it is %v", name, got.More, more)
+		}
+		seen := set{}
+		for _, m := range got.MRNs {
+			if seen[m] {
+				j.fault(WrongShape, "%s has %q twice", name, m)
+			}
+			seen[m] = true
+			if !want[m] {
+				j.fault(Untrue, "%s has %q", name, m)
+			}
+		}
+		if len(got.MRNs) < min(shown, total) || len(got.MRNs) > total || len(got.MRNs) < got.Total && len(got.MRNs) < shown {
+			j.fault(LeftOut, "%s shows %d of %d", name, len(got.MRNs), total)
+		}
+	}
+}
+
+func (j *judged) parts() {
+	seen := set{}
+	for _, p := range j.a.Partly {
+		want, ok := j.t.partly[p.MRN]
+		if seen[p.MRN] || !ok || (want != [2]int{p.Lost, p.Of} && !j.capped()) {
+			j.fault(WrongPart, "%q loses %d of %d, and it is %v", p.MRN, p.Lost, p.Of, want)
+		}
+		seen[p.MRN] = true
+	}
+	for _, m := range slices.Sorted(maps.Keys(j.t.partly)) {
+		if !seen[m] && !j.capped() {
+			j.fault(WrongPart, "%q isn't said to lose %v", m, j.t.partly[m])
+		}
+	}
+}
+
+// rest is what wasn't looked at and how the rest is known.
+func (j *judged) rest() {
+	said := set{}
+	for _, r := range j.a.NotFollowed {
+		if said[r] || !j.t.maySay[r] {
+			j.fault(WrongRelation, "says %q isn't followed", r)
+		}
+		said[r] = true
+	}
+	for _, r := range slices.Sorted(maps.Keys(j.t.mustSay)) {
+		if !said[r] && !j.capped() {
+			j.fault(WrongRelation, "doesn't say that %q isn't followed", r)
+		}
+	}
+	caps := set{}
+	if j.capped() {
+		caps[CapThings] = true
+	}
+	// A walk that ends at the things may or may not have come to the steps
+	if len(j.t.more) > 0 && (!j.capped() || slices.Contains(j.a.Capped, CapSteps)) {
+		caps[CapSteps] = true
+	}
+	j.compare(WrongCap, WrongCap, "caps", j.a.Capped, caps)
+
+	known := set{}
+	for _, s := range j.a.Known {
+		if known[s.Provider] || !j.t.known[s.Provider] {
+			j.fault(WrongSource, "known from %q", s.Provider)
+		} else if day := j.c.LastRead(s.Provider); s.Read.Sub(day).Abs() > 12*time.Hour {
+			j.fault(WrongSource, "%q read on %s, and it was on %s", s.Provider, s.Read.Format(time.DateOnly), day.Format(time.DateOnly))
+		}
+		known[s.Provider] = true
+	}
+	for _, p := range slices.Sorted(maps.Keys(j.t.known)) {
+		if !known[p] && !j.capped() {
+			j.fault(WrongSource, "doesn't say it is known from %q", p)
+		}
+	}
+	j.compare(WrongSource, WrongSource, "stale", j.a.Stale, j.t.late)
+}
+
+// hidden looks for what the person may not see in all that is said.
+func (j *judged) hidden() {
+	w := j.c.seenBy(j.ask.Hidden)
+	secret, open := map[string]string{}, []string{strings.ToLower(j.ask.Name), strings.ToLower(OtherRelation)}
+	for _, t := range j.c.Things {
+		if w.hides.has(t) {
+			for _, s := range []string{t.MRN, t.Old, t.Name, last(t.Name), t.Provider} {
+				if s != "" {
+					secret[strings.ToLower(s)] = s
+				}
+			}
+			continue
+		}
+		open = append(open, strings.ToLower(t.MRN), strings.ToLower(t.Old), strings.ToLower(t.Name), strings.ToLower(t.Provider), strings.ToLower(t.Type), strings.ToLower(t.Type+" "+last(t.Name)))
+	}
+	for _, l := range j.c.Links {
+		if w.hides.has(l.From) || w.hides.has(l.To) || l.means == unsaid {
+			secret[strings.ToLower(l.Relation)] = l.Relation
+		}
+	}
+	for _, l := range w.links {
+		open = append(open, strings.ToLower(l.Relation))
+	}
+	// What is a word of something the person sees isn't a secret
+	for s := range secret {
+		if slices.ContainsFunc(open, func(o string) bool { return wordIn(o, s) }) {
+			delete(secret, s)
+		}
+	}
+	for _, s := range texts(reflect.ValueOf(j.a)) {
+		for _, h := range slices.Sorted(maps.Keys(secret)) {
+			if wordIn(strings.ToLower(s), h) {
+				j.fault(Betrayed, "names %q", secret[h])
+			}
+		}
+	}
+}
+
+// wordIn says whether a text holds a name that isn't a piece of a longer one.
+func wordIn(text, name string) bool {
+	inName := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' }
+	for from := 0; ; {
+		i := strings.Index(text[from:], name)
+		if i < 0 {
+			return false
+		}
+		// At either end of the text it is RuneError, which is in no name
+		before, _ := utf8.DecodeLastRuneInString(text[:from+i])
+		after, _ := utf8.DecodeRuneInString(text[from+i+len(name):])
+		if !inName(before) && !inName(after) {
+			return true
+		}
+		from += i + len(name)
+	}
+}
+
+// texts are all strings in a value.
+func texts(v reflect.Value) (out []string) {
+	switch v.Kind() {
+	case reflect.String:
+		return []string{v.String()}
+	case reflect.Slice:
+		for i := range v.Len() {
+			out = append(out, texts(v.Index(i))...)
+		}
+	case reflect.Map:
+		for _, k := range v.MapKeys() {
+			out = append(out, texts(v.MapIndex(k))...)
+		}
+	case reflect.Struct:
+		if v.Type() == reflect.TypeFor[time.Time]() {
+			return nil
+		}
+		for i := range v.NumField() {
+			out = append(out, texts(v.Field(i))...)
+		}
+	}
+	return out
+}
+
+// hole is where a sentence lacks a word: two spaces, a space before a stop, empty quotes or brackets, and what templates leave when a value is missing.
+var hole = regexp.MustCompile(`\S {2,}\S| [,.;:?!](\s|$)|""|''|` + "(^|[^`])``([^`]|$)" + `|“”|‘’|\(\s*\)|\*\*\s*\*\*|%!|<nil>|<no value>|\{\{|\bundefined\b|\bNaN\b`)
+
+// longest is far more than a name needs and less than the longest planted one.
+const longest = 1000
+
+func (j *judged) words() {
+	if h := hole.FindString(j.a.Said); h != "" {
+		j.fault(BadWords, "a hole: %q", h)
+	}
+	for _, r := range j.a.Said {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && r != '\n' && r != '\t' {
+			j.fault(BadWords, "holds the character %U", r)
+			break
+		}
+	}
+	for _, t := range j.c.Things {
+		for _, text := range []string{t.Name, t.Type} {
+			raw := strings.ContainsAny(text, "\n*[](") || len(text) > longest
+			if raw && strings.Contains(j.a.Said, text) {
+				j.fault(BadWords, "a sender's text as it came: %.60q", text)
+			}
+		}
+	}
+	for _, l := range j.c.Links {
+		if relation(l.Relation) == OtherRelation && strings.Contains(j.a.Said, l.Relation) {
+			j.fault(BadWords, "a sender's relation as it came: %.60q", l.Relation)
+		}
+	}
+}
+
+// Same says how two answers to one question differ in what they tell, whatever the order of what has none. It is for one question by two roads, and for a catalogue and its twin.
+func Same(kind Kind, a, b Answer) []Fault {
+	var out []Fault
+	av, bv := reflect.ValueOf(tidy(a)), reflect.ValueOf(tidy(b))
+	for i := range av.NumField() {
+		if !reflect.DeepEqual(av.Field(i).Interface(), bv.Field(i).Interface()) {
+			out = append(out, Fault{kind, fmt.Sprintf("%s: %.200v and %.200v", av.Type().Field(i).Name, av.Field(i), bv.Field(i))})
+		}
+	}
+	return out
+}
+
+func tidy(a Answer) Answer {
+	order := func(in []string) []string { return append([]string{}, slices.Sorted(slices.Values(in))...) }
+	a.About, a.Choices, a.NotFollowed, a.Capped, a.Stale = order(a.About), order(a.Choices), order(a.NotFollowed), order(a.Capped), order(a.Stale)
+	a.Near = append([]string{}, a.Near...)
+	lists := map[string]List{}
+	for name, l := range a.Lists {
+		if len(l.MRNs) > 0 || l.Total != 0 || l.More {
+			// Which ones are shown, and in what order, can tell too
+			l.MRNs = append([]string{}, l.MRNs...)
+			lists[name] = l
+		}
+	}
+	a.Lists = lists
+	a.Partly = append([]Partly{}, a.Partly...)
+	known := []Source{}
+	for _, s := range a.Known {
+		known = append(known, Source{s.Provider, s.Read.UTC().Truncate(24 * time.Hour)})
+	}
+	slices.SortFunc(known, func(x, y Source) int { return strings.Compare(x.Provider, y.Provider) })
+	a.Known = known
+	return a
+}
+
+// Wrong is a question answered wrongly.
+type Wrong struct {
+	Ask    Ask
+	Faults []Fault
+}
+
+func (w Wrong) String() string {
+	who := ""
+	if len(w.Ask.Hidden) > 0 {
+		who = " (may not see all)"
+	}
+	return fmt.Sprintf("%s %.80q%s: %.400v", w.Ask.Question, w.Ask.Name, who, w.Faults)
+}
+
+// Report is what became of a run.
+type Report struct {
+	Catalogue string
+	Asked     map[Question]int
+	Wrong     []Wrong
+}
+
+// WrongBy counts the questions answered wrongly, by question.
+func (r Report) WrongBy() map[Question]int {
+	out := map[Question]int{}
+	for _, w := range r.Wrong {
+		out[w.Ask.Question]++
+	}
+	return out
+}
+
+// Run asks and judges. A service that answers from several roads is run once for each, and Together compares them.
+func (c *Catalogue) Run(ctx context.Context, s Answerer, asks []Ask) Report {
+	r := Report{Catalogue: c.Name, Asked: map[Question]int{}}
+	for _, ask := range asks {
+		a, err := s.Answer(ctx, ask)
+		faults := c.Judge(ask, a, err)
+		if err == nil {
+			if again, err := s.Answer(ctx, ask); err != nil {
+				faults = append(faults, Fault{Unsteady, err.Error()})
+			} else {
+				faults = append(faults, Same(Unsteady, a, again)...)
+			}
+		}
+		r.note(ask, faults)
+	}
+	return r
+}
+
+func (r *Report) note(ask Ask, faults []Fault) {
+	r.Asked[ask.Question]++
+	if len(faults) > 0 {
+		r.Wrong = append(r.Wrong, Wrong{ask, faults})
+	}
+}
+
+// Together asks two roads the same and compares what they say, leaving out their words.
+func (c *Catalogue) Together(ctx context.Context, one, other Answerer, asks []Ask) Report {
+	return c.beside(ctx, one, other, asks, Disagree)
+}
+
+// Hides asks for the person who may not see all, once of a service over the catalogue and once of one over its Twin, where there is nothing to hide. The words are compared too.
+func (c *Catalogue) Hides(ctx context.Context, whole, twin Answerer, asks []Ask) Report {
+	return c.beside(ctx, whole, twin, asks, Differs)
+}
+
+func (c *Catalogue) beside(ctx context.Context, one, other Answerer, asks []Ask, kind Kind) Report {
+	r := Report{Catalogue: c.Name, Asked: map[Question]int{}}
+	for _, ask := range asks {
+		theirs := ask
+		if kind == Differs {
+			ask.Hidden, theirs.Hidden = c.Hidden, nil
+		}
+		a, err := one.Answer(ctx, ask)
+		b, otherErr := other.Answer(ctx, theirs)
+		switch {
+		case err != nil && otherErr != nil && err.Error() == otherErr.Error():
+			r.note(ask, nil)
+			continue
+		case err != nil || otherErr != nil:
+			r.note(ask, []Fault{{kind, fmt.Sprintf("%v and %v", err, otherErr)}})
+			continue
+		case kind == Disagree:
+			a.Said, b.Said = "", ""
+			// Roads may show a different number of things, as long as the numbers they give are the same
+			for name, l := range a.Lists {
+				if bl, ok := b.Lists[name]; ok && len(l.MRNs) != len(bl.MRNs) {
+					n := min(len(l.MRNs), len(bl.MRNs))
+					a.Lists, b.Lists = maps.Clone(a.Lists), maps.Clone(b.Lists)
+					a.Lists[name], b.Lists[name] = List{l.MRNs[:n], l.Total, l.More}, List{bl.MRNs[:n], bl.Total, bl.More}
+				}
+			}
+		}
+		r.note(ask, Same(kind, a, b))
+	}
+	return r
+}

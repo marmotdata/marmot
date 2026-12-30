@@ -6,7 +6,7 @@
 //
 // A name is a thing's whole name, or its last part after a slash or, in a name without one, after a dot, whatever the case. Nothing else is that name: orders-app isn't orders. An MRN names one thing alone.
 //
-// Things of one name are one family, answered together, when one is a part of another at any depth, or when one exposes or deploys the other. Two or more families ask which is meant. A name that nothing has is unknown, and is never answered for a near one. Placeholders are not asked about.
+// Things of one name are one family, answered together, when one is a part of another at any depth, or when one exposes or deploys the other. Two or more families ask which is meant. A name that nothing has is unknown, and is never answered for a near one. An MRN that a thing had before is that thing. Placeholders are not asked about.
 //
 // # What a link means
 //
@@ -14,8 +14,9 @@
 //   - EXPOSES: the source needs the target.
 //   - DEPENDS_ON from a Kubernetes thing: the target is installed after the source, and a stop doesn't pass.
 //   - DEPLOYS, FOREIGN_KEY and REFERENCES: known, and a stop doesn't pass.
+//   - AGENT_LOOKUP and DATA_QUERY: what Marmot saw people and agents do. They are no need and no news, and no answer speaks of them.
 //   - FEEDS, DIRECT, PRODUCES, CREATES, VIEW_OF, and DEPENDS_ON from anything else: the target needs the source.
-//   - Whatever isn't here is not followed, and is said under NotFollowed.
+//   - Whatever isn't here is not followed, and is said under NotFollowed, as OtherRelation where its name isn't of capitals, digits and underscores.
 //
 // # What the answers hold
 //
@@ -26,9 +27,9 @@
 //   - Changed: since a day, NewParts are parts first seen after it, and NewLinks are the things outside newly linked with any of those asked about, by a link this file names, CONTAINS apart. What a source's first run found is never new.
 //   - Waits: Before is what has to be installed first, and After is what waits, both at any distance. A loop ends, and nothing waits for itself.
 //
-// A walk goes 8 steps far and finds 5,000 things. One that reaches either says so in Capped, sets More, and its list is what lies within 8 steps, or any 5,000 of it.
+// A walk goes 8 steps far and finds 5,000 things. One that reaches either says so in Capped, sets More, and its list is what lies within 8 steps, or any 5,000 of it, the same ones each time. That is for Stops and Waits: What and Changed take one step and are counted in full. No made catalogue here takes 2 seconds, so CapTime is always wrong.
 //
-// Something the person may not see is as if it weren't in the catalogue, nor its links: no list, number, choice, relation or source differs because of it.
+// Something the person may not see is as if it weren't in the catalogue, nor its links: no list, number, choice, relation or source differs because of it. Whoever asks holds assets:view and nothing else, so an agent's own asset is hidden from them, and a fact that Marmot suggests and nobody has confirmed is hidden from all.
 package madetest
 
 import (
@@ -62,7 +63,7 @@ type Ask struct {
 	Name     string
 	// Since is the day of Changed
 	Since time.Time
-	// Hidden are the MRNs of what the person who asks may not see
+	// Hidden are the MRNs of what the person who asks may not see. Agents and suggested facts are not in it, and are never seen.
 	Hidden []string
 }
 
@@ -101,6 +102,9 @@ const (
 	CapTime   = "time"
 )
 
+// OtherRelation stands for a relation whose name isn't fit to be shown.
+const OtherRelation = "other"
+
 // Answer is data and never prose. Everything is named by its MRN.
 type Answer struct {
 	Outcome Outcome
@@ -121,6 +125,8 @@ type Answer struct {
 	Known []Source
 	// Stale are those of them that were not read for twice their interval
 	Stale []string
+	// Said is what the road shows a person or a model in words, if it has any
+	Said string
 }
 
 // List is one list of an answer. It may show fewer than there are, but at least 20.
