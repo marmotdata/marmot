@@ -161,3 +161,22 @@ func TestAnIngestWhoseRunWasCancelledSaysSo(t *testing.T) {
 		assert.NotContains(t, said.Error(), "15 minutes")
 	}
 }
+
+// The 15 minutes are named only when the server says that silence ended the run, as it may also have been completed elsewhere or cleaned up.
+func TestAnIngestSaysOnlyWhatIsKnownOfItsEnd(t *testing.T) {
+	for body, silence := range map[string]bool{``: false, `{"error":"This run has already ended","code":"ended"}`: false, `{"error":"This run has already ended","code":"silent"}`: true} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(body))
+		}))
+		client, err := newAPIClient(server.URL, "", false)
+		require.NoError(t, err)
+		said := client.whyStopped(t.Context(), "r", assert.AnError).Error()
+		server.Close()
+		if silence {
+			assert.Contains(t, said, "15 minutes")
+		} else {
+			assert.Equal(t, "This run has already ended in Marmot, so it stops here. Run it again if you still need it", said, body)
+		}
+	}
+}

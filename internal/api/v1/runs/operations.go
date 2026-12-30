@@ -489,6 +489,10 @@ func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID strin
 		common.RespondCoded(w, http.StatusConflict, "cancelled", "This run was cancelled. Run it again if you still need it")
 		return false
 	}
+	if runs.EndedBySilence(run) {
+		common.RespondCoded(w, http.StatusConflict, "silent", "Marmot heard nothing more of this run and ended it. Run it again")
+		return false
+	}
 	if run.Status != plugin.StatusRunning {
 		common.RespondCoded(w, http.StatusConflict, "ended", "This run has already ended. Run it again")
 		return false

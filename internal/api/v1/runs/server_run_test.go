@@ -248,3 +248,28 @@ func TestCleanup_RefusesATimeoutItCannotKeep(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, plugin.StatusRunning, run.Status)
 }
+
+// Whoever sends for a run that has ended hears whether silence ended it.
+func TestARunThatHasEndedSaysWhetherSilenceEndedIt(t *testing.T) {
+	e := newBatchEnv(t)
+	jobs := runs.NewScheduleService(runs.NewSchedulePostgresRepository(e.pool))
+	e.handler.scheduleSvc = jobs
+	silent, cleaned := e.start(t, person("ana"), `{}`), e.start(t, person("ana"), `{"zone":"prod"}`)
+	require.NoError(t, e.runs.CompleteRun(t.Context(), cleaned, plugin.StatusFailed, nil, "Run timed out"))
+	code, body := e.call(t, person("ana"), e.handler.renewRun, `{"run_id":"`+silent+`"}`)
+	require.Equal(t, http.StatusOK, code, body)
+	_, err := e.pool.Exec(t.Context(), `UPDATE ingestion_job_runs SET updated_at = NOW() - INTERVAL '20 minutes'`)
+	require.NoError(t, err)
+	s := runs.NewScheduler(jobs, e.runs, nil, plugin.GetRegistry(), nil, &runs.SchedulerConfig{DB: e.pool, SchedulerInterval: 100 * time.Millisecond, LeaseExpiry: time.Second})
+	require.NoError(t, s.Start(context.WithoutCancel(t.Context())))
+	t.Cleanup(s.Stop)
+	require.Eventually(t, func() bool {
+		run, err := e.runs.GetByRunID(t.Context(), silent)
+		return err == nil && run.Status == plugin.StatusFailed
+	}, 90*time.Second, 50*time.Millisecond)
+	for run, want := range map[string]string{silent: "silent", cleaned: "ended"} {
+		code, body := e.call(t, person("ana"), e.handler.renewRun, `{"run_id":"`+run+`"}`)
+		assert.Equal(t, http.StatusConflict, code)
+		assert.Contains(t, body, `"code":"`+want+`"`)
+	}
+}

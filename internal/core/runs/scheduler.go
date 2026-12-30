@@ -458,6 +458,11 @@ const abandonedRun = "The Marmot server that ran this stopped before it was done
 // silentRun is what a run from outside says of which nothing more was heard.
 const silentRun = "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again"
 
+// EndedBySilence reports whether a run from outside was ended because nothing more was heard of it.
+func EndedBySilence(run *plugin.Run) bool {
+	return run.Status == plugin.StatusFailed && run.ErrorMessage == silentRun
+}
+
 // endAbandonedRuns fails the runs whose server, or whose marmot ingest, no longer says that it is there, so that they do not hold up the pipeline's next run and it knows what they wrote.
 func (s *Scheduler) endAbandonedRuns(ctx context.Context) {
 	ids, err := s.service.AbandonedJobRuns(ctx, s.leaseExpiry)

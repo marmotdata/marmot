@@ -358,7 +358,10 @@ func (c *apiClient) completeRun(ctx context.Context, request CompleteRunRequest)
 }
 
 // errRunEnded is why an ingest stops whose run Marmot has ended.
-var errRunEnded = errors.New("Marmot heard nothing from this run for 15 minutes, such as while this machine slept, and ended it. Run it again") //nolint:staticcheck // ST1005: shown as it is
+var errRunEnded = errors.New("This run has already ended in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
+
+// errRunSilent is why an ingest stops whose run Marmot ended for want of a sign.
+var errRunSilent = errors.New("Marmot heard nothing from this run for 15 minutes, such as while this machine slept, and ended it. Run it again") //nolint:staticcheck // ST1005: shown as it is
 
 // errRunCancelled is why an ingest stops whose run somebody cancelled.
 var errRunCancelled = errors.New("Somebody cancelled this run in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
@@ -370,6 +373,8 @@ func (e *statusError) ended() error {
 		return nil
 	case e.name == "cancelled":
 		return errRunCancelled
+	case e.name == "silent":
+		return errRunSilent
 	}
 	return errRunEnded
 }
