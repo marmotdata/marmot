@@ -124,16 +124,19 @@ func watchable(all []watchedSource) ([]watchedSource, error) {
 // errNotARead is a tool that a plugin doesn't say only reads.
 var errNotARead = errors.New("the alerts read may change something")
 
-// alertSources lists the sources of an alerting system's plugin, each with why its alerts can't be read, if they can't.
+// errNoPlace is a source past maxWatchedSources. Nobody reads it, so what it would say is not known.
+var errNoPlace = errors.New("too many sources of this kind are watched")
+
+// alertSources lists the sources of an alerting system's plugin, each with why its alerts can't be read, if they can't. Those that are switched on come first, so that none loses its place to one that isn't.
 func (s *Service) alertSources(ctx context.Context, provider string) ([]watchedSource, error) {
 	tool, ok := watchTools[provider]
 	if !ok || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
 		return nil, nil
 	}
 	rows, err := s.store.db.Query(ctx, `
-		SELECT s.name, CASE WHEN s.served_by_id IS NULL THEN s.id::text ELSE '' END, s.id::text, s.served_by_id IS NOT NULL OR $3 = ANY(COALESCE(t.tools, '{}'))
+		SELECT s.name, CASE WHEN s.served_by_id IS NULL THEN s.id::text ELSE '' END, s.id::text, s.served_by_id IS NOT NULL OR $2 = ANY(COALESCE(t.tools, '{}'))
 		FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id
-		WHERE s.plugin_id = $1 ORDER BY s.name LIMIT $2`, provider, maxWatchedSources, tool)
+		WHERE s.plugin_id = $1 ORDER BY 4 DESC, s.name`, provider, tool)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
@@ -144,8 +147,13 @@ func (s *Service) alertSources(ctx context.Context, provider string) ([]watchedS
 		return nil, fmt.Errorf("listing %s sources: %w", provider, err)
 	}
 	var out []watchedSource
-	for _, src := range found {
+	for i, src := range found {
 		if src.pipelineID != "" && s.alertWatch.Bindings == nil {
+			continue
+		}
+		if i >= maxWatchedSources {
+			src.err = errNoPlace
+			out = append(out, src)
 			continue
 		}
 		sa, err := s.lookupServed(ctx, src.name, tool)
@@ -286,7 +294,7 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 // readForHealth reports whether somebody has the alerts of a source read. One whose runner can't be asked now still counts, as what it said is then not known rather than gone, and one whose runner is there and refuses doesn't.
 func readForHealth(src watchedSource) bool {
 	var away *notServedError
-	return src.on && (src.err == nil || errors.Is(src.err, errReportUnknown) || errors.As(src.err, &away) && away.why.Cause != pipelinetools.CauseNoneServed)
+	return src.on && (src.err == nil || errors.Is(src.err, errReportUnknown) || errors.Is(src.err, errNoPlace) || errors.As(src.err, &away) && away.why.Cause != pipelinetools.CauseNoneServed)
 }
 
 // healthDue notes that a source is read for Deps.Health and says whether it is due. One that can't be asked is noted only where Marmot itself knows that the read is switched on.

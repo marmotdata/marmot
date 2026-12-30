@@ -591,6 +591,8 @@ for statement in report.statements or []:
 
 An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
 
+Marmot reads at most 20 Grafana pipelines. If more have the tool switched on, the state is `not_known` unless an alert is firing.
+
 ## Lineage
 
 Lineage edges identify endpoints by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/analytics.public.orders`. Read the graph from any node; write one edge or many at a time.
