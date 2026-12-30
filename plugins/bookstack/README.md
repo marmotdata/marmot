@@ -10,12 +10,12 @@ Tools work only in the books listed under **Books** in the pipeline's **Tools** 
 
 Everyone who can view assets in Marmot sees what the plugin catalogues, so a shelf, book, chapter or page that only some of the wiki's people may see is left out. A chapter or page takes the limits of the book or chapter it is in, unless it has permissions of its own that let everyone in. Something limited later leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it. The run's log says how many were left out. Once something is left out, chapters and pages past `max_pages` leave the catalog too. Tools and the trigger leave out the same: they answer for a limited page as if it weren't there.
 
-BookStack tells every token which items have permissions of their own, and an item without any, in a book and chapter without any, counts as open. Two role permissions of the token's user say more:
+BookStack tells every token which items have permissions of their own, and an item without any, in a book and chapter without any, is catalogued. Two role permissions of the token's user say more:
 
 | Role permission | Tells |
 | --- | --- |
 | **Manage all book, chapter & page permissions** | Whom an item with permissions of its own is for |
-| **Manage roles & role permissions** | Which roles see content by default, so whether one more role let in means that others are left out. In a wiki where most people see nothing by default, give the token this one, or every item without permissions of its own counts as open |
+| **Manage roles & role permissions** | Which roles see content by default, so whether one more role let in means that others are left out. In a wiki where most people see nothing by default, give the token this one, or every item without permissions of its own is catalogued |
 
 Neither is required. Where the plugin can't tell who may see a page, the page is catalogued and its text stored, but search and assistants don't read that text, and `text_closed_reason` in the page's metadata says what opens it. The run's log says how many there are. The tools and the trigger work with such a page.
 
@@ -24,6 +24,8 @@ A draft that the drafts option brings in stays closed in the same way, since onl
 BookStack has no read-only form of these permissions. To open every text without them, use an account that sees only what everyone may and turn on `include_limited`. It catalogues everything the account sees and doesn't ask who else may.
 
 A role that may view all pages by default counts as everyone, so a page such a role may not see is left out. A role that sees nothing by default counts only when it holds more people than all the roles that may see the item: then the item is left out. So a role that you made for Marmot doesn't open a wiki whose other roles see nothing by default. If every role but Admin is like that, only what lets everyone in is catalogued. Visitors who are not signed in don't count.
+
+Search and assistants read a page's text only when every role with people in it may see the page. An asset with a closed text gets no description made from it.
 
 All this takes one more request for every 100 items with permissions of their own, one for each such item and one for each role.
 

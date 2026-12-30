@@ -100,7 +100,7 @@ func (p permissions) answer() map[string]any {
 const fakeTime = "2026-01-02T03:04:05.000000Z"
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, nextID: 100, set: map[string]permissions{}, refuse: map[string]int{}, roles: map[int][]string{2: viewAll, 4: viewAll}}
+	f := &fake{t: t, nextID: 100, set: map[string]permissions{}, refuse: map[string]int{}, roles: map[int][]string{2: viewAll, 4: viewAll}, people: map[int]int{2: 5, 4: 5}}
 	f.pages = []*fakePage{
 		// In chapter 2 of book 1: links to page 11 by permalink, to page 12 by its public address, to a page outside the run and elsewhere.
 		{id: 10, book: 1, chapter: 2, name: "Deploying orders", slug: "deploying-orders", priority: 1, editor: "markdown",

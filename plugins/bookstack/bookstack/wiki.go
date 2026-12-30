@@ -32,7 +32,7 @@ type wiki struct {
 	limits  *limits
 	// left holds what only some may see. A book in closedBooks is still read, as a page in it can be open to everyone.
 	left []leftOut
-	// unknown holds the MRNs of what BookStack does not tell of.
+	// unknown holds the MRNs of what BookStack does not say that every role may see.
 	unknown     map[string]bool
 	closedBooks map[int64]bool
 }
@@ -116,7 +116,7 @@ func (w *wiki) leaveOut(ctx context.Context, assetType string, items []item) (bo
 		return false, err
 	case s == limited:
 		w.left = append(w.left, leftOut{mrn, assetType})
-	case s == unknown:
+	case s != open:
 		w.unknown[mrn] = true
 	}
 	return s == limited, nil
@@ -481,7 +481,19 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			metadata["chapter_id"] = ch.ID
 			parent = chapterMRN[ch.ID]
 		}
-		result.Assets = append(result.Assets, w.asset(pageType, oneLine(p.Name), mrn, body.firstParagraph(), link, metadata))
+		text, description, closed := pageText(p), body.firstParagraph(), ""
+		switch {
+		case w.config.IncludeLimited || text == "":
+		case w.unknown[mrn]:
+			closed = closedReason
+		case p.Draft:
+			closed = "It is a draft, which only its author sees. include_limited opens it."
+		}
+		if closed != "" {
+			// The description is the start of the text.
+			metadata["text_closed_reason"], description = closed, ""
+		}
+		result.Assets = append(result.Assets, w.asset(pageType, oneLine(p.Name), mrn, description, link, metadata))
 		edge(parent, mrn, "CONTAINS")
 		if w.config.IncludeLinks {
 			for _, href := range body.links() {
@@ -493,14 +505,9 @@ func (w *wiki) build() *pluginsdk.DiscoveryResult {
 			}
 		}
 		if w.config.IncludeContent {
-			if md := pageText(p); md != "" {
-				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
-				switch {
-				case w.unknown[mrn]:
-					metadata["text_closed_reason"] = closedReason
-				case p.Draft && !w.config.IncludeLimited:
-					metadata["text_closed_reason"] = "It is a draft, which only its author sees. include_limited opens it."
-				default:
+			if text != "" {
+				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
+				if closed == "" {
 					result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 				}
 			}

@@ -19,8 +19,8 @@ const (
 	kindContentPage = "page"
 )
 
-// closedReason says what opens a text of which BookStack does not tell who may see it.
-const closedReason = `BookStack does not say who may see it. Give the role of the token's user the permission "Manage all book, chapter & page permissions", or use an account that sees only what everyone may and turn on include_limited.`
+// closedReason says what opens a text of which BookStack does not say that everybody may see it.
+const closedReason = `BookStack does not say that every role may see it. Let every role view it, give the role of the token's user the permissions "Manage all book, chapter & page permissions" and "Manage roles & role permissions", or use an account that sees only what everyone may and turn on include_limited.`
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -31,6 +31,8 @@ type sight int
 const (
 	// unknown is what BookStack does not tell. It is catalogued with its text closed.
 	unknown sight = iota
+	// some is what most of the wiki's people may see, as far as BookStack tells, and open what every one of its roles may.
+	some
 	open
 	limited
 )
@@ -126,8 +128,10 @@ func (l *limits) of(ctx context.Context, items []item) (sight, error) {
 		case fallback == nil && len(roles) > 0:
 			// The role let in may be one that sees nothing by default, and then others don't see the item either.
 			return unknown, nil
+		case fallback != nil:
+			return open, nil
 		}
-		return open, nil
+		return some, nil
 	}
 	readers := l.readers[items[0].kind]
 	if len(readers) == 0 && (fallback == nil || !*fallback) {
@@ -148,18 +152,22 @@ func (l *limits) of(ctx context.Context, items []item) (sight, error) {
 		}
 	}
 	// The role of the token's user may be the only one that sees a wiki by default, so a role left out must not hold more people than all that see the item together.
+	all, any := true, false
 	var see, left int64
 	for id, users := range l.users {
 		if sees(id) {
-			see += users
+			see, any = see+users, true
 		} else {
-			left = max(left, users)
+			left, all = max(left, users), all && users == 0
 		}
 	}
-	if left > see {
+	switch {
+	case left > see:
 		return limited, nil
+	case all && any:
+		return open, nil
 	}
-	return open, nil
+	return some, nil
 }
 
 // hidden is what a tool or trigger asks before it touches something. What BookStack does not tell stays open to them.

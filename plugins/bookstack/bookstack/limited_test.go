@@ -74,22 +74,22 @@ func TestWhoMaySee(t *testing.T) {
 		"a shelf for one role":                         {set: map[string]permissions{"bookshelf/5": onlyRole4}, closed: []string{"shelf/5"}},
 		"no role sees anything by default": {roles: map[int][]string{2: {"page-view-own"}, 4: nil}, set: map[string]permissions{"book/3": everyone},
 			closed: []string{"shelf/5", "shelf/6", "book/1", chapter, deploy, loose, "page/12"}},
-		"a role that sees nothing by default is let in": {roles: map[int][]string{2: viewAll, 4: nil}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}},
+		"a role that sees nothing by default is let in": {roles: map[int][]string{2: viewAll, 4: nil}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}, untold: []string{deploy, "page/12", "page/20"}},
 
 		"the login's own role alone sees the wiki by default": {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 1, 4: 20}, set: map[string]permissions{"book/3": everyone, loose: {roles: map[int]bool{4: true}}, deploy: {roles: map[int]bool{2: true}, fallback: &no}},
 			closed: []string{"shelf/5", "shelf/6", "book/1", chapter, deploy, "page/12"}},
-		"a small role sees nothing by default":         {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 5}},
-		"everyone is in a role that only gives rights": {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 20}},
+		"a small role sees nothing by default":         {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 5}, untold: []string{deploy, loose, "page/12", "page/20"}},
+		"everyone is in a role that only gives rights": {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 20}, untold: []string{deploy, loose, "page/12", "page/20"}},
 
 		"no answer for a page":  {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
 		"a page that just went": {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusNotFound}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
 		"no answer for a book": {refuse: map[string]int{"/api/content-permissions/book/1": http.StatusForbidden}, set: map[string]permissions{"book/1": onlyRole4, loose: everyone},
 			untold: []string{deploy, "page/12"}},
-		"roles unread, nothing set":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}},
-		"roles unread, a role let in where others may be out": {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}, untold: []string{loose}},
-		"roles unread, for one role":                          {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, closed: []string{loose}},
-		"roles unread, a role shut out":                       {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: false}, fallback: &yes}}, closed: []string{loose}},
-		"roles unread, open to all":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}, fallback: &yes}}},
+		"roles unread, nothing set":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}, untold: []string{deploy, loose, "page/12", "page/20"}},
+		"roles unread, a role let in where others may be out": {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}, untold: []string{deploy, loose, "page/12", "page/20"}},
+		"roles unread, for one role":                          {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, closed: []string{loose}, untold: []string{deploy, "page/12", "page/20"}},
+		"roles unread, a role shut out":                       {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: false}, fallback: &yes}}, closed: []string{loose}, untold: []string{deploy, "page/12", "page/20"}},
+		"roles unread, open to all":                           {refuse: map[string]int{"/api/roles": http.StatusForbidden}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}, fallback: &yes}}, untold: []string{deploy, "page/12", "page/20"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
@@ -102,7 +102,9 @@ func TestWhoMaySee(t *testing.T) {
 			if c.roles != nil {
 				f.roles = c.roles
 			}
-			f.people = c.people
+			if c.people != nil {
+				f.people = c.people
+			}
 			f.refuse = c.refuse
 			r := discover(t, f, nil)
 			for _, k := range c.closed {
@@ -113,6 +115,9 @@ func TestWhoMaySee(t *testing.T) {
 			}
 			assert.Equal(t, all, sent(r))
 			untold := []string{}
+			for m := range texts(t, r) {
+				assert.Equal(t, texts(t, r)[m], byMRN(r)[m].Description != nil, "%s: the description is the start of the text", m)
+			}
 			for m, opened := range texts(t, r) {
 				if !opened {
 					untold = append(untold, m)
@@ -179,7 +184,7 @@ func TestWithoutTheRightToTellARunGoesOnWithTextsClosed(t *testing.T) {
 	r := discover(t, f, nil)
 	assert.Len(t, r.Assets, 9)
 	assert.False(t, texts(t, r)[f.mrn("page", "11")])
-	assert.True(t, texts(t, r)[f.mrn("page", "10")])
+	assert.False(t, texts(t, r)[f.mrn("page", "10")], "which roles see it by default is not told")
 
 	// Nothing is told when the search is refused, or lists fewer than it counts.
 	for _, blind := range []func(*fake){
