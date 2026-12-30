@@ -13,7 +13,9 @@
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import {
 		containedByType,
+		edgeKind,
 		flowNeighbourIds,
+		isFlowEdge,
 		keyNeighbourIds,
 		PARTITION,
 		partOfLink,
@@ -63,6 +65,15 @@
 	});
 	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0 && flowIds.has(n.id)) ?? []);
 	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0 && flowIds.has(n.id)) ?? []);
+	// What deploys, exposes or runs it, or the other way round, opens the page, so there is no lack of lineage to tell of
+	let placed = $derived(
+		(lineage?.edges ?? []).some(
+			(e) =>
+				edgeKind(e.type) !== 'CONTAINS' &&
+				!isFlowEdge(e.type) &&
+				(e.source === asset.mrn || e.target === asset.mrn)
+		)
+	);
 	let contained = $derived(containedByType(lineage, asset.mrn));
 	let partitioned = $derived(contained.some((c) => c.type === PARTITION));
 	let table = $derived(tableOfPartition(lineage, asset.mrn));
@@ -168,7 +179,7 @@
 	<AboutPanel assetId={asset.id} />
 
 	<!-- With contents but no flows, "What it contains" says all there is, so an empty "Where it flows" would only add noise. -->
-	{#if nearest.length > 0 || contained.length === 0}
+	{#if nearest.length > 0 || (contained.length === 0 && !placed)}
 		<mm-blade-section
 			heading={isAgent ? m.asset_page_what_it_reads() : m.asset_page_where_it_flows()}
 			flush={nearest.length > 0}

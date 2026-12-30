@@ -29,12 +29,20 @@ export function isGroupId(id: string): boolean {
 /** Stored lineage calls plain data flow DIRECT; the canvas calls it FEEDS. */
 export function edgeKind(type: string | undefined): LineageEdgeKind {
 	const t = (type ?? '').toUpperCase() as LineageEdgeKind;
-	return KINDS.has(t) ? t : 'FEEDS';
+	if (KINDS.has(t)) return t;
+	return ACTS.has(t) ? 'REFERENCES' : 'FEEDS';
 }
 
-/** Whether a stored edge moves data; CONTAINS (a repository holds a branch) is structure, not flow. */
+// One thing deploys, exposes or runs another without moving data into it. The canvas has no kind for these, so it draws them as references.
+const ACTS = new Set<string>(['DEPLOYS', 'EXPOSES', 'RUNS']);
+
+function isContainment(type: string | undefined): boolean {
+	return edgeKind(type) === 'CONTAINS';
+}
+
+/** Whether a stored edge moves data. CONTAINS (a repository holds a branch) is structure, and a service in front of a workload is not flow either. */
 export function isFlowEdge(type: string | undefined): boolean {
-	return edgeKind(type) !== 'CONTAINS';
+	return !isContainment(type) && !ACTS.has((type ?? '').toUpperCase());
 }
 
 /** The assets one data-flow edge away from `mrn`. */
@@ -88,7 +96,7 @@ export function partitionIds(data: LineageResponse | null, mrn: string): Set<str
 	const tables = new Set(data.nodes.filter((n) => n.asset?.type === 'Table').map((n) => n.id));
 	return new Set(
 		data.edges
-			.filter((e) => e.source === mrn && !isFlowEdge(e.type) && tables.has(e.target))
+			.filter((e) => e.source === mrn && isContainment(e.type) && tables.has(e.target))
 			.map((e) => e.target)
 	);
 }
@@ -137,7 +145,7 @@ export function containedByType(
 ): { type: string; count: number }[] {
 	const children = new Set(
 		(data?.edges ?? [])
-			.filter((e) => !isFlowEdge(e.type) && e.source === mrn && e.target !== mrn)
+			.filter((e) => isContainment(e.type) && e.source === mrn && e.target !== mrn)
 			.map((e) => e.target)
 	);
 	const partitions = partitionIds(data, mrn);

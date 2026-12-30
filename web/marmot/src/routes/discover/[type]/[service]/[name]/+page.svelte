@@ -7,6 +7,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { setPageShows } from '#lib/assistant/onPage.ts';
 	import { getAssetQueryPreview } from '#lib/dataquery/api.ts';
+	import type { LineageEdge } from '#lib/lineage/types.ts';
 	import type { Asset, AssetTabCounts, EnrichedExternalLink } from '#lib/assets/types.ts';
 	import { setCrumbs, BladeSlot } from '#lib/mm/index.ts';
 	import {
@@ -24,6 +25,7 @@
 	import { flowNeighbourCount, keyNeighbourIds, partitionIds } from '#components/lineage/graph.ts';
 	import AssetTools from '#components/asset/AssetTools.svelte';
 	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
+	import AssetAccount from '#components/asset/AssetAccount.svelte';
 	import AssetContents from '#components/asset/AssetContents.svelte';
 	import { whatStays } from '#components/asset/contents.ts';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
@@ -79,6 +81,8 @@
 	let tools = $state<ToolsOfAsset['tools']>([]);
 	let managed = $state<ToolsOfAsset['managed_by']>([]);
 	let children: Asset[] = $state([]);
+	// The lineage one step around the asset
+	let around = $state<{ edges: LineageEdge[]; assets: Asset[] }>({ edges: [], assets: [] });
 	let parents: Asset[] = $state([]);
 	// The tables this one's keys lead to, and those whose keys lead to it
 	let pointsTo: Asset[] = $state([]);
@@ -305,6 +309,7 @@
 	async function fetchChildren() {
 		if (!asset?.id || !asset?.mrn) {
 			children = [];
+			around = { edges: [], assets: [] };
 			parents = [];
 			pointsTo = [];
 			flowNeighbours = null;
@@ -326,6 +331,7 @@
 			const assets: Asset[] = (data.nodes || [])
 				.map((node: { asset?: Asset }) => node.asset)
 				.filter((a: Asset | undefined): a is Asset => !!a);
+			around = { edges: data.edges || [], assets };
 			children = assets.filter((a) => childMrns.has(a.mrn));
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
 			const keys = keyNeighbourIds(data.edges || [], self);
@@ -336,6 +342,7 @@
 		} catch (err) {
 			console.error('Failed to fetch contents:', err);
 			children = [];
+			around = { edges: [], assets: [] };
 			parents = [];
 			flowNeighbours = null;
 			partitions = 0;
@@ -777,6 +784,8 @@
 		{#if asset.protected_by_earlier && asset.tags?.includes('sensitive')}
 			<mm-callout tone="info" compact>{m.asset_page_sensitive_earlier()}</mm-callout>
 		{/if}
+
+		<AssetAccount {asset} edges={around.edges} assets={around.assets} />
 
 		<div class="mm-stack" style="--mm-gap: var(--space-6)">
 			<!-- An asset has up to eleven tabs, so the count cap is lifted and tabs move into More only when the width runs out -->

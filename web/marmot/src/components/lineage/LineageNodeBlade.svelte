@@ -84,11 +84,21 @@
 		CONTAINS: m.lineage_rel_contains,
 		PRODUCES: m.lineage_rel_produces,
 		REFERENCES: m.lineage_rel_references,
+		FOREIGN_KEY: m.lineage_rel_foreign_key,
+		DEPLOYS: m.lineage_rel_deploys,
+		EXPOSES: m.lineage_rel_exposes,
+		RUNS: m.lineage_rel_runs,
 		AGENT_LOOKUP: m.lineage_rel_looked_up
 	};
 
 	let relationship = $derived(
-		[...new Set(edges.map((e) => edgeKind(e.type)))].map((k) => KIND_LABELS[k]()).join(', ')
+		[
+			...new Set(
+				edges.map((e) =>
+					(KIND_LABELS[(e.type ?? '').toUpperCase()] ?? KIND_LABELS[edgeKind(e.type)])()
+				)
+			)
+		].join(', ')
 	);
 	let origins = $derived(new Set(edges.map((e) => e.origin ?? 'declared')));
 	let recorded = $derived(

@@ -147,3 +147,28 @@ test('deleting a line takes every declared relation it stands for and nothing el
 	assert.deepEqual(linksOfLine(all, feeds), [feeds, key]);
 	assert.deepEqual(linksOfLine(all, seen), [seen]);
 });
+
+test('a service, a workload and what deploys it have no data flow and are not contents', () => {
+	const api: LineageResponse = {
+		nodes: [
+			node('api', 0, undefined, 'Deployment'),
+			node('svc', -1, undefined, 'Service'),
+			node('flux', -1, undefined, 'Kustomization')
+		],
+		edges: [edge('svc', 'api', 'EXPOSES'), edge('flux', 'api', 'DEPLOYS')]
+	};
+	assert.equal(flowNeighbourIds(api.edges, 'api').size, 0);
+	assert.deepEqual(containedByType(api, 'svc'), []);
+	assert.deepEqual(containedByType(api, 'flux'), []);
+	const graph = buildGraph(api, api.nodes[0].asset, {
+		groupNeighbours: false,
+		groupContained: false,
+		expanded: new Set(),
+		groupName: () => '',
+		containedGroupName: () => ''
+	});
+	assert.deepEqual(
+		graph.edges.map((e) => e.kind),
+		['REFERENCES', 'REFERENCES']
+	);
+});
