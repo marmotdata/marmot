@@ -4,6 +4,7 @@
 	import '@marmotdata/elements/code-sample.js';
 	import { resolve } from '$app/paths';
 	import { dump as dumpYaml } from 'js-yaml';
+	import RunWarning from './RunWarning.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParams } from '#lib/mrn.ts';
@@ -243,7 +244,9 @@
 			</div>
 
 			{#each run.warnings ?? [] as warning, i (i)}
-				<mm-callout tone="warning" compact>{warning}</mm-callout>
+				<mm-callout tone="warning" compact>
+					<RunWarning text={warning} />
+				</mm-callout>
 			{/each}
 
 			<mm-timeline orientation="horizontal" label={m.plugins_run_phases_label()}>

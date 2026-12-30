@@ -71,6 +71,7 @@
 	let enrichedLinks = $state<EnrichedExternalLink[]>([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
+	let missing = $state(false);
 
 	let owners: AssetOwner[] = $state([]);
 	let counts = $state<AssetTabCounts | null>(null);
@@ -273,9 +274,15 @@
 		try {
 			loading = true;
 			error = null;
+			missing = false;
 			const response = await fetchApi(
 				`/assets/lookup?${new URLSearchParams({ type: assetType, service: assetService, name: assetName })}`
 			);
+			if (response.status === 404) {
+				asset = null;
+				missing = true;
+				return;
+			}
 			if (!response.ok) {
 				throw new Error(m.discover_asset_fetch_error());
 			}
@@ -563,6 +570,18 @@
 
 {#if loading && !asset}
 	<mm-loading active caption={m.discover_asset_loading()}></mm-loading>
+{:else if missing}
+	<!-- The same for everybody and for any link, so it tells nobody whether there was ever something here. -->
+	<mm-empty-state
+		heading={m.discover_asset_missing_heading()}
+		description={m.discover_asset_missing_body()}
+		level={1}
+		seed={2}
+	>
+		<mm-button slot="action" icon="search" href={resolve('/discover')}>
+			{m.errors_search_catalog()}
+		</mm-button>
+	</mm-empty-state>
 {:else if error || !asset}
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		<mm-page-header heading={assetName}></mm-page-header>

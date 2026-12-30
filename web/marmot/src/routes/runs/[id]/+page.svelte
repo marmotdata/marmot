@@ -10,6 +10,7 @@
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import MrnValue from '#components/shared/MrnValue.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
+	import RunWarning from '#components/runs/RunWarning.svelte';
 	import PipelineTools from '#components/runs/PipelineTools.svelte';
 	import CommunityRunNotice from '#components/runs/CommunityRunNotice.svelte';
 	import {
@@ -476,7 +477,7 @@
 			</mm-callout>
 		{/if}
 		{#if unsettled}
-			<mm-callout tone="warning">{unsettled}</mm-callout>
+			<mm-callout tone="warning"><RunWarning text={unsettled} /></mm-callout>
 		{/if}
 		<CommunityRunNotice
 			{pipeline}
