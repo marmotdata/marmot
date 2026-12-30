@@ -39,7 +39,9 @@ type fake struct {
 	fail map[string]int
 	// limited answers this many requests with a 429 before serving them.
 	limited int
-	resetAt string
+	// limitedACLs does so for the requests that ask who may see something.
+	limitedACLs int
+	resetAt     string
 
 	teams          []map[string]any
 	spaces         map[string][]map[string]any
@@ -250,8 +252,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"err": "Token invalid", "ECODE": "OAUTH_025"})
 		return
 	}
-	if f.limited > 0 {
-		f.limited--
+	acl := strings.HasSuffix(path, "/acls") && f.limitedACLs > 0
+	if acl {
+		f.limitedACLs--
+	}
+	if f.limited > 0 || acl {
+		if !acl {
+			f.limited--
+		}
 		w.Header().Set("X-RateLimit-Limit", "100")
 		w.Header().Set("X-RateLimit-Remaining", "0")
 		w.Header().Set("X-RateLimit-Reset", f.resetAt)

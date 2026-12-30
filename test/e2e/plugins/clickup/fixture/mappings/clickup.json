@@ -1197,6 +1197,129 @@
           }
         }
       }
+    },
+    {
+      "name": "who may see list 4002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v3/workspaces/9001/list/4002/acls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "4002",
+            "object_type": "list",
+            "workspace_id": "9001",
+            "creator": "101",
+            "private": false,
+            "parent_private": false,
+            "links": {
+              "entries": "https://api.clickup.com/api/v3/workspaces/9001/list/4002/acls/entries"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "who may see list 4004",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v3/workspaces/9001/list/4004/acls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "4004",
+            "object_type": "list",
+            "workspace_id": "9001",
+            "creator": "101",
+            "private": false,
+            "parent_private": false,
+            "links": {
+              "entries": "https://api.clickup.com/api/v3/workspaces/9001/list/4004/acls/entries"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "who may see list 4005",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v3/workspaces/9001/list/4005/acls",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "4005",
+            "object_type": "list",
+            "workspace_id": "9001",
+            "creator": "101",
+            "private": false,
+            "parent_private": false,
+            "links": {
+              "entries": "https://api.clickup.com/api/v3/workspaces/9001/list/4005/acls/entries"
+            }
+          }
+        }
+      }
     }
   ]
 }

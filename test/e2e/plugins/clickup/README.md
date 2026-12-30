@@ -12,7 +12,7 @@ the path and, for listings, `archived=false`.
 | `GET /space/{id}/folder` | Pipelines; Dashboards (hidden, its own statuses); Ingestion jobs, nested in Pipelines; none in Finance |
 | `GET /space/{id}/list`, `GET /folder/{id}/list` | folderless Datasets and Budgets; Incidents (priority, due date, two-line description) in Pipelines; Executive dashboards in Dashboards; Nightly loads (its own statuses) in Ingestion jobs |
 | `GET /list/{id}/field` | Incidents: drop-down, email, text, people and a relationship field linking Datasets; Datasets: labels and a relationship field linking list 9999, which nothing catalogues |
-| `GET /api/v3/workspaces/9001/{folder,list}/{id}/acls` | who may see each folder and the two lists with a description; none is private |
+| `GET /api/v3/workspaces/9001/{folder,list}/{id}/acls` | who may see each folder and list; none is private |
 | `GET /task/abc123`, `GET /list/4001`, `PUT /task/abc123` (`fixture/tools`) | task abc123 in Incidents with status to do; the PUT's body must be `{"status": "in progress"}` |
 | `GET /list/4001/task` (`fixture/preview`) | two tasks of Incidents, loaded only for the preview call |
 

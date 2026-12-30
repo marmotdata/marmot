@@ -1,13 +1,17 @@
 package clickup
 
 import (
+	"bytes"
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,6 +60,7 @@ func TestWhatIsPrivateIsLeftOut(t *testing.T) {
 	}{
 		"nothing is private":               {change: func(*fake) {}},
 		"a list":                           {change: private0(incidents), gone: []string{incidents}},
+		"a list without a description":     {change: private0("4002"), gone: []string{"4002"}},
 		"a folder with a folder in it":     {change: private0("300"), gone: []string{"300", "302", "4001", "4004"}},
 		"a space":                          {change: private(1), gone: []string{"90011", "4005"}},
 		"a private space that is named":    {change: private(0), extra: map[string]any{"spaces": []any{"90010", "90011"}}},
@@ -83,7 +88,7 @@ func TestWhatIsPrivateIsLeftOut(t *testing.T) {
 	}
 }
 
-func TestOnlyFoldersAndListsWithATextAreAskedAbout(t *testing.T) {
+func TestEachFolderAndListIsAskedAboutOnce(t *testing.T) {
 	f := newFake(t)
 	found(t, f, nil)
 	asked := 0
@@ -92,7 +97,7 @@ func TestOnlyFoldersAndListsWithATextAreAskedAbout(t *testing.T) {
 			asked++
 		}
 	}
-	assert.Equal(t, 5, asked, "three folders and the two lists with a description")
+	assert.Equal(t, 8, asked, "three folders and five lists")
 }
 
 func TestAnOutageWhileAskingFailsTheRun(t *testing.T) {
@@ -143,5 +148,33 @@ func TestToolsTriggerAndPreviewAnswerForAPrivateListAsForNone(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAWorkingTokenThatMayNotAskKeepsEveryList(t *testing.T) {
+	old := log.Logger
+	t.Cleanup(func() { log.Logger = old })
+	var out bytes.Buffer
+	log.Logger = zerolog.New(&out)
+	f := newFake(t)
+	for _, id := range []string{"300", "301", "302", "4001", "4002", "4003", "4004", "4005"} {
+		f.untold[id] = true
+	}
+	assert.Len(t, found(t, f, nil), 11)
+	assert.Contains(t, out.String(), `"folders":3,"lists":5,"message":"ClickUp does not tell this token`)
+}
+
+func TestAskingWaitsForTheRateLimit(t *testing.T) {
+	f := newFake(t)
+	f.private["4005"] = true
+	f.limitedACLs, f.resetAt = 1, strconv.FormatInt(time.Now().Add(30*time.Second).Unix(), 10)
+	s := f.source()
+	waited := time.Duration(0)
+	s.sleep = func(_ context.Context, d time.Duration) error { waited += d; return nil }
+	res, err := s.Discover(t.Context(), pluginsdk.RawConfig{"token": testToken})
+	require.NoError(t, err)
+	assert.Positive(t, waited)
+	for _, a := range res.Assets {
+		assert.NotEqual(t, "4005", a.Metadata["list_id"])
 	}
 }

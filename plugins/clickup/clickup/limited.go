@@ -49,7 +49,9 @@ type leftOut struct {
 	spaces  []space
 	folders []folder
 	lists   []list
-	untold  map[string]bool
+	// untoldFolders counts the folders ClickUp says too little of.
+	untoldFolders int
+	untold        map[string]bool
 }
 
 // leaveOutSpaces takes the private spaces that the config does not name out of spaces.
@@ -76,7 +78,9 @@ func (l *leftOut) leaveOutFolders(ctx context.Context, c *client, config *Config
 		if err != nil {
 			return nil, err
 		}
-		folders[i].untold = !told
+		if folders[i].untold = !told; !told {
+			l.untoldFolders++
+		}
 		if hidden {
 			gone[folders[i].ID] = true
 		}
@@ -101,7 +105,7 @@ func (l *leftOut) leaveOutFolders(ctx context.Context, c *client, config *Config
 	return kept, nil
 }
 
-// leaveOutLists takes the private lists out of lists. ClickUp is asked once per list that carries a text; it sends no word on the rest.
+// leaveOutLists takes the private lists out of lists. ClickUp is asked once per list. One it does not tell about stays, as a login that may not ask would otherwise lose every list.
 func (l *leftOut) leaveOutLists(ctx context.Context, c *client, config *Config, lists []list) ([]list, error) {
 	if config.IncludeLimited {
 		return lists, nil
@@ -110,18 +114,16 @@ func (l *leftOut) leaveOutLists(ctx context.Context, c *client, config *Config, 
 	var kept []list
 	for i := range lists {
 		li := &lists[i]
-		if strings.TrimSpace(li.Content) != "" {
-			hidden, told, err := limited(ctx, c, li.space, "list", string(li.ID))
-			if err != nil {
-				return nil, err
-			}
-			if hidden {
-				l.lists = append(l.lists, *li)
-				continue
-			}
-			if !told || li.folder != nil && li.folder.untold {
-				l.untold[string(li.ID)] = true
-			}
+		hidden, told, err := limited(ctx, c, li.space, "list", string(li.ID))
+		if err != nil {
+			return nil, err
+		}
+		if hidden {
+			l.lists = append(l.lists, *li)
+			continue
+		}
+		if !told || li.folder != nil && li.folder.untold {
+			l.untold[string(li.ID)] = true
 		}
 		kept = append(kept, *li)
 	}
@@ -143,8 +145,8 @@ func (l *leftOut) sayWhoMaySee(b *builder) {
 			b.result.Assets[i].Metadata["text_closed_reason"] = closedReason
 		}
 	}
-	if len(closed) > 0 {
-		log.Warn().Int("lists", len(closed)).Msg("Search and assistants leave the descriptions of some lists closed, as ClickUp does not tell this token whether the lists are private. The metadata of each says what opens it")
+	if l.untoldFolders+len(l.untold) > 0 {
+		log.Warn().Int("folders", l.untoldFolders).Int("lists", len(l.untold)).Msg("ClickUp does not tell this token whether some folders and lists are private, so they stay in the catalog and a private one may be among them. Search and assistants do not read their descriptions")
 	}
 	if n := len(l.spaces) + len(l.folders) + len(l.lists); n > 0 {
 		log.Info().Int("spaces", len(l.spaces)).Int("folders", len(l.folders)).Int("lists", len(l.lists)).Msg("Left out private spaces, folders and lists. Turn on include_limited to catalog them")
