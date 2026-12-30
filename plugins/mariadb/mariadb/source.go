@@ -213,6 +213,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		} else {
 			attachViewColumnLineage(ctx, s.config.Database, objects, viewLineages)
 			lineages = append(lineages, viewLineages...)
+			notRead = append(notRead, viewsWithoutSQL(ctx, objects)...)
 			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view dependencies")
 		}
 	}
@@ -830,7 +831,6 @@ func (s *Source) attachViewDefinitions(ctx context.Context, assets []pluginsdk.A
 
 		// VIEW_DEFINITION is empty when the user lacks SHOW VIEW.
 		if !v.definition.Valid || v.definition.String == "" {
-			log.Warn().Str("view", *assets[i].Name).Msg("View definition is empty, grant SHOW VIEW to read it")
 			continue
 		}
 
