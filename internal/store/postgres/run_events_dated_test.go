@@ -26,17 +26,22 @@ func TestRunEventsDatedAheadTakeTheTimeTheyCameIn(t *testing.T) {
 			('6', 'a', 'edge', 'n', 'j', 'COMPLETE', '2026-01-01T10:05:09Z', '2026-01-01T10:00:08Z'),
 			('7', 'a', 'real', 'n', 'j', 'FAIL', '2026-01-02Z', '2026-01-02Z'),
 			('8', 'a', 'close', 'n', 'j', 'COMPLETE', '2026-01-01T00:04:00Z', '2026-01-01Z'),
-			('9', 'a', 'old', 'n', 'j', 'COMPLETE', '2020-01-01Z', '2026-01-01Z')`)
+			('9', 'a', 'old', 'n', 'j', 'COMPLETE', '2020-01-01Z', '2026-01-01Z'),
+			('a', 'a', 'steps', 'n', 'j', 'RUNNING', '2026-01-01T10:10:00Z', '2026-01-01T10:00:00Z'),
+			('b', 'a', 'steps', 'n', 'j', 'RUNNING', '2026-01-01T10:20:00Z', '2026-01-01T10:10:00Z'),
+			('c', 'a', 'steps', 'n', 'j', 'RUNNING', '2026-01-01T10:30:00Z', '2026-01-01T10:20:00Z')`)
 	all := `SELECT id || to_char(event_time AT TIME ZONE 'UTC', ' YYYY-MM-DD HH24:MI:SS') FROM run_history ORDER BY id`
 	before := lines(t, pool, all)
 	step := migrateTo(t, pool, number)[number-1]
 	want := []string{
 		"1 2026-01-01 10:00:00", "2 2026-01-01 10:00:20", "3 2026-01-01 10:00:40", "4 2026-01-01 10:01:00",
 		"5 2026-01-01 09:59:58", "6 2026-01-01 10:00:08", "7 2026-01-02 00:00:00", "8 2026-01-01 00:04:00", "9 2020-01-01 00:00:00",
+		// Each of these takes the time the one before it had.
+		"a 2026-01-01 10:00:00", "b 2026-01-01 10:10:00", "c 2026-01-01 10:20:00",
 	}
 	assert.Equal(t, want, lines(t, pool, all))
 	sent := `SELECT id || to_char(sent_time AT TIME ZONE 'UTC', ' YYYY-MM-DD HH24:MI:SS') FROM run_history WHERE sent_time IS NOT NULL ORDER BY id`
-	assert.Equal(t, before[:6], lines(t, pool, sent))
+	assert.Equal(t, slices.Concat(before[:6], before[9:]), lines(t, pool, sent))
 	exec(t, pool, step.UpSQL)
 	assert.Equal(t, want, lines(t, pool, all), "running it again changes nothing")
 	exec(t, pool, step.DownSQL)

@@ -21,21 +21,23 @@ WITH ahead AS (
     WHERE counts BETWEEN TIMESTAMPTZ '0001-01-01Z' AND TIMESTAMPTZ '9999-12-31Z'
 ), apart AS (
     -- Events of one type that came in at one moment stay a microsecond apart, as no two may have the same time.
-    SELECT id, event_time, n * INTERVAL '1 microsecond' + MAX(counts - n * INTERVAL '1 microsecond') OVER (PARTITION BY asset_id, run_id, event_type ORDER BY n) AS counts
+    SELECT id, asset_id, run_id, event_type, event_time, n * INTERVAL '1 microsecond' + MAX(counts - n * INTERVAL '1 microsecond') OVER (PARTITION BY asset_id, run_id, event_type ORDER BY n) AS counts
     FROM numbered
 )
-SELECT id, counts FROM apart WHERE counts <> event_time;
+SELECT id, asset_id, run_id, event_type, event_time, counts FROM apart WHERE counts <> event_time;
+ANALYZE run_events_moving;
 
 ALTER TABLE run_history ADD COLUMN IF NOT EXISTS sent_time TIMESTAMP WITH TIME ZONE;
 
--- By way of the year 100000, as one event may take the time another still has.
+-- An event whose time another one takes makes room first, by way of the year 100000.
 UPDATE run_history h
-SET sent_time = COALESCE(h.sent_time, h.event_time), event_time = m.counts + INTERVAL '876600000 hours'
+SET sent_time = COALESCE(h.sent_time, h.event_time), event_time = h.event_time + INTERVAL '876600000 hours'
 FROM run_events_moving m
-WHERE h.id = m.id;
+JOIN run_events_moving o ON o.asset_id = m.asset_id AND o.run_id = m.run_id AND o.event_type = m.event_type AND o.counts = m.event_time
+WHERE h.id = m.id AND h.event_time < TIMESTAMPTZ '100000-01-01Z';
 
 UPDATE run_history h
-SET event_time = m.counts
+SET sent_time = COALESCE(h.sent_time, h.event_time), event_time = m.counts
 FROM run_events_moving m
 WHERE h.id = m.id;
 
