@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"time"
 
@@ -108,6 +109,8 @@ func markLand(ctx context.Context, db *pgxpool.Pool, now bool) error {
 		if err != nil {
 			return err
 		}
+		// What was read into is of no more use, and would be there twice over by the end
+		runtime.GC()
 		w.mark(land)
 		return saveMarks(ctx, tx, land, was, time.Since(began))
 	})
@@ -251,26 +254,30 @@ func (w *web) mark(land *place) {
 	lacks := w.lacks()
 	w.fog(land, lacks)
 	land.marks.Told = len(w.tells) > 0
-	k := newWalker(w)
-	for i, p := range w.places {
+	var saying []int32
+	for i := range w.places {
 		if w.says(w.members[i]...) {
-			p.marks.Rests = k.rests(w.members[i], int32(i)) //nolint:gosec // G115: fewer than there are things
+			saying = append(saying, int32(i)) //nolint:gosec // G115: fewer than there are things
 		}
 	}
+	w.rests(saying)
 	w.tie(land)
-	direct := w.direct()
+	direct, picked, single := w.direct(), map[*place][]mark{}, []*mark(nil)
 	for i, p := range w.places {
-		was := map[string]bool{}
-		if p.named != nil {
-			for _, t := range p.named.Things {
-				was[t.MRN] = true
-			}
-			p.named = nil
-		}
 		if len(p.living()) > 0 {
+			p.named = nil
 			continue
 		}
-		p.named = &singles{Things: k.named(w.members[i], direct, was)}
+		picked[p] = w.pick(w.members[i], direct)
+		for j := range picked[p] {
+			if m := &picked[p][j]; w.says(m.at) {
+				single = append(single, m)
+			}
+		}
+	}
+	w.restsOn(single)
+	for p, things := range picked {
+		p.named = &singles{Things: keep(things, p.named)}
 		for j := range p.named.Things {
 			t := &p.named.Things[j]
 			t.Lacks = lacks[t.at]
@@ -345,44 +352,6 @@ func (w *web) says(things ...uint32) bool {
 	})
 }
 
-// rests counts what stops with the things of a place.
-func (k *walker) rests(things []uint32, at int32) *rests {
-	r := &rests{}
-	around := int32(nowhere)
-	if p := k.places[at]; p.parent.parent != nil {
-		around = k.number[p.parent]
-	}
-	by := map[lot]int{}
-	k.from(things, func(t uint32, step int) {
-		r.Steps = step
-		if k.used[t] {
-			r.Used++
-		}
-		if around != nowhere && k.top[t] == around {
-			r.In++
-		} else {
-			r.Out++
-		}
-		if k.top[t] != nowhere {
-			l := lot{Top: k.places[k.top[t]].id}
-			// From inside a place the others are seen as one each
-			if k.inner[t] != nowhere && (around == nowhere || k.top[t] == around) {
-				l.Inner = k.places[k.inner[t]].id
-			}
-			by[l]++
-		}
-	})
-	r.By = lots(by)
-	if len(r.By) > lotsApart {
-		rest := map[lot]int{}
-		for _, l := range r.By[lotsApart:] {
-			rest[lot{Top: l.Top}] += l.N
-		}
-		r.By = append(r.By[:lotsApart:lotsApart], lots(rest)...)
-	}
-	return r
-}
-
 func lots(by map[lot]int) []lot {
 	var out []lot
 	for l, n := range by {
@@ -408,25 +377,25 @@ func (w *web) direct() []uint32 {
 	return out
 }
 
-// named picks the things of a place that are told of by themselves, those that most rests on first. One that was stays while it is still near the top, so that names don't take turns.
-func (k *walker) named(things []uint32, direct []uint32, was map[string]bool) []mark {
+// pick returns the things of a place on which most rests at once, which are followed further.
+func (w *web) pick(things, direct []uint32) []mark {
 	order := slices.SortedFunc(slices.Values(things), func(a, b uint32) int {
-		return cmp.Or(cmp.Compare(direct[b], direct[a]), cmp.Compare(k.mrns[a], k.mrns[b]))
+		return cmp.Or(cmp.Compare(direct[b], direct[a]), cmp.Compare(w.mrns[a], w.mrns[b]))
 	})
 	var out []mark
 	for _, t := range order[:min(len(order), staying)] {
-		m := mark{MRN: k.mrns[t], at: t}
-		if k.says(t) {
-			m.Rests = &rests{}
-			k.from([]uint32{t}, func(other uint32, step int) {
-				m.Rests.Out++
-				m.Rests.Steps = step
-				if k.used[other] {
-					m.Rests.Used++
-				}
-			})
+		out = append(out, mark{MRN: w.mrns[t], at: t})
+	}
+	return out
+}
+
+// keep returns those of a place that are told of by themselves, the ones that most rests on first. One that was stays while it is still among those picked, so that names don't take turns.
+func keep(out []mark, before *singles) []mark {
+	was := map[string]bool{}
+	if before != nil {
+		for _, t := range before.Things {
+			was[t.MRN] = true
 		}
-		out = append(out, m)
 	}
 	n := func(m mark) int {
 		if m.Rests == nil {

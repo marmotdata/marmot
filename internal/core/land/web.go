@@ -81,6 +81,8 @@ type web struct {
 	number map[*place]int32
 	// members are the things of each place.
 	members [][]uint32
+	// walkers are those made so far, as each takes as much memory as the web.
+	walkers []*walker
 }
 
 func (w *web) links(n uint32) []uint32 { return w.arcs[w.from[n]:w.from[n+1]] }

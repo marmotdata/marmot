@@ -1,106 +1,296 @@
 package land
 
-import "slices"
+import (
+	"math/bits"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+)
 
-// mostSteps is how far what rests on something is followed.
-const mostSteps = 8
+const (
+	// mostSteps is how far what rests on something is followed.
+	mostSteps = 8
+	// together is how many places or things are followed at a time, each as a bit of a number.
+	together = 64
+	// walkers is how many of those are followed at the same time.
+	walkers = 3
+)
 
-// walker counts what stops when some things stop, as an answer to "what breaks if" does. It goes over the same web many times, so what it noted of a thing in an earlier round is told by the number of that round rather than cleared.
+// walker counts what stops when some things stop, as an answer to "what breaks if" does. It follows many in one go over the web, since what rests on them is largely the same.
 type walker struct {
 	*web
-	round uint32
-	// seen, own, around and told are the rounds in which a thing was met, was one of those that stop first or a part of one, was around those, and was counted.
-	seen, own, around, told []uint32
-	lost, lostBehind        []losing
-	at, next                []uint32
+	notes            []note
+	lost, lostBehind losing
+	at, next         front
 }
 
-// losing is how many of the things in or behind another have stopped.
-type losing struct{ round, n uint32 }
+// note is what a walk notes of a thing, all in one so that it is fetched from memory once.
+type note struct {
+	// seen, own, around and told are for whom it was met, was one of those that stop first or a part of one, was around those, and was counted.
+	seen, own, around, told uint64
+	// who are those to go on from it for, now and in the step after.
+	who [2]uint64
+	// lost and lostBehind are where the counts of what stopped in and behind it are, from 1.
+	lost, lostBehind uint32
+}
+
+// front is the things to go on from, and which of their two notes says for whom.
+type front struct {
+	who    int
+	things []uint32
+}
+
+func (k *walker) add(f *front, n uint32, who uint64) {
+	w := &k.notes[n].who[f.who]
+	if *w == 0 {
+		f.things = append(f.things, n)
+	}
+	*w |= who
+}
+
+func (k *walker) take(f *front, i int) (n uint32, who uint64) {
+	n = f.things[i]
+	w := &k.notes[n].who[f.who]
+	who, *w = *w, 0
+	return n, who
+}
+
+// losing counts for whom how many of the things in or behind others have stopped.
+type losing [][together]uint32
+
+// one counts one more of a thing whose counts are at the given place and returns for whom that makes all of them.
+func (l *losing) one(at *uint32, who uint64, all uint32) (stops uint64) {
+	if all == 1 {
+		return who
+	}
+	if *at == 0 {
+		*l = append(*l, [together]uint32{})
+		*at = uint32(len(*l)) //nolint:gosec // G115: no more than there are things
+	}
+	c := &(*l)[*at-1]
+	for ; who != 0; who &= who - 1 {
+		b := bits.TrailingZeros64(who)
+		if c[b]++; c[b] == all {
+			stops |= 1 << b
+		}
+	}
+	return stops
+}
 
 func newWalker(w *web) *walker {
-	n := len(w.mrns)
-	return &walker{web: w, seen: make([]uint32, n), own: make([]uint32, n), around: make([]uint32, n), told: make([]uint32, n), lost: make([]losing, n), lostBehind: make([]losing, n)}
+	return &walker{web: w, notes: make([]note, len(w.mrns)), next: front{who: 1}}
 }
 
-func (l *losing) one(round uint32) uint32 {
-	if l.round != round {
-		*l = losing{round: round}
+// from follows what stops with each of the given lots of things, at most as many as go together. It calls tell once for each other thing and those it stops for first, as bits, with the number of steps it is away.
+func (k *walker) from(lots [][]uint32, tell func(thing uint32, who uint64, step int)) {
+	for i := range k.notes {
+		k.notes[i] = note{}
 	}
-	l.n++
-	return l.n
-}
-
-// from calls tell once for each other thing that stops with the given ones, with the number of steps it is away.
-func (k *walker) from(things []uint32, tell func(thing uint32, step int)) {
-	k.round++
-	k.at, k.next = k.at[:0], k.next[:0]
-	for _, t := range things {
-		k.at = append(k.at, t)
-		k.seen[t], k.own[t], k.told[t] = k.round, k.round, k.round
+	k.lost, k.lostBehind, k.at.things, k.next.things = k.lost[:0], k.lostBehind[:0], k.at.things[:0], k.next.things[:0]
+	for i, things := range lots {
+		for _, t := range things {
+			k.notes[t].own |= 1 << i
+			k.notes[t].told |= 1 << i
+			k.add(&k.next, t, 1<<i)
+		}
 	}
-	// What is in them stops with them, and what they are in is not told of: that is known of who asks
-	for i := 0; i < len(k.at); i++ {
-		for _, arc := range k.links(k.at[i]) {
-			if m := arc >> howBits; arc&howMask == inward && k.own[m] != k.round && !k.shownElsewhere(m) {
-				k.seen[m], k.own[m] = k.round, k.round
-				k.at = append(k.at, m)
+	// What they are in is not told of: that is known of who asks
+	for i := 0; i < len(k.next.things); i++ {
+		n := k.next.things[i]
+		k.add(&k.at, n, k.notes[n].who[k.next.who])
+	}
+	for i := 0; i < len(k.at.things); i++ {
+		n, who := k.take(&k.at, i)
+		for _, arc := range k.links(n) {
+			if m := arc >> howBits; arc&howMask == outward {
+				if fresh := who &^ k.notes[m].around; fresh != 0 {
+					k.notes[m].around |= fresh
+					k.add(&k.at, m, fresh)
+				}
 			}
 		}
 	}
-	up := slices.Clone(things)
-	for i := 0; i < len(up); i++ {
-		for _, arc := range k.links(up[i]) {
-			if m := arc >> howBits; arc&howMask == outward && k.around[m] != k.round {
-				k.around[m] = k.round
-				up = append(up, m)
+	k.at.things = k.at.things[:0]
+	// What is in them stops with them
+	for i := 0; i < len(k.next.things); i++ {
+		n, who := k.take(&k.next, i)
+		for _, arc := range k.links(n) {
+			if m := arc >> howBits; arc&howMask == inward {
+				if fresh := who &^ k.notes[m].own; fresh != 0 {
+					if fresh &^= k.shownElsewhere(m); fresh != 0 {
+						k.notes[m].own |= fresh
+						k.add(&k.next, m, fresh)
+					}
+				}
 			}
 		}
 	}
-	for step := 1; step <= mostSteps && len(k.at) > 0; step++ {
-		hit := func(m uint32) {
-			if k.seen[m] == k.round {
+	for _, n := range k.next.things {
+		k.notes[n].seen = k.notes[n].own
+		k.add(&k.at, n, k.notes[n].own)
+	}
+	k.next.things = k.next.things[:0]
+	for step := 1; step <= mostSteps && len(k.at.things) > 0; step++ {
+		hit := func(m uint32, who uint64) {
+			note := &k.notes[m]
+			if who &^= note.seen; who == 0 {
 				return
 			}
-			k.seen[m] = k.round
-			k.next = append(k.next, m)
+			note.seen |= who
+			k.add(&k.next, m, who)
 			k.things(m, func(t uint32) {
-				if k.told[t] != k.round {
-					k.told[t] = k.round
-					tell(t, step)
+				if fresh := who &^ k.notes[t].told; fresh != 0 {
+					k.notes[t].told |= fresh
+					tell(t, fresh, step)
 				}
 			})
 		}
-		for _, n := range k.at {
+		for i := range k.at.things {
+			n, who := k.take(&k.at, i)
 			for _, arc := range k.links(n) {
 				m := arc >> howBits
 				switch arc & howMask {
 				case passes:
-					hit(m)
+					hit(m, who)
 				case passesAll:
-					if k.lostBehind[m].one(k.round) == k.behind[m] {
-						hit(m)
-					}
+					hit(m, k.lostBehind.one(&k.notes[m].lostBehind, who, k.behind[m]))
 				case inward:
 					// A board that loses something it reads loses only the parts that read it
 					if !k.classes[k.class[n]].showsParts {
-						hit(m)
+						hit(m, who)
 					}
 				case outward:
-					if k.around[m] != k.round && k.lost[m].one(k.round) == k.parts[m] {
-						hit(m)
+					if lose := who &^ k.notes[m].around; lose != 0 {
+						hit(m, k.lost.one(&k.notes[m].lost, lose, k.parts[m]))
 					}
 				}
 			}
 		}
-		k.at, k.next = k.next, k.at[:0]
+		k.at.things = k.at.things[:0]
+		k.at, k.next = k.next, k.at
 	}
 }
 
-// shownElsewhere says whether a part goes on because a board shows it that isn't one of those that stop first.
-func (k *walker) shownElsewhere(part uint32) bool {
-	return len(k.also[part]) > 0 && slices.ContainsFunc(k.links(part), func(arc uint32) bool {
-		m := arc >> howBits
-		return arc&howMask == outward && k.own[m] != k.round && k.classes[k.class[m]].showsParts
+// shownElsewhere says for whom a part goes on because a board shows it that isn't one of those that stop first.
+func (k *walker) shownElsewhere(part uint32) (who uint64) {
+	if len(k.also[part]) == 0 {
+		return 0
+	}
+	for _, arc := range k.links(part) {
+		if m := arc >> howBits; arc&howMask == outward && k.classes[k.class[m]].showsParts {
+			who |= ^k.notes[m].own
+		}
+	}
+	return who
+}
+
+// follow shares lots of as many as go together among a few walkers.
+func follow[T any](w *web, all []T, walk func(k *walker, some []T)) {
+	lots := slices.Collect(slices.Chunk(all, together))
+	var next atomic.Int64
+	var done sync.WaitGroup
+	for i := range min(walkers, len(lots), runtime.GOMAXPROCS(0)) {
+		if i == len(w.walkers) {
+			w.walkers = append(w.walkers, newWalker(w))
+		}
+		k := w.walkers[i]
+		done.Go(func() {
+			for i := next.Add(1) - 1; int(i) < len(lots); i = next.Add(1) - 1 {
+				walk(k, lots[i])
+			}
+		})
+	}
+	done.Wait()
+}
+
+// rests counts what stops with the things of each of the given places.
+func (w *web) rests(places []int32) {
+	follow(w, places, func(k *walker, some []int32) {
+		lots := make([][]uint32, len(some))
+		// in is the place around each, and by how many of what stops lie in each place
+		in, by := make([]int32, len(some)), make([][]int, len(some))
+		for i, at := range some {
+			p := k.places[at]
+			p.marks.Rests = &rests{}
+			lots[i], in[i], by[i] = k.members[at], nowhere, make([]int, len(k.places))
+			if p.parent.parent != nil {
+				in[i] = k.number[p.parent]
+			}
+		}
+		k.from(lots, func(t uint32, who uint64, step int) {
+			top, inner := k.top[t], k.inner[t]
+			for ; who != 0; who &= who - 1 {
+				i := bits.TrailingZeros64(who)
+				r := k.places[some[i]].marks.Rests
+				r.Steps = step
+				if k.used[t] {
+					r.Used++
+				}
+				if in[i] != nowhere && top == in[i] {
+					r.In++
+				} else {
+					r.Out++
+				}
+				if top != nowhere {
+					// From inside a place the others are seen as one each
+					if inner != nowhere && (in[i] == nowhere || top == in[i]) {
+						by[i][inner]++
+					} else {
+						by[i][top]++
+					}
+				}
+			}
+		})
+		for i, at := range some {
+			k.places[at].marks.Rests.By = k.lots(by[i])
+		}
+	})
+}
+
+// lots lists the places in which anything lies, the largest first, and sums those after the first many by the place they are in.
+func (k *walker) lots(by []int) []lot {
+	n := map[lot]int{}
+	for at, count := range by {
+		if count == 0 {
+			continue
+		}
+		p := k.places[at]
+		if p.parent.parent != nil {
+			n[lot{Top: p.parent.id, Inner: p.id}] = count
+		} else {
+			n[lot{Top: p.id}] = count
+		}
+	}
+	all := lots(n)
+	if len(all) > lotsApart {
+		rest := map[lot]int{}
+		for _, l := range all[lotsApart:] {
+			rest[lot{Top: l.Top}] += l.N
+		}
+		all = append(all[:lotsApart:lotsApart], lots(rest)...)
+	}
+	return all
+}
+
+// restsOn counts what stops with each of the marked things by itself.
+func (w *web) restsOn(all []*mark) {
+	follow(w, all, func(k *walker, some []*mark) {
+		lots := make([][]uint32, len(some))
+		for i, m := range some {
+			m.Rests = &rests{}
+			lots[i] = []uint32{m.at}
+		}
+		k.from(lots, func(t uint32, who uint64, step int) {
+			used := k.used[t]
+			for ; who != 0; who &= who - 1 {
+				r := some[bits.TrailingZeros64(who)].Rests
+				r.Out++
+				r.Steps = step
+				if used {
+					r.Used++
+				}
+			}
+		})
 	})
 }

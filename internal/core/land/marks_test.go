@@ -379,9 +379,15 @@ func TestANameStaysWhileItIsNearTheTop(t *testing.T) {
 		w.thing, w.class, w.used = append(w.thing, int32(i)), append(w.class, 0), append(w.used, false)
 	}
 	w.lay(ends, arcs)
-	k := newWalker(w)
-	has := func(was map[string]bool, name string) bool {
-		out := k.named(things, w.direct(), was)
+	has := func(was *singles, name string) bool {
+		out := w.pick(things, w.direct())
+		var each []*mark
+		for i := range out {
+			each = append(each, &out[i])
+		}
+		w.restsOn(each)
+		require.Equal(t, 30, out[0].Rests.Out)
+		out = keep(out, was)
 		require.Len(t, out, named)
 		require.Equal(t, "00", out[0].MRN)
 		for _, m := range out {
@@ -391,7 +397,16 @@ func TestANameStaysWhileItIsNearTheTop(t *testing.T) {
 		}
 		return false
 	}
+	// More than are followed together
+	var many []*mark
+	for i := range 90 {
+		many = append(many, &mark{at: uint32(i % 30)})
+	}
+	w.restsOn(many)
+	for i, m := range many {
+		require.Equal(t, 30-i%30, m.Rests.Out, i)
+	}
 	require.False(t, has(nil, "20"))
-	require.True(t, has(map[string]bool{"20": true}, "20"))
-	require.False(t, has(map[string]bool{"28": true}, "28"))
+	require.True(t, has(&singles{Things: []mark{{MRN: "20"}}}, "20"))
+	require.False(t, has(&singles{Things: []mark{{MRN: "28"}}}, "28"))
 }
