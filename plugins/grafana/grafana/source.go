@@ -537,7 +537,7 @@ func (d *discovery) datasourceAsset(ds datasource) pluginsdk.Asset {
 		"id":         ds.ID,
 		"type":       ds.Type,
 		"type_name":  ds.TypeName,
-		"url":        ds.URL,
+		"url":        cleanAddress(ds.URL, false),
 		"database":   ds.databaseName(),
 		"is_default": ds.IsDefault,
 		"read_only":  ds.ReadOnly,

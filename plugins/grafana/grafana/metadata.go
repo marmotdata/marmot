@@ -46,7 +46,7 @@ type GrafanaDatasourceFields struct {
 	ID        int64  `json:"id" metadata:"id" description:"Data source numeric id"`
 	Type      string `json:"type" metadata:"type" description:"Data source plugin type, for example grafana-postgresql-datasource"`
 	TypeName  string `json:"type_name" metadata:"type_name" description:"Data source plugin display name"`
-	URL       string `json:"url" metadata:"url" description:"Address the data source connects to"`
+	URL       string `json:"url" metadata:"url" description:"Host and port the data source connects to"`
 	Database  string `json:"database" metadata:"database" description:"Database the data source connects to"`
 	IsDefault bool   `json:"is_default" metadata:"is_default" description:"Whether this is the default data source"`
 	ReadOnly  bool   `json:"read_only" metadata:"read_only" description:"Whether the data source is read-only in Grafana"`

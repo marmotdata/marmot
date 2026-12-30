@@ -500,17 +500,10 @@ func slicesContainsEmpty(parts []string) bool {
 
 // hostFromURL reads the host:port of a data source URL, which Grafana stores as host:port or as a full URL. The default port fills in when it names none.
 func hostFromURL(raw, defaultPort string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
+	raw = strings.ToLower(cleanAddress(raw, false))
 	if i := strings.Index(raw, "://"); i >= 0 {
 		raw = raw[i+3:]
 	}
-	if i := strings.IndexAny(raw, "/?"); i >= 0 {
-		raw = raw[:i]
-	}
-	raw = strings.ToLower(raw)
 	if h, p, err := net.SplitHostPort(raw); err == nil {
 		return net.JoinHostPort(h, p)
 	}

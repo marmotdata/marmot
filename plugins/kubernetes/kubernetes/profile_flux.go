@@ -571,11 +571,11 @@ func (fluxProfile) enrich(obj *unstructured.Unstructured, metadata map[string]an
 		}
 	default:
 		// Sources.
-		set("url", fluxString(obj, "spec", "url"))
+		set("url", cleanAddress(fluxString(obj, "spec", "url"), true))
 		set("provider", fluxString(obj, "spec", "provider"))
 		set("source_type", fluxString(obj, "spec", "type"))
 		set("bucket_name", fluxString(obj, "spec", "bucketName"))
-		set("endpoint", fluxString(obj, "spec", "endpoint"))
+		set("endpoint", cleanAddress(fluxString(obj, "spec", "endpoint"), false))
 		set("chart", fluxString(obj, "spec", "chart"))
 		set("chart_version", fluxString(obj, "spec", "version"))
 		set("ref", fluxSourceRefSpec(obj))
