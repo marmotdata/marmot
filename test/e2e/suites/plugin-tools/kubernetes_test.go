@@ -58,6 +58,7 @@ func TestKubernetes(t *testing.T) {
 		{"a plan somebody overtook runs nothing", c.overtaken},
 		{"a namespace the settings leave out is refused", c.outOfReach},
 		{"an unhealthy workload starts an agent once, whichever server watches", c.unhealthy},
+		{"what the cluster says is wrong is told while it holds", c.wrong},
 		{"the records hold", c.records},
 	} {
 		if !t.Run(step.name, step.run) {
@@ -110,7 +111,7 @@ func openCluster(t *testing.T) *cluster {
 		"tools":      map[string]any{"namespaces": []string{"shop", "ops"}},
 	})
 	c.admin.JSON(t, http.MethodPut, "/api/v1/pipeline-tools/"+c.pipeline.ID, map[string]any{
-		"tools": []string{"workload_status", "scale"},
+		"tools": []string{"workload_status", "scale", "list_unhealthy"},
 		// shop is left out, since its workloads are as unhealthy as any here.
 		"triggers": map[string]any{"workload_unhealthy": map[string]any{"params": map[string]any{"namespaces": []string{"ops"}, "for_minutes": 1}}},
 	}, http.StatusOK, nil)
@@ -425,6 +426,67 @@ func (c *cluster) unhealthy(t *testing.T) {
 		if !strings.Contains(sent[2*i].Everything(), name) || !strings.Contains(sent[2*i+1].Told(), `"`+name+`"`) {
 			t.Errorf("the agent was not told of %s, or could not look at it", name)
 		}
+	}
+}
+
+// wrong has a deployment miss its deadline and then get what it asked for. Nodes stay unread, since the chart's role doesn't grant them.
+func (c *cluster) wrong(t *testing.T) {
+	type statement struct {
+		Code       string     `json:"code"`
+		State      string     `json:"state"`
+		Name       string     `json:"name"`
+		Since      time.Time  `json:"since"`
+		SinceKnown bool       `json:"since_known"`
+		EndedAt    *time.Time `json:"ended_at"`
+	}
+	var report struct {
+		State      string      `json:"state"`
+		Statements []statement `json:"statements"`
+		Sources    []struct {
+			Source  string   `json:"source"`
+			State   string   `json:"state"`
+			NotRead []string `json:"not_read"`
+		} `json:"sources"`
+	}
+	kubectl(t, []byte(`{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "stalled", "namespace": "shop"}, "spec": {"progressDeadlineSeconds": 2,
+		"selector": {"matchLabels": {"app": "stalled"}}, "template": {"metadata": {"labels": {"app": "stalled"}}, "spec": {"containers": [{"name": "app", "image": "nginx:1.27"}]}}}}`), "apply", "-f", "-")
+	harness.RequireSucceeded(t, c.admin.RunPipeline(t, c.pipeline.ID, 2*time.Minute))
+	var found struct {
+		Assets []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"assets"`
+	}
+	c.admin.JSON(t, http.MethodGet, "/api/v1/assets/search"+harness.Q("q", "stalled", "limit", "10"), nil, http.StatusOK, &found)
+	i := slices.IndexFunc(found.Assets, func(a struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}) bool {
+		return a.Name == "shop/stalled"
+	})
+	if i < 0 {
+		t.Fatalf("stalled is not in the catalog: %+v", found.Assets)
+	}
+	told := func(state string) func() bool {
+		return func() bool {
+			report.State, report.Statements, report.Sources = "", nil, nil
+			c.admin.JSON(t, http.MethodGet, "/api/v1/health-statements"+harness.Q("asset_id", found.Assets[i].ID, "ended", "true"), nil, http.StatusOK, &report)
+			return report.State == state
+		}
+	}
+	harness.Until(t, 3*time.Minute, "the deployment being told as wrong", told("wrong"))
+	if len(report.Statements) != 1 || report.Statements[0].Code != "rollout_stuck" || report.Statements[0].Name != "deployment shop/stalled" || !report.Statements[0].SinceKnown || report.Statements[0].EndedAt != nil {
+		t.Fatalf("the cluster says that a rollout is stuck, and Marmot %+v", report.Statements)
+	}
+	for _, src := range report.Sources {
+		if src.Source == kubernetesPipeline && (src.State != "read" || !slices.Equal(src.NotRead, []string{"nodes"})) {
+			t.Errorf("the account may not list nodes, and the source says %+v", src)
+		}
+	}
+	kubectl(t, nil, "-n", "shop", "scale", "deployment", "stalled", "--replicas=0")
+	harness.Until(t, 3*time.Minute, "the deployment no longer being reported", told("nothing_reported"))
+	if len(report.Statements) != 1 || report.Statements[0].State != "ended" || report.Statements[0].EndedAt == nil {
+		t.Errorf("what is no longer reported is told as ended: %+v", report.Statements)
 	}
 }
 
