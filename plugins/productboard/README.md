@@ -12,7 +12,7 @@ Tools change only features under the products listed in `tools.products` and the
 
 ## Who may see the texts
 
-Productboard's API does not say who may see a product or feature, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. If everyone may see all that is catalogued, turn on `include_limited`.
+Productboard's API does not say who may see a product or feature, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. An asset with a closed text gets no description made from it. If everyone may see all that is catalogued, turn on `include_limited`.
 
 ## Naming
 

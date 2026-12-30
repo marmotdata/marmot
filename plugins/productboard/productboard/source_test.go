@@ -57,7 +57,7 @@ func TestDiscover(t *testing.T) {
 		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "teams": []string{"Payments team"}, "text_closed_reason": closedReason,
 		"custom_fields": []string{"Business unit (product)", "Effort (feature, subfeature)"},
 	}, product.Metadata)
-	assert.Equal(t, "Everything about taking money.", *product.Description)
+	assert.Nil(t, product.Description, "Productboard does not say who may read it")
 	assert.Equal(t, []string{"pb"}, product.Tags)
 
 	oneClick := assets[mrnOf("feature", idOneClick)]
@@ -116,7 +116,7 @@ func TestDiscover(t *testing.T) {
 	}
 	assert.Len(t, docs, 2)
 	assert.Equal(t, "## Why\n\nReturning buyers drop off at the card form. Ask Ada or write to [email removed].\n\n- Saved cards\n- See [the spec](https://example.com/spec)", docs[mrnOf("feature", idOneClick)])
-	assert.Equal(t, "Why Returning buyers drop off at the card form. Ask Ada or write to [email removed]. - Saved cards - See [the spec](https://example.com/spec)", *oneClick.Description)
+	assert.Nil(t, oneClick.Description)
 
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)

@@ -13,7 +13,8 @@
     "key result: objective and objective_id of its parent; release: release_group and release_group_id of its parent",
     "documentation: descriptionMarkdown(htmlToText) for every kept entity with a description: Payments ('Everything about taking money.') and One-click checkout ('## Why\\n\\nReturning buyers drop off at the card form. Ask Ada or write to [email removed].\\n\\n- Saved cards\\n- See [the spec](https://example.com/spec)', the mailto link reduced to its text, the address removed and the script dropped); Fraud rules' empty description adds none; the asset description is excerpt() of the same text on one line",
     "texts.go sayWhoMaySee: include_limited is off and Productboard does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: Payments and One-click checkout",
-    "lineage: CONTAINS from each kept parent (8); REFERENCES from One-click checkout to 2027 Q1 (link read on the feature) and from Velocity limits to Grow conversion (link read on the objective); REFERENCES to jiraIssueMRN(e2e-test.atlassian.net, '', key) for PAY-12 and PAY-40, which nothing catalogues, so they are unresolved lineage"
+    "lineage: CONTAINS from each kept parent (8); REFERENCES from One-click checkout to 2027 Q1 (link read on the feature) and from Velocity limits to Grow conversion (link read on the objective); REFERENCES to jiraIssueMRN(e2e-test.atlassian.net, '', key) for PAY-12 and PAY-40, which nothing catalogues, so they are unresolved lineage",
+    "discover.go build: a description is the start of a closed text, so none is sent without include_limited"
   ],
   "assets": [
     {
@@ -23,7 +24,7 @@
       "providers": [
         "Productboard"
       ],
-      "description": "Everything about taking money.",
+      "description": null,
       "tags": [
         "e2e"
       ],
@@ -93,7 +94,7 @@
       "providers": [
         "Productboard"
       ],
-      "description": "Why Returning buyers drop off at the card form. Ask Ada or write to [email removed]. - Saved cards - See [the spec](https://example.com/spec)",
+      "description": null,
       "tags": [
         "e2e"
       ],

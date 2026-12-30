@@ -247,7 +247,11 @@ func (b *builder) build() error {
 		if b.config.IncludeDescriptions {
 			markdown = descriptionMarkdown(e.description())
 		}
-		if !b.add(assetTypes[e.Type], e.name(), mrn, excerpt(markdown), e.htmlURL(), md) {
+		description := ""
+		if b.config.IncludeLimited {
+			description = excerpt(markdown)
+		}
+		if !b.add(assetTypes[e.Type], e.name(), mrn, description, e.htmlURL(), md) {
 			continue
 		}
 		if markdown != "" {
