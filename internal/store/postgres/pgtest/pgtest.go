@@ -1,7 +1,7 @@
 // Package pgtest gives database-backed tests a real, fully migrated Postgres.
 //
 // Each call to TempDB creates a database of its own on the server named by
-// MARMOT_TEST_POSTGRES_DSN, applies every migration to it, and drops it when
+// MARMOT_TEST_POSTGRES_DSN with every migration applied, and drops it when
 // the test ends. A test therefore starts from exactly the schema the server
 // would, never sees another test's rows, and packages can run in parallel
 // against one server. Databases that a killed test run left are dropped by a
@@ -49,6 +49,9 @@ func RegisterSetup(s Setup) {
 // DATABASE.
 func TempDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	if name := sharedName(); name != "" {
+		return copyOfShared(t, name)
+	}
 	if template.on {
 		return copyOfTemplate(t)
 	}
@@ -67,7 +70,7 @@ var template struct {
 	err  error
 }
 
-// Main runs a package's tests with the migrations applied once, to a database that each TempDB then copies, which is far quicker than migrating every one. Each test still has a database of its own, just as the migrations leave it. Call it from TestMain in a package with many database tests: os.Exit(pgtest.Main(m)).
+// Main runs a package's tests with the migrations applied once also where TempDB can't share a migrated database with other packages, as with a Setup of a distribution's own. Call it from TestMain in a package with many database tests: os.Exit(pgtest.Main(m)).
 func Main(m *testing.M) int {
 	template.on = true
 	code := m.Run()
@@ -114,7 +117,7 @@ func copyOfTemplate(t *testing.T) *pgxpool.Pool {
 	if template.err != nil {
 		t.Fatalf("migrating the database every test copies: %v", template.err)
 	}
-	return newDB(t, " TEMPLATE "+pgx.Identifier{template.name}.Sanitize())
+	return newDB(t, copying(template.name))
 }
 
 func makeTemplate(dsn string) error {
@@ -126,6 +129,10 @@ func makeTemplate(dsn string) error {
 		return err
 	}
 	template.name = name
+	return migrateNamed(dsn, name)
+}
+
+func migrateNamed(dsn, name string) error {
 	ctx := context.Background()
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -227,12 +234,20 @@ func create(ctx context.Context, admin *pgx.Conn, statement string) error {
 	for end := time.Now().Add(patience); ; time.Sleep(100 * time.Millisecond) {
 		_, err := admin.Exec(ctx, statement)
 		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || pg.Code != "55006" {
+		if !errors.As(err, &pg) {
+			return err
+		}
+		if name := sharedName(); pg.Code == "3D000" && name != "" {
+			// Another process dropped it as one left behind
+			if err := makeShared(ctx, admin, name); err != nil {
+				return err
+			}
+		} else if pg.Code != "55006" {
 			return err
 		}
 		if time.Now().After(end) {
 			var who string
-			_ = admin.QueryRow(ctx, `SELECT COALESCE(string_agg(backend_type || ' ' || COALESCE(state, '') || ' ' || left(query, 80), '; '), 'nobody by now') FROM pg_stat_activity WHERE datname = $1`, template.name).Scan(&who)
+			_ = admin.QueryRow(ctx, `SELECT COALESCE(string_agg(backend_type || ' ' || COALESCE(state, '') || ' ' || left(query, 80), '; '), 'nobody by now') FROM pg_stat_activity WHERE datname ~ '^marmot_test_template_'`).Scan(&who)
 			return fmt.Errorf("%w, connected to it: %s", err, who)
 		}
 	}
