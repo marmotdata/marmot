@@ -150,6 +150,7 @@ type World struct {
 	rules    []*rule
 	// statuses are what a controller would have written on objects that nothing controls here
 	statuses []status
+	exposed  []exposed
 }
 
 type status struct {
@@ -238,6 +239,12 @@ func (w *World) stateful(c *cluster, ns, name, image string, port int, ip string
 	return w.service(w.workload(c, "StatefulSet", ns, name, image, by, nil), port, port, ip, by)
 }
 
+// exposed is a Service with an address outside the cluster.
+type exposed struct {
+	Thing
+	ip string
+}
+
 // loadBalancer puts a Service on an address outside the cluster, as a cloud or MetalLB would.
 func (w *World) loadBalancer(s *service, c *cluster, ip string) {
 	for _, o := range c.objects {
@@ -246,6 +253,7 @@ func (w *World) loadBalancer(s *service, c *cluster, ip string) {
 			o["spec"].(object)["type"] = "LoadBalancer"
 		}
 	}
+	w.exposed = append(w.exposed, exposed{s.Thing, ip})
 	w.statuses = append(w.statuses, status{c.name, "service", s.namespace, s.name, object{"status": object{"loadBalancer": object{"ingress": []object{{"ip": ip}}}}}})
 }
 

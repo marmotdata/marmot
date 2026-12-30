@@ -413,3 +413,23 @@ func TestTheLaterTraps(t *testing.T) {
 		t.Errorf("lost %v", got)
 	}
 }
+
+func TestWhatCanBeReachedByAnAddressAlone(t *testing.T) {
+	tr := New().Truth
+	i := slices.IndexFunc(tr.Questions, func(q Question) bool { return q.ID == "links-08-outside" })
+	q := tr.Questions[i]
+	for _, want := range []string{"192.168.10.53 by grafana", "203.0.113.25 by minecraft"} {
+		if !slices.ContainsFunc(q.Right, func(n Need) bool { return n.What == want }) {
+			t.Errorf("%s isn't asked for", want)
+		}
+	}
+	if len(q.Right) != 7 {
+		t.Errorf("%d ways in, and there are five names and two addresses", len(q.Right))
+	}
+	unnamed := tr.Questions[3]
+	for _, says := range []string{"", "\nThe rules do name mail.", "\nNone names mail or default."} {
+		if m := unnamed.Mark(unnamed.Answer + says); !m.Passed {
+			t.Errorf("mail and default count neither way, and %q fails: %+v", says, m)
+		}
+	}
+}

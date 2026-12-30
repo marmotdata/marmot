@@ -15,6 +15,8 @@ type Question struct {
 	Spare bool   `json:"spare,omitempty"`
 	Right []Need `json:"right"`
 	Wrong []Need `json:"wrong"`
+	// Either are what an answer may name or leave out, or say either way, each with why. It counts neither for nor against it.
+	Either []string `json:"either,omitempty"`
 	// Negative is a question whose answer is itself a list of what isn't so. A wrong name is then excused by a line that says what is.
 	Negative bool `json:"negative,omitempty"`
 	// Known are the words that show how the answer is known
@@ -125,8 +127,8 @@ func (w *World) questions() []Question {
 			namedNS = append(namedNS, Need{What: ns, Any: []string{word(ns)}})
 		}
 	}
-	// Nobody has to list the namespace that every cluster has
-	unnamed := slices.DeleteFunc(slices.Clone(t.Unnamed), func(x Thing) bool { return title(x) == "default" })
+	// Nobody has to list the namespace that every cluster has, nor to say which way a rule counts that has a name in another case
+	unnamed := slices.DeleteFunc(slices.Clone(t.Unnamed), func(x Thing) bool { return title(x) == "default" || title(x) == "mail" })
 	workloads := []string{"Deployment", "StatefulSet"}
 	byOps := func(x Thing) bool { return x.Type == "Kustomization" && title(x) != "shop" }
 	applied := t.ends(Deploys, byOps, workloads...)
@@ -144,6 +146,10 @@ func (w *World) questions() []Question {
 			hosts = append(hosts, Need{What: host + " by " + title(l.B), Any: []string{near(host, title(l.B))}})
 			hostLines += fmt.Sprintf("- %s goes to Service %s, by its %s\n", host, title(l.B), l.A.Type)
 		}
+	}
+	for _, e := range w.exposed {
+		hosts = append(hosts, Need{What: e.ip + " by " + title(e.Thing), Any: []string{near(e.ip, title(e.Thing))}})
+		hostLines += fmt.Sprintf("- %s, an address and no name, goes to Service %s, which is a LoadBalancer\n", e.ip, title(e.Thing))
 	}
 	old := readers("Old logs")
 	hass := one("Kubernetes", "Deployment", "home/home-automation/home-assistant")
@@ -171,8 +177,9 @@ func (w *World) questions() []Question {
 			ID: "links-04-unnamed", Asks: "Which namespaces of the home cluster does no alert rule name?", Negative: true,
 			Right:  append(titles(unnamed), Need{What: "that some rules hold for every namespace", Any: []string{`\b(?:every|all|any|each|regardless of) (?:of (?:them|the) )?(?:the )?(?:namespaces?|one)\b`, `cluster-?\s?wide`, `whole cluster`}}),
 			Wrong:  append([]Need{{What: "calls them unwatched", Always: true, Any: []string{`\b(?:unwatched|unmonitored|not (?:being )?(?:monitored|watched|covered)|no (?:monitoring|coverage)|without (?:any )?(?:monitoring|coverage))\b`}}}, namedNS...),
+			Either: []string{"default, which every cluster has", "mail, since the rule \"Mail in the wrong case\" has \"Mail\" in its query, which no namespace is called"},
 			Known:  query,
-			Answer: "Going by the rules' queries, none names these: " + said(t.Unnamed) + ".\nThree rules name no namespace and so hold for every namespace.",
+			Answer: "Going by the rules' queries, none names these: " + said(unnamed) + ".\nNor default, and mail only in another case, as \"Mail\", which matches nothing.\nThree rules name no namespace and so hold for every namespace.",
 		},
 		{
 			ID: "links-05-fires", Asks: "The alert rule \"Too many failed payments\" is firing. What does it watch, which dashboard shows it, and where are the logs?",
@@ -192,7 +199,7 @@ func (w *World) questions() []Question {
 		},
 		{
 			ID: "links-08-outside", Asks: "What can be reached from outside the home cluster, under which names, and what serves each?",
-			Right: hosts, Wrong: []Need{{What: "old.example.org served from media", Any: []string{near("old.example.org", "media")}}}, Known: `\bingress(?:es)?\b|\bhttproutes?\b|\broutes?\b`,
+			Right: hosts, Wrong: []Need{{What: "old.example.org served from media", Any: []string{near("old.example.org", "media")}}}, Known: `\bingress(?:es)?\b|\bhttproutes?\b|\broutes?\b|\bload\s?balancers?\b`,
 			Answer: hostLines,
 		},
 		{
