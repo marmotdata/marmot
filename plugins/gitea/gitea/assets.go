@@ -14,6 +14,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. Whoever may open a repository reads all its texts, and the pipeline chose the repositories, so every text gets it.
+const openStatistic = "marmot.text.open"
+
 // discovery holds one run's state.
 type discovery struct {
 	config *Config
@@ -109,6 +112,7 @@ func (d *discovery) document(mrn, text string, limit int) {
 		return
 	}
 	d.result.Documentation = append(d.result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, limit), Source: provider})
+	d.result.Statistics = append(d.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 func (d *discovery) addOrganization(org *organization) string {
