@@ -290,7 +290,7 @@ marmot knowledge about mrn://asset/table/postgresql/analytics.public.orders
 marmot runs <list | get | entities | remove-missing> [flags]
 ```
 
-View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`. `remove-missing <run-id>` removes the assets a run kept [because it found none of their type](Populating/runs.md#when-a-run-finds-nothing-of-one-type); add `--yes` in a script.
+View pipeline ingestion runs. Filter with `--pipelines` and `--statuses`. `remove-missing <run-id>` removes what a run kept [because it found nothing where there was something](Populating/runs.md#when-a-run-finds-nothing-where-there-was-something); add `--yes` in a script.
 
 ### marmot changes
 

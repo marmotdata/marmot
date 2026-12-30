@@ -69,6 +69,7 @@ A plugin can read most of a source while one part is out of reach, such as a ser
 
 What Marmot kept stays until a run can read that part again. That run updates the assets that are still there and removes the ones that are gone. When the part is gone for good:
 
+- **Choose Remove them** beside the warning, when the run found none of a whole type.
 - **Remove it from the source**, such as a retired node from its cluster. The next run no longer finds it and removes its assets.
 - **Delete the assets in Marmot** when you can't change the source. Later runs that can't read the part don't bring them back.
 
@@ -80,14 +81,13 @@ A source may let a login connect but show it nothing. A run that finds nothing, 
 
 ### When a run finds nothing where there was something
 
-Some plugins can't tell a list they weren't allowed to read from an empty one. So a run may find a container, such as a database, but none of what it held before. Marmot then keeps those assets, and the run reads **Succeeded with a warning**. The warning names the container and how many assets Marmot kept. A run that finds nothing at all keeps everything the pipeline found before, its links, documents and glossary terms too, whichever plugin it uses. If all it finds is something that people closed since, it removes that with what was in it, and keeps the rest.
+A login that lost a right often gets an empty list and no error. So Marmot doesn't take an empty list as proof that something is gone. The run reads **Succeeded with a warning** and Marmot keeps what it knew, with its descriptions, owners and links, when the run finds:
 
-- **If the assets are still in the source**, check that the login may still list them. The next run that can read them carries on with the same assets.
-- **If they are gone from the source**, delete them in Marmot. To remove many at once, delete the container: the next run removes what was in it, and adds the container again if it is still in the source, without the descriptions and owners people gave it.
+- **Nothing at all.** Marmot also keeps the pipeline's links, documents and glossary terms. If all the run finds is something that people closed since, it removes that with what was in it and keeps the rest.
+- **Nothing in a container** that had something before, such as a database.
+- **None of a type** that the pipeline had two or more of, such as boards but no cards. Marmot also keeps what was in them.
 
-### When a run finds nothing of one type
-
-A login can lose the right to one type of thing and still see the rest, such as boards but no cards. When a run finds none of a type that the pipeline had two or more of, Marmot keeps those assets and what was in them. The run reads **Succeeded with a warning**, which names the types and how many assets of each it kept. This holds for every plugin, on every run, until you do one of these:
+This holds for every plugin, on every run, until you do one of these:
 
 - **If the assets are still in the source**, give the login the right to list them. The next run carries on with the same assets.
 - **If they are gone from the source**, choose **Remove them** beside the warning, on the pipeline's page or on its latest run. Marmot asks once, with the types and how many there are, then removes only those. You need `ingestion:manage` and `assets:manage`.
@@ -99,9 +99,13 @@ From the CLI, name the run by its ID:
 marmot runs remove-missing <run-id>
 ```
 
-The run then shows who removed them. If a later run has looked again, or is looking now, nothing is removed: see what the latest run says. An asset that a run finds again comes back.
+The pipeline's next run waits until the removal is done. The run then shows who removed them and how many went. An asset that another pipeline or a person describes too stays. If a later run has looked again, or is looking now, nothing is removed: see what the latest run says. An asset that a run finds again comes back.
+
+Deleting one of these assets yourself removes that asset alone. It says nothing about the others, not even about what was in it.
 
 The last asset of a type is removed as usual, as is everything in a container that is gone itself.
+
+When you change other settings in the same go as a type or a filter, the next run removes what the new settings leave out without a warning. A typo in a filter does the same. Check the filter with **Test connection** before you save.
 
 ### What a run removes as usual
 
@@ -111,7 +115,7 @@ A service may also hide what a login may no longer see, without saying so. Marmo
 
 ## What people wrote on an asset that is removed
 
-An asset leaves Marmot when its source no longer sends it, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added, the lines about it they turned off and that it isn't about people are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
+An asset leaves Marmot when its source no longer sends it, when somebody removes what a run didn't find, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added, the lines about it they turned off and that it isn't about people are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
 
 - **Another pipeline that sends the same asset** creates it with its tags, terms and column marks, such as personal data. It gets the tag `sensitive` if a description or column note said so, and the run and the asset say why it is there. The rest waits for the first pipeline, or for an administrator to [give it back](../cli.md#marmot-put-away). A scheduled pipeline counts as the first after you rename it, and so does a new one with the same name and plugin.
 - **An asset you create yourself under the same MRN**, with the API or Terraform, is protected from the start if the removed one was marked as sensitive. It gets the tag `sensitive`, or the personal data mark on the columns it has. What people wrote waits for the pipeline.
