@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import { greetingName } from '#lib/home/greeting.ts';
-	import '@marmotdata/elements/kpi-tile.js';
-	import '@marmotdata/elements/activity-feed.js';
 	import '@marmotdata/elements/run-strip.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -14,7 +12,6 @@
 	import NeedsYou from '#components/home/NeedsYou.svelte';
 	import HomeLand from '#components/home/HomeLand.svelte';
 	import type { AskAsset } from '#lib/assistant/suggest.ts';
-	import QueryBlade from '#components/home/QueryBlade.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { kindOfType, knowledgeKinds } from '#lib/knowledge/kinds.ts';
@@ -25,20 +22,11 @@
 	import { listSuggestions, nameOf } from '#lib/connect/suggestions.ts';
 	import { listObservedAgents } from '#lib/agents/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { assetRouteParamsFor, mrnShortName } from '#lib/mrn.ts';
+	import { assetRouteParamsFor } from '#lib/mrn.ts';
 	import { formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
-	import { trendOf } from '#lib/kpiTrend.ts';
-	import { getQueryStats, listQueryHistory } from '#lib/dataquery/api.ts';
-	import { assetRouteParams, resourcesRead, subjectParts } from '#lib/dataquery/format.ts';
-	import type { QueryHistory, QueryRecord, QueryStats } from '#lib/dataquery/types.ts';
-	import {
-		listAgentSummaries,
-		listRecent,
-		listStaleAssets,
-		type AgentSummary,
-		type RecentItem,
-		type StaleAsset
-	} from '#lib/home/api.ts';
+	import { listQueryHistory } from '#lib/dataquery/api.ts';
+	import { assetRouteParams } from '#lib/dataquery/format.ts';
+	import { listRecent, listStaleAssets, type RecentItem, type StaleAsset } from '#lib/home/api.ts';
 	import { listSavedQueries, savedQueryHref, type SavedQuery } from '#lib/savedqueries/api.ts';
 
 	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
@@ -88,7 +76,6 @@
 	setCrumbs([{ label: m.nav_home() }]);
 
 	const canQuery = $derived(auth.hasPermission('assets', 'query'));
-	const canViewAccess = $derived(auth.hasPermission('access', 'view'));
 	const canManageIngestion = $derived(auth.hasPermission('ingestion', 'manage'));
 	const canViewIngestion = $derived(canManageIngestion || auth.hasPermission('ingestion', 'view'));
 	const isAdmin = $derived(auth.hasRole('admin'));
@@ -102,28 +89,20 @@
 	let glossaryTotal = $state(0);
 	let productsTotal = $state(0);
 	let usersTotal = $state(1);
-	let history = $state<QueryHistory | null>(null);
+	let queriesTotal = $state(0);
 	let agentQueries = $state(0);
 	let clientAgents = $state(0);
-	let failedRuns = $state(0);
-	let day = $state<QueryStats | null>(null);
-	let yesterday = $state<QueryStats | null>(null);
-	let week = $state<QueryStats | null>(null);
 	let pipelines = $state<Pipeline[]>([]);
 	let runs = $state<PipelineRun[]>([]);
 	let recents = $state<RecentItem[]>([]);
 	let savedQueries = $state<SavedQuery[]>([]);
-	let agentSummaries = $state<AgentSummary[] | null>(null);
 	let found = $state<{ first: string; total: number } | null>(null);
 	let stale = $state<StaleAsset[]>([]);
 	let staleTotal = $state(0);
 
 	let connect = $state<ConnectTab | null>(null);
-	let detailId = $state<string | null>(null);
 	let confirmRemove = $state(false);
 
-	let recent = $derived<QueryRecord[]>(history?.queries ?? []);
-	let queriesTotal = $derived(history?.total ?? 0);
 	// Agent assets are cataloged from agents themselves, so they do not count as a connected source
 	let sourceAssets = $derived(
 		Object.entries(summary.types).reduce(
@@ -153,38 +132,6 @@
 			!setupComplete
 	);
 	let blank = $derived(sourceAssets === 0);
-
-	// Agents are the service accounts that query; people are left to the activity feed. Each row opens the audit log filtered to that agent for those who may read it.
-	let agents = $derived(
-		agentSummaries
-			? agentSummaries.map((a) => ({
-					key: a.principal_id,
-					name: a.name || subjectParts(a.audit_subject).name,
-					total: a.queries_7d,
-					href: canViewAccess
-						? `${resolve('/query-audit')}?${new URLSearchParams({ caller: `${a.principal_type}:${a.principal_id}`, range: '7d' })}`
-						: ''
-				}))
-			: (week?.top_callers ?? [])
-					.filter((c) => c.principal_type === 'service_account')
-					.slice(0, 4)
-					.map((c) => ({
-						key: c.key,
-						name: subjectParts(c.label).name,
-						total: c.total,
-						href: ''
-					}))
-	);
-	let activeAgentsToday = $derived(
-		(day?.top_callers ?? []).filter((c) => c.principal_type === 'service_account').length
-	);
-	let spark = $derived((day?.series ?? []).map((p) => p.succeeded + p.failed + p.denied));
-	let deniedToday = $derived(day?.totals?.denied ?? 0);
-	let deniedSpark = $derived((day?.series ?? []).map((p) => p.denied));
-	let queriesDelta = $derived(
-		day && yesterday ? day.totals.queries - yesterday.totals.queries : undefined
-	);
-	let deniedDelta = $derived(day && yesterday ? deniedToday - yesterday.totals.denied : undefined);
 
 	interface JumpItem {
 		key: string;
@@ -392,31 +339,6 @@
 				]
 			: [])
 	]);
-	let countedAttention = $derived<Attention[]>(
-		[
-			...(canQuery
-				? [
-						{
-							key: 'denied',
-							label: m.home_attention_denied(),
-							count: deniedToday,
-							href: canViewAccess
-								? `${resolve('/query-audit')}?outcome=denied&range=24h`
-								: resolve('/query'),
-							icon: 'block'
-						}
-					]
-				: []),
-			{
-				key: 'runs',
-				label: m.home_attention_failed_runs(),
-				count: failedRuns,
-				href: resolve('/runs'),
-				icon: 'sync-problem'
-			}
-		].filter((a) => a.count > 0)
-	);
-
 	let foundLine = $derived(
 		!found
 			? ''
@@ -426,7 +348,6 @@
 	);
 
 	let attention = $derived<Attention[]>([
-		...countedAttention,
 		...staleAttention,
 		...(foundLine
 			? [
@@ -496,18 +417,6 @@
 		return assetRouteParamsFor(a);
 	}
 
-	// The first table a query read names it in the feed, falling back to its source
-	function activityTarget(q: QueryRecord): { name: string; href: string } {
-		const read = resourcesRead(q)[0];
-		if (!read) return { name: q.source_name, href: '' };
-		const { mrn, context } = read;
-		const route = context?.asset_id ? assetRouteParams(mrn) : null;
-		return {
-			name: context?.name || mrnShortName(mrn) || mrn,
-			href: route ? resolve('/discover/[type]/[service]/[name]', route) : ''
-		};
-	}
-
 	async function json<T>(path: string, refused?: () => void): Promise<T | null> {
 		try {
 			const res = await fetchApi(path);
@@ -531,9 +440,6 @@
 		let refused = false;
 		const now = new Date();
 		const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
-		const dayAgo = new Date(now.getTime() - 86_400_000);
-		const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
-		const weekAgo = new Date(now.getTime() - 7 * 86_400_000);
 		const [
 			sum,
 			mine,
@@ -542,16 +448,11 @@
 			products,
 			users,
 			hist,
-			stats,
-			prevStats,
-			weekStats,
-			failed,
 			schedules,
 			latestRuns,
 			agentHistory,
 			recentViews,
 			saved,
-			agentRows,
 			staleAssets
 		] = await Promise.all([
 			json<AssetSummary>('/assets/summary', () => (refused = true)),
@@ -563,12 +464,8 @@
 			json<{ total: number }>('/products/list?limit=1'),
 			json<{ total: number }>('/users?limit=1'),
 			canQuery
-				? listQueryHistory({ without_marmot: true, limit: 8 }).catch(() => null)
+				? listQueryHistory({ without_marmot: true, limit: 1 }).catch(() => null)
 				: Promise.resolve(null),
-			canQuery ? getQueryStats(dayAgo).catch(() => null) : Promise.resolve(null),
-			canQuery ? getQueryStats(twoDaysAgo, dayAgo).catch(() => null) : Promise.resolve(null),
-			canQuery ? getQueryStats(weekAgo).catch(() => null) : Promise.resolve(null),
-			json<{ total: number }>('/ingestion/runs?status=failed&limit=1'),
 			json<{ schedules?: Pipeline[] }>('/ingestion/schedules?limit=5'),
 			json<{ runs?: PipelineRun[] }>('/ingestion/runs?limit=100'),
 			canQuery
@@ -576,7 +473,6 @@
 				: Promise.resolve(null),
 			listRecent(10).catch(() => []),
 			canQuery ? listSavedQueries(20).catch(() => null) : Promise.resolve(null),
-			canQuery ? listAgentSummaries(4).catch(() => null) : Promise.resolve(null),
 			listStaleAssets(STALE_SHOWN).catch(() => null),
 			loadFound()
 		]);
@@ -589,20 +485,15 @@
 		glossaryTotal = glossary?.total ?? 0;
 		productsTotal = products?.total ?? 0;
 		usersTotal = users?.total ?? 1;
-		history = hist;
+		queriesTotal = hist?.total ?? 0;
 		agentQueries = agentHistory?.total ?? 0;
 		// Only the setup list asks, and only while no query has answered it, as this reads the agents themselves
 		if (!agentQueries && summary.types['Agent']?.count && !setupHidden.value && !setupRemoved.value)
 			clientAgents = (await listObservedAgents().catch(() => [])).length;
-		day = stats;
-		yesterday = prevStats;
-		week = weekStats;
-		failedRuns = failed?.total ?? 0;
 		pipelines = schedules?.schedules ?? [];
 		runs = latestRuns?.runs ?? [];
 		recents = recentViews;
 		savedQueries = saved?.queries ?? [];
-		agentSummaries = agentRows;
 		stale = staleAssets?.assets ?? [];
 		staleTotal = staleAssets?.total ?? 0;
 		loading = false;
@@ -630,77 +521,6 @@
 	<title>{m.home_page_title()}</title>
 </svelte:head>
 
-{#snippet kpis()}
-	<mm-kpi-row label={m.home_kpi_last_day()}>
-		{#if canQuery}
-			<mm-kpi-tile
-				label={m.home_kpi_queries()}
-				value={day?.totals?.queries ?? 0}
-				{spark}
-				delta={queriesDelta}
-				trend={trendOf(queriesDelta, 'good')}
-				context={day && yesterday ? m.home_kpi_on_yesterday() : m.home_kpi_last_day()}
-				error={day ? '' : m.home_kpi_error()}
-			></mm-kpi-tile>
-			<mm-kpi-tile label={m.home_kpi_agents()} value={activeAgentsToday}></mm-kpi-tile>
-			<mm-kpi-tile
-				label={m.home_kpi_refused()}
-				value={deniedToday}
-				spark={deniedSpark}
-				delta={deniedDelta}
-				trend={trendOf(deniedDelta, 'bad')}
-				context={day && yesterday ? m.home_kpi_on_yesterday() : ''}
-			></mm-kpi-tile>
-		{:else}
-			<!-- The tiles stay for everyone, with a dash where the viewer may not see the number -->
-			{#each [m.home_kpi_queries(), m.home_kpi_agents(), m.home_kpi_refused()] as label (label)}
-				<mm-kpi-tile {label} value="—" context={m.common_no_access_short()}></mm-kpi-tile>
-			{/each}
-		{/if}
-		<mm-kpi-tile label={m.home_kpi_assets()} value={sourceAssets}></mm-kpi-tile>
-	</mm-kpi-row>
-{/snippet}
-
-{#snippet activity()}
-	{#if !canQuery}
-		<mm-panel heading={m.home_activity_heading()} icon="history" empty>
-			<div slot="empty">
-				<NoAccess compact thing={m.home_activity_no_access_thing()} />
-			</div>
-		</mm-panel>
-	{:else}
-		<mm-panel
-			heading={m.home_activity_heading()}
-			icon="history"
-			link-href={recent.length > 0 ? resolve(canViewAccess ? '/query-audit' : '/query') : ''}
-			link-label={m.home_activity_link()}
-		>
-			<mm-activity-feed
-				error={history ? '' : m.home_activity_error()}
-				empty-heading={m.home_activity_empty_heading()}
-				empty-description={m.home_activity_empty()}
-				onmm-retry={retry}
-			>
-				{#each recent as q (q.id)}
-					{@const target = activityTarget(q)}
-					<mm-activity-item
-						interactive
-						selected={detailId === q.id}
-						actor={subjectParts(q.audit_subject).name}
-						actor-kind={q.principal_type === 'user' ? 'person' : 'agent'}
-						verb={m.home_activity_verb()}
-						target={target.name}
-						target-href={target.href}
-						time={q.started_at}
-						status={q.decision === 'denied' ? 'denied' : q.status === 'failed' ? 'failed' : ''}
-						onmm-activate={() => (detailId = q.id)}
-					></mm-activity-item>
-				{/each}
-			</mm-activity-feed>
-		</mm-panel>
-	{/if}
-{/snippet}
-
 {#snippet jumpBackIn()}
 	{#if jumpItems.length === 0}
 		<mm-panel heading={m.home_jump_heading()} icon="history" padding="default">
@@ -726,73 +546,24 @@
 {/snippet}
 
 {#snippet needsAttention()}
-	{#if attention.length === 0}
-		<mm-panel heading={m.home_attention_heading()} icon="flag" padding="default">
-			<mm-text variant="dense" tone="secondary" block>{m.home_attention_clear()}</mm-text>
-		</mm-panel>
-	{:else}
-		<mm-panel heading={m.home_attention_heading()} icon="flag" count={attention.length}>
-			<mm-list>
-				{#each attention as a (a.key)}
-					<mm-list-item href={a.href || undefined} secondary={a.secondary || undefined}>
-						{#if a.provider}
-							<mm-provider-logo slot="start" provider={a.provider} size="20" decorative
-							></mm-provider-logo>
-						{:else}
-							<mm-icon slot="start" name={a.icon} aria-hidden="true"></mm-icon>
-						{/if}
-						{a.label}
-						{#if a.count !== undefined}
-							<mm-text slot="end" variant="dense" numeric>{formatNumber(a.count)}</mm-text>
-						{/if}
-					</mm-list-item>
-				{/each}
-			</mm-list>
-		</mm-panel>
-	{/if}
-{/snippet}
-
-{#snippet agentsPanel()}
-	{#if !canQuery}
-		<mm-panel heading={m.home_agents_heading()} icon="smart-toy" empty>
-			<div slot="empty">
-				<NoAccess compact thing={m.home_agents_no_access_thing()} />
-			</div>
-		</mm-panel>
-	{:else if agents.length === 0}
-		<mm-panel heading={m.home_agents_heading()} icon="smart-toy" empty>
-			<mm-empty-state
-				slot="empty"
-				compact
-				seed={11}
-				heading={m.home_agents_empty_heading()}
-				description={m.home_agents_empty()}
-			>
-				<mm-button slot="action" icon="smart-toy" onclick={() => (connect = 'agent')}>
-					{m.home_step_agent_action()}
-				</mm-button>
-			</mm-empty-state>
-		</mm-panel>
-	{:else}
-		<mm-panel
-			heading={m.home_agents_heading()}
-			icon="smart-toy"
-			link-href={resolve('/agents')}
-			link-label={m.home_agents_link()}
-		>
-			<mm-list>
-				{#each agents as a (a.key)}
-					<mm-list-item
-						href={a.href || undefined}
-						secondary={m.home_agents_queries({ count: formatNumber(a.total) })}
-					>
-						<mm-avatar slot="start" kind="agent" name={a.name} decorative></mm-avatar>
-						{a.name}
-					</mm-list-item>
-				{/each}
-			</mm-list>
-		</mm-panel>
-	{/if}
+	<mm-panel heading={m.home_attention_heading()} icon="flag" count={attention.length}>
+		<mm-list>
+			{#each attention as a (a.key)}
+				<mm-list-item href={a.href || undefined} secondary={a.secondary || undefined}>
+					{#if a.provider}
+						<mm-provider-logo slot="start" provider={a.provider} size="20" decorative
+						></mm-provider-logo>
+					{:else}
+						<mm-icon slot="start" name={a.icon} aria-hidden="true"></mm-icon>
+					{/if}
+					{a.label}
+					{#if a.count !== undefined}
+						<mm-text slot="end" variant="dense" numeric>{formatNumber(a.count)}</mm-text>
+					{/if}
+				</mm-list-item>
+			{/each}
+		</mm-list>
+	</mm-panel>
 {/snippet}
 
 {#snippet pipelinesPanel()}
@@ -879,16 +650,9 @@
 
 	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
 
-	{#if !loading && !noAccess && !unreachable && !blank}<HomeLand />{/if}
-
 	{#if loading}
-		<mm-kpi-row label={m.home_kpi_last_day()}>
-			{#each [m.home_kpi_queries(), m.home_kpi_agents(), m.home_kpi_refused(), m.home_kpi_assets()] as label (label)}
-				<mm-kpi-tile {label} loading></mm-kpi-tile>
-			{/each}
-		</mm-kpi-row>
 		<div class="mm-split">
-			<mm-panel heading={m.home_activity_heading()} icon="history" loading></mm-panel>
+			<mm-panel heading={m.home_jump_heading()} icon="history" loading></mm-panel>
 			<mm-panel heading={m.home_attention_heading()} icon="flag" loading></mm-panel>
 		</div>
 	{:else if noAccess}
@@ -916,23 +680,14 @@
 		</div>
 		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
 		{#if !blank}
-			{@render kpis()}
-			<div class="mm-split">
-				<div class="mm-stack">{@render activity()}</div>
-				<div class="mm-stack">{@render pipelinesPanel()}</div>
-			</div>
+			<HomeLand />
+			{@render pipelinesPanel()}
 		{/if}
 	{:else}
-		{@render kpis()}
-		<div class="mm-split">
-			<div class="mm-stack">
-				{@render jumpBackIn()}
-				{@render activity()}
-			</div>
-			<div class="mm-stack">
-				{@render needsAttention()}
-				{@render agentsPanel()}
-			</div>
+		<HomeLand />
+		<div class:mm-split={attention.length > 0}>
+			{@render jumpBackIn()}
+			{#if attention.length > 0}{@render needsAttention()}{/if}
 		</div>
 	{/if}
 </div>
@@ -949,10 +704,6 @@
 
 {#if connect}
 	<ConnectDrawer tab={connect} onClose={() => (connect = null)} />
-{/if}
-
-{#if detailId}
-	<QueryBlade queryId={detailId} onClose={() => (detailId = null)} />
 {/if}
 
 <style>

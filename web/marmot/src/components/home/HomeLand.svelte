@@ -6,6 +6,7 @@
 	import PlaceTable from '#components/land/PlaceTable.svelte';
 	import { LandReader, worthDrawing } from '#lib/land/api.ts';
 	import type { LandFile, LandPlace } from '#lib/land/file.ts';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { assetRouteParams } from '#lib/mrn.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -52,12 +53,14 @@
 		return file;
 	}
 
+	/** Nothing may move under somebody's hand, nor beside an open chat. */
+	let inside = false;
 	async function again() {
-		if (document.hidden) return;
+		if (document.hidden || inside || assistant.open) return;
 		if (showing !== 'land') return start();
 		const from = at;
 		const file = await reader.read(from, true).catch(() => null);
-		if (file && from === at) newest = file;
+		if (file && from === at && !inside && !assistant.open) newest = file;
 	}
 
 	onAccessChange(() => {
@@ -81,7 +84,15 @@
 <svelte:document onvisibilitychange={again} />
 
 {#if showing === 'land' && Land}
-	<Land {at} {load} file={newest} {link} {open} />
+	<div
+		role="presentation"
+		onpointerenter={() => (inside = true)}
+		onpointerleave={() => (inside = false)}
+		onfocusin={() => (inside = true)}
+		onfocusout={() => (inside = false)}
+	>
+		<Land {at} {load} file={newest} {link} {open} />
+	</div>
 {:else if showing === 'table' && whole}
 	<section aria-label={m.land_heading()}>
 		<PlaceTable file={whole} hrefOf={(p) => (p.open ? null : open(p))} />

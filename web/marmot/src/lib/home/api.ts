@@ -13,19 +13,6 @@ export interface RecentItem {
 	viewed_at: string;
 }
 
-export interface AgentSummary {
-	principal_type: string;
-	principal_id: string;
-	name: string;
-	audit_subject: string;
-	queries_24h: number;
-	queries_7d: number;
-	refused_24h: number;
-	refused_7d: number;
-	tables_read_7d: number;
-	last_active_at?: string;
-}
-
 /** One asset from GET /assets/stale, owned by the search area. */
 export interface StaleAsset {
 	id: string;
@@ -42,13 +29,6 @@ export async function listRecent(limit = 10): Promise<RecentItem[]> {
 	if (!res.ok) throw new Error(res.statusText);
 	const data = await res.json();
 	return data.items ?? [];
-}
-
-export async function listAgentSummaries(limit = 4): Promise<AgentSummary[]> {
-	const res = await fetchApi(`/query/agents?limit=${limit}`);
-	if (!res.ok) throw new Error(res.statusText);
-	const data = await res.json();
-	return data.agents ?? [];
 }
 
 export async function listStaleAssets(limit = 5): Promise<{ assets: StaleAsset[]; total: number }> {
