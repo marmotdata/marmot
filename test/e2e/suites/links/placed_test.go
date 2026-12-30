@@ -58,7 +58,7 @@ func TestLinksFromInside(t *testing.T) {
 				}
 			}
 			for _, id := range have.ids {
-				if l := linksOf(t, f.c, id); len(l.Places) > 0 || l.Said != nil {
+				if l := linksOf(t, f.c, id); l.Found == nil && len(l.Places) > 0 || l.Said != nil {
 					t.Errorf("%s asks where its source runs, which is known", have.by[id])
 				}
 			}

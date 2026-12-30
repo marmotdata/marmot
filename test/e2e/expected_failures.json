@@ -47,12 +47,5 @@
     "summary": "Nothing links a route with the Service behind it",
     "evidence": "the baseline of 2026-12-30: none of 5 found",
     "match": "(?s)^\\s+links_test\\.go:\\d+: reached at: found 0 of 5 true links, the bar is 80%\\s*$"
-  },
-  {
-    "id": "LINKS-ADDRESS-SECRETS",
-    "test": "suites/links/TestLinks/a_password_in_an_address",
-    "summary": "The address of a Grafana data source is kept as it was typed",
-    "evidence": "the baseline of 2026-12-30: three tables hold the made-up password",
-    "match": "(?s)^\\s+later_test\\.go:\\d+: the table (asset_contributions|assets|search_index) holds the (password|token) of an address\\s*$"
   }
 ]

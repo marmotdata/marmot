@@ -42,6 +42,7 @@ type linked struct {
 	}
 	Places []place
 	Said   *place
+	Found  *place
 }
 
 type place struct {
