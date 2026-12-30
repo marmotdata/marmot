@@ -19,6 +19,7 @@
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import { flowNeighbourIds } from '#components/lineage/graph.ts';
+	import { whatStays } from './contents.ts';
 	import { hasPersonalColumns } from '#components/schema/columnFacts.ts';
 	import { shownTags } from '#lib/utils/tags.ts';
 
@@ -432,7 +433,10 @@
 		onmm-confirm={handleDelete}
 	>
 		<div class="mm-stack" style="--mm-gap: var(--space-3)">
-			<mm-text variant="body" block>{m.discover_blade_delete_body({ name: asset.name })}</mm-text>
+			<mm-text variant="body" block>
+				{m.discover_blade_delete_body({ name: asset.name })}
+				{whatStays(shownLineage, asset.mrn)}
+			</mm-text>
 			{#if deleteError}
 				<mm-callout tone="danger" compact>{deleteError}</mm-callout>
 			{/if}

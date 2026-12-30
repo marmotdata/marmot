@@ -197,24 +197,31 @@
 		{
 			key: 'created_at',
 			header: m.plugins_col_started(),
-			width: 200,
+			width: 135,
+			minWidth: 135,
 			value: (r) => formatStamp(r.created_at)
 		},
-		{ key: 'status', header: m.plugins_col_outcome(), width: 200, render: outcomeCell },
+		{
+			key: 'status',
+			header: m.plugins_col_outcome(),
+			width: 205,
+			minWidth: 205,
+			render: outcomeCell
+		},
 		{
 			key: 'duration',
 			header: m.plugins_col_duration(),
 			type: 'number',
-			width: 110,
+			width: 90,
 			value: (r) => (r.finished_at ? formatRunDuration(runDurationMs(r)) : '')
 		},
-		{ key: 'assets_created', header: m.plugins_col_assets_added(), type: 'number', width: 120 },
-		{ key: 'assets_updated', header: m.plugins_col_assets_changed(), type: 'number', width: 130 },
-		{ key: 'assets_deleted', header: m.plugins_col_assets_removed(), type: 'number', width: 130 },
+		{ key: 'assets_created', header: m.plugins_col_assets_added(), type: 'number', width: 130 },
+		{ key: 'assets_updated', header: m.plugins_col_assets_changed(), type: 'number', width: 150 },
+		{ key: 'assets_deleted', header: m.plugins_col_assets_removed(), type: 'number', width: 150 },
 		{
 			key: 'created_by',
 			header: m.plugins_started_by(),
-			minWidth: 140,
+			minWidth: 110,
 			value: (r) => startedBy(r.created_by)
 		}
 	];

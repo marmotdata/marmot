@@ -979,6 +979,16 @@
 	"asset_data_lineage_heading": "Data Lineage",
 	"asset_delete_asset": "Delete Asset",
 	"asset_delete_confirm_message": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
+	"asset_delete_contents": [
+		{
+			"declarations": ["input count", "input types", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "What is in it stays until a run no longer finds it in the source.",
+				"countPlural=other": "The {count} {types} in it stay until a run no longer finds them in the source."
+			}
+		}
+	],
 	"asset_delete_error": "Failed to delete asset",
 	"asset_deleting_progress": "Deleting...",
 	"asset_docs_empty": "No documentation available",
@@ -5497,7 +5507,7 @@
 			}
 		}
 	],
-	"runs_missing_confirm_body": "{types}. If a later run finds one again, it comes back.",
+	"runs_missing_confirm_body": "{types}. You can't undo this, but what a later run finds again comes back with what people wrote.",
 	"runs_missing_confirm_button": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

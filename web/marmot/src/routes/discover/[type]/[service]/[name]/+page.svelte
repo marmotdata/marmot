@@ -25,6 +25,7 @@
 	import AssetTools from '#components/asset/AssetTools.svelte';
 	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
+	import { whatStays } from '#components/asset/contents.ts';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
 	import AssetEnvironmentsView from '#components/asset/AssetEnvironmentsView.svelte';
 	import AssetRunHistory from '#components/asset/AssetRunHistory.svelte';
@@ -85,6 +86,8 @@
 	let flowNeighbours = $state<number | null>(null);
 	// How many partitions the table has, which its Contents tab lists
 	let partitions = $state(0);
+	/** What the delete dialog says of what is in the asset. */
+	let staying = $state('');
 	let loadingChildren = $state(false);
 
 	let editingNotes = $state(false);
@@ -306,6 +309,7 @@
 			pointsTo = [];
 			flowNeighbours = null;
 			partitions = 0;
+			staying = '';
 			return;
 		}
 		const self = asset.mrn;
@@ -328,12 +332,14 @@
 			pointsTo = assets.filter((a) => keys.to.has(a.mrn));
 			flowNeighbours = flowNeighbourCount(data.edges || [], self);
 			partitions = partitionIds(data, self).size;
+			staying = whatStays(data, self);
 		} catch (err) {
 			console.error('Failed to fetch contents:', err);
 			children = [];
 			parents = [];
 			flowNeighbours = null;
 			partitions = 0;
+			staying = '';
 		} finally {
 			loadingChildren = false;
 		}
@@ -841,6 +847,6 @@
 		loading={deleting}
 		onmm-confirm={onDeleteConfirm}
 	>
-		<mm-text variant="dense" block>{m.asset_page_delete_body()}</mm-text>
+		<mm-text variant="dense" block>{m.asset_page_delete_body()} {staying}</mm-text>
 	</mm-confirm-dialog>
 {/if}
