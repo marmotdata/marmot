@@ -394,3 +394,67 @@ func TestAWithheldResultTakesTheThoughtsAfterItAlong(t *testing.T) {
 	assert.NotContains(t, asJSON(t, api.bodies[2]), "Ada earns")
 	assert.Contains(t, asJSON(t, api.bodies[2]), "I should search.", "what came before it stays")
 }
+
+func TestWhatNoDatabaseKeepsIsLeftOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		extra string
+		kept  bool
+	}{
+		"a NUL in a name":          {`"odd\u0000field":"kelp"`, false},
+		"a NUL below it":           {`"odd":{"a\u0000":"kelp"}`, false},
+		"half a pair":              {`"odd":"kelp\ud800"`, false},
+		"half a pair after a mark": {`"odd":"kelp\\ud83d\udc00"`, false},
+		"halves apart":             {`"odd":"kelp\ud83d\\\udc00"`, false},
+		"not UTF-8":                {"\"odd\":\"kelp\xff\"", false},
+		"a number too large":       {`"odd":["kelp",1e999999]`, false},
+		"a number too small":       {`"odd":["kelp",1e-99999]`, false},
+		"a number too long":        {`"odd":["kelp",` + strings.Repeat("1", 200_000) + `]`, false},
+		"a pair":                   {`"odd":"kelp\ud83d\udc00"`, true},
+		"a mark before a u":        {`"odd":"kelp\\u0000 \\ud800"`, true},
+		"plain values":             {`"odd":{"kelp":[1,-2.5e-7,true,null,"é"]}`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := newFakeOpenAI(t, OpenAIConfig{}, both(false, `{"tool_calls":[{`+tc.extra+`,"id":"a","type":"function","function":{"name":"search","arguments":"{}"}}]}`, "tool_calls"))
+			replies, _, stored := talk(t, m, nil, false, Turn{Text: "How many?"})
+			require.Len(t, replies[0].Calls, 1)
+			assert.Equal(t, tc.kept, bytes.Contains(stored, []byte("kelp")))
+		})
+	}
+}
+
+func TestAStreamsPartsAreBoundedToo(t *testing.T) {
+	part := `{"choices":[{"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"` + strings.Repeat("kelp", 256<<10) + `"}]}]}}]}`
+	var said []string
+	for range 12 {
+		said = append(said, part)
+	}
+	said = append(said, `{"choices":[{"delta":{"content":"Two."},"finish_reason":"stop"}]}`)
+	var parts streamedParts
+	for _, s := range said {
+		var chunk struct {
+			Choices []struct{ Delta openAIChoiceMessage }
+		}
+		require.NoError(t, json.Unmarshal([]byte(s), &chunk))
+		require.NoError(t, parts.add(chunk.Choices[0].Delta))
+		assert.LessOrEqual(t, carried{Parts: parts.content}.size(), maxPieces+2<<20, "nothing piles up that is not kept anyway")
+	}
+	assert.Zero(t, parts.carried().size())
+
+	m, _ := newFakeOpenAI(t, OpenAIConfig{}, streamReply(said...))
+	replies, shown, stored := talk(t, m, nil, true, Turn{Text: "How many?"})
+	assert.Equal(t, "Two.", replies[0].Text)
+	assert.Equal(t, "Two.", shown)
+	assert.Less(t, len(stored), 1000)
+}
+
+func TestNestedThinkingIsNotJoinedAllTheWayDown(t *testing.T) {
+	const deep = 3000
+	nested := `{"type":"text","text":"end"}`
+	for range deep {
+		nested = `{"type":"thinking","thinking":[` + nested + `,{"type":"thinking","thinking":[]}]}`
+	}
+	pieces := []json.RawMessage{json.RawMessage(nested), json.RawMessage(`{"type":"thinking","thinking":[]}`)}
+	joined := joinBlocks(pieces)
+	require.Len(t, joined, 1)
+	assert.Equal(t, deep, bytes.Count(joined[0], []byte(`,{"type":"thinking","thinking":[]}`)), "only what the pieces themselves hold is put together")
+}

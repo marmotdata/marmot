@@ -6,16 +6,22 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Some providers put more on a reply than its text and calls, and need or want it back: Gemini signs its tool calls, Mistral's content is a list with the thinking in it, and OpenRouter has reasoning_details. It is kept with the message it came on, goes back as it came to the connection it came from and to no other (openAIHistory.From), and is never shown.
 
 // maxCarried bounds what a conversation keeps of it, in bytes. The oldest goes first, and a message's goes whole, since a part of it is refused.
 const maxCarried = 256 << 10
+
+// maxPieces bounds what is held of a streamed reply until it is whole. Its pieces say more around each word than the whole does, so this is well above maxCarried.
+const maxPieces = 8 << 20
 
 // openAIContent is what a reply says: one text, or a list of parts of which only those of text are the answer.
 type openAIContent struct {
@@ -107,14 +113,46 @@ func (m openAIMessage) carriedSize() int {
 	return n
 }
 
-// unkeepable reports a NUL in what m holds for its connection, which the database does not take.
+// unkeepable reports something in what m holds for its connection that the database does not take, with which the whole conversation would not be saved.
 func (m openAIMessage) unkeepable() bool {
-	const nul = `\u0000`
 	values := append([]json.RawMessage{m.ExtraContent, m.ReasoningDetails}, m.Parts...)
 	for _, call := range m.ToolCalls {
-		values = slices.AppendSeq(values, maps.Values(call.Extra))
+		if len(call.Extra) > 0 {
+			raw, _ := json.Marshal(call.Extra) //nolint:errcheck // it was read as JSON
+			values = append(values, raw)
+		}
 	}
-	return slices.ContainsFunc(values, func(raw json.RawMessage) bool { return bytes.Contains(raw, []byte(nul)) })
+	return slices.ContainsFunc(values, func(raw json.RawMessage) bool { return len(raw) > 0 && !keepable(raw) })
+}
+
+var (
+	surrogatePair = regexp.MustCompile(`\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}`)
+	surrogate     = regexp.MustCompile(`\\u[dD][89a-fA-F]`)
+	longExponent  = regexp.MustCompile(`[eE][-+]?[0-9]{4}`)
+)
+
+// keepable reports whether PostgreSQL takes raw, which is JSON, as jsonb: it refuses a NUL, half a surrogate pair, what is not UTF-8 and numbers beyond its own.
+func keepable(raw json.RawMessage) bool {
+	// An escaped backslash starts no escape of its own
+	escapes := bytes.ReplaceAll(raw, []byte(`\\`), []byte("  "))
+	if !utf8.Valid(raw) || bytes.Contains(escapes, []byte(`\u0000`)) || surrogate.Match(surrogatePair.ReplaceAll(escapes, nil)) {
+		return false
+	}
+	for d := numbered(raw); ; {
+		token, err := d.Token()
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+		if n, ok := token.(json.Number); ok && (len(n) > 1000 || longExponent.MatchString(n.String())) {
+			return false
+		}
+	}
+}
+
+func numbered(raw json.RawMessage) *json.Decoder {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	return d
 }
 
 // bare is m with only what any server takes.
@@ -195,6 +233,12 @@ func (c openAIToolCall) MarshalJSON() ([]byte, error) {
 
 // joinBlocks is the blocks of a streamed reply as they would have come whole: text sent in pieces is put together, and nothing else changes.
 func joinBlocks(pieces []json.RawMessage) []json.RawMessage {
+	return join(pieces, "text", "thinking", "reasoning.text", "reasoning.summary")
+}
+
+// join puts pieces of these kinds together. What a thinking block lists is text, so in there only text is, and it goes no deeper.
+func join(pieces []json.RawMessage, kinds ...string) []json.RawMessage {
+	lists := slices.Contains(kinds, "thinking")
 	type block struct {
 		raw    json.RawMessage
 		fields map[string]json.RawMessage
@@ -211,7 +255,7 @@ func joinBlocks(pieces []json.RawMessage) []json.RawMessage {
 			continue
 		}
 		var into *block
-		if len(blocks) > 0 && goesOn(blocks[len(blocks)-1].fields, fields) {
+		if len(blocks) > 0 && goesOn(blocks[len(blocks)-1].fields, fields, kinds) {
 			into = blocks[len(blocks)-1]
 			into.joined = true
 		} else {
@@ -227,7 +271,7 @@ func joinBlocks(pieces []json.RawMessage) []json.RawMessage {
 					into.texts[key] = &strings.Builder{}
 				}
 				into.texts[key].WriteString(s)
-			case key == "thinking" && json.Unmarshal(value, &inner) == nil:
+			case lists && key == "thinking" && json.Unmarshal(value, &inner) == nil:
 				into.inner = append(into.inner, inner...)
 			case into.fields[key] == nil || given(value) != nil:
 				into.fields[key] = value
@@ -244,7 +288,7 @@ func joinBlocks(pieces []json.RawMessage) []json.RawMessage {
 			b.fields[key], _ = json.Marshal(text.String()) //nolint:errcheck // a string always marshals
 		}
 		if b.inner != nil {
-			b.fields["thinking"], _ = json.Marshal(joinBlocks(b.inner)) //nolint:errcheck // it was read as JSON
+			b.fields["thinking"], _ = json.Marshal(join(b.inner, "text")) //nolint:errcheck // it was read as JSON
 		}
 		raw, _ := json.Marshal(b.fields) //nolint:errcheck // it was read as JSON
 		out = append(out, raw)
@@ -252,10 +296,10 @@ func joinBlocks(pieces []json.RawMessage) []json.RawMessage {
 	return out
 }
 
-// goesOn reports whether next is more of the block last: text of the same kind, and last not yet signed.
-func goesOn(last, next map[string]json.RawMessage) bool {
+// goesOn reports whether next is more of the block last: text of the same one of kinds, and last not yet signed.
+func goesOn(last, next map[string]json.RawMessage, kinds []string) bool {
 	var kind string
-	if json.Unmarshal(last["type"], &kind) != nil || !slices.Contains([]string{"text", "thinking", "reasoning.text", "reasoning.summary"}, kind) {
+	if json.Unmarshal(last["type"], &kind) != nil || !slices.Contains(kinds, kind) {
 		return false
 	}
 	if !bytes.Equal(last["type"], next["type"]) || given(last["signature"]) != nil {
@@ -275,9 +319,16 @@ type streamedParts struct {
 	more    bool
 	details []json.RawMessage
 	extra   json.RawMessage
+	// size is what all of it takes. Past maxPieces nothing is held any more.
+	size int
 }
 
 func (s *streamedParts) add(delta openAIChoiceMessage) error {
+	s.size += carried{Parts: delta.Content.parts, ExtraContent: delta.ExtraContent, ReasoningDetails: delta.ReasoningDetails}.size() + len(delta.Content.text)
+	if s.size > maxPieces {
+		*s = streamedParts{size: s.size}
+		return nil
+	}
 	if delta.Content.parts != nil {
 		s.more = true
 		s.content = append(s.content, delta.Content.parts...)
