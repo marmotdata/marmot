@@ -1,0 +1,169 @@
+// Package health keeps what connected sources say is wrong now, in their words, with since when and when Marmot last read it. It has no thresholds of its own and concludes nothing: what a source said at a pipeline's run is not in here, since that is not known to hold now, and a statement whose source can't be read any more turns into one that is not known, never into one that is over.
+package health
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/sight"
+)
+
+const (
+	// freshFor is how old a read may be for what it said to be told as now: three reads of a source that is read every minute.
+	freshFor = 3 * time.Minute
+	// keepEnded is how long a statement is kept once its source no longer makes it, and keepEndedPerSource how many of them.
+	keepEnded          = 8 * 24 * time.Hour
+	keepEndedPerSource = 1000
+	// maxWords bounds each text of a source's, in characters.
+	maxWords = 80
+)
+
+// CodeAlertFiring is an alert that fires on its source.
+const CodeAlertFiring = "alert_firing"
+
+// WayWatched is a statement from a source that is read again and again.
+const WayWatched = "watched"
+
+// What a statement, or everything known of an asset, comes to.
+const (
+	// StateWrong is what the source said at a read that is fresh.
+	StateWrong = "wrong"
+	// StateNotKnown is what can't be told now, as the last read is too old, failed or was cut short.
+	StateNotKnown = "not_known"
+	// StateEnded is a statement its source no longer makes.
+	StateEnded = "ended"
+	// StateNothingReported is that every source that is read was, and none says anything. It isn't a promise that all is well.
+	StateNothingReported = "nothing_reported"
+	// StateNotRead is that no source is read for this.
+	StateNotRead = "not_read"
+	// StateRead is a source that is read, and was lately.
+	StateRead = "read"
+)
+
+// ErrNotFound is an asset that isn't in the catalog, or that the viewer may not see, which are told alike.
+var ErrNotFound = errors.New("asset not found")
+
+// Statement is one thing a source says is wrong.
+type Statement struct {
+	ID string `json:"id"`
+	// AssetID is the asset it is about. Absent when the source's labels name nothing in the catalog, or more than one thing.
+	AssetID string `json:"asset_id,omitempty"`
+	State   string `json:"state" enums:"wrong,not_known,ended"`
+	Code    string `json:"code" enums:"alert_firing"`
+	Way     string `json:"way" enums:"watched"`
+	// Provider is the system that says so and Source the pipeline it is connected with, which takes the permission to view pipelines.
+	Provider string `json:"provider"`
+	Source   string `json:"source,omitempty"`
+	// Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.
+	Name  string `json:"name,omitempty"`
+	Quote string `json:"quote,omitempty"`
+	// Since is the source's own time, and never later than when Marmot heard of it.
+	Since time.Time `json:"since"`
+	// ReadAt is when Marmot last read it.
+	ReadAt time.Time `json:"read_at"`
+	// EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+} // @name HealthStatement
+
+// Source is a connected source that could say what is wrong, and whether Marmot reads it.
+type Source struct {
+	Source   string     `json:"source"`
+	Provider string     `json:"provider"`
+	State    string     `json:"state" enums:"read,not_known,not_read"`
+	ReadAt   *time.Time `json:"read_at,omitempty"`
+} // @name HealthSource
+
+// Report is what is known to be wrong now.
+type Report struct {
+	State string `json:"state" enums:"wrong,not_known,nothing_reported,not_read"`
+	// ReadAt is when the source that was read longest ago was last read. Absent when none is read, or one never was.
+	ReadAt *time.Time `json:"read_at,omitempty"`
+	// Statements are those that hold first, the newest of them on top.
+	Statements []Statement `json:"statements"`
+	Total      int         `json:"total"`
+	Limit      int         `json:"limit"`
+	Offset     int         `json:"offset"`
+	// Sources takes the permission to view pipelines.
+	Sources []Source `json:"sources,omitempty"`
+} // @name HealthReport
+
+// Ask is what a Report is asked for.
+type Ask struct {
+	// AssetID is the asset to tell of, or empty for everything the viewer sees.
+	AssetID string
+	// Ended has statements told that are over, for as long as they are kept.
+	Ended         bool
+	Limit, Offset int
+}
+
+// Alert is one alert as its source returned it.
+type Alert struct {
+	// Fingerprint is the same for as long as it is the same alert.
+	Fingerprint string
+	Labels      map[string]string
+	Annotations map[string]string
+	Since       string
+}
+
+// Read is one read of a source that worked.
+type Read struct {
+	Source string
+	// ScheduleID is the pipeline the source is.
+	ScheduleID string
+	// At is when it began and Next when the source is due again.
+	At, Next time.Time
+	Alerts   []Alert
+	// Complete is false for a read that was cut short.
+	Complete bool
+}
+
+// Access is what somebody may be told.
+type Access struct {
+	Sight sight.Sight
+	Roles sight.Roles
+	// MayUse says whether somebody may use the tools of a source, as only they are told its words. Nil, it is the permission to use tools, for those who see every asset.
+	MayUse func(ctx context.Context, viewer auth.Principal, source string) (bool, error)
+}
+
+func (a Access) mayUse(ctx context.Context, viewer auth.Principal, source string) (bool, error) {
+	if sight.IsVisitor(viewer) {
+		return false, nil
+	}
+	if a.MayUse != nil {
+		return a.MayUse(ctx, viewer, source)
+	}
+	if ok, err := sight.May(ctx, a.Roles, viewer, "tool", "use"); err != nil || !ok {
+		return false, err
+	}
+	return a.Sight.SeesEverything(ctx, viewer)
+}
+
+func (a Access) mayViewPipelines(ctx context.Context, viewer auth.Principal) (bool, error) {
+	if sight.IsVisitor(viewer) {
+		return false, nil
+	}
+	return sight.May(ctx, a.Roles, viewer, "ingestion", "view")
+}
+
+// words is a source's text as one short line without credentials or characters nobody sees.
+func words(s string) string {
+	s = strings.Join(strings.Fields(llm.RedactSecrets(llm.Scrub(s))), " ")
+	if utf8.RuneCountInString(s) <= maxWords {
+		return s
+	}
+	return strings.TrimSpace(string([]rune(s)[:maxWords-1])) + "…"
+}
+
+// sinceOf is when an alert says it started, or when it was read if it says nothing sensible or names a time to come. own is whether it is the alert's.
+func sinceOf(text string, read time.Time) (since time.Time, own bool) {
+	at, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil || at.Year() < 2000 || at.After(read) {
+		return read, false
+	}
+	return at.UTC(), true
+}

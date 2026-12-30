@@ -1,0 +1,271 @@
+package health
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+)
+
+// Store keeps the statements and who reads which source when.
+type Store struct {
+	db     *pgxpool.Pool
+	access Access
+	// watching is whether anything here reads sources. Otherwise what an earlier server left says nothing.
+	watching bool
+	now      func() time.Time
+}
+
+// NewStore returns the store. watching is whether this server reads sources at all.
+func NewStore(db *pgxpool.Pool, access Access, watching bool) *Store {
+	return &Store{db: db, access: access, watching: watching, now: time.Now}
+}
+
+// WithClock has the store tell the time by now, for tests that move it.
+func (s *Store) WithClock(now func() time.Time) *Store {
+	s.now = now
+	return s
+}
+
+// Watch notes that a source is read from now on, and says whether it is due and how many reads have failed in a row.
+func (s *Store) Watch(ctx context.Context, source, provider string, now time.Time) (due bool, failures int, err error) {
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO health_reads (source, provider, next_read_at) VALUES ($1, $2, $3) ON CONFLICT (source) DO NOTHING`, source, provider, now); err != nil {
+		return false, 0, fmt.Errorf("noting a source to read: %w", err)
+	}
+	var next time.Time
+	if err := s.db.QueryRow(ctx, `SELECT next_read_at, failures FROM health_reads WHERE source = $1`, source).Scan(&next, &failures); err != nil {
+		return false, 0, fmt.Errorf("reading when a source is due: %w", err)
+	}
+	return !next.After(now), failures, nil
+}
+
+// Failed notes a read that didn't work. What the source said before stays as it was read, and so grows too old to be told as now.
+func (s *Store) Failed(ctx context.Context, source string, next time.Time) error {
+	if _, err := s.db.Exec(ctx, `UPDATE health_reads SET failures = failures + 1, next_read_at = $2 WHERE source = $1`, source, next); err != nil {
+		return fmt.Errorf("noting a failed read: %w", err)
+	}
+	return nil
+}
+
+// KeepOnly forgets every source that isn't read any more, with what it said.
+func (s *Store) KeepOnly(ctx context.Context, sources []string) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM health_reads WHERE NOT (source = ANY($1))`, sources); err != nil {
+		return fmt.Errorf("forgetting sources that are not read: %w", err)
+	}
+	return nil
+}
+
+// Record keeps what a read brought: what is new, what still holds and, unless the read was cut short, what is over. A read that began before one that is recorded already changes nothing.
+func (s *Store) Record(ctx context.Context, r Read) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE health_reads SET read_at = $2, next_read_at = $3, complete = $4, failures = 0
+			WHERE source = $1 AND (read_at IS NULL OR read_at < $2)`, r.Source, r.At, r.Next, r.Complete)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		about, err := match(ctx, tx, r.ScheduleID, r.Alerts)
+		if err != nil {
+			return err
+		}
+		held := make([]string, 0, len(r.Alerts))
+		b := &pgx.Batch{}
+		for i, a := range r.Alerts {
+			held = append(held, a.Fingerprint)
+			since, own := sinceOf(a.Since, r.At)
+			quote := a.Annotations["summary"]
+			if quote == "" {
+				quote = a.Annotations["description"]
+			}
+			b.Queue(`
+				INSERT INTO health_statements AS was (source, fingerprint, asset_id, way, code, name, quote, since, read_at)
+				VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9)
+				ON CONFLICT (source, fingerprint) WHERE ended_at IS NULL DO UPDATE SET asset_id = EXCLUDED.asset_id, name = EXCLUDED.name, quote = EXCLUDED.quote,
+					read_at = EXCLUDED.read_at, since = CASE WHEN $10 THEN EXCLUDED.since ELSE was.since END`,
+				r.Source, a.Fingerprint, about[i], WayWatched, CodeAlertFiring, words(a.Labels["alertname"]), words(quote), since, r.At, own)
+		}
+		if r.Complete {
+			b.Queue(`UPDATE health_statements SET ended_at = $2, read_at = $2 WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($3))`, r.Source, r.At, held)
+		}
+		b.Queue(`DELETE FROM health_statements WHERE source = $1 AND ended_at < $2`, r.Source, r.At.Add(-keepEnded))
+		b.Queue(`DELETE FROM health_statements WHERE id IN (
+			SELECT id FROM health_statements WHERE source = $1 AND ended_at IS NOT NULL ORDER BY ended_at DESC, id OFFSET $2)`, r.Source, keepEndedPerSource)
+		return tx.SendBatch(ctx, b).Close()
+	})
+	if err != nil {
+		return fmt.Errorf("recording what a source says is wrong: %w", err)
+	}
+	return nil
+}
+
+// Report tells a viewer what is known to be wrong, of one asset or of all they see.
+func (s *Store) Report(ctx context.Context, viewer auth.Principal, ask Ask) (*Report, error) {
+	all, err := s.access.Sight.SeesEverything(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if ask.AssetID != "" {
+		if err := s.mayAsk(ctx, viewer, ask.AssetID); err != nil {
+			return nil, err
+		}
+	}
+	out := &Report{State: StateNotRead, Statements: []Statement{}, Limit: ask.Limit, Offset: ask.Offset}
+	names, err := s.access.mayViewPipelines(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := s.sources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	usable, never := []string{}, false
+	for _, src := range sources {
+		if src.State != StateNotRead {
+			never = never || src.ReadAt == nil
+			if out.ReadAt == nil || src.ReadAt != nil && src.ReadAt.Before(*out.ReadAt) {
+				out.ReadAt = src.ReadAt
+			}
+		}
+		switch {
+		case src.State == StateNotRead:
+		case src.State == StateNotKnown:
+			out.State = StateNotKnown
+		case out.State == StateNotRead:
+			out.State = StateNothingReported
+		}
+		if ok, err := s.access.mayUse(ctx, viewer, src.Source); err != nil {
+			return nil, err
+		} else if ok {
+			usable = append(usable, src.Source)
+		}
+	}
+	if never {
+		out.ReadAt = nil
+	}
+	if names {
+		out.Sources = sources
+	}
+	if !s.watching {
+		return out, nil
+	}
+	seen, err := s.seen(ctx, viewer, ask)
+	if err != nil {
+		return nil, err
+	}
+	// What is about nothing in the catalog may be about something the viewer can't see, so it is only for those who see everything
+	unmatched := []string{}
+	if all && ask.AssetID == "" {
+		unmatched = usable
+	}
+	const told = `FROM health_statements h JOIN health_reads r ON r.source = h.source
+		WHERE (h.asset_id = ANY($1) OR h.asset_id IS NULL AND h.source = ANY($2)) AND (h.ended_at IS NULL OR $3)`
+	var fresh, old int
+	oldest := s.now().Add(-freshFor)
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND h.read_at >= $4), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND h.read_at < $4) `+told,
+		seen, unmatched, ask.Ended, oldest).Scan(&out.Total, &fresh, &old); err != nil {
+		return nil, fmt.Errorf("counting what is wrong: %w", err)
+	}
+	switch {
+	case fresh > 0:
+		out.State = StateWrong
+	case old > 0:
+		out.State = StateNotKnown
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT h.id::text, COALESCE(h.asset_id, ''), CASE WHEN h.ended_at IS NOT NULL THEN '`+StateEnded+`' WHEN h.read_at >= $4 THEN '`+StateWrong+`' ELSE '`+StateNotKnown+`' END,
+			h.code, h.way, r.provider, CASE WHEN $5 THEN h.source ELSE '' END,
+			CASE WHEN h.source = ANY($6) THEN h.name ELSE '' END, CASE WHEN h.source = ANY($6) THEN h.quote ELSE '' END, h.since, h.read_at, h.ended_at `+told+`
+		ORDER BY h.ended_at IS NOT NULL, h.read_at < $4, h.since DESC, h.id LIMIT $7 OFFSET $8`, seen, unmatched, ask.Ended, oldest, names, usable, ask.Limit, ask.Offset)
+	if err != nil {
+		return nil, fmt.Errorf("reading what is wrong: %w", err)
+	}
+	statements, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (st Statement, err error) {
+		return st, row.Scan(&st.ID, &st.AssetID, &st.State, &st.Code, &st.Way, &st.Provider, &st.Source, &st.Name, &st.Quote, &st.Since, &st.ReadAt, &st.EndedAt)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading what is wrong: %w", err)
+	}
+	out.Statements = append(out.Statements, statements...)
+	return out, nil
+}
+
+// mayAsk is ErrNotFound for an asset the viewer may not see as for one that isn't there.
+func (s *Store) mayAsk(ctx context.Context, viewer auth.Principal, id string) error {
+	seen, err := s.access.Sight.Sees(ctx, viewer, []string{id})
+	if err != nil {
+		return err
+	}
+	var there bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, id).Scan(&there); err != nil {
+		return fmt.Errorf("looking for an asset: %w", err)
+	}
+	if !there || !seen[id] {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// seen are the assets with a statement that the viewer may be told of.
+func (s *Store) seen(ctx context.Context, viewer auth.Principal, ask Ask) ([]string, error) {
+	if ask.AssetID != "" {
+		return []string{ask.AssetID}, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT asset_id FROM health_statements WHERE asset_id IS NOT NULL AND (ended_at IS NULL OR $1)`, ask.Ended)
+	if err != nil {
+		return nil, fmt.Errorf("reading what statements are about: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading what statements are about: %w", err)
+	}
+	may, err := s.access.Sight.Sees(ctx, viewer, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if may[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// sources are the connected sources that could say what is wrong, read or not.
+func (s *Store) sources(ctx context.Context) ([]Source, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT i.name, i.plugin_id, r.source IS NOT NULL, COALESCE(r.complete, FALSE), r.read_at
+		FROM ingestion_schedules i LEFT JOIN health_reads r ON r.source = i.name WHERE i.plugin_id = 'grafana' ORDER BY i.name`)
+	if err != nil {
+		return nil, fmt.Errorf("reading which sources are read: %w", err)
+	}
+	now := s.now()
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Source, error) {
+		var (
+			src            Source
+			read, complete bool
+		)
+		if err := row.Scan(&src.Source, &src.Provider, &read, &complete, &src.ReadAt); err != nil {
+			return src, err
+		}
+		switch {
+		case !read || !s.watching:
+			src.State, src.ReadAt = StateNotRead, nil
+		case src.ReadAt == nil || !complete || now.Sub(*src.ReadAt) > freshFor:
+			src.State = StateNotKnown
+		default:
+			src.State = StateRead
+		}
+		return src, nil
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("reading which sources are read: %w", err)
+	}
+	return out, nil
+}

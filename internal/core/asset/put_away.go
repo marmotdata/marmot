@@ -119,6 +119,7 @@ var letGo = map[string]string{
 	"asset_subscriptions":      "in the record",
 	"asset_use":                "read anew from the source's own counters",
 	"data_product_memberships": "in the record what a person put in, the rest by rules",
+	"health_statements":        "what a source says is wrong now, read anew within a minute",
 	"knowledge_checks":         "belongs to its entry, which stays, and is told again which asset it is about",
 	"knowledge_entries":        "an asset that is an entry somebody confirmed stays",
 	"knowledge_rules":          "belongs to an entry",
