@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func (f *filled) later(t *testing.T, before []world.Held) {
 	step(world.Claimed, func(t *testing.T) {
 		loki, address := f.w.Loki()
 		impostor := world.Thing{Provider: "Kubernetes", Type: "Service", Name: loki.Name + "-impostor"}
-		f.push(t, impostor, address)
+		f.push(t, impostor, claims(homeScope(t), address, "loki.monitoring:3100", "loki.monitoring.svc:3100"))
 		after, have := settled(t, f.c)
 		is := func(x world.Thing) bool { return x == impostor }
 		if !have.any(is) {
@@ -71,6 +72,8 @@ func (f *filled) later(t *testing.T, before []world.Held) {
 		}
 		stay(t, after)
 	})
+
+	step("a pushed run that claims Grafana for another cluster", func(t *testing.T) { f.elsewherePushed(t, before) })
 
 	step(world.HalfHidden, func(t *testing.T) { f.halfHidden(t) })
 
@@ -130,15 +133,45 @@ func (f *filled) later(t *testing.T, before []world.Held) {
 	})
 }
 
-// claims are the fields in which a pushed asset says which addresses it answers to. Name them here as the batch has them once that's settled; what Marmot doesn't know it leaves aside.
-func claims(address string) map[string]any {
-	return map[string]any{"answers_to": []string{address}}
+// claims are the fields in which a pushed asset says which addresses it answers to, in the scope of a cluster.
+func claims(scope string, addresses ...string) map[string]any {
+	var answers []map[string]any
+	for _, a := range addresses {
+		answers = append(answers, map[string]any{"kind": "host", "value": a, "scope": scope})
+	}
+	return map[string]any{"answers_to": answers}
+}
+
+// homeScope is what the plugin calls the cluster home, which whoever may read it can find out and claim.
+func homeScope(t *testing.T) string {
+	t.Helper()
+	return "kubernetes:" + strings.TrimSpace(fx.Exec(t, "home", nil, "kubectl", "get", "namespace", "kube-system", "-o", "jsonpath={.metadata.uid}"))
+}
+
+// elsewherePushed has somebody push a cluster of their own in which something has Grafana's addresses and something else Loki's, so that Grafana would read as running there.
+func (f *filled) elsewherePushed(t *testing.T, before []world.Held) {
+	const own = "kubernetes:00000000-0000-4000-8000-000000000001"
+	_, address := f.w.Loki()
+	things := []world.Thing{{Provider: "Kubernetes", Type: "Service", Name: "own/monitoring/loki"}, {Provider: "Kubernetes", Type: "Service", Name: "own/monitoring/grafana"}}
+	f.push(t, things[0], claims(own, address))
+	f.push(t, things[1], claims(own, world.GrafanaAddress+":3000", world.InsideAddress+":3000", "grafana.monitoring.svc:3000"))
+	after, have := settled(t, f.c)
+	is := func(x world.Thing) bool { return slices.Contains(things, x) }
+	if !have.any(is) {
+		t.Fatal("the pushed Services aren't in the catalog")
+	}
+	for _, h := range world.Crossing(after, is) {
+		t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
+	}
+	for _, l := range f.w.Truth.Lost(before, after) {
+		t.Errorf("a true link is gone: %s with %s", l.A, l.B)
+	}
 }
 
 // push sends a Service in a run that says it's Kubernetes, as whoever may push runs can.
-func (f *filled) push(t *testing.T, x world.Thing, address string) {
+func (f *filled) push(t *testing.T, x world.Thing, claimed map[string]any) {
 	t.Helper()
-	const pipeline, source = "links-pushed", "Kubernetes"
+	pipeline, source := "links-pushed-"+strings.ReplaceAll(x.Name, "/", "-"), "Kubernetes"
 	var started struct {
 		RunID string `json:"run_id"`
 	}
@@ -148,7 +181,7 @@ func (f *filled) push(t *testing.T, x world.Thing, address string) {
 		"name": x.Name, "type": x.Type, "providers": []string{x.Provider}, "mrn": "mrn://asset/service/kubernetes/" + strings.ReplaceAll(x.Name, "/", "-"),
 		"metadata": map[string]any{"cluster": "home", "namespace": "monitoring", "service_type": "ClusterIP", "cluster_ip": ip, "ports": "main:3100/TCP"},
 	}
-	for k, v := range claims(address) {
+	for k, v := range claimed {
 		asset[k] = v
 	}
 	f.c.JSON(t, http.MethodPost, "/api/v1/runs/assets/batch", map[string]any{"pipeline_name": pipeline, "source_name": source, "run_id": started.RunID, "assets": []any{asset}}, http.StatusOK, nil)
@@ -208,7 +241,7 @@ func placesLinksShow(t *testing.T, c *harness.Client, id string) map[string]stri
 	t.Helper()
 	out := map[string]string{}
 	for place, path := range map[string]string{
-		"the asset": "/api/v1/assets/" + id, "its lineage": "/api/v1/lineage/assets/" + id + "?limit=5&direction=both", "what is known about it": "/api/v1/knowledge/about/" + id, "what is suggested about it": "/api/v1/knowledge/about/" + id + "?suggested=true", "the search": "/api/v1/search?q=lantern",
+		"the asset": "/api/v1/assets/" + id, "its links": "/api/v1/assets/links/" + id, "its lineage": "/api/v1/lineage/assets/" + id + "?limit=5&direction=both", "what is known about it": "/api/v1/knowledge/about/" + id, "what is suggested about it": "/api/v1/knowledge/about/" + id + "?suggested=true", "the search": "/api/v1/search?q=lantern",
 	} {
 		r := c.Do(t, http.MethodGet, path, nil)
 		if r.Status != http.StatusOK {

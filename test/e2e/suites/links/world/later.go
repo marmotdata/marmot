@@ -29,9 +29,10 @@ var laters = []Later{
 	{Remade, "a Service is deleted, made anew under its name on another port, and then on its own", "no link while it's gone or on the other port, and one again at the end", "the name is the same and the thing isn't"},
 }
 
-// GrafanaAddress is where the company's Grafana is reached, which the load balancer of its cluster gives it, and ElsewhereAddress is where the second one is, which nothing has.
+// GrafanaAddress is where the company's Grafana is reached, which the load balancer of its cluster gives it, InsideAddress is what it has inside the cluster, as compose.yml gives it too, and ElsewhereAddress is where the second one is, which nothing has.
 const (
 	GrafanaAddress   = "192.168.10.53"
+	InsideAddress    = "10.43.10.30"
 	ElsewhereAddress = "192.168.77.9"
 )
 

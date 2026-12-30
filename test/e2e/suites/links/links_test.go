@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func TestLinks(t *testing.T) {
 
 	w := world.New()
 	save(t, "truth.json", w.Truth)
-	f := &filled{c: c, w: w, grafana: "http://127.0.0.1:" + fx.Port(t, "grafana", 3000), pipelines: map[string]string{}}
+	f := &filled{c: c, w: w, grafana: "http://127.0.0.1:" + fx.Port(t, "grafana", 3000), pipelines: map[string]string{}, names: map[string]string{}}
 	// Grafana first, so that what it points at isn't there yet and a link has to come when the other end does
 	f.fillGrafana(t, "1", w.Grafana())
 	f.pipeline(t, "grafana", "grafana", map[string]any{"host": "http://" + world.GrafanaAddress + ":3000", "api_key": f.viewer(t, "1"), "zone": "grafana"})
@@ -46,11 +47,36 @@ func TestLinks(t *testing.T) {
 		f.pipeline(t, name, "kubernetes", fillCluster(t, name, w))
 	}
 
+	// Marmot reaches this Grafana through a proxy, as it would through an ingress, so nothing shows where it runs until somebody says so
+	unsaid, have := settled(t, c)
+	judged(t, w, "Before anybody said where Grafana runs", unsaid, have)
+	presses := f.sayPlaces(t, have)
 	held, have := settled(t, c)
 	save(t, "links.json", held)
 	v := w.Truth.Judge(held, have.known)
 	// In a test of its own, since what a failing test says is held against expected_failures.json
-	t.Run("Counted", func(t *testing.T) { t.Logf("what Marmot holds, of %d links read:\n%s", len(held), v) })
+	t.Run("Counted", func(t *testing.T) {
+		t.Logf("what Marmot holds, of %d links read:\n%s", len(held), v)
+		for _, k := range v.Kinds {
+			for _, l := range k.Missing {
+				if k.Name == world.ServedBy {
+					t.Logf("not found: %s with %s, %s", l.A, l.B, why(t, c, have, l.A))
+				}
+			}
+		}
+		for _, x := range have.known {
+			if x.Type == "DataSource" {
+				if said := why(t, c, have, x); strings.HasPrefix(said, "since") {
+					t.Logf("%s isn't linked, %s", x, said)
+				}
+			}
+		}
+	})
+	t.Run("OnePress", func(t *testing.T) {
+		if presses != 1 {
+			t.Errorf("somebody had to say %d times where Grafana runs, want once", presses)
+		}
+	})
 	saveCases(t, w.Truth.Questions)
 
 	t.Run("NoneIsWrong", func(t *testing.T) {
@@ -74,7 +100,48 @@ func TestLinks(t *testing.T) {
 	// The questions are asked of the company as it is, before anything more happens to it
 	if os.Getenv("LINKS_KEEP") != "1" {
 		f.later(t, held)
+		f.placed(t)
 	}
+}
+
+// judged tells what links are worth and fails on a wrong one.
+func judged(t *testing.T, w *world.World, name string, held []world.Held, have *catalogued) {
+	t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
+		v := w.Truth.Judge(held, have.known)
+		t.Logf("%s, of %d links read:\n%s", name, len(held), v)
+		for _, h := range v.Wrong {
+			t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
+		}
+	})
+}
+
+// sayPlaces says wherever Marmot asks where a source runs that it's in home, as somebody who manages pipelines would on an asset's page, and returns how often that took.
+func (f *filled) sayPlaces(t *testing.T, have *catalogued) (presses int) {
+	t.Helper()
+	reader := f.c.NewPerson(t, "links-reads-only", "user")
+	for _, id := range have.ids {
+		l := linksOf(t, f.c, id)
+		if len(l.Places) == 0 {
+			continue
+		}
+		if theirs := linksOf(t, reader.Client, id); len(theirs.Places)+len(theirs.Doubts) > 0 || theirs.Said != nil {
+			t.Errorf("%s tells somebody who manages no pipelines where its source may run", have.by[id])
+		}
+		if r := reader.Do(t, http.MethodPut, "/api/v1/assets/links/"+id+"/place", map[string]any{"scope": l.Places[0].Scope}); r.Status != http.StatusForbidden {
+			t.Errorf("somebody who manages no pipelines says where a source runs and is answered %d", r.Status)
+		}
+		i := slices.IndexFunc(l.Places, func(p place) bool { return slices.Contains(p.Pipelines, f.names["home"]) })
+		if i < 0 {
+			// What it points at is in the other cluster only, where Grafana isn't
+			continue
+		}
+		f.c.JSON(t, http.MethodPut, "/api/v1/assets/links/"+id+"/place", map[string]any{"scope": l.Places[i].Scope}, http.StatusOK, nil)
+		presses++
+		if now := linksOf(t, f.c, id); now.Said == nil || now.Said.Scope != l.Places[i].Scope {
+			t.Errorf("%s doesn't tell what was just said", have.by[id])
+		}
+	}
+	return presses
 }
 
 // filled is the fixture with the made company in it.
@@ -84,6 +151,8 @@ type filled struct {
 	grafana string
 	// pipelines are the ids of the pipelines, by what each reads
 	pipelines map[string]string
+	// names are the names of the pipelines, by the same
+	names map[string]string
 }
 
 // pipeline makes a pipeline and runs it.
@@ -93,7 +162,7 @@ func (f *filled) pipeline(t *testing.T, name, plugin string, config map[string]a
 	if os.Getenv("LINKS_KEEP") != "1" {
 		t.Cleanup(func() { f.c.DeletePipeline(t, p.ID) })
 	}
-	f.pipelines[name] = p.ID
+	f.pipelines[name], f.names[name] = p.ID, p.Name
 	f.run(t, name)
 }
 

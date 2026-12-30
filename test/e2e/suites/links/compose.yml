@@ -8,6 +8,9 @@ x-k3s: &k3s
     # Its cloud controller would take back the address that the suite gives a load balancer
     - --disable-cloud-controller
     - --tls-san=127.0.0.1
+    # What the Marmot of placed_test.go calls them
+    - --tls-san=home
+    - --tls-san=lab
     - --disable-agent
   privileged: true
   tmpfs:
@@ -37,9 +40,19 @@ services:
     ports:
       # Fixed, since Marmot is started with this port as its proxy (stack.env)
       - "127.0.0.1:19146:3000"
+    networks:
+      default:
+      inside:
+        ipv4_address: 10.43.10.30
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
       interval: 2s
       timeout: 5s
       retries: 90
+networks:
+  # Where Grafana has the address of its Service, so that a Marmot on it reaches Grafana as one inside the cluster would
+  inside:
+    ipam:
+      config:
+        - subnet: 10.43.10.0/27

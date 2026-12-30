@@ -24,17 +24,19 @@ The links a plugin draws inside its own source have no bar. That they are found 
 ## Run the links
 
 ```
-cd test/e2e && go run ./cmd/e2e -suite links
+cd test/e2e && CGO_ENABLED=0 go run ./cmd/e2e -suite links
 ```
 
-`reader_test.go` finds links without knowing where Marmot keeps them. Once links have an API, change `readLinks` there. The fields of a pushed run that claims an address are in `claims` in `later_test.go`, and the places that show links are in `placesLinksShow`.
+The stack's Marmot reaches Grafana through a proxy, as it would through an ingress. Nothing then shows where Grafana runs, so the suite says so once, as somebody who manages pipelines does on an asset's page, and counts how often it had to. `placed_test.go` reads the company again with a Marmot in a container that reaches Grafana at the address of its Service, where nobody should have to say anything. A binary that needs the C library doesn't run there, hence `CGO_ENABLED=0`.
+
+`readLinks` in `reader_test.go` reads the links from their API, and looks in every table and in lineage for others. The fields of a pushed run that claims an address are in `claims` in `later_test.go`, and the places that show links are in `placesLinksShow`.
 
 ## Ask the questions
 
 Ten questions and four spares are asked once each through Ask Marmot and by an outside agent over MCP. The suite has to leave the company in Marmot first:
 
 ```
-export E2E_STACK_NAME=links E2E_BUILD_TAGS= E2E_PLUGINS=kubernetes,grafana E2E_EXTRA_ENV="$PWD/suites/links/stack.env"
+export CGO_ENABLED=0 E2E_STACK_NAME=links E2E_BUILD_TAGS= E2E_PLUGINS=kubernetes,grafana E2E_EXTRA_ENV="$PWD/suites/links/stack.env"
 stack/stack.sh up
 mkdir -p out
 MARMOT_E2E_TARGET="$PWD/stack/.stack-links/env" LINKS_KEEP=1 LINKS_OUT="$PWD/out" go test -tags e2e -count=1 -run TestLinks ./suites/links

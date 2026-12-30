@@ -33,7 +33,7 @@ func New() *World {
 	shop := w.kustomization(home, deploy, "shop", "./deploy/production")
 
 	// Monitoring
-	grafanaSvc := w.app(home, "monitoring", "grafana", "docker.io/grafana/grafana:13.4.0", 3000, platform, nil)
+	grafanaSvc := w.service(w.workload(home, "Deployment", "monitoring", "grafana", "docker.io/grafana/grafana:13.4.0", platform, nil), 3000, 3000, InsideAddress, platform)
 	w.loadBalancer(grafanaSvc, home, GrafanaAddress)
 	loki := w.stateful(home, "monitoring", "loki", "docker.io/grafana/loki:3.6.2", 3100, "", platform)
 	gateway := w.service(w.workload(home, "Deployment", "monitoring", "loki-gateway", "docker.io/nginxinc/nginx-unprivileged:1.29", platform, nil), 80, 8080, "", platform)

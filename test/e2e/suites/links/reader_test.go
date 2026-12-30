@@ -5,6 +5,7 @@ package links
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
@@ -17,8 +18,79 @@ import (
 	"github.com/marmotdata/marmot/test/e2e/suites/links/world"
 )
 
-// readLinks is the one place that says how the links Marmot holds are read. Once they have an API of their own, name its reader here.
-var readLinks = fromEverywhere
+// readLinks is the one place that says how the links Marmot holds are read: those of the API of links, and whatever else names two assets, so that no link hides in another place.
+var readLinks = func(t *testing.T, c *harness.Client, have *catalogued) []world.Held {
+	t.Helper()
+	return append(fromEverywhere(t, c, have), fromLinks(t, c, have)...)
+}
+
+// linked is what the API of links says of one asset.
+type linked struct {
+	Links []struct {
+		Relation   string
+		Outgoing   bool
+		Asset      struct{ ID string }
+		Evidence   string
+		Identifier string
+	}
+	Total  int
+	More   bool
+	Doubts []struct {
+		Identifier string
+		Answers    []struct{ Asset struct{ Name string } }
+		SharedMRN  bool `json:"shared_mrn"`
+	}
+	Places []place
+	Said   *place
+}
+
+type place struct {
+	Scope     string
+	Pipelines []string
+}
+
+func linksOf(t *testing.T, c *harness.Client, id string) (out linked) {
+	t.Helper()
+	c.JSON(t, http.MethodGet, "/api/v1/assets/links/"+id, nil, http.StatusOK, &out)
+	return out
+}
+
+// fromLinks asks every asset for its links. Both ends have to tell of a link, and neither may have more than it shows, which nothing in the company does.
+func fromLinks(t *testing.T, c *harness.Client, have *catalogued) []world.Held {
+	t.Helper()
+	type end struct {
+		from, to world.Thing
+		relation string
+	}
+	told := map[end]int{}
+	for _, id := range have.ids {
+		l := linksOf(t, c, id)
+		if l.More || l.Total != len(l.Links) {
+			t.Errorf("%s says it has %d links and shows %d", have.by[id], l.Total, len(l.Links))
+		}
+		for _, x := range l.Links {
+			other, ok := have.by[x.Asset.ID]
+			if !ok {
+				t.Errorf("%s is linked with an asset of no Grafana and no cluster, %s", have.by[id], x.Asset.ID)
+				continue
+			}
+			if x.Outgoing {
+				told[end{have.by[id], other, x.Relation}] |= 1
+			} else {
+				told[end{other, have.by[id], x.Relation}] |= 2
+			}
+		}
+	}
+	var out []world.Held
+	for e, by := range told {
+		if by != 3 {
+			t.Errorf("only one of %s and %s tells that they are linked", e.from, e.to)
+		}
+		out = append(out, world.Held{A: e.from, B: e.to, Where: "the links API as " + e.relation})
+	}
+	slices.SortFunc(out, func(a, b world.Held) int { return strings.Compare(a.A.Name+a.B.Name, b.A.Name+b.B.Name) })
+	return out
+}
 
 // catalogued are the assets that Marmot has of Grafana and Kubernetes, by id and by MRN.
 type catalogued struct {
@@ -136,14 +208,13 @@ func rows(t *testing.T, table string) []string {
 	return out
 }
 
+// database is the one that is read, which placed_test.go changes for its own Marmot.
+var database = "marmot"
+
 // psql asks the database of the stack that these tests run against.
 func psql(t *testing.T, query string) string {
 	t.Helper()
-	container := "marmot-e2e-db"
-	if name := os.Getenv("E2E_STACK_NAME"); name != "" {
-		container += "-" + name
-	}
-	cmd := exec.Command("docker", "exec", container, "psql", "-U", "marmot", "-d", "marmot", "-qAtX", "-v", "ON_ERROR_STOP=1", "-c", query)
+	cmd := exec.Command("docker", "exec", stackDB(), "psql", "-U", "marmot", "-d", database, "-qAtX", "-v", "ON_ERROR_STOP=1", "-c", query)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -151,4 +222,11 @@ func psql(t *testing.T, query string) string {
 		t.Fatalf("asking the database: %v: %s", err, stderr.String())
 	}
 	return string(out)
+}
+
+func stackDB() string {
+	if name := os.Getenv("E2E_STACK_NAME"); name != "" {
+		return "marmot-e2e-db-" + name
+	}
+	return "marmot-e2e-db"
 }
