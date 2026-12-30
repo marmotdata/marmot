@@ -125,7 +125,7 @@ type Answer struct {
 	Known []Source
 	// Stale are those of them that were not read for twice their interval
 	Stale []string
-	// Said is what the road shows a person or a model in words, if it has any
+	// Said is what the road shows a person or a model in words, if it has any. A name or type stands in it on one line, without characters nobody sees, and in quotation marks where it could read as something else.
 	Said string
 }
 

@@ -26,6 +26,8 @@ type Thing struct {
 	New, Placeholder          bool
 	// Alike is one of many made the same way, of which Asks takes the first few
 	Alike bool
+	// Odd is a name or type that a sender filled with something else, which words show only in quotation marks
+	Odd bool
 	// Unseen is an agent's own asset or an unconfirmed fact
 	Unseen bool
 	// Old is an MRN it had before
