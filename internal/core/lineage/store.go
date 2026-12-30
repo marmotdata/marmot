@@ -637,18 +637,27 @@ func (r *PostgresRepository) StoreRunHistory(ctx context.Context, entry *RunHist
 		return fmt.Errorf("failed to marshal outputs: %w", err)
 	}
 
+	resent := ""
+	eventTime := receivedTime(entry.EventTime, time.Now().UTC())
+	if !eventTime.Equal(entry.EventTime) {
+		// Its own time can't tell an event that is sent again from a new one, so what it says does.
+		resent = `WHERE NOT EXISTS (SELECT 1 FROM run_history WHERE asset_id = $2::text AND run_id = $3::text AND event_type = $6::text
+			AND run_facets = $9::jsonb AND job_facets = $10::jsonb AND inputs = $11::jsonb AND outputs = $12::jsonb)`
+	}
+
 	query := `
 		INSERT INTO run_history (
 			id, asset_id, run_id, job_namespace, job_name, 
 			event_type, event_time, producer, run_facets, job_facets, 
 			inputs, outputs, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		) SELECT $1, $2::text, $3::text, $4, $5, $6::text, $7::timestamptz, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, $13::timestamptz
+		` + resent + `
 		ON CONFLICT (asset_id, run_id, event_type, event_time) DO NOTHING
 	`
 
 	_, err = r.db.Exec(ctx, query,
 		entry.ID, entry.AssetID, entry.RunID, entry.JobNamespace, entry.JobName,
-		entry.EventType, entry.EventTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
+		entry.EventType, eventTime, entry.Producer, runFacetsJSON, jobFacetsJSON,
 		inputsJSON, outputsJSON, entry.CreatedAt,
 	)
 

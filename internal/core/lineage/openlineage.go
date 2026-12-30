@@ -260,7 +260,7 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 	s.adoptLegacy(ctx, id.Legacy, target)
 
 	fields := jobFields(event, id)
-	source := asset.AssetSource{Name: "OpenLineage", LastSyncAt: event.EventTime, Properties: runSourceProperties(event), Priority: 1}
+	source := asset.AssetSource{Name: "OpenLineage", LastSyncAt: receivedTime(event.EventTime, time.Now().UTC()), Properties: runSourceProperties(event), Priority: 1}
 	existing, err := s.findAsset(ctx, target)
 	if err != nil {
 		return filedJob{}, err
@@ -635,7 +635,7 @@ func (s *service) storeRunHistory(ctx context.Context, event *RunEvent, jobAsset
 // runSourceProperties is what the job's OpenLineage source records about the latest run.
 func runSourceProperties(event *RunEvent) map[string]interface{} {
 	return map[string]interface{}{
-		"event_time": event.EventTime.Format(time.RFC3339),
+		"event_time": receivedTime(event.EventTime, time.Now().UTC()).Format(time.RFC3339),
 		"run_id":     event.Run.RunID,
 		"job_name":   event.Job.Name,
 		"namespace":  event.Job.Namespace,
