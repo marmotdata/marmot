@@ -17,6 +17,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/plugin"
 )
 
 // SourceTable is a catalogued table that a queryable source can read, with a
@@ -110,13 +111,22 @@ func (l sourceTableLocator) eachDatabase(config map[string]any) bool {
 
 // named is the database the config itself settles on, or "".
 func (c databaseChoice) named(config map[string]any) string {
-	if database := configString(config, "query_database"); database != "" {
+	if database := settingText(config, "query_database"); database != "" {
 		return database
 	}
 	if c.scoped {
-		return configString(config, "database")
+		return settingText(config, "database")
 	}
 	return ""
+}
+
+// settingText is what a plugin reads for a setting that is a text. It takes the name in any case, the last of several, and a number for a text, so a database called 2024 counts without quotes.
+func settingText(config map[string]any, name string) string {
+	keys := plugin.SettingKeys(config, name)
+	if len(keys) == 0 || config[keys[len(keys)-1]] == nil {
+		return ""
+	}
+	return fmt.Sprint(config[keys[len(keys)-1]])
 }
 
 // choose returns the database queries run in, given the databases the source has tables in.
@@ -392,9 +402,9 @@ var dremioQualifiedName = regexp.MustCompile(`^"(?:[^"]|"")+"(?:\."(?:[^"]|"")+"
 // plugin falls back to it, else the plugin's default.
 func queryDatabase(fallback string, discovered bool) func(map[string]any) map[string]string {
 	return func(config map[string]any) map[string]string {
-		database := configString(config, "query_database")
+		database := settingText(config, "query_database")
 		if database == "" && discovered {
-			database = configString(config, "database")
+			database = settingText(config, "database")
 		}
 		if database == "" {
 			database = fallback
