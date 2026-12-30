@@ -15,8 +15,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
-const openStatistic = "marmot.text.open"
+const (
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A shared folder is open to its members alone, however few they are, so only the texts in a folder that the pipeline names get it.
+	openStatistic = "marmot.text.open"
+	// closedReason is the metadata field that says why a text isn't marked.
+	closedReason = "text_closed_reason"
+)
 
 // maxListEntries bounds one folder's recursive listing. A listing past it fails the run rather than catalogue an arbitrary part of the folder.
 const maxListEntries = 500000
@@ -381,7 +385,11 @@ func (d *discovery) addFile(ctx context.Context, e *entry) error {
 		}
 		if text != "" {
 			d.docs = append(d.docs, pluginsdk.Documentation{MRN: mrn, Content: text, Source: provider})
-			d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
+			if d.namedAbove(e.PathLower, "") != "" {
+				d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
+			} else {
+				metadata[closedReason] = "A shared folder is open to its members alone. The texts in the folders that the pipeline names under Folders are read, and / names none."
+			}
 		}
 	}
 	return nil

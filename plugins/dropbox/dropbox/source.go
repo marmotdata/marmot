@@ -90,7 +90,7 @@ type Config struct {
 	// Connection is what "Connect to Dropbox" stores, through Dropbox's OAuth 2 authorization with PKCE at https://www.dropbox.com/oauth2/authorize, asking for files.metadata.read, files.content.read, sharing.read and account_info.read. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"Dropbox connection" description:"Set by Marmot when the pipeline is connected to Dropbox." hidden:"true" sensitive:"true"`
 
-	Folders []string `json:"folders,omitempty" label:"Folders" description:"Paths of the folders to catalog with everything under them, such as /Finance. / catalogs the whole account."`
+	Folders []string `json:"folders,omitempty" label:"Folders" description:"Paths of the folders to catalog with everything under them, such as /Finance. / catalogs the whole account. Search and models read the documents in the folders named here, other than /."`
 
 	IncludeSharedFolders bool `json:"include_shared_folders" group:"Discovery" label:"Shared and team folders" description:"Also catalog every shared and team folder the account has added to its Dropbox, with everything under it." default:"true"`
 	TeamSpace            bool `json:"team_space" group:"Discovery" label:"Team space" description:"For a Dropbox team with a team space, read paths from the root of the team space rather than from the account's own folder." default:"true"`
