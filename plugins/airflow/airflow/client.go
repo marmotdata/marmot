@@ -132,6 +132,8 @@ type DAGRun struct {
 	ExternalTrigger   bool                   `json:"external_trigger"`
 	Conf              map[string]interface{} `json:"conf"`
 	Note              *string                `json:"note"`
+	// Error is what the log of the run's failed task says, read only for the newest failed runs.
+	Error string `json:"-"`
 }
 
 // DAGRunCollection represents the API response for listing DAG runs

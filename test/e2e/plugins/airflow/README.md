@@ -1,6 +1,6 @@
 # airflow
 
-Airflow 2.11.2 and Airflow 3.4.1 from pinned images. The plugin reads `/api/v1` on Airflow 2 and `/api/v2` on Airflow 3, finding which by itself. For Airflow 2 the container migrates its SQLite database, creates an admin, parses `fixture/dags/shop.py` once with `airflow dags reserialize` and serves the webserver with basic auth. No scheduler runs, so there are no DAG runs and no run history.
+Airflow 2.11.2 and Airflow 3.4.1 from pinned images. The plugin reads `/api/v1` on Airflow 2 and `/api/v2` on Airflow 3, finding which by itself. For Airflow 2 the container migrates its SQLite database, creates an admin, parses `fixture/dags/shop.py` once with `airflow dags reserialize` and serves the webserver with basic auth. No scheduler runs, so there are no DAG runs and no run history until the last test. TestAirflowRunError starts a scheduler while `/tmp/e2e-fail` makes the task `load` fail, and reads the exception the task raised from the run history.
 
 `fixture/dags/shop.py` defines orders_etl (three tasks in a chain, retries on one, outlets to a PostgreSQL table and an S3 location), orders_report (scheduled on the PostgreSQL dataset, with an outlet to a scheme-less Airflow dataset) and cleanup (one task). `E2E_PREFIX`, set by the test, makes the PostgreSQL and S3 dataset names unique to the run, because their MRNs carry no zone.
 
@@ -10,4 +10,4 @@ TestAirflow3 runs the same DAGs in Airflow 3's SDK (`airflow3/dags/shop.py`) on 
 
 TestAirflowTools, and the end of TestAirflow3, run the tools and the dag_run_failed trigger over the plugin protocol through `fixture/toolcall`, a small Go command that opens the built plugin the way the host does, because the OSS server has no endpoint for them. On DAG orders_report, which the break step leaves alone, they check an allow-list refusal, an unpause and its undo, a trigger whose run then shows in the run list, a dag_run_failed event once the test fails that run's task and the run through the REST API (no scheduler runs, so the run would otherwise stay queued), and a clear of the failed task. They run after discovery, so the triggered run never reaches the discovery expectations.
 
-Limits: no run history on Airflow 2; the trigger check waits for the plugin's one-minute poll.
+Limits: on Airflow 3 no task runs, so the error of a run is covered by unit tests with a log in the shape Airflow 3.4.1 sends; the trigger check waits for the plugin's one-minute poll.

@@ -66,6 +66,8 @@ func Meta() pluginsdk.Meta {
 type Source struct {
 	config *Config
 	client *Client
+	// logsRefused says that the account may not read task instances or logs.
+	logsRefused bool
 }
 
 // Validate validates and normalizes the plugin configuration.
@@ -125,6 +127,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	s.config = config
 
+	s.logsRefused = false
 	s.client = NewClient(ClientConfig{
 		BaseURL:  s.config.Host,
 		Username: s.config.Username,
@@ -211,6 +214,7 @@ func (s *Source) discoverDAGs(ctx context.Context) ([]pluginsdk.Asset, []plugins
 				log.Warn().Err(err).Str("dag_id", dag.DagID).Msg("Failed to fetch DAG runs")
 			} else {
 				runHistory = runs
+				s.readRunErrors(ctx, dag.DagID, runHistory)
 			}
 		}
 
@@ -473,19 +477,21 @@ func (s *Source) convertDAGRunsToRunHistory(dagMRN, dagID string, runs []DAGRun)
 				completionTime = eventTime
 			}
 
+			facets := map[string]interface{}{
+				"run_type":     run.RunType,
+				"dag_run_id":   run.DagRunID,
+				"dag_id":       dagID,
+				"state":        run.State,
+				"logical_date": run.LogicalDate,
+			}
+			withRunError(facets, run.Error)
 			events = append(events, pluginsdk.RunHistoryEvent{
 				RunID:        run.DagRunID,
 				JobNamespace: "airflow",
 				JobName:      dagID,
 				EventType:    eventType,
 				EventTime:    completionTime,
-				RunFacets: map[string]interface{}{
-					"run_type":     run.RunType,
-					"dag_run_id":   run.DagRunID,
-					"dag_id":       dagID,
-					"state":        run.State,
-					"logical_date": run.LogicalDate,
-				},
+				RunFacets:    facets,
 			})
 		}
 	}

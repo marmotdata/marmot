@@ -178,7 +178,7 @@ func TestDiscoverAirflow3(t *testing.T) {
 	assert.NotEmpty(t, etl.Metadata["last_run_date"], "an asset-free manual run has no logical date, so its run_after is the run date")
 	var runsQuery string
 	for _, line := range seen() {
-		if strings.HasPrefix(line, "GET /api/v2/dags/orders_etl/dagRuns") {
+		if strings.HasPrefix(line, "GET /api/v2/dags/orders_etl/dagRuns?") {
 			runsQuery = line
 		}
 	}

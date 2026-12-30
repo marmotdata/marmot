@@ -192,9 +192,21 @@ const maxLogBytes = 8 << 20
 
 // taskLog reads the lines of one try of a task instance. Airflow 2 serves the log as plain text; Airflow 3 serves JSON whose content is a list of lines, structured or not.
 func (c *Client) taskLog(ctx context.Context, dagID, runID, taskID string, try, mapIndex int) ([]string, error) {
-	path, err := c.apiPath(ctx, "/dags/%s/dagRuns/%s/taskInstances/%s/logs/%s", dagID, runID, taskID, try)
+	text, content, err := c.taskLogContent(ctx, dagID, runID, taskID, try, mapIndex)
 	if err != nil {
 		return nil, err
+	}
+	if content != nil {
+		return logLines(content), nil
+	}
+	return strings.Split(strings.TrimRight(text, "\n"), "\n"), nil
+}
+
+// taskLogContent reads the log of one try as Airflow sends it: a text from Airflow 2, JSON content from Airflow 3.
+func (c *Client) taskLogContent(ctx context.Context, dagID, runID, taskID string, try, mapIndex int) (string, json.RawMessage, error) {
+	path, err := c.apiPath(ctx, "/dags/%s/dagRuns/%s/taskInstances/%s/logs/%s", dagID, runID, taskID, try)
+	if err != nil {
+		return "", nil, err
 	}
 	query := url.Values{}
 	query.Set("full_content", "true")
@@ -204,22 +216,19 @@ func (c *Client) taskLog(ctx context.Context, dagID, runID, taskID string, try, 
 	version, _ := c.apiVersion(ctx)
 	if version == apiV1 {
 		body, err := c.send(ctx, http.MethodGet, path, query, nil, "text/plain", maxLogBytes)
-		if err != nil {
-			return nil, err
-		}
-		return strings.Split(strings.TrimRight(string(body), "\n"), "\n"), nil
+		return string(body), nil, err
 	}
 	body, err := c.send(ctx, http.MethodGet, path, query, nil, "application/json", maxLogBytes)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	var resp struct {
+	resp := struct {
 		Content json.RawMessage `json:"content"`
-	}
+	}{Content: json.RawMessage("null")}
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, fmt.Errorf("parsing task log response: %w", err)
+		return "", nil, fmt.Errorf("parsing task log response: %w", err)
 	}
-	return logLines(resp.Content), nil
+	return "", resp.Content, nil
 }
 
 // logLines flattens Airflow 3's log content: a string, a list of strings, or a list of structured lines with an event, a timestamp and a level.
