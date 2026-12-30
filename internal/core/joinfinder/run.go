@@ -15,6 +15,7 @@ type finder struct {
 	counter Counter
 	line    Line
 	wrong   func(Join) bool
+	decided func(context.Context, []Verdict)
 	// left is what is left of the statements of the run.
 	statements, left, perTable int
 	stopped                    bool
@@ -201,6 +202,9 @@ func (f *finder) run(ctx context.Context) []Verdict {
 		// Columns that need more than a limit allows would come no further the next time
 		if f.line != nil && (len(f.failed) > 0 || !f.short || f.alone) {
 			f.line.Tried(c.from.Table, c.columns, errors.Join(f.failed...))
+		}
+		if f.decided != nil {
+			f.decided(ctx, out)
 		}
 		if c.nameless {
 			left -= before - f.left

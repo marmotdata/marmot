@@ -210,6 +210,8 @@ type Limits struct {
 	Line Line
 	// Wrong, where there is one, tells which joins are known to be wrong. They are not counted and stand in the way of no other.
 	Wrong func(Join) bool
+	// Decided, where there is one, is given all verdicts so far each time the turn of some columns is over. No later turn changes them or adds to those about the same columns.
+	Decided func(ctx context.Context, all []Verdict)
 }
 
 // DefaultLimits are used where a limit is 0.
@@ -217,7 +219,7 @@ var DefaultLimits = Limits{Statements: 400, PerTable: 20}
 
 // Find proposes joins between tables and tests them. The tables most read come first, since the limits may leave the last ones out for now. How large a table may be and how long a statement may run is up to the caller and the counter.
 func Find(ctx context.Context, tables []*Table, counter Counter, limits Limits) []Verdict {
-	f := &finder{counter: counter, line: limits.Line, wrong: limits.Wrong, named: map[string][]hit{}, statements: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable)}
+	f := &finder{counter: counter, line: limits.Line, wrong: limits.Wrong, decided: limits.Decided, named: map[string][]hit{}, statements: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable)}
 	f.left = f.statements
 	for i, t := range tables {
 		f.tables = append(f.tables, read(t))

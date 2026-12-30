@@ -678,13 +678,14 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	if err := ts.know(ctx, ids); err != nil {
 		return err
 	}
-	kept := rows[:0:0]
+	kept, known := rows[:0:0], map[string]bool{}
 	for _, r := range rows {
 		r = ts.without(r)
 		if holds, err := ts.allHold(ctx, r); err != nil {
 			return err
 		} else if holds && len(r.joins) > 0 {
 			kept = append(kept, r)
+			known[r.key()] = true
 		} else if err := c.store.forgetJoin(ctx, r); err != nil {
 			return err
 		}
@@ -711,7 +712,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 
-	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, busy: map[string]int{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge, daily: map[string]bool{}}
+	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, busy: map[string]int{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge, daily: map[string]bool{}, known: known, stepped: map[string]bool{}, beside: list[0].AssetID}
 	var found []*joinfinder.Table
 	var named []sqlwitness.Table
 	for _, t := range list {
@@ -750,7 +751,9 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		last.Tables, last.Changed = print, now
 	}
 	j.changed = last.Changed
-	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Statements: maxAsked - last.Asked, Line: j, Wrong: j.wrong})
+	begun.Tables, begun.Changed = last.Tables, last.Changed
+	j.begun, j.found, j.declared, j.seen, j.next = begun, found, ts.declared(found), seen, time.Now().Add(c.pause(0))
+	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Statements: maxAsked - last.Asked, Line: j, Wrong: j.wrong, Decided: j.step})
 	if j.off {
 		return nil
 	}
@@ -763,7 +766,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 	kept = withSaid(kept, before, counted, said)
-	settle(kept, found, ts.declared(found), seen)
+	settle(kept, found, j.declared, seen)
 	last.settled, last.Tried, last.Asked = now, j.tried, last.Asked+j.count
 	last.Broken = j.broken || len(j.busy) > 0 || errors.Is(ctx.Err(), context.Canceled)
 	// What was marked or changed since the run began is not kept
@@ -1045,6 +1048,101 @@ type joinCounter struct {
 	// stopped means that the source is to be asked nothing more, broken that this is for want of an answer and off that it was switched off. err is what went wrong in Marmot.
 	stopped, broken, off bool
 	err                  error
+	// known are the columns of which earlier runs kept something, which stays until the end of this one, and stepped those of which this run did, see step.
+	known, stepped map[string]bool
+	// begun is the look that was kept before anything was asked, and beside the table it is kept beside.
+	begun    joinLook
+	beside   string
+	found    []*joinfinder.Table
+	declared []joinfinder.Verdict
+	seen     []joinfinder.Seen
+	// next is when the next step is due.
+	next time.Time
+}
+
+// stepPause is about how long it takes until somebody who watches sees more joins, and longer where Marmot's own database is slow, so that keeping them takes a tenth of the time at most.
+func stepPause(took time.Duration) time.Duration { return max(3*time.Second, 10*took) }
+
+// step keeps what was found so far while the run goes on, so that it is told at once and a server that ends loses little of it.
+func (c *joinCounter) step(ctx context.Context, all []joinfinder.Verdict) {
+	begun := time.Now()
+	if c.stopped || ctx.Err() != nil || begun.Before(c.next) {
+		return
+	}
+	if err := c.keepSettled(ctx, c.rows(all, c.now)); err != nil && ctx.Err() == nil {
+		log.Warn().Err(err).Str("source", c.run.source).Msg("Could not keep the joins found so far, which are kept at the end")
+	}
+	c.next = time.Now().Add(c.checker.pause(time.Since(begun)))
+}
+
+// unsettled reports whether more counts can change how a row stands, once settle held it against those there are: a table that refers to the same one may take JoinedElsewhere away again. Nothing else about a row hangs on others.
+func (r joinRow) unsettled() bool {
+	return slices.ContainsFunc(r.joins, func(j joinFact) bool { return j.Elsewhere })
+}
+
+// keepSettled keeps those of some rows that the rest of the run cannot change, and only adds: of columns that earlier runs knew something of, that stays until the end.
+func (c *joinCounter) keepSettled(ctx context.Context, counted []joinRow) error {
+	ctx, cancel := context.WithTimeout(ctx, maxStopTime)
+	defer cancel()
+	said, err := c.checker.store.saidRight(ctx, counted)
+	if err != nil {
+		return err
+	}
+	// Columns count as tried only where what came of it is kept
+	look := c.begun
+	look.Broken, look.Tried = true, maps.Clone(c.tried)
+	var rows []joinRow
+	for _, r := range counted {
+		key := r.key()
+		if known := c.known[key]; known || slices.ContainsFunc(r.joins, joinFact.matters) || said(r) {
+			if !c.stepped[key] {
+				look.Tried[key] = c.before[key]
+			}
+			if !known {
+				rows = append(rows, r)
+			}
+		}
+	}
+	settle(rows, c.found, c.declared, c.seen)
+	rows = slices.DeleteFunc(rows, func(r joinRow) bool {
+		return c.stepped[r.key()] || r.unsettled()
+	})
+	var from, ids []string
+	for _, r := range rows {
+		from = append(from, r.assetID)
+		for _, j := range r.joins {
+			ids = append(ids, j.To)
+		}
+	}
+	// The source counted last is the one that is told of a table, so a part would hide all that another knows of it
+	others, err := c.checker.store.joins(ctx, "asset_id", from...)
+	if err != nil {
+		return err
+	}
+	fresh := c.tables.tables()
+	if err := fresh.know(ctx, slices.Concat(from, ids)); err != nil {
+		return err
+	}
+	var still []joinRow
+	for _, r := range rows {
+		if slices.ContainsFunc(others, func(o joinRow) bool { return o.assetID == r.assetID && o.source != c.run.source }) {
+			continue
+		}
+		r = fresh.without(r)
+		if holds, err := fresh.allHold(ctx, r); err != nil {
+			return err
+		} else if holds && len(r.joins) > 0 {
+			still = append(still, r)
+			look.Tried[r.key()] = c.tried[r.key()]
+		}
+	}
+	if err := c.checker.store.saveLook(ctx, c.run.source, c.beside, look, still...); err != nil {
+		return err
+	}
+	for _, r := range still {
+		c.stepped[r.key()] = true
+	}
+	return nil
 }
 
 func keyOf(t *joinfinder.Table, columns []string) string {
@@ -1302,20 +1400,14 @@ func (s store) forgetJoins(ctx context.Context, source string) error {
 	return nil
 }
 
-// saveLook puts a look in the place of the one of a source, and leaves its joins alone.
-func (s store) saveLook(ctx context.Context, source, beside string, look joinLook) error {
-	raw, err := json.Marshal(look)
-	if err != nil {
+// saveLook puts a look in the place of the one of a source and adds rows to its joins, which are left alone.
+func (s store) saveLook(ctx context.Context, source, beside string, look joinLook, rows ...joinRow) error {
+	batch := &pgx.Batch{}
+	batch.Queue(`DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`' AND field_path = ''`, source)
+	if err := queueJoins(batch, source, beside, look, rows, " ON CONFLICT DO NOTHING"); err != nil {
 		return err
 	}
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`' AND field_path = ''`, source); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source, measured_at) SELECT id, '', '`+kindJoin+`', $2, $3, $4 FROM assets WHERE id = $1`, beside, raw, source, look.settled)
-		return err
-	})
-	if err != nil {
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return tx.SendBatch(ctx, batch).Close() }); err != nil {
 		return fmt.Errorf("keeping when a source was looked through for joins: %w", err)
 	}
 	return nil
@@ -1325,26 +1417,31 @@ func (s store) saveLook(ctx context.Context, source, beside string, look joinLoo
 func (s store) saveJoins(ctx context.Context, source, beside string, look joinLook, rows []joinRow) error {
 	batch := &pgx.Batch{}
 	batch.Queue(`DELETE FROM asset_facts WHERE source = $1 AND kind = '`+kindJoin+`'`, source)
-	add := func(assetID, path string, fact any, at time.Time) error {
-		raw, err := json.Marshal(fact)
-		if err != nil {
-			return err
-		}
-		// A table removed since is no longer there to say anything of
-		batch.Queue(`INSERT INTO asset_facts (asset_id, field_path, kind, fact, source, measured_at) SELECT id, $2, '`+kindJoin+`', $3, $4, $5 FROM assets WHERE id = $1`, assetID, path, raw, source, at)
-		return nil
-	}
-	err := add(beside, "", look, look.settled)
-	for _, r := range rows {
-		err = errors.Join(err, add(r.assetID, r.path(), r.joins, r.at))
-	}
-	if err != nil {
+	if err := queueJoins(batch, source, beside, look, rows, ""); err != nil {
 		return err
 	}
 	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return tx.SendBatch(ctx, batch).Close() }); err != nil {
 		return fmt.Errorf("keeping the joins of a source: %w", err)
 	}
 	return nil
+}
+
+// queueJoins has a look and rows written, and conflict is what becomes of a row that is there already.
+func queueJoins(batch *pgx.Batch, source, beside string, look joinLook, rows []joinRow, conflict string) error {
+	add := func(assetID, path string, fact any, at time.Time) error {
+		raw, err := json.Marshal(fact)
+		if err != nil {
+			return err
+		}
+		// A table removed since is no longer there to say anything of
+		batch.Queue(`INSERT INTO asset_facts (asset_id, field_path, kind, fact, source, measured_at) SELECT id, $2, '`+kindJoin+`', $3, $4, $5 FROM assets WHERE id = $1`+conflict, assetID, path, raw, source, at)
+		return nil
+	}
+	err := add(beside, "", look, look.settled)
+	for _, r := range rows {
+		err = errors.Join(err, add(r.assetID, r.path(), r.joins, r.at))
+	}
+	return err
 }
 
 func (s store) forgetJoin(ctx context.Context, r joinRow) error {

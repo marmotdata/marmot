@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,4 +129,41 @@ func TestAWorldLargerThanOneRun(t *testing.T) {
 	t.Logf("%d joins of %d tables found in %d runs", len(found), len(m.tables), runs)
 	require.Equal(t, want, found)
 	require.Greater(t, runs, 2, "it is to be more than a run can count")
+}
+
+// Whoever keeps verdicts on the way relies on it: none changes later, and each time all about some columns are there.
+func TestWhatIsDecidedStaysAsItIs(t *testing.T) {
+	m := &memory{}
+	customers, users := ids(1, 30), ids(2, 30)
+	m.add("customers", "id", "id uuid", customers)
+	m.add("users", "id", "id uuid", users)
+	m.add("accounts", "id", "id uuid", users)
+	m.add("orders", "id+line", "id uuid", ids(3, 30), "line integer", ids(4, 30), "customer_id uuid", customers)
+	for i := range 40 {
+		m.add("t"+letters(i)+"q", "id", "id uuid", ids(i+5, 30), "customer_id uuid", customers, "created_by uuid", users, "order_id uuid", ids(3, 30), "line integer", ids(4, 30))
+	}
+	for _, limit := range []int{40, 400} {
+		m.asked = nil
+		var times []int
+		var all [][]Verdict
+		end := Find(t.Context(), m.tables, m, Limits{Statements: limit, Decided: func(_ context.Context, so []Verdict) {
+			times, all = append(times, len(m.asked)), append(all, slices.Clone(so))
+		}})
+		require.Greater(t, len(times), 40)
+		require.Equal(t, end, all[len(all)-1])
+		before := 0
+		had := map[string]bool{}
+		for _, so := range all {
+			require.Equal(t, end[:len(so)], so)
+			turn := map[string]bool{}
+			for _, v := range so[before:] {
+				turn[v.From.Name+"."+strings.Join(slices.Sorted(slices.Values(v.FromColumns)), "+")] = true
+			}
+			for what := range turn {
+				require.False(t, had[what], what)
+				had[what] = true
+			}
+			before = len(so)
+		}
+	}
 }

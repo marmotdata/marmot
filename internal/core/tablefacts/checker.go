@@ -65,6 +65,8 @@ type Checker struct {
 	now     func() time.Time
 	// lag is how long the counters of a source may take to have Marmot's own scans in them.
 	lag time.Duration
+	// pause is how long joins that were found wait to be kept together, by how long that took the last time.
+	pause func(took time.Duration) time.Duration
 	// doing is what is being counted at this moment, or nil.
 	doing atomic.Pointer[Doing]
 
@@ -76,7 +78,7 @@ type Checker struct {
 }
 
 func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks Marks, judge sensitivity.Classifier) *Checker {
-	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, lag: maxLag, wake: make(chan struct{}, 1)}
+	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, lag: maxLag, pause: stepPause, wake: make(chan struct{}, 1)}
 	c.reader.now = func() time.Time { return c.now() }
 	return c
 }
