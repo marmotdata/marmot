@@ -1,0 +1,4 @@
+{
+  "plugin": "guru",
+  "addresses": ["app.getguru.com/card/", "app.getguru.com/collections/", "app.getguru.com/folders/"]
+}

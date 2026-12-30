@@ -1,0 +1,4 @@
+{
+  "plugin": "linear",
+  "addresses": ["linear.app/{account}/issue/", "linear.app/{account}/project/", "linear.app/{account}/team/"]
+}

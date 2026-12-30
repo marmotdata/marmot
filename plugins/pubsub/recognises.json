@@ -1,0 +1,7 @@
+{
+  "plugin": "pubsub",
+  "addresses": [
+    "console.cloud.google.com/cloudpubsub/topic/",
+    "console.cloud.google.com/cloudpubsub/subscription/"
+  ]
+}

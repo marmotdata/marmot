@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -65,4 +66,37 @@ func TestDeclarationsThatBreakTheRulesAreLeftOutAlone(t *testing.T) {
 		"redis": {},
 	}}
 	assert.Equal(t, map[string]*recognise.Declaration{"dbt": good}, m.Declarations())
+}
+
+// No address could be of two core plugins, and none is only the name of an account at a host, which holds what a plugin doesn't read as well.
+func TestAddressesInTheTreeAreEachOfOnePlugin(t *testing.T) {
+	m, err := CoreManifest()
+	require.NoError(t, err)
+	forms := map[string][]recognise.Address{}
+	for name, d := range m.Declarations() {
+		forms[name], err = d.Forms()
+		require.NoError(t, err, name)
+		for i, f := range forms[name] {
+			assert.NotEqual(t, recognise.Account, f.Parts[len(f.Parts)-1], "%s: %s", name, d.Addresses[i])
+			for other, theirs := range forms {
+				for _, o := range theirs {
+					assert.False(t, other != name && f.Overlaps(o), "%s and %s: %s", name, other, d.Addresses[i])
+				}
+			}
+		}
+	}
+	assert.NotEmpty(t, forms["googledrive"])
+}
+
+// Pins are signed apart from a release: those from before addresses hold as they are, and what a later release adds to them is passed over.
+func TestPinsOfAnotherReleaseAreRead(t *testing.T) {
+	var m Manifest
+	require.NoError(t, json.Unmarshal([]byte(`{"plugins": {
+		"old": {"recognises": {"plugin": "old", "files": ["old.yml"], "settings": {}}},
+		"next": {"recognises": {"plugin": "next", "files": ["next.yml"], "settings": {}, "addresses": ["example.com/a/"], "smells": ["of a later release"]}}
+	}}`), &m))
+	got := m.Declarations()
+	require.Len(t, got, 2)
+	assert.Empty(t, got["old"].Addresses)
+	assert.Equal(t, []string{"example.com/a/"}, got["next"].Addresses)
 }

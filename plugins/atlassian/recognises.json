@@ -1,0 +1,4 @@
+{
+  "plugin": "atlassian",
+  "addresses": ["{account}.atlassian.net/browse/", "{account}.atlassian.net/wiki/spaces/"]
+}

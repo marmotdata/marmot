@@ -1,0 +1,4 @@
+{
+  "plugin": "spanner",
+  "addresses": ["console.cloud.google.com/spanner/instances/"]
+}

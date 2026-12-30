@@ -1,0 +1,4 @@
+{
+  "plugin": "gke",
+  "addresses": ["console.cloud.google.com/kubernetes/clusters/"]
+}

@@ -1,0 +1,10 @@
+{
+  "plugin": "smartsheet",
+  "addresses": [
+    "app.smartsheet.com/sheets/",
+    "app.smartsheet.com/reports/",
+    "app.smartsheet.com/dashboards/",
+    "app.smartsheet.com/folders/",
+    "app.smartsheet.com/workspaces/"
+  ]
+}

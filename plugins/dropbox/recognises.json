@@ -1,0 +1,4 @@
+{
+  "plugin": "dropbox",
+  "addresses": ["dropbox.com/home/", "dropbox.com/preview/"]
+}

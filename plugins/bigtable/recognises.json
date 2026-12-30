@@ -1,0 +1,4 @@
+{
+  "plugin": "bigtable",
+  "addresses": ["console.cloud.google.com/bigtable/instances/"]
+}

@@ -1,0 +1,4 @@
+{
+  "plugin": "box",
+  "addresses": ["app.box.com/file/", "app.box.com/folder/"]
+}

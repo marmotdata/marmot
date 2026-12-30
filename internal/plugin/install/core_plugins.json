@@ -216,7 +216,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "asana",
+        "addresses": [
+          "app.asana.com/0/"
+        ]
+      }
     },
     "asyncapi": {
       "version": "0.4.3",
@@ -353,6 +359,13 @@
       },
       "connects": {
         "url": "site_url"
+      },
+      "recognises": {
+        "plugin": "atlassian",
+        "addresses": [
+          "{account}.atlassian.net/browse/",
+          "{account}.atlassian.net/wiki/spaces/"
+        ]
       }
     },
     "azureblob": {
@@ -490,7 +503,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "bigtable",
+        "addresses": [
+          "console.cloud.google.com/bigtable/instances/"
+        ]
+      }
     },
     "bookstack": {
       "version": "0.1.1",
@@ -540,7 +559,14 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "box",
+        "addresses": [
+          "app.box.com/file/",
+          "app.box.com/folder/"
+        ]
+      }
     },
     "cassandra": {
       "version": "0.4.3",
@@ -762,7 +788,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "coda",
+        "addresses": [
+          "coda.io/d/"
+        ]
+      }
     },
     "collibra": {
       "version": "0.1.1",
@@ -970,7 +1002,18 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "datadog",
+        "addresses": [
+          "app.datadoghq.com/monitors/",
+          "app.datadoghq.com/dashboard/",
+          "app.datadoghq.com/notebook/",
+          "app.datadoghq.eu/monitors/",
+          "app.datadoghq.eu/dashboard/",
+          "app.datadoghq.eu/notebook/"
+        ]
+      }
     },
     "dataform": {
       "version": "0.1.1",
@@ -1251,7 +1294,14 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "dropbox",
+        "addresses": [
+          "dropbox.com/home/",
+          "dropbox.com/preview/"
+        ]
+      }
     },
     "duckdb": {
       "version": "0.5.3",
@@ -1437,7 +1487,15 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "figma",
+        "addresses": [
+          "figma.com/design/",
+          "figma.com/board/",
+          "figma.com/file/"
+        ]
+      }
     },
     "firebase": {
       "version": "0.4.4",
@@ -1728,7 +1786,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "gke",
+        "addresses": [
+          "console.cloud.google.com/kubernetes/clusters/"
+        ]
+      }
     },
     "glossaryfile": {
       "version": "0.1.0",
@@ -1814,7 +1878,17 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "googledrive",
+        "addresses": [
+          "docs.google.com/document/d/",
+          "docs.google.com/spreadsheets/d/",
+          "docs.google.com/presentation/d/",
+          "drive.google.com/file/d/",
+          "drive.google.com/drive/folders/"
+        ]
+      }
     },
     "googleworkspace": {
       "version": "0.1.0",
@@ -1916,6 +1990,14 @@
       },
       "connects": {
         "user": "username"
+      },
+      "recognises": {
+        "plugin": "guru",
+        "addresses": [
+          "app.getguru.com/card/",
+          "app.getguru.com/collections/",
+          "app.getguru.com/folders/"
+        ]
       }
     },
     "hightouch": {
@@ -2307,6 +2389,12 @@
       },
       "connects": {
         "url": "base_url"
+      },
+      "recognises": {
+        "plugin": "lightdash",
+        "addresses": [
+          "app.lightdash.cloud/projects/"
+        ]
       }
     },
     "linear": {
@@ -2331,7 +2419,15 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "linear",
+        "addresses": [
+          "linear.app/{account}/issue/",
+          "linear.app/{account}/project/",
+          "linear.app/{account}/team/"
+        ]
+      }
     },
     "looker": {
       "version": "0.1.0",
@@ -2627,7 +2723,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "monday",
+        "addresses": [
+          "{account}.monday.com/boards/"
+        ]
+      }
     },
     "mongodb": {
       "version": "0.4.2",
@@ -3119,6 +3221,13 @@
       },
       "connects": {
         "url": "url"
+      },
+      "recognises": {
+        "plugin": "outline",
+        "addresses": [
+          "{account}.getoutline.com/doc/",
+          "{account}.getoutline.com/collection/"
+        ]
       }
     },
     "pagerduty": {
@@ -3144,7 +3253,18 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "pagerduty",
+        "addresses": [
+          "{account}.pagerduty.com/service-directory/",
+          "{account}.pagerduty.com/services/",
+          "{account}.pagerduty.com/business-services/",
+          "{account}.pagerduty.com/schedules/",
+          "{account}.pagerduty.com/escalation_policies/",
+          "{account}.pagerduty.com/teams/"
+        ]
+      }
     },
     "pinot": {
       "version": "0.4.2",
@@ -3296,7 +3416,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "powerbi",
+        "addresses": [
+          "app.powerbi.com/groups/"
+        ]
+      }
     },
     "prefect": {
       "version": "0.4.2",
@@ -3402,7 +3528,14 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "pubsub",
+        "addresses": [
+          "console.cloud.google.com/cloudpubsub/topic/",
+          "console.cloud.google.com/cloudpubsub/subscription/"
+        ]
+      }
     },
     "pulsar": {
       "version": "0.1.0",
@@ -3948,7 +4081,13 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "sharepoint",
+        "addresses": [
+          "{account}.sharepoint.com/sites/"
+        ]
+      }
     },
     "slack": {
       "version": "0.1.2",
@@ -3993,7 +4132,17 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "smartsheet",
+        "addresses": [
+          "app.smartsheet.com/sheets/",
+          "app.smartsheet.com/reports/",
+          "app.smartsheet.com/dashboards/",
+          "app.smartsheet.com/folders/",
+          "app.smartsheet.com/workspaces/"
+        ]
+      }
     },
     "snowflake": {
       "version": "0.1.0",
@@ -4092,7 +4241,13 @@
         "produces_lineage": true,
         "supports_query": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "spanner",
+        "addresses": [
+          "console.cloud.google.com/spanner/instances/"
+        ]
+      }
     },
     "spline": {
       "version": "0.5.2",
@@ -4416,7 +4571,14 @@
         ],
         "produces_lineage": true
       },
-      "connects": {}
+      "connects": {},
+      "recognises": {
+        "plugin": "trello",
+        "addresses": [
+          "trello.com/b/",
+          "trello.com/w/"
+        ]
+      }
     },
     "trino": {
       "version": "0.5.2",

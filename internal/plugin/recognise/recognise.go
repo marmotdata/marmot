@@ -35,6 +35,8 @@ type Declaration struct {
 	OtherPorts []int `json:"other_ports,omitempty"`
 	// Files are names of files that show the source is used where they are.
 	Files []string `json:"files,omitempty"`
+	// Addresses are the forms of the web addresses its own things are at, such as docs.google.com/document/d/ and {account}.atlassian.net/browse/. A form that also holds pages the plugin doesn't read is worse than none.
+	Addresses []string `json:"addresses,omitempty"`
 	// Cache says that the source mostly holds copies of what is elsewhere, so it is offered last.
 	Cache bool `json:"cache,omitempty"`
 	// Settings says which settings of the plugin take the address.
@@ -152,7 +154,10 @@ func (d *Declaration) Check(plugin string) error {
 			return fmt.Errorf("%d is not a port", port)
 		}
 	}
-	if len(d.Images)+len(d.Environment)+len(d.Schemes)+len(d.Files)+len(d.Charts)+len(d.Providers)+len(d.Resources) == 0 {
+	if _, err := d.Forms(); err != nil {
+		return err
+	}
+	if len(d.Images)+len(d.Environment)+len(d.Schemes)+len(d.Files)+len(d.Charts)+len(d.Providers)+len(d.Resources)+len(d.Addresses) == 0 {
 		return errors.New("it recognises nothing")
 	}
 	if len(d.Images)+len(d.Environment) > 0 && (d.Port == 0 || !d.Settings.whole() || d.Settings.Account != "") {

@@ -1,0 +1,11 @@
+{
+  "plugin": "datadog",
+  "addresses": [
+    "app.datadoghq.com/monitors/",
+    "app.datadoghq.com/dashboard/",
+    "app.datadoghq.com/notebook/",
+    "app.datadoghq.eu/monitors/",
+    "app.datadoghq.eu/dashboard/",
+    "app.datadoghq.eu/notebook/"
+  ]
+}

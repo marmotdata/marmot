@@ -15,15 +15,15 @@ func CheckWildcards(permissions pluginsdk.Permissions) error {
 		if !ok {
 			continue
 		}
-		if suffix := wildcardSuffix(name); suffix != "" {
+		if suffix := WildcardSuffix(name); suffix != "" {
 			return fmt.Errorf("permissions.network[%d]: host %q would allow every name under the public suffix %q, where anyone can register a name", i, rule.Host, suffix)
 		}
 	}
 	return nil
 }
 
-// wildcardSuffix returns the public suffix a wildcard over name would reach, or "": name itself when it is a public suffix, or the names directly under it when each of those is one.
-func wildcardSuffix(name string) string {
+// WildcardSuffix returns the public suffix a wildcard over name would reach, or "": name itself when it is a public suffix, or the names directly under it when each of those is one.
+func WildcardSuffix(name string) string {
 	name = strings.ToLower(strings.TrimSuffix(name, "."))
 	if suffix, _ := publicsuffix.PublicSuffix(name); suffix == name {
 		return name

@@ -1,0 +1,4 @@
+{
+  "plugin": "sharepoint",
+  "addresses": ["{account}.sharepoint.com/sites/"]
+}

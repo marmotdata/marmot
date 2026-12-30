@@ -1,0 +1,11 @@
+{
+  "plugin": "pagerduty",
+  "addresses": [
+    "{account}.pagerduty.com/service-directory/",
+    "{account}.pagerduty.com/services/",
+    "{account}.pagerduty.com/business-services/",
+    "{account}.pagerduty.com/schedules/",
+    "{account}.pagerduty.com/escalation_policies/",
+    "{account}.pagerduty.com/teams/"
+  ]
+}
