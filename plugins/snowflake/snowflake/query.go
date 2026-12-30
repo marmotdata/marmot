@@ -65,6 +65,10 @@ var planOperations = map[string]bool{
 }
 
 type explainPlan struct {
+	GlobalStats struct {
+		// BytesAssigned is the size of the partitions that are left after pruning by the statement alone. Snowflake calls it an upper bound, as it may leave out more once the statement runs.
+		BytesAssigned int64 `json:"bytesAssigned"`
+	} `json:"GlobalStats"`
 	Operations [][]struct {
 		Operation string   `json:"operation"`
 		Objects   []string `json:"objects"`
@@ -97,7 +101,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, fmt.Errorf("planning statement: reading the plan: %w", err)
 	}
 
-	plan := &pluginsdk.QueryPlan{}
+	plan := &pluginsdk.QueryPlan{EstimatedBytes: explained.GlobalStats.BytesAssigned}
 	seen := map[string]bool{}
 	for _, step := range explained.Operations {
 		for _, op := range step {

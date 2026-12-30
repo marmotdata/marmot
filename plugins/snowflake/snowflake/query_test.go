@@ -44,7 +44,7 @@ func TestReadOnlyStatement(t *testing.T) {
 	}
 }
 
-const explainJSON = `{"GlobalStats":{"partitionsTotal":2},"Operations":[[{"id":0,"operation":"Result","expressions":["O.ID"]},{"id":1,"parent":0,"operation":"InnerJoin"},{"id":2,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.ORDERS"]},{"id":3,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.\"Big Orders\""]}]]}`
+const explainJSON = `{"GlobalStats":{"partitionsTotal":2,"partitionsAssigned":2,"bytesAssigned":1024},"Operations":[[{"id":0,"operation":"Result","expressions":["O.ID"]},{"id":1,"parent":0,"operation":"InnerJoin"},{"id":2,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.ORDERS"]},{"id":3,"parent":1,"operation":"TableScan","objects":["SHOP.SALES.\"Big Orders\""]}]]}`
 
 func TestPlanQueryMapsObjectsToMRNs(t *testing.T) {
 	f := newFake(t)
@@ -63,6 +63,7 @@ func TestPlanQueryMapsObjectsToMRNs(t *testing.T) {
 	plan, err := testSource().PlanQuery(context.Background(), f.config(map[string]any{"zone": "prod"}), pluginsdk.QueryRequest{Statement: "SELECT o.id FROM shop.sales.orders o JOIN shop.sales.\"Big Orders\" b ON b.id = o.id"})
 	require.NoError(t, err)
 	assert.False(t, plan.Incomplete)
+	assert.Equal(t, int64(1024), plan.EstimatedBytes)
 	assert.Equal(t, []string{"mrn://asset/table/snowflake@prod/shop.sales.orders", "mrn://asset/view/snowflake@prod/shop.sales.big-orders"}, plan.ReferencedMRNs)
 	reqs := f.requests()
 	assert.True(t, strings.HasPrefix(reqs[0].SQL, "/* marmot:explain */ EXPLAIN USING JSON SELECT o.id"))
@@ -74,6 +75,7 @@ func TestPlanQueryMarksUnknownOperationsIncomplete(t *testing.T) {
 	plan, err := testSource().PlanQuery(context.Background(), f.config(nil), pluginsdk.QueryRequest{Statement: "SELECT ext(1)"})
 	require.NoError(t, err)
 	assert.True(t, plan.Incomplete)
+	assert.Zero(t, plan.EstimatedBytes, "a plan that doesn't say how much leaves it unknown")
 }
 
 func TestPlanQueryRefusesWrites(t *testing.T) {
