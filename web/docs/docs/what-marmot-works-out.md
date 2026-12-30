@@ -5,7 +5,7 @@ description: What Marmot has learned by itself in the background and how it buil
 
 # What Marmot works out by itself
 
-Once a source is connected, Marmot learns by itself how your data belongs together. It links things in different systems, finds which tables join and counts what they hold. You don't build or maintain any of it, and none of it needs a model. Everything Marmot reads for it goes over the connection of the source's own [pipeline](Populating/Pipelines.md), from Marmot to the source.
+Once a source is connected, Marmot learns by itself how your data belongs together. It links things in different systems, finds which tables belong together by the columns they join on, and counts what they hold. You don't build or maintain any of it, and none of it needs a model. Everything Marmot reads for it goes over the connection of the source's own [pipeline](Populating/Pipelines.md), from Marmot to the source.
 
 ## Ontology, semantic layer and knowledge graph
 
