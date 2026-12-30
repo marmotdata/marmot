@@ -254,6 +254,12 @@ type ClientService interface {
 	// GetZoneBindingsContext list zone bindings.
 	GetZoneBindingsContext(ctx context.Context, params *GetZoneBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetZoneBindingsOK, error)
 
+	// ListHealthStatements list what is wrong now.
+	ListHealthStatements(params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error)
+
+	// ListHealthStatementsContext list what is wrong now.
+	ListHealthStatementsContext(ctx context.Context, params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error)
+
 	// PostAssets create a new asset.
 	PostAssets(params *PostAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsCreated, error)
 
@@ -2545,6 +2551,73 @@ func (a *Client) GetZoneBindingsContext(ctx context.Context, params *GetZoneBind
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getZoneBindings: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListHealthStatements lists what is wrong now.
+//
+// List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListHealthStatementsContext] instead.
+func (a *Client) ListHealthStatements(params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListHealthStatementsContext(ctx, params, authInfo, opts...)
+}
+
+// ListHealthStatementsContext lists what is wrong now.
+//
+// List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+//
+// Do not use the deprecated [ListHealthStatementsParams.Context] with this method: it would be ignored.
+func (a *Client) ListHealthStatementsContext(ctx context.Context, params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListHealthStatementsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listHealthStatements",
+		Method:             "GET",
+		PathPattern:        "/api/v1/health-statements",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListHealthStatementsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListHealthStatementsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listHealthStatements: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -419,6 +419,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         List zone bindings
         """
 
+    async def test_list_health_statements(self) -> None:
+        """Test case for list_health_statements
+
+        List what is wrong now
+        """
+
+    def test_list_health_statements_sync(self) -> None:
+        """Test case for list_health_statements (synchronous)
+
+        List what is wrong now
+        """
+
     async def test_post_assets(self) -> None:
         """Test case for post_assets
 

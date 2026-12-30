@@ -8754,6 +8754,94 @@
                 }
             }
         },
+        "/api/v1/health-statements": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "List what is wrong now",
+                "operationId": "listHealthStatements",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only what is said of this asset",
+                        "name": "asset_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also what is no longer said, which is kept for 8 days",
+                        "name": "ended",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "At most this many, up to 200",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Skip this many",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HealthReport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/hooks/tasks/{endpoint}": {
             "post": {
                 "description": "Where an alerting system, or anything that can sign a request, sends what starts agents. There is no sign-in: the URL and the secret are checked in the way the alert source was set up for. alertmanager sends Authorization: Bearer with the secret and datadog sends it in X-Marmot-Webhook-Secret. grafana and generic sign the request instead, grafana in X-Grafana-Alerting-Signature and generic in X-Marmot-Signature, which is sha256= and the hex HMAC-SHA256 of X-Marmot-Timestamp (Unix seconds), a full stop and the body. A signature counts for five minutes, and for a generic source once. A generic request with the same Idempotency-Key as an earlier one, or with the same body when it has none, is the same event again. A URL that does not exist and a secret that is wrong get the same answer. A request is at most 256 KiB, and each URL takes about one a second. 202 means what it says was recorded, and 503 that nothing was: send the same request again.",
@@ -32940,6 +33028,127 @@
                 "user_definition": {
                     "description": "UserDefinition is the wording a person gave the term. Ingestion\nreads it and never writes it, so it survives every run.",
                     "type": "string"
+                }
+            }
+        },
+        "HealthReport": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "read_at": {
+                    "description": "ReadAt is when the source that was read longest ago was last read. Absent when none is read, or one never was.",
+                    "type": "string"
+                },
+                "sources": {
+                    "description": "Sources takes the permission to view pipelines.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/HealthSource"
+                    }
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "wrong",
+                        "not_known",
+                        "nothing_reported",
+                        "not_read"
+                    ]
+                },
+                "statements": {
+                    "description": "Statements are those that hold first, the newest of them on top.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/HealthStatement"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "HealthSource": {
+            "type": "object",
+            "properties": {
+                "provider": {
+                    "type": "string"
+                },
+                "read_at": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "read",
+                        "not_known",
+                        "not_read"
+                    ]
+                }
+            }
+        },
+        "HealthStatement": {
+            "type": "object",
+            "properties": {
+                "asset_id": {
+                    "description": "AssetID is the asset it is about. Absent when the source's labels name nothing in the catalog, or more than one thing.",
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "alert_firing"
+                    ]
+                },
+                "ended_at": {
+                    "description": "EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.",
+                    "type": "string"
+                },
+                "provider": {
+                    "description": "Provider is the system that says so and Source the pipeline it is connected with, which takes the permission to view pipelines.",
+                    "type": "string"
+                },
+                "quote": {
+                    "type": "string"
+                },
+                "read_at": {
+                    "description": "ReadAt is when Marmot last read it.",
+                    "type": "string"
+                },
+                "since": {
+                    "description": "Since is the source's own time, and never later than when Marmot heard of it.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "wrong",
+                        "not_known",
+                        "ended"
+                    ]
+                },
+                "way": {
+                    "type": "string",
+                    "enum": [
+                        "watched"
+                    ]
                 }
             }
         },

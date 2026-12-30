@@ -287,6 +287,9 @@ __all__ = [
     "GlossarySuggestedAsset",
     "GlossarySuggestedAssetsResponse",
     "GlossaryTerm",
+    "HealthReport",
+    "HealthSource",
+    "HealthStatement",
     "HistogramBucket",
     "HistogramResponse",
     "HostIdentities",
@@ -994,6 +997,9 @@ if _typing.TYPE_CHECKING:
         GlossarySuggestedAssetsResponse,
     )
     from marmot.generated.models.glossary_term import GlossaryTerm
+    from marmot.generated.models.health_report import HealthReport
+    from marmot.generated.models.health_source import HealthSource
+    from marmot.generated.models.health_statement import HealthStatement
     from marmot.generated.models.histogram_bucket import HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse
     from marmot.generated.models.host_identities import HostIdentities
@@ -1694,6 +1700,9 @@ else:
         "GlossarySuggestedAsset": ".glossary_suggested_asset",
         "GlossarySuggestedAssetsResponse": ".glossary_suggested_assets_response",
         "GlossaryTerm": ".glossary_term",
+        "HealthReport": ".health_report",
+        "HealthSource": ".health_source",
+        "HealthStatement": ".health_statement",
         "HistogramBucket": ".histogram_bucket",
         "HistogramResponse": ".histogram_response",
         "HostIdentities": ".host_identities",

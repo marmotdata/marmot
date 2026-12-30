@@ -85,6 +85,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/enrichment"
 	"github.com/marmotdata/marmot/internal/core/firstquestions"
 	glossaryService "github.com/marmotdata/marmot/internal/core/glossary"
+	coreHealth "github.com/marmotdata/marmot/internal/core/health"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
@@ -857,6 +858,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
 	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
+	healthAccess := coreHealth.Access{Sight: sight.ByPermission(userSvc), Roles: userSvc}
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, SourceTexts: sourceTexts, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,
@@ -865,6 +867,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	if syncSvc != nil {
 		agentDeps.Search = syncSvc
 	}
+	agentDeps.Health = coreHealth.NewStore(db, healthAccess, true)
 	server.agents = newAgents(config, agentDeps, server.actions, localRunner.runner, serveHub)
 	coreManifest, err := install.CoreManifest()
 	if err != nil {
@@ -957,6 +960,8 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
+		// Agents read the alerts, so with them turned off nothing is
+		health.NewStatementsHandler(coreHealth.NewStore(db, healthAccess, server.agents != nil && server.actions.hub != nil), userSvc, authSvc, config),
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
