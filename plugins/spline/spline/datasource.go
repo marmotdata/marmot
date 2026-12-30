@@ -47,6 +47,9 @@ func parseDataSourceURI(uri string) (dataSourceRef, bool) {
 	scheme = strings.ToLower(scheme)
 
 	if scheme == "jdbc" {
+		if strings.Contains(rest, "@") && cleanAddress(uri, true) == "" {
+			return dataSourceRef{}, false
+		}
 		return parseJDBCURI(rest)
 	}
 
