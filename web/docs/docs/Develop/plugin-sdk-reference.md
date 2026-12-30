@@ -414,7 +414,8 @@ An address in a source's settings can hold a user name, a password or a token. C
 | --- | --- |
 | `CleanAddress(address, withPath)` | The scheme, host and port, and the path when you ask for it |
 | `CleanAddressesIn(text)` | The text, with every address in it cleaned |
-| `CleanWebLink(link)` | A link to a page with its query, without the settings named like a secret |
+| `CleanWebLink(link)` | A link to a page with its query, without the settings that are secrets |
+| `CleanAddressName(address)` | An address you name an asset after, as its source writes it, without a user or secret settings |
 
 Each returns an empty string for an address it can't read. Leave the address out then, and don't write it to a log or an error.
 
