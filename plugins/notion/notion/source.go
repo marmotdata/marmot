@@ -34,7 +34,7 @@ type Config struct {
 
 	// Token is asked for only without a connection: connected, Marmot sets
 	// it from the Notion connection before every run.
-	Token string `json:"token,omitempty" label:"Integration secret" description:"The secret of a Notion internal integration that has been added to the pages to catalogue. Everyone who can view assets in Marmot sees what it can read, so add it only to pages everyone may see." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Integration secret" description:"The secret of a Notion internal integration that has been added to the pages to catalogue. Everyone who can view assets in Marmot sees what it can read, so add it only to pages everyone may see. A personal access token is refused, since it reads all that its owner may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Notion" stores. It is not a
 	// credential: Marmot trades it for an access token and sets Token. The
 	// plugin never sends it to Notion.
@@ -45,6 +45,8 @@ type Config struct {
 	IncludeDatabaseRows bool `json:"include_database_rows" group:"What to include" label:"Database rows" description:"Catalogue the pages inside databases too, which suits a wiki but not a task tracker." default:"false"`
 	IncludeContent      bool `json:"include_content" group:"What to include" label:"Page content as documentation" description:"Attach each page's content to it as documentation." default:"true"`
 	IncludeOwners       bool `json:"include_owners" group:"What to include" label:"Owners from creators" description:"Set each page's and database's owner to the person who created it." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also open the texts that a personal access token reads to search and assistants. It reads everything its owner may see in Notion, and everyone who can view assets in Marmot sees all of it." default:"false"`
 
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"5000" validate:"omitempty,min=1,max=100000"`
 }
@@ -139,8 +141,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	c := newClient(s.baseURL, token)
+	chosen, err := chosenOnly(ctx, c, config)
+	if err != nil {
+		return nil, err
+	}
 
-	w := &workspace{config: config, client: c}
+	w := &workspace{config: config, client: c, chosen: chosen}
 	if err := w.read(ctx); err != nil {
 		return nil, err
 	}

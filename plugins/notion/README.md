@@ -4,9 +4,15 @@ Pages are linked to the page or database holding them, and a database to the pag
 
 ## Before you start
 
-The plugin sees exactly what the integration has been given: in Notion, a page or database is shared with an integration from its **Connections** menu, and everything under it comes along. **Connect to Notion** asks you to choose the pages to share, and the plugin never sees the refresh token or the app's secret. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at which people a page is shared with, so give the integration only pages everyone may see.
+The plugin sees exactly what the integration has been given: in Notion, a page or database is shared with an integration from its **Connections** menu, and everything under it comes along. **Connect to Notion** asks you to choose the pages to share, and the plugin never sees the refresh token or the app's secret.
 
 Without a connection, create an [internal integration](https://developers.notion.com/docs/create-a-notion-integration) with the **Read content** capability, share the pages to catalogue with it, and use its secret. Give it **Read user information without email addresses** too to record owners by name; with email addresses, a person without a name is named by their email. Without the user capability the plugin still runs and leaves owners out. Leave *Update* and *Insert content* off.
+
+## Content only some may see
+
+Everyone who can view assets in Marmot sees what the plugin catalogues. Notion's API doesn't say which people may see a page, so the plugin looks at the token instead. An internal integration and **Connect to Notion** read only the pages someone chose for them: share only pages that everyone may see. A page you stop sharing leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it.
+
+A personal access token reads everything its owner may see, private pages included. A run with one catalogues all of it and stores its text, but search and assistants don't read the texts, and `text_closed_reason` in each page's metadata says why. If everyone may see what that person sees, turn on `include_limited` to open them. The check is one request in each run.
 
 ## Limits
 

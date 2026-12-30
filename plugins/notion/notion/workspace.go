@@ -122,6 +122,8 @@ type user struct {
 type workspace struct {
 	config *Config
 	client *client
+	// chosen is whether the token was given its pages one by one.
+	chosen bool
 
 	pages       []object
 	dataSources []object
@@ -339,6 +341,22 @@ func (w *workspace) build(ctx context.Context) *pluginsdk.DiscoveryResult {
 
 	if cfg.IncludeContent {
 		result.Documentation = w.contents(ctx, keptPages, pageMRN)
+		closed := map[string]bool{}
+		for _, d := range result.Documentation {
+			if w.chosen {
+				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: d.MRN, MetricName: openMark, Value: 1})
+			} else {
+				closed[d.MRN] = true
+			}
+		}
+		for _, a := range result.Assets {
+			if closed[*a.MRN] {
+				a.Metadata["text_closed_reason"] = closedReason
+			}
+		}
+		if len(closed) > 0 {
+			log.Warn().Int("pages", len(closed)).Msg("Search and assistants leave the texts of these pages closed. " + closedReason)
+		}
 	}
 	return result
 }
