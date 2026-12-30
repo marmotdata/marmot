@@ -3682,6 +3682,118 @@
 	"knowledge_teams_heading": "By team",
 	"knowledge_try_again": "Try again",
 	"knowledge_updated": "Updated {date}",
+	"land_col_depend": "Depend on it",
+	"land_col_place": "Place",
+	"land_col_things": "Things",
+	"land_everything": "Everything",
+	"land_go_in": "Go in",
+	"land_grouped": "Grouped by Marmot.",
+	"land_heading": "What Marmot knows",
+	"land_key_height": "Higher: more depends on it",
+	"land_key_new": "New today",
+	"land_key_no_health": "Health isn't read here yet",
+	"land_key_no_need": "Nothing read says what depends on these yet",
+	"land_key_unknown": "Not understood",
+	"land_key_wrong": "Wrong now",
+	"land_list": "Read as a list",
+	"land_list_back": "Show the land",
+	"land_more": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} more, not drawn",
+				"countPlural=other": "{formatted} more, not drawn"
+			}
+		}
+	],
+	"land_names": "Places",
+	"land_open_thing": "Open",
+	"land_quoted": "“{name}”",
+	"land_more_places": "{formatted} more places",
+	"land_say_depend": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"input places",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} thing elsewhere depends on it, in {places}.",
+				"countPlural=other": "{formatted} things elsewhere depend on it, in {places}."
+			}
+		}
+	],
+	"land_say_depend_anywhere": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} thing elsewhere depends on it.",
+				"countPlural=other": "{formatted} things elsewhere depend on it."
+			}
+		}
+	],
+	"land_say_depend_most": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"input places",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} thing elsewhere depends on it, in {places}.",
+				"countPlural=other": "{formatted} things elsewhere depend on it, most in {places}."
+			}
+		}
+	],
+	"land_say_depend_none": "Nothing elsewhere is known to depend on it.",
+	"land_say_holds": [
+		{
+			"declarations": [
+				"input count",
+				"input formatted",
+				"input name",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{name} holds {formatted} thing.",
+				"countPlural=other": "{name} holds {formatted} things."
+			}
+		}
+	],
+	"land_say_inside": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Inside it, {formatted} thing is depended on.",
+				"countPlural=other": "Inside it, {formatted} things are depended on."
+			}
+		}
+	],
+	"land_say_most": "Most depends on {places}.",
+	"land_say_single": "{name} ({type}).",
+	"land_say_unknown": "{percent}% of it isn't understood yet.",
+	"land_say_unknown_one": "It isn't understood yet.",
+	"land_say_wrong": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} wrong now.",
+				"countPlural=other": "{formatted} wrong now."
+			}
+		}
+	],
+	"land_say_wrong_one": "It is wrong now.",
+	"land_small": "The land appears when there is more than one place to walk between.",
+	"land_unsorted": "In no place yet",
 	"lineage_add_downstream_description": "Pick the asset that {name} feeds.",
 	"lineage_add_downstream_heading": "Add downstream asset",
 	"lineage_add_upstream_description": "Pick the asset that feeds {name}.",
