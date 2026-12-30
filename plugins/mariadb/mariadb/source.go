@@ -184,6 +184,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	assets := []pluginsdk.Asset{dbAsset}
 
 	log.Debug().Str("database", s.config.Database).Msg("Starting table, view and sequence discovery")
+	var notRead []pluginsdk.NotRead
 	objects, objectStats, err := s.discoverObjects(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering tables: %w", err)
@@ -208,6 +209,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		viewLineages, err := s.attachViewDefinitions(ctx, objects)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to get view definitions")
+			notRead = append(notRead, linksNotRead(objects, "View", "views of the database "+s.config.Database)...)
 		} else {
 			attachViewColumnLineage(ctx, s.config.Database, objects, viewLineages)
 			lineages = append(lineages, viewLineages...)
@@ -224,6 +226,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		fkLineages, keys, err := s.discoverForeignKeys(ctx)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to discover foreign key relationships")
+			notRead = append(notRead, linksNotRead(objects, "Table", "foreign keys of the database "+s.config.Database)...)
 		} else {
 			keys.attach(objects)
 			lineages = append(lineages, fkLineages...)
@@ -248,6 +251,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     assets,
 		Lineage:    lineages,
 		Statistics: statistics,
+		NotRead:    notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     strings.ToLower(net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))),
