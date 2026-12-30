@@ -60,9 +60,53 @@ func TestCleanAddressesIn(t *testing.T) {
 		"{protocol}://{host}/x and ${a:trim()}":        "{protocol}://{host}/x and ${a:trim()}",
 		"http://${host:trim()}:9200/x?t=p4":            "http://${host:trim()}:9200/x",
 		"http://u:p4 ss@h":                             "",
-		"read http://u:p4/ss@h:1 and http://b":         "",
-		"http://u:p4ss@a:1 and then http://u:p4 s@b:2": "",
+		"read http://u:p4/ss@h:1 and http://b":         "read  and http://b",
+		"http://u:p4ss@a:1 and then http://u:p4 s@b:2": "http://a:1 and then ",
+		"from http://u:p4 s@h:1 daily":                 "from  daily",
+		"from jdbc:oracle:thin:u/p4 s@h:1521:X daily":  "from  daily",
+		`{"uri": "http://u:p4 ss@h", "team": "shop"}`:  `{"uri": "", "team": "shop"}`,
+		`from https://usr:1"!p4@h/x daily`:             "from https://h/x daily",
+		`from https://usr:1",p4@h/x daily`:             "from https://h/x daily",
+		`from https://usr:1">p4@h/x daily`:             "from https://h/x daily",
+		`from https://usr:1""p4@h/x daily`:             "from https://h/x daily",
+		`from https://usr:1"/p4@h/x daily`:             "from  daily",
+		`from jdbc:oracle:thin:u/1"!p4@h:1521:X daily`: "from jdbc:oracle:thin:@h:1521:X daily",
+		`{"uri": "https://usr:1\",p4@h/x", "n": 1}`:    `{"uri": "https://h/x", "n": 1}`,
+		`{"uri": "https://usr:1",p4@h/x", "n": 1}`:     `{"uri": "", "n": 1}`,
+		`{"uri":"http://u:p4","owner":"ana@h"}`:        `{"uri":"","owner":"ana@h"}`,
+		`from http://h/x"y daily`:                      `from http://h/x"y daily`,
+		`from http://h" daily`:                         `from http://h" daily`,
+		`https://usr:1 !p4@h/x`:                        "",
+		`https://usr:1"!p 4@h/x`:                       "",
+		`https://usr:p 4@s 5@h/x`:                      "",
 	} {
 		assert.Equal(t, want, cleanAddressesIn(in), "%q", in)
+	}
+}
+
+// An address ends at a blank or a closing quote, so an @ further on in the text is no part of it.
+func TestCleanAddressesIn_HonestTexts(t *testing.T) {
+	for _, text := range []string{
+		`{"registry": "http://localhost:5000", "image": "app@sha256:0a"}`,
+		`{"registry":"http://localhost:5000","image":"app@sha256:0a"}`,
+		`{"registry": "http://registry:5000", "owner": "ana@example.com"}`,
+		`{"registry":"http://registry:5000","owner":"ana@example.com"}`,
+		`{"note":"see http://registry:5000","owner":"ana@example.com"}`,
+		`[{"uri":"http://registry:5000"},{"owner":"ana@example.com"}]`,
+		`"{\"registry\":\"http://registry:5000\",\"owner\":\"ana@example.com\"}"`,
+		`<a href="http://registry:5000">ana@example.com</a>`,
+		`<a href=http://registry:5000>ana@example.com</a>`,
+		`<b>http://registry:5000</b>ana@example.com`,
+		`see http://registry:5000<br>ana@example.com`,
+		`<http://registry:5000> ana@example.com`,
+		"registry: http://registry:5000\nimage: app@sha256:0a",
+		"image: app@sha256:0a\nenvironment:\n  - URL=http://api:8080\n  - MAIL=ana@example.com",
+		"http://registry:5000 app@sha256:0a",
+		"http://localhost:5000 ana@example.com",
+		"http://registry:5000 and mail ana@example.com",
+		"pull from http://registry:5000 then run app@sha256:0a",
+		"'http://registry:5000' 'ana@example.com'",
+	} {
+		assert.Equal(t, text, cleanAddressesIn(text))
 	}
 }

@@ -98,6 +98,20 @@ func TestAddressInALabel(t *testing.T) {
 	}
 }
 
+// A label that cannot be read whole loses the address and keeps the rest.
+func TestALabelKeepsWhatIsAroundItsAddresses(t *testing.T) {
+	in := map[string]string{
+		"shown.registry": `{"registry": "http://localhost:5000", "image": "app@sha256:0a"}`,
+		"shown.compose":  "image: http://registry:5000/app@sha256:0a\nmail: ana@example.com",
+		"shown.password": `{"uri": "http://u:p4 ` + canary + `@h/x", "team": "shop"}`,
+	}
+	shown, names := splitLabels(in, []string{"shown.registry", "shown.compose", "shown.password"})
+	assert.Empty(t, names)
+	assert.Equal(t, in["shown.registry"], shown["shown.registry"])
+	assert.Equal(t, in["shown.compose"], shown["shown.compose"])
+	assert.Equal(t, `{"uri": "", "team": "shop"}`, shown["shown.password"])
+}
+
 func TestStartError(t *testing.T) {
 	for text, want := range map[string]string{
 		"": "",
