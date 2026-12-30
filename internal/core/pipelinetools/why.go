@@ -193,10 +193,12 @@ func SignIn(name, id string, served bool, err error) *Why {
 	return &Why{Cause: CauseSignIn, Pipeline: name, ID: id, Served: served, Err: err}
 }
 
-// RunsNone is why a runner that is there runs none of a pipeline's tools, by what it reported, or nil when it may run some.
+// RunsNone is why a runner that is there runs none of a pipeline's tools, or nil when it may run some. served is what it reported, nil when it reported nothing.
 func RunsNone(pipeline string, served *pluginserve.ServedTools) *Why {
 	reason := ""
 	switch {
+	case served == nil:
+		reason = "does not allow tools to run"
 	case served.ManifestDigest == "" || len(served.Manifest) == 0:
 		reason = "reported no tools to Marmot"
 	case pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest:

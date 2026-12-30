@@ -45,7 +45,7 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 	if errors.Is(err, pluginserve.ErrNotConnected) {
 		return nil, s.notServed(ctx, source)
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pluginserve.ErrNoToolsAllowed) {
 		return nil, fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
 	}
 	return pickServed(served, source, action)

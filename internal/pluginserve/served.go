@@ -175,20 +175,28 @@ func checkServedTools(name string, sa *ServedTools) error {
 	return nil
 }
 
-// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to a replica that answers. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNotConnected when no enrolment of the source's owner has reported one.
+// ServedTools returns what the serving process for source last reported about its tools and triggers, and whether it is connected now to a replica that answers. It reads the newest enrolment of the source's owner, preferring one with a live session. The report is informative only: see ServedTools. It returns ErrNoToolsAllowed when the process that is connected reported none, and ErrNotConnected when none is connected and no enrolment of the source's owner has reported one.
 func (h *Hub) ServedTools(ctx context.Context, source string) (*ServedTools, bool, error) {
 	owner, err := h.owners(ctx, source)
 	if err != nil {
 		return nil, false, err
 	}
 	served, connected, err := h.store.servedTools(ctx, source, owner, sessionFreshness)
-	if err != nil || !connected {
-		return served, false, err
-	}
-	if connected, err = h.answered(ctx, source, owner); err != nil {
+	if err != nil {
 		return nil, false, err
 	}
-	return served, connected, nil
+	if connected {
+		if connected, err = h.answered(ctx, source, owner); err != nil {
+			return nil, false, err
+		}
+	}
+	switch {
+	case served != nil:
+		return served, connected, nil
+	case connected:
+		return nil, false, ErrNoToolsAllowed
+	}
+	return nil, false, ErrNotConnected
 }
 
 // answered reports whether a serving process for source can be sent something from here: one connected here answers, or another replica that says it holds one does. A replica that was killed leaves its sessions behind, and they look live until their last heartbeat is old.
@@ -262,6 +270,7 @@ func (s *session) answers(ctx context.Context, limit time.Duration) bool {
 	}
 }
 
+// servedTools is the newest report of the source's owner, from an enrolment with a live session if there is one, and whether it has one. The report is nil when a process with a live session made none.
 func (s *Store) servedTools(ctx context.Context, source string, owner Owner, freshness time.Duration) (*ServedTools, bool, error) {
 	var data []byte
 	var connected bool
@@ -271,8 +280,7 @@ func (s *Store) servedTools(ctx context.Context, source string, owner Owner, fre
 		                 WHERE s.enrolment_id = e.id AND s.heartbeat_at > NOW() - $4::interval) AND e.expires_at > NOW() AS connected
 		   FROM plugin_serve_enrolments e
 		  WHERE $1 = ANY(e.sources) AND e.principal_type = $2 AND e.principal_id = $3
-		    AND e.served_tools ? $1
-		  ORDER BY connected DESC, e.created_at DESC
+		  ORDER BY connected DESC, COALESCE(e.served_tools ? $1, FALSE) DESC, e.created_at DESC
 		  LIMIT 1`,
 		source, owner.Type, owner.ID, freshness.String()).Scan(&data, &connected)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -280,6 +288,9 @@ func (s *Store) servedTools(ctx context.Context, source string, owner Owner, fre
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("reading served tools for %s: %w", source, err)
+	}
+	if len(data) == 0 {
+		return nil, connected, nil
 	}
 	var out ServedTools
 	if err := json.Unmarshal(data, &out); err != nil {

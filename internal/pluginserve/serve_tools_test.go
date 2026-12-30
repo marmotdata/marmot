@@ -370,6 +370,26 @@ func TestServeToolsCarryALongParameter(t *testing.T) {
 	assert.Equal(t, executes, gotExecutes, "a value over the declared bound never reaches the plugin")
 }
 
+func TestARunnerThatAllowsNoToolsIsToldFromOneThatIsNotThere(t *testing.T) {
+	h := newHarness(t)
+	hub := h.startHub()
+	for name, a := range map[string]*toolServer{
+		"without --allow-tools":  h.serveToolsWith(hub, false, scalePolicy, testToolManifest()),
+		"with a policy for none": h.serveToolsWith(hub, true, "", testToolManifest()),
+	} {
+		_, connected, err := hub.ServedTools(h.ctx, a.source)
+		require.ErrorIs(t, err, ErrNoToolsAllowed, name)
+		require.NotErrorIs(t, err, ErrNotConnected, name)
+		assert.False(t, connected, name)
+		a.stop()
+		<-a.stopped
+		require.Eventually(t, func() bool {
+			_, _, err := hub.ServedTools(h.ctx, a.source)
+			return errors.Is(err, ErrNotConnected)
+		}, 5*time.Second, 20*time.Millisecond, name)
+	}
+}
+
 func TestServeToolsRefusals(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

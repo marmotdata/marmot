@@ -49,7 +49,7 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 	if errors.Is(err, pluginserve.ErrNotConnected) {
 		return nil, false, s.notServed(ctx, pipeline)
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pluginserve.ErrNoToolsAllowed) {
 		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
 	}
 	if why := pipelinetools.RunsNone(pipeline, served); why != nil {

@@ -383,6 +383,8 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 		switch {
 		case err == nil:
 			served, out.Connected = report, connected
+		case errors.Is(err, pluginserve.ErrNoToolsAllowed):
+			out.Connected = true
 		case !errors.Is(err, pluginserve.ErrNotConnected):
 			log.Warn().Err(err).Str("pipeline", schedule.Name).Msg("Could not read the tools a runner serves")
 		}

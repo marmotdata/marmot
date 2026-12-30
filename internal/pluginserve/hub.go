@@ -48,6 +48,9 @@ const (
 // ErrNotConnected is returned when no serving process for a source is connected to any replica.
 var ErrNotConnected = errors.New("no serving plugin is connected for this source")
 
+// ErrNoToolsAllowed is returned for the tools of a source whose serving process is connected and lets none of them run.
+var ErrNoToolsAllowed = errors.New("the serving plugin of this source allows no tools")
+
 // Owner is the principal that owns a served source.
 type Owner struct {
 	Type string

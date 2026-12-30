@@ -31,7 +31,7 @@ func (o *offer) on(kind, name string) bool { return o.switches != nil && o.switc
 // offered returns what source has, or ErrSourceNotServed when nothing runs its tools or could.
 func (s *Service) offered(ctx context.Context, source string) (*offer, error) {
 	report, connected, err := s.triggers.ServedTools(ctx, source)
-	if err != nil && !errors.Is(err, pluginserve.ErrNotConnected) {
+	if err != nil && !errors.Is(err, pluginserve.ErrNotConnected) && !errors.Is(err, pluginserve.ErrNoToolsAllowed) {
 		return nil, fmt.Errorf("reading what %s serves: %w", source, err)
 	}
 	if err != nil {

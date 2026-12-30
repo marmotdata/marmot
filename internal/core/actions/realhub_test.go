@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -143,7 +144,7 @@ func newRealHarness(t *testing.T) *realHarness {
 }
 
 // newRealHarnessWith is newRealHarness for a runner with another policy file.
-func newRealHarnessWith(t *testing.T, policyFile string) *realHarness {
+func newRealHarnessWith(t *testing.T, policyFile string, configure ...func(*pluginserve.ServeOptions)) *realHarness {
 	t.Helper()
 	h := newHarness(t)
 	ctx := t.Context()
@@ -178,18 +179,22 @@ func newRealHarnessWith(t *testing.T, policyFile string) *realHarness {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = pluginserve.Serve(sctx, pluginserve.ServeOptions{
+		opts := pluginserve.ServeOptions{
 			Sources: []pluginserve.LocalSource{{Name: pipeline, PluginID: "actionstest", Config: map[string]any{"host": "x"}, DisplayConfig: map[string]any{"host": "x"}}},
 			Enrol: func(ctx context.Context, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error) {
 				return enroller.Enrol(ctx, owner, auth.Credential{Type: auth.CredentialSession}, in)
 			},
 			Policy: policy, AuditLog: audit, AllowTools: true, PluginTools: r.tools,
-		})
+		}
+		for _, change := range configure {
+			change(&opts)
+		}
+		_ = pluginserve.Serve(sctx, opts)
 	}()
 	t.Cleanup(func() { cancel(); <-done; _ = audit.Close() })
 	require.Eventually(t, func() bool {
 		_, connected, err := hub.ServedTools(ctx, pipeline)
-		return err == nil && connected
+		return err == nil && connected || errors.Is(err, pluginserve.ErrNoToolsAllowed)
 	}, 10*time.Second, 20*time.Millisecond)
 	h.exec(`UPDATE ingestion_schedules SET owner_user_id = $1 WHERE name = $2`, h.users["alice"].ID, pipeline)
 	h.Service = h.server(r.real)
@@ -235,6 +240,18 @@ func TestRealRunnerRunsWhatWasApproved(t *testing.T) {
 	_, err = pluginserve.VerifyAuditLog(r.audit)
 	require.NoError(t, err)
 	r.logVerifies()
+}
+
+func TestRealRunnerThatAllowsNoToolsIsNotSaidToBeAway(t *testing.T) {
+	r := newRealHarnessWith(t, realPolicy, func(o *pluginserve.ServeOptions) { o.AllowTools = false })
+	by := func(perms ...string) error {
+		req := r.request("bob", "workload_status")
+		req.By = auth.NewServiceAccountPrincipal(uuid.NewString(), "asks", nil, append(perms, "tool:use", "assets:view"))
+		_, err := r.Propose(t.Context(), req)
+		return err
+	}
+	require.EqualError(t, by("ingestion:view"), `The runner for pipeline "`+pipeline+`" does not allow tools to run. Whoever runs it can put that right.`)
+	require.EqualError(t, by(), `There is no pipeline "`+pipeline+`" that you can use. Check its name, or ask an administrator.`)
 }
 
 func TestRealRunnerCallsAChangedTargetStale(t *testing.T) {
