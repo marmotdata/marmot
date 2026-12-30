@@ -423,3 +423,22 @@ func TestWhereSensitiveDataMayGoIsNotTheAssistantsToChange(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"untraced":"allowed"`)
 	assert.Contains(t, rec.Body.String(), `"allowed":"local"`)
 }
+
+// The assistant is held to what was chosen for a model, so it can't change that with the sign-in of whoever it works for.
+func TestTheAssistantCannotChooseWhatAModelMayHave(t *testing.T) {
+	f := newFixture(t)
+	c := f.connect(t, nil)
+	for _, may := range []string{`"allowed"`, `"withheld"`, `""`} {
+		body := `{"name":"Other","private_data":` + may + `}`
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/models", strings.NewReader(body))
+		f.h.create(rec, req.WithContext(origin.WithAssistant(req.Context())))
+		assert.Equal(t, http.StatusForbidden, rec.Code, may)
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPut, "/api/v1/models/"+c.ID, strings.NewReader(body))
+		req.SetPathValue("id", c.ID)
+		f.h.update(rec, req.WithContext(origin.WithAssistant(req.Context())))
+		assert.Equal(t, http.StatusForbidden, rec.Code, may)
+	}
+}

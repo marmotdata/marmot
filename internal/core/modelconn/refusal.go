@@ -34,6 +34,7 @@ func (s *Service) Refused(ctx context.Context, d Decision) {
 		return
 	}
 	switch fixed := s.fixedSensitiveData(); {
+	case r.Connection.PrivateData == PrivateDataWithheld:
 	case r.Reason == ReasonUntraced && fixed.Untraced != "":
 		r.FixedBy = settingUntraced
 	case r.Reason != ReasonUntraced && fixed.Allowed != "":

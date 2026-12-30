@@ -212,7 +212,11 @@ func (c *chatProof) settled(t *testing.T, way proofWay, who assistant.Caller, h 
 		assert.Equal(t, "failed", h.status)
 		require.Len(t, h.errors, 1)
 		assert.Contains(t, h.errors[0], "sensitive_data: ")
-		assert.Contains(t, h.errors[0], "did not send this to "+externalModel+", which runs outside your network")
+		where := "runs outside your network"
+		if way.private == modelconn.PrivateDataWithheld {
+			where = "is set not to be sent private data"
+		}
+		assert.Contains(t, h.errors[0], "did not send this to "+externalModel+", which "+where)
 		assert.Contains(t, h.errors[0], "n administrator of Marmot")
 		assert.NotContains(t, h.errors[0], canary)
 		assert.Equal(t, string(sensitivity.Clean), class, "nothing went in, so it is as clean as it was")
@@ -287,6 +291,27 @@ func proveToolAllowed(t *testing.T, p *proof) {
 	assert.Equal(t, assistant.HeldModel{Name: externalModel, Location: modelconn.LocationExternal}, *st.AgentsHeld)
 	assert.False(t, st.ToolResultsFixed)
 
+	// Allowing it for every model would not help one it was kept from, so nothing is offered
+	p.setPrivate(t, modelconn.PrivateDataWithheld)
+	st, err = c.service.Status(t.Context())
+	require.NoError(t, err)
+	assert.True(t, st.Withheld)
+	assert.True(t, st.AgentsHeld.Withheld)
+	kept, offers, secret := ask(assistant.FromTool)
+	assert.False(t, offers)
+	assert.Contains(t, kept.errors[0], "is set not to be sent private data")
+	p.check(t, stops, secret)
+	p.setPrivate(t, modelconn.PrivateDataAllowed)
+	st, err = c.service.Status(t.Context())
+	require.NoError(t, err)
+	assert.True(t, st.ToolResultsHeld, "the rule chosen for every model is stricter")
+	p.setRule(t, modelconn.SensitiveData{Allowed: modelconn.AllowedPerModel})
+	p.setPrivate(t, modelconn.PrivateDataAllowed)
+	st, err = c.service.Status(t.Context())
+	require.NoError(t, err)
+	assert.False(t, st.ToolResultsHeld)
+	p.setRule(t, modelconn.SensitiveData{})
+
 	h, offered, canary := ask(assistant.FromTool)
 	assert.Equal(t, "failed", h.status)
 	assert.True(t, offered)
@@ -336,7 +361,7 @@ func proveTwoChanges(t *testing.T, p *proof) {
 	c := p.chatting(t)
 	harmless := sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{p.catalogued(t, "harmless "+uuid.NewString())}}
 	way := proofWays[slices.IndexFunc(proofWays, func(w proofWay) bool { return w.want == stops })]
-	p.setRule(t, way.rule)
+	way.set(t, p)
 	for _, sensitiveFirst := range []bool{true, false} {
 		t.Run(fmt.Sprintf("the sensitive one first %v", sensitiveFirst), func(t *testing.T) {
 			c.external.Answer = func(req llmtest.Request) (*llm.Reply, error) {
@@ -371,9 +396,9 @@ func proveTwoChanges(t *testing.T, p *proof) {
 // A conversation from before Marmot kept what one holds may hold anything, whatever is said of untraced text.
 func proveOldConversation(t *testing.T, p *proof) {
 	c := p.chatting(t)
-	for _, way := range append(slices.Clone(proofWays[:3]), proofWay{name: "what cannot be traced is allowed", rule: proofWays[3].rule, want: stops}) {
+	for _, way := range append(tracedWays(), proofWay{name: "what cannot be traced is allowed", rule: proofWays[3].rule, want: stops}) {
 		t.Run(way.name, func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			canary, who := newCanary(), c.asker(t)
 			var id string
 			require.NoError(t, p.db.QueryRow(t.Context(), `
@@ -533,10 +558,10 @@ func proveKnowledgeRead(t *testing.T, p *proof) {
 			return map[string]any{"operation": "getKnowledgeEntry", "path_params": map[string]string{"asset_id": id}}
 		},
 	}
-	for _, way := range proofWays[:3] {
+	for _, way := range tracedWays() {
 		for tool, input := range reads {
 			t.Run(way.name+"/"+tool, func(t *testing.T) {
-				p.setRule(t, way.rule)
+				way.set(t, p)
 				canary, who := newCanary(), c.asker(t)
 				c.calling(tool, input(p.entry(t, canary, "confidential")))
 				h := c.say(t, who, "", person("look it up"), nil)
@@ -579,10 +604,10 @@ func proveAgentRead(t *testing.T, p *proof) {
 		},
 	}
 	for _, class := range []string{"sensitive", "untraced", ""} {
-		for _, way := range proofWays[:3] {
+		for _, way := range tracedWays() {
 			for tool, input := range reads {
 				t.Run(fmt.Sprintf("held %q/%s/%s", class, way.name, tool), func(t *testing.T) {
-					p.setRule(t, way.rule)
+					way.set(t, p)
 					canary, who := newCanary(), c.asker(t)
 					c.calling(tool, input(p.ran(t, canary, class)))
 					h := c.say(t, who, "", person("look it up"), nil)
@@ -608,7 +633,7 @@ func provePage(t *testing.T, p *proof) {
 	c := p.chatting(t)
 	for _, way := range proofWays {
 		t.Run(way.name, func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			canary, who := newCanary(), c.asker(t)
 			h := c.say(t, who, "", person("is this right?"), &assistant.PageContext{Path: "/query", Kind: "query editor", Detail: canary})
 			c.settled(t, way, who, h, canary)
@@ -625,7 +650,7 @@ func proveEditor(t *testing.T, p *proof) {
 	}
 	for _, way := range proofWays {
 		t.Run(way.name, func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			canary := newCanary()
 			h := c.say(t, c.asker(t), "", person("is this right?"), page("none chosen", "SELECT 1\nWHERE note = '"+canary+"@example.com'", "Query"))
 			assert.Equal(t, "done", h.status, "%v", h.errors)
@@ -651,7 +676,7 @@ func proveOrdinary(t *testing.T, p *proof) {
 	c.calling("search", map[string]any{"query": "people"})
 	for _, way := range proofWays {
 		t.Run(way.name, func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			external, local := len(p.external.Requests()), len(p.local.Requests())
 			h := c.say(t, c.asker(t), "", person("look it up"), &assistant.PageContext{Path: "/assets/1", Kind: "asset", Title: "people"})
 			assert.Equal(t, "done", h.status, "%v", h.errors)

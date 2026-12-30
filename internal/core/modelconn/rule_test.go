@@ -112,7 +112,7 @@ func TestChoosingWhereSensitiveDataMayGo(t *testing.T) {
 
 	st, err := s.SensitiveDataState(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, SensitiveDataState{SensitiveData: SensitiveData{Allowed: AllowedLocalPrivate, Untraced: UntracedSensitive}}, st, "a new install is told the defaults in full")
+	assert.Equal(t, SensitiveDataState{SensitiveData: SensitiveData{Allowed: AllowedPerModel, Untraced: UntracedSensitive}}, st, "a new install is told the defaults in full")
 
 	for name, tc := range map[string]struct {
 		set   SensitiveData
@@ -218,7 +218,7 @@ func TestAnOddStoredRuleIsNotReadAsOpen(t *testing.T) {
 	require.NoError(t, err)
 	for _, l := range []Location{LocationLocal, LocationPrivate, LocationExternal, ""} {
 		for _, c := range []sensitivity.Class{sensitivity.UntracedText, sensitivity.Unknown, sensitivity.Sensitive} {
-			assert.False(t, rule.Permits(l, sensitivity.Held{Class: c}))
+			assert.False(t, rule.Permits(Connection{Location: l}, sensitivity.Held{Class: c}))
 		}
 	}
 }

@@ -52,7 +52,7 @@ func (f fixture) withAgents(t *testing.T, model string) (admins, users string) {
 
 func TestWhereSensitiveDataMayGo(t *testing.T) {
 	f := newFixture(t)
-	assert.JSONEq(t, `{"allowed":"local_private","untraced":"sensitive","continue_on":"","chosen":false}`, f.want(t, http.StatusOK, f.user, "GET", "/sensitive-data", "", "", nil))
+	assert.JSONEq(t, `{"allowed":"per_model","untraced":"sensitive","continue_on":"","chosen":false}`, f.want(t, http.StatusOK, f.user, "GET", "/sensitive-data", "", "", nil))
 	c := f.connect(t, nil)
 
 	put := func(status int, body string) string {

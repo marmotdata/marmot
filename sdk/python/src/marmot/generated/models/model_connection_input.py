@@ -55,6 +55,10 @@ class ModelConnectionInput(BaseModel):
     model: StrictStr | None = None
     name: StrictStr | None = None
     output_price_per_mtok: StrictFloat | StrictInt | None = None
+    private_data: StrictStr | None = Field(
+        default=None,
+        description="PrivateData says whether the model may be sent personal and confidential data and what cannot be traced: allowed or withheld, or empty to go by the location. Left out it is empty for a new connection, and a change keeps what was chosen, except that allowed ends when the base URL or protocol changes.",
+    )
     protocol: ModelProtocol | None = None
     __properties: ClassVar[list[str]] = [
         "api_key",
@@ -69,6 +73,7 @@ class ModelConnectionInput(BaseModel):
         "model",
         "name",
         "output_price_per_mtok",
+        "private_data",
         "protocol",
     ]
 
@@ -80,6 +85,16 @@ class ModelConnectionInput(BaseModel):
 
         if value not in set(["local", "private", "external"]):
             raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
+
+    @field_validator("private_data")
+    def private_data_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["allowed", "withheld"]):
+            raise ValueError("must be one of enum values ('allowed', 'withheld')")
         return value
 
     model_config = ConfigDict(
@@ -137,6 +152,11 @@ class ModelConnectionInput(BaseModel):
         if self.output_price_per_mtok is None and "output_price_per_mtok" in self.model_fields_set:
             _dict["output_price_per_mtok"] = None
 
+        # set to None if private_data (nullable) is None
+        # and model_fields_set contains the field
+        if self.private_data is None and "private_data" in self.model_fields_set:
+            _dict["private_data"] = None
+
         return _dict
 
     @classmethod
@@ -162,6 +182,7 @@ class ModelConnectionInput(BaseModel):
                 "model": obj.get("model"),
                 "name": obj.get("name"),
                 "output_price_per_mtok": obj.get("output_price_per_mtok"),
+                "private_data": obj.get("private_data"),
                 "protocol": obj.get("protocol"),
             }
         )

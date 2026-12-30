@@ -14,7 +14,9 @@ import (
 const SensitiveDataKey = "models.sensitive_data"
 
 const (
-	// AllowedLocalPrivate lets sensitive data go to local and private models. It is the default.
+	// AllowedPerModel leaves it to each connection's PrivateData, and lets it go to local and private models where that says nothing. It holds until somebody chooses another.
+	AllowedPerModel = "per_model"
+	// AllowedLocalPrivate lets sensitive data go to local and private models.
 	AllowedLocalPrivate = "local_private"
 	// AllowedLocal lets it go to local models only.
 	AllowedLocal = "local"
@@ -37,20 +39,24 @@ type SensitiveData struct {
 	Chosen bool `json:"chosen"`
 }
 
-// Permits reports whether a model at l may be sent a context that holds h. A rule with a value Marmot does not know permits only what is clean.
-func (r SensitiveData) Permits(l Location, h sensitivity.Held) bool {
-	switch h.Class.Known() {
-	case sensitivity.Clean:
+// Permits reports whether c may be sent a context that holds h. The stricter of the rule and the connection's own PrivateData wins, and a value of either that Marmot does not know permits only what is clean.
+func (r SensitiveData) Permits(c Connection, h sensitivity.Held) bool {
+	if h.Class.Known() == sensitivity.Clean {
 		return true
-	case sensitivity.UntracedText:
-		if r.Untraced == UntracedAllowed {
-			return true
-		}
 	}
+	if c.PrivateData != "" && c.PrivateData != PrivateDataAllowed {
+		return false
+	}
+	if h.Class.Known() == sensitivity.UntracedText && r.Untraced == UntracedAllowed {
+		return true
+	}
+	l := c.Location
 	switch r.Allowed {
 	case AllowedAny:
 		return true
-	case AllowedLocalPrivate, "":
+	case AllowedPerModel, "":
+		return c.PrivateData == PrivateDataAllowed || l.Effective() != LocationExternal
+	case AllowedLocalPrivate:
 		return l.Effective() != LocationExternal
 	case AllowedLocal:
 		return l.Effective() == LocationLocal
@@ -58,17 +64,17 @@ func (r SensitiveData) Permits(l Location, h sensitivity.Held) bool {
 	return false
 }
 
-// permitsSensitive reports whether sensitive data may go to a model at l.
-func (r SensitiveData) permitsSensitive(l Location) bool {
-	return r.Permits(l, sensitivity.Held{Class: sensitivity.Sensitive})
+// permitsSensitive reports whether sensitive data may go to c.
+func (r SensitiveData) permitsSensitive(c Connection) bool {
+	return r.Permits(c, sensitivity.Held{Class: sensitivity.Sensitive})
 }
 
 // check refuses values Marmot does not know. Its errors do not repeat them.
 func (r SensitiveData) check() error {
 	switch r.Allowed {
-	case "", AllowedLocalPrivate, AllowedLocal, AllowedAny:
+	case "", AllowedPerModel, AllowedLocalPrivate, AllowedLocal, AllowedAny:
 	default:
-		return invalid("allowed", "choose local_private, local or any")
+		return invalid("allowed", "choose per_model, local_private, local or any")
 	}
 	switch r.Untraced {
 	case "", UntracedSensitive, UntracedAllowed:
@@ -113,7 +119,7 @@ func (s *Service) sensitiveData(ctx context.Context) (SensitiveData, error) {
 		return SensitiveData{}, err
 	}
 	fixed := s.fixedSensitiveData()
-	r.Allowed = cmp.Or(fixed.Allowed, r.Allowed, AllowedLocalPrivate)
+	r.Allowed = cmp.Or(fixed.Allowed, r.Allowed, AllowedPerModel)
 	r.Untraced = cmp.Or(fixed.Untraced, r.Untraced, UntracedSensitive)
 	r.ContinueOn = cmp.Or(fixed.ContinueOn, r.ContinueOn)
 	r.Chosen = r.Chosen || fixed.Allowed != ""
@@ -138,12 +144,12 @@ func (s *Service) SensitiveDataState(ctx context.Context) (SensitiveDataState, e
 	case err != nil:
 		return SensitiveDataState{}, err
 	default:
-		st.ContinueOnNotAllowed = !r.permitsSensitive(c.Location)
+		st.ContinueOnNotAllowed = !r.permitsSensitive(*c)
 	}
 	return st, nil
 }
 
-// SetSensitiveData chooses where sensitive data may go, in full: an empty field means its default. A part the configuration sets must be sent as it is, and the choice stored under it is kept, so it applies again if the configuration stops setting it.
+// SetSensitiveData chooses where sensitive data may go, in full: an empty Allowed means local_private and an empty Untraced sensitive. A part the configuration sets must be sent as it is, and the choice stored under it is kept, so it applies again if the configuration stops setting it.
 func (s *Service) SetSensitiveData(ctx context.Context, r SensitiveData, by string) (SensitiveDataState, error) {
 	r.ContinueOn = strings.TrimSpace(r.ContinueOn)
 	if err := r.check(); err != nil {
@@ -178,11 +184,15 @@ func (s *Service) SetSensitiveData(ctx context.Context, r SensitiveData, by stri
 		if err != nil {
 			return SensitiveDataState{}, err
 		}
-		if !r.permitsSensitive(c.Location) {
+		if !r.permitsSensitive(*c) {
 			return SensitiveDataState{}, invalid("continue_on", continueOnNotAllowed)
 		}
 	}
 	stored.Chosen = true
+	if stored.Allowed == AllowedPerModel {
+		// Left empty, so that the release before this one, which does not know the value, still lets it go to local and private models
+		stored.Allowed = ""
+	}
 	if err := s.settings.Set(ctx, SensitiveDataKey, stored, by); err != nil {
 		return SensitiveDataState{}, fmt.Errorf("saving where sensitive data may go: %w", err)
 	}

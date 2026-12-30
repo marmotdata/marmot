@@ -18,8 +18,8 @@ import (
 // swagger:model ModelSensitiveDataRequest
 type ModelSensitiveDataRequest struct {
 
-	// Allowed is local_private for local and private models, the default, local for local ones only, and any for every model, which turns the rule off.
-	// Enum: ["local_private","local","any"]
+	// Allowed is per_model to go by the private_data of each model, local_private for local and private models, which leaving it out means too, local for local ones only, and any for every model but those whose private_data is withheld.
+	// Enum: ["per_model","local_private","local","any"]
 	Allowed string `json:"allowed,omitempty"`
 
 	// ContinueOn is the id of the model to go on with when the one in use may not receive something. Empty means to stop.
@@ -52,7 +52,7 @@ var modelSensitiveDataRequestTypeAllowedPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["local_private","local","any"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["per_model","local_private","local","any"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -61,6 +61,9 @@ func init() {
 }
 
 const (
+
+	// ModelSensitiveDataRequestAllowedPerModel captures enum value "per_model"
+	ModelSensitiveDataRequestAllowedPerModel string = "per_model"
 
 	// ModelSensitiveDataRequestAllowedLocalPrivate captures enum value "local_private"
 	ModelSensitiveDataRequestAllowedLocalPrivate string = "local_private"

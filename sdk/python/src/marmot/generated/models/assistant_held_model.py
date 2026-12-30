@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,7 +31,11 @@ class AssistantHeldModel(BaseModel):
         description="Location is where it runs, as someone declared it, and empty when nobody has.",
     )
     name: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["location", "name"]
+    withheld: StrictBool | None = Field(
+        default=None,
+        description="Withheld is set when somebody chose that this model is not sent private data.",
+    )
+    __properties: ClassVar[list[str]] = ["location", "name", "withheld"]
 
     @field_validator("location")
     def location_validate_enum(cls, value):
@@ -90,4 +94,10 @@ class AssistantHeldModel(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"location": obj.get("location"), "name": obj.get("name")})
+        return cls.model_validate(
+            {
+                "location": obj.get("location"),
+                "name": obj.get("name"),
+                "withheld": obj.get("withheld"),
+            }
+        )

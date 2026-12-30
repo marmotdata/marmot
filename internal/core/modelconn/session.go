@@ -130,7 +130,7 @@ type session struct {
 	system     string
 	tools      []llm.ToolDef
 
-	// conn is the connection as it was opened, with the least trusted location it has had since: what is declared later may be about another address than the one in use.
+	// conn is the connection as it was opened, with the least trusted location and the strictest PrivateData it has had since: what is declared later may be about another address than the one in use.
 	conn Connection
 	slot Slot
 	chat llm.Chat
@@ -199,7 +199,7 @@ func (n *session) reason(held sensitivity.Held) Reason {
 	return ReasonSensitive
 }
 
-// place finds where a context that holds held may go: nil when the connection in use may have it, the connection to go on with when that one may not, and a *RefusedError when neither may. The rule and the connection's location are read each time, so tightening either, or deleting the connection, reaches a run under way.
+// place finds where a context that holds held may go: nil when the connection in use may have it, the connection to go on with when that one may not, and a *RefusedError when neither may. The rule, the connection's location and its PrivateData are read each time, so tightening either, or deleting the connection, reaches a run under way.
 func (n *session) place(ctx context.Context, held sensitivity.Held, need int) (*Resolved, error) {
 	// A cancelled context also fails every lookup, which would pass for sensitive data
 	if err := ctx.Err(); err != nil {
@@ -216,7 +216,10 @@ func (n *session) place(ctx context.Context, held sensitivity.Held, need int) (*
 	if now.Location.lessTrusted(n.conn.Location) {
 		n.conn.Location = now.Location
 	}
-	if rule.Permits(n.conn.Location, held) {
+	if now.PrivateData.stricter(n.conn.PrivateData) {
+		n.conn.PrivateData = now.PrivateData
+	}
+	if rule.Permits(n.conn, held) {
 		return nil, nil //nolint:nilnil // nil is the documented answer for staying
 	}
 	refused := &RefusedError{Why: held.Why, Reason: n.reason(held), Connection: n.conn, Rule: rule}
@@ -266,7 +269,7 @@ func (n *session) target(ctx context.Context, id string, held sensitivity.Held, 
 	if err != nil {
 		return nil, "", err
 	}
-	if !rule.Permits(c.Location, held) {
+	if !rule.Permits(c, held) {
 		return res, "it may not receive what this holds", nil
 	}
 	if began {

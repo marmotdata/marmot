@@ -37,11 +37,13 @@ type ModelConfig struct {
 	CachedInputPricePerMTok *float64 `mapstructure:"cached_input_price_per_mtok"`
 	// Location is where the model runs: local, private or external. Left out it is not declared, which counts as external.
 	Location string `mapstructure:"location"`
+	// PrivateData says whether the model may be sent personal and confidential data: allowed or withheld. Left out, the location decides.
+	PrivateData string `mapstructure:"private_data"`
 }
 
 // SensitiveDataConfig is where sensitive data may go. Each field that is set wins over the choice made in the console.
 type SensitiveDataConfig struct {
-	// Allowed is local_private, local or any.
+	// Allowed is per_model, local_private, local or any.
 	Allowed string `mapstructure:"allowed"`
 	// Untraced says whether what cannot be traced to the catalog counts as sensitive: sensitive or allowed.
 	Untraced string `mapstructure:"untraced"`

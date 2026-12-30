@@ -288,6 +288,10 @@ func ExplainRefusal(err error, manages bool) string {
 			where = "has no location set and so counts as outside your network"
 		}
 	}
+	withheld := r.Connection.PrivateData == PrivateDataWithheld
+	if withheld {
+		where = "is set not to be sent private data"
+	}
 	out := fmt.Sprintf("Marmot did not send this to %s, which %s. %s.", r.Connection.Name, where, strings.TrimRight(r.Why, "."))
 	switch r.Reason {
 	case ReasonUntraced:
@@ -304,6 +308,9 @@ func ExplainRefusal(err error, manages bool) string {
 	}
 	if r.ContinueOn != "" {
 		out += " " + r.ContinueOn + "."
+	}
+	if withheld {
+		return out + " To change this, open Settings > Models and connect a model that may receive it, or untick Don't send private data to this model."
 	}
 	out += " To change this, open Settings > Models and connect a model that may receive sensitive data, check where this one runs"
 	if r.Reason == ReasonUntraced {

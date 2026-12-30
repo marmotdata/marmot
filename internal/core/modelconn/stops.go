@@ -28,7 +28,7 @@ func (s *Service) Stops(ctx context.Context) (Stop, error) {
 		return StopsNothing, err
 	}
 	switch {
-	case len(all) == 0 || slices.ContainsFunc(all, func(c Connection) bool { return rule.permitsSensitive(c.Location) }):
+	case len(all) == 0 || slices.ContainsFunc(all, rule.permitsSensitive):
 		return StopsNothing, nil
 	case rule.Untraced == UntracedAllowed:
 		return StopsSensitive, nil

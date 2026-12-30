@@ -278,10 +278,12 @@ type Status struct {
 	// AgentsHeld is the model agents run on by default, when it is one of them.
 	AgentsHeld *HeldModel `json:"agents_held,omitempty"`
 	// Location is where the model that answers runs, as someone declared it, and empty when nobody has.
-	Location       modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
-	LimitReached   bool               `json:"limit_reached"`
-	TurnsPerDay    int64              `json:"turns_per_day,omitempty"`
-	TokensPerMonth int64              `json:"tokens_per_month,omitempty"`
+	Location modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+	// Withheld is set when somebody chose that this model is not sent private data.
+	Withheld       bool  `json:"withheld,omitempty"`
+	LimitReached   bool  `json:"limit_reached"`
+	TurnsPerDay    int64 `json:"turns_per_day,omitempty"`
+	TokensPerMonth int64 `json:"tokens_per_month,omitempty"`
 	Usage
 } // @name AssistantStatus
 
@@ -290,6 +292,8 @@ type HeldModel struct {
 	Name string `json:"name"`
 	// Location is where it runs, as someone declared it, and empty when nobody has.
 	Location modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+	// Withheld is set when somebody chose that this model is not sent private data.
+	Withheld bool `json:"withheld,omitempty"`
 } // @name AssistantHeldModel
 
 // Status reports whether the assistant can answer, on which model, and the instance's use against its limits.
@@ -303,6 +307,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	switch {
 	case err == nil:
 		st.Available, st.Model, st.Connection, st.Location = true, res.Model.Name(), res.Connection.Name, res.Connection.Location
+		st.Withheld = res.Connection.PrivateData == modelconn.PrivateDataWithheld
 		st.ToolResultsHeld = !s.models.MayGoOn(ctx, res.Connection.ID, withoutLookup.Classify(ctx, FromTool))
 	case errors.Is(err, ErrNoModel):
 		st.Reason = ReasonNoModel
@@ -324,7 +329,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	}
 	st.ToolResultsFixed, st.ToolResultsHeldFrom = held.Fixed, held.IDs
 	if held.Agents != nil {
-		st.AgentsHeld = &HeldModel{Name: cmp.Or(held.Agents.Name, held.Agents.Model), Location: held.Agents.Location}
+		st.AgentsHeld = &HeldModel{Name: cmp.Or(held.Agents.Name, held.Agents.Model), Location: held.Agents.Location, Withheld: held.Agents.PrivateData == modelconn.PrivateDataWithheld}
 	}
 	return st, nil
 }
@@ -2012,9 +2017,9 @@ func (s *Service) refused(ctx, saveCtx context.Context, c Caller, convID string,
 	}
 }
 
-// heldTool reports whether what a pipeline's tool returned is what the model was refused, and nothing more than untraced stood in the way.
+// heldTool reports whether what a pipeline's tool returned is what the model was refused, and nothing more than untraced stood in the way. A model set not to be sent private data gets nothing by allowing it.
 func heldTool(refusal *modelconn.RefusedError, results []modelconn.Result) bool {
-	return refusal.Reason == modelconn.ReasonUntraced && slices.ContainsFunc(results, func(r modelconn.Result) bool {
+	return refusal.Reason == modelconn.ReasonUntraced && refusal.Connection.PrivateData != modelconn.PrivateDataWithheld && slices.ContainsFunc(results, func(r modelconn.Result) bool {
 		return r.From.Kind == sensitivity.Untraced && r.From.From.Why == FromTool.From.Why
 	})
 }

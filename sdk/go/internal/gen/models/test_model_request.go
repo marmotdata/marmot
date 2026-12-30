@@ -59,6 +59,10 @@ type TestModelRequest struct {
 	// output price per mtok
 	OutputPricePerMtok *float64 `json:"output_price_per_mtok,omitempty"`
 
+	// PrivateData says whether the model may be sent personal and confidential data and what cannot be traced: allowed or withheld, or empty to go by the location. Left out it is empty for a new connection, and a change keeps what was chosen, except that allowed ends when the base URL or protocol changes.
+	// Enum: ["allowed","withheld"]
+	PrivateData *string `json:"private_data,omitempty"`
+
 	// protocol
 	Protocol ModelProtocol `json:"protocol,omitempty"`
 }
@@ -68,6 +72,10 @@ func (m *TestModelRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateLocation(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePrivateData(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -120,6 +128,48 @@ func (m *TestModelRequest) validateLocation(formats strfmt.Registry) error {
 
 	// value enum
 	if err := m.validateLocationEnum("location", "body", m.Location); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+var testModelRequestTypePrivateDataPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["allowed","withheld"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		testModelRequestTypePrivateDataPropEnum = append(testModelRequestTypePrivateDataPropEnum, v)
+	}
+}
+
+const (
+
+	// TestModelRequestPrivateDataAllowed captures enum value "allowed"
+	TestModelRequestPrivateDataAllowed string = "allowed"
+
+	// TestModelRequestPrivateDataWithheld captures enum value "withheld"
+	TestModelRequestPrivateDataWithheld string = "withheld"
+)
+
+// prop value enum
+func (m *TestModelRequest) validatePrivateDataEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, testModelRequestTypePrivateDataPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *TestModelRequest) validatePrivateData(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PrivateData) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validatePrivateDataEnum("private_data", "body", *m.PrivateData); err != nil {
 		return err
 	}
 

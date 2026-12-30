@@ -63,6 +63,10 @@ class AssistantStatus(BaseModel):
     )
     turns_per_day: StrictInt | None = None
     turns_today: StrictInt | None = None
+    withheld: StrictBool | None = Field(
+        default=None,
+        description="Withheld is set when somebody chose that this model is not sent private data.",
+    )
     __properties: ClassVar[list[str]] = [
         "agents_held",
         "available",
@@ -78,6 +82,7 @@ class AssistantStatus(BaseModel):
         "tool_results_held_from",
         "turns_per_day",
         "turns_today",
+        "withheld",
     ]
 
     @field_validator("location")
@@ -159,5 +164,6 @@ class AssistantStatus(BaseModel):
                 "tool_results_held_from": obj.get("tool_results_held_from"),
                 "turns_per_day": obj.get("turns_per_day"),
                 "turns_today": obj.get("turns_today"),
+                "withheld": obj.get("withheld"),
             }
         )

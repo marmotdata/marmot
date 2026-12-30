@@ -82,6 +82,10 @@ class ModelConnection(BaseModel):
         description="NameConflict is set on a stored connection whose name the configuration also uses. The name then means the configuration's connection, and this one is reached by its id until it is renamed or deleted.",
     )
     output_price_per_mtok: StrictFloat | StrictInt | None = None
+    private_data: StrictStr | None = Field(
+        default=None,
+        description="PrivateData is allowed or withheld once somebody has chosen whether this model may be sent personal and confidential data and what cannot be traced, such as what tools return. It is left out when nobody has, and then the location decides. A stricter rule for the whole instance always wins.",
+    )
     protocol: ModelProtocol | None = None
     read_only: StrictBool | None = None
     updated_at: StrictStr | None = None
@@ -111,6 +115,7 @@ class ModelConnection(BaseModel):
         "name",
         "name_conflict",
         "output_price_per_mtok",
+        "private_data",
         "protocol",
         "read_only",
         "updated_at",
@@ -158,6 +163,16 @@ class ModelConnection(BaseModel):
 
         if value not in set(["local", "private", "external"]):
             raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
+
+    @field_validator("private_data")
+    def private_data_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["allowed", "withheld"]):
+            raise ValueError("must be one of enum values ('allowed', 'withheld')")
         return value
 
     model_config = ConfigDict(
@@ -265,6 +280,7 @@ class ModelConnection(BaseModel):
                 "name": obj.get("name"),
                 "name_conflict": obj.get("name_conflict"),
                 "output_price_per_mtok": obj.get("output_price_per_mtok"),
+                "private_data": obj.get("private_data"),
                 "protocol": obj.get("protocol"),
                 "read_only": obj.get("read_only"),
                 "updated_at": obj.get("updated_at"),

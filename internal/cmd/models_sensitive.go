@@ -44,7 +44,7 @@ Rows from tables the catalog marks as personal or confidential are sensitive. So
 		if !f.Changed("allowed") && !f.Changed("untraced") && !f.Changed("continue-on") {
 			return usageError("give --allowed, --untraced or --continue-on")
 		}
-		if err := oneOf(cmd, "allowed", []string{"local_private", "local", "any"}); err != nil {
+		if err := oneOf(cmd, "allowed", []string{"per_model", "local_private", "local", "any"}); err != nil {
 			return err
 		}
 		if err := oneOf(cmd, "untraced", []string{"sensitive", "allowed"}); err != nil {
@@ -116,7 +116,7 @@ func printSensitiveData(cmd *cobra.Command, c *marmot.Client, st *marmot.ModelSe
 		}
 		return "marmot"
 	}
-	allowed := map[string]string{"local_private": "local and private models", "local": "local models only", "any": "every model"}
+	allowed := map[string]string{"per_model": "as set for each model", "local_private": "local and private models", "local": "local models only", "any": "every model it is not withheld from"}
 	untraced := map[string]string{"sensitive": "counts as sensitive", "allowed": "may go to every model"}
 	t := output.NewTable("SETTING", "VALUE", "SET IN")
 	t.AddRow("Sensitive data may go to", cmp.Or(allowed[st.Allowed], st.Allowed), source(st.AllowedFromConfig))

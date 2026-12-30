@@ -1,4 +1,4 @@
-// Package modelconn keeps the language models an instance connects to and decides which one answers: the default for chat, the default for agents, or a model a single agent names. A connection speaks the OpenAI-compatible chat completions protocol (Ollama, vLLM, LM Studio, LiteLLM and hosted APIs that offer it) or the Anthropic Messages protocol. Its API key is stored encrypted, is never logged and is never returned. The gate (Gate) checks what is sent to a model against where the model runs.
+// Package modelconn keeps the language models an instance connects to and decides which one answers: the default for chat, the default for agents, or a model a single agent names. A connection speaks the OpenAI-compatible chat completions protocol (Ollama, vLLM, LM Studio, LiteLLM and hosted APIs that offer it) or the Anthropic Messages protocol. Its API key is stored encrypted, is never logged and is never returned. The gate (Gate) checks what is sent to a model against where the model runs and what was chosen for it.
 package modelconn
 
 import (
@@ -105,6 +105,8 @@ type Connection struct {
 	ReadOnly                bool              `json:"read_only"`
 	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
 	Location Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+	// PrivateData is allowed or withheld once somebody has chosen whether this model may be sent personal and confidential data and what cannot be traced, such as what tools return. It is left out when nobody has, and then the location decides. A stricter rule for the whole instance always wins.
+	PrivateData PrivateData `json:"private_data,omitempty" swaggertype:"string" enums:"allowed,withheld"`
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
 	LocationSuggested Location `json:"location_suggested,omitempty" swaggertype:"string" enums:"local,private,external"`
 	LocationReason    string   `json:"location_reason,omitempty"`
@@ -177,9 +179,11 @@ type Input struct {
 	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
 	CachedInputPricePerMTok *float64 `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
 	// Location is where the model runs: local for hardware you control, private for a provider under your own contract, external for anything else. Empty means not declared, which counts as external.
-	Location    Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
-	APIKey      *string  `json:"api_key,omitempty"`
-	ClearAPIKey bool     `json:"clear_api_key,omitempty"`
+	Location Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+	// PrivateData says whether the model may be sent personal and confidential data and what cannot be traced: allowed or withheld, or empty to go by the location. Left out it is empty for a new connection, and a change keeps what was chosen, except that allowed ends when the base URL or protocol changes.
+	PrivateData *PrivateData `json:"private_data,omitempty" extensions:"x-nullable" swaggertype:"string" enums:"allowed,withheld"`
+	APIKey      *string      `json:"api_key,omitempty"`
+	ClearAPIKey bool         `json:"clear_api_key,omitempty"`
 } // @name ModelConnectionInput
 
 // Defaults are the models chosen when a request names none.
@@ -302,6 +306,13 @@ func normalise(in *Input) error {
 	case "", LocationLocal, LocationPrivate, LocationExternal:
 	default:
 		return invalid("location", "choose local, private or external, or leave it empty")
+	}
+	if in.PrivateData != nil {
+		p := PrivateData(strings.TrimSpace(string(*in.PrivateData)))
+		if p != "" && p != PrivateDataAllowed && p != PrivateDataWithheld {
+			return invalid("private_data", "choose allowed or withheld, or leave it empty")
+		}
+		in.PrivateData = &p
 	}
 	if in.APIKey != nil {
 		k := strings.TrimSpace(*in.APIKey)

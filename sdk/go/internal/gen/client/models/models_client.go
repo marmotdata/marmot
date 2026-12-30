@@ -486,7 +486,7 @@ func (a *Client) GetModelDefaultsContext(ctx context.Context, params *GetModelDe
 
 // GetModelSensitiveData gets where sensitive data may go.
 //
-// Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
+// Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -505,7 +505,7 @@ func (a *Client) GetModelSensitiveData(params *GetModelSensitiveDataParams, auth
 
 // GetModelSensitiveDataContext gets where sensitive data may go.
 //
-// Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
+// Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead..
 //
 // Do not use the deprecated [GetModelSensitiveDataParams.Context] with this method: it would be ignored.
 func (a *Client) GetModelSensitiveDataContext(ctx context.Context, params *GetModelSensitiveDataParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetModelSensitiveDataOK, error) {
@@ -1089,7 +1089,7 @@ func (a *Client) SuggestModelLocationContext(ctx context.Context, params *Sugges
 
 // UpdateModel updates a model connection.
 //
-// Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again..
+// Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1108,7 +1108,7 @@ func (a *Client) UpdateModel(params *UpdateModelParams, authInfo runtime.ClientA
 
 // UpdateModelContext updates a model connection.
 //
-// Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again..
+// Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol..
 //
 // Do not use the deprecated [UpdateModelParams.Context] with this method: it would be ignored.
 func (a *Client) UpdateModelContext(ctx context.Context, params *UpdateModelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UpdateModelOK, error) {

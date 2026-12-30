@@ -35,7 +35,8 @@ class TestAssistantStatus(unittest.TestCase):
             return AssistantStatus(
                 agents_held = marmot.generated.models.assistant_held_model.AssistantHeldModel(
                     location = 'local',
-                    name = '', ),
+                    name = '',
+                    withheld = True, ),
                 available = True,
                 connection = '',
                 limit_reached = True,
@@ -50,7 +51,8 @@ class TestAssistantStatus(unittest.TestCase):
                     ''
                     ],
                 turns_per_day = 56,
-                turns_today = 56
+                turns_today = 56,
+                withheld = True
             )
         else:
             return AssistantStatus(

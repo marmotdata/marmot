@@ -8,6 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
@@ -176,6 +177,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
+	if refusesToAllow(w, r, in) {
+		return
+	}
 	c, err := h.service.Create(r.Context(), in, by(r))
 	if err != nil {
 		respondServiceError(w, err, "create the model connection")
@@ -184,9 +188,18 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	h.respondConnection(w, r, http.StatusCreated, c)
 }
 
+// refusesToAllow answers a change in which the assistant would let a model be sent private data. It is held to that choice, so only the person makes it.
+func refusesToAllow(w http.ResponseWriter, r *http.Request, in modelconn.Input) bool {
+	if in.PrivateData == nil || !origin.IsAssistant(r.Context()) {
+		return false
+	}
+	common.RespondError(w, http.StatusForbidden, "The assistant cannot choose whether a model is sent private data")
+	return true
+}
+
 // update changes a connection
 // @Summary Update a model connection
-// @Description Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.
+// @Description Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol.
 // @Tags models
 // @Accept json
 // @Produce json
@@ -207,6 +220,9 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	var in modelconn.Input
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if refusesToAllow(w, r, in) {
 		return
 	}
 	c, err := h.service.Update(r.Context(), r.PathValue("id"), in)

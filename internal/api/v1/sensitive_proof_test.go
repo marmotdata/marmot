@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -52,7 +53,9 @@ type proofSource struct {
 type proofWay struct {
 	name string
 	rule modelconn.SensitiveData
-	want proofOutcome
+	// private is what was chosen for the external model itself.
+	private modelconn.PrivateData
+	want    proofOutcome
 	// onlyUntraced leaves out the sources that can be traced.
 	onlyUntraced bool
 }
@@ -73,6 +76,21 @@ var proofWays = []proofWay{
 	{name: "nothing to continue on", want: stops},
 	{name: "the rule is off", rule: modelconn.SensitiveData{Allowed: modelconn.AllowedAny}, want: goesThrough},
 	{name: "what cannot be traced is allowed", rule: modelconn.SensitiveData{Untraced: modelconn.UntracedAllowed}, want: goesThrough, onlyUntraced: true},
+	{name: "the model may have it", rule: modelconn.SensitiveData{Allowed: modelconn.AllowedPerModel}, private: modelconn.PrivateDataAllowed, want: goesThrough},
+	{name: "the model may have it but the rule is stricter", rule: modelconn.SensitiveData{Allowed: modelconn.AllowedLocalPrivate}, private: modelconn.PrivateDataAllowed, want: stops},
+	{name: "kept from the model", rule: modelconn.SensitiveData{Allowed: modelconn.AllowedAny, Untraced: modelconn.UntracedAllowed}, private: modelconn.PrivateDataWithheld, want: stops},
+	{name: "kept from the model, continue on a local one", rule: modelconn.SensitiveData{Allowed: modelconn.AllowedPerModel, ContinueOn: localModel}, private: modelconn.PrivateDataWithheld, want: goesOn},
+}
+
+// tracedWays are the ways that are about every source.
+func tracedWays() []proofWay {
+	return slices.DeleteFunc(slices.Clone(proofWays), func(w proofWay) bool { return w.onlyUntraced })
+}
+
+func (w proofWay) set(t *testing.T, p *proof) {
+	t.Helper()
+	p.setRule(t, w.rule)
+	p.setPrivate(t, w.private)
 }
 
 // proofPath is one way from Marmot to a model. run drives it once for each way and source it is about, with a canary from newCanary each time, and calls check.
@@ -99,7 +117,7 @@ func (p *proof) eachWay(t *testing.T, drive func(t *testing.T, way proofWay, sou
 				continue
 			}
 			t.Run(way.name+"/"+source.name, func(t *testing.T) {
-				p.setRule(t, way.rule)
+				way.set(t, p)
 				drive(t, way, source, newCanary())
 			})
 		}
@@ -110,6 +128,19 @@ func (p *proof) setRule(t *testing.T, r modelconn.SensitiveData) {
 	t.Helper()
 	_, err := p.server.ModelConnections().SetSensitiveData(t.Context(), r, "")
 	require.NoError(t, err)
+	p.setPrivate(t, "")
+}
+
+// setPrivate says whether the external model may have private data. A rule set after it takes it back.
+func (p *proof) setPrivate(t *testing.T, private modelconn.PrivateData) {
+	t.Helper()
+	p.provide(t, modelconn.Connection{ID: externalModel, Location: modelconn.LocationExternal, PrivateData: private}, p.external)
+}
+
+func (p *proof) provide(t *testing.T, c modelconn.Connection, m *llmtest.Recorder) {
+	t.Helper()
+	c.Name, c.Model, c.ContextTokens = c.ID, c.ID, 200_000
+	require.NoError(t, p.server.ModelConnections().AddProvided(modelconn.Provided{Connection: c, Build: func(modelconn.Purpose) (llm.ChatModel, error) { return m, nil }}))
 }
 
 // check asserts where canary went. It is called once the path has run.
@@ -135,16 +166,8 @@ func (d *decided) Decided(_ context.Context, one modelconn.Decision) { *d = appe
 
 func testSensitiveProof(t *testing.T, s *Server, db *pgxpool.Pool) {
 	p := &proof{server: s, db: db, external: &llmtest.Recorder{ModelName: externalModel, Protocol: "external"}, local: &llmtest.Recorder{ModelName: localModel, Protocol: "local"}}
-	for id, m := range map[string]*llmtest.Recorder{externalModel: p.external, localModel: p.local} {
-		location := modelconn.LocationExternal
-		if id == localModel {
-			location = modelconn.LocationLocal
-		}
-		require.NoError(t, s.ModelConnections().AddProvided(modelconn.Provided{
-			Connection: modelconn.Connection{ID: id, Name: id, Model: id, ContextTokens: 200_000, Location: location},
-			Build:      func(modelconn.Purpose) (llm.ChatModel, error) { return m, nil },
-		}))
-	}
+	p.setPrivate(t, "")
+	p.provide(t, modelconn.Connection{ID: localModel, Location: modelconn.LocationLocal}, p.local)
 	users := user.NewService(user.NewPostgresRepository(db))
 	admin, err := users.Create(t.Context(), user.CreateUserInput{Username: "proof-admin", Name: "Proof", Password: "a-long-password", RoleNames: []string{auth.AdminRoleName}})
 	require.NoError(t, err)
@@ -246,7 +269,7 @@ func proveGate(t *testing.T, p *proof) {
 func proveConnectionTest(t *testing.T, p *proof) {
 	for _, way := range proofWays {
 		t.Run(way.name, func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			for id, m := range map[string]*llmtest.Recorder{externalModel: p.external, localModel: p.local} {
 				before := len(m.Requests())
 				w := p.admin(http.MethodPost, "/api/v1/models/"+id+"/test", "")

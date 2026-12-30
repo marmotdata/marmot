@@ -28,7 +28,7 @@ class ModelSensitiveDataRequest(BaseModel):
 
     allowed: StrictStr | None = Field(
         default=None,
-        description="Allowed is local_private for local and private models, the default, local for local ones only, and any for every model, which turns the rule off.",
+        description="Allowed is per_model to go by the private_data of each model, local_private for local and private models, which leaving it out means too, local for local ones only, and any for every model but those whose private_data is withheld.",
     )
     continue_on: StrictStr | None = Field(
         default=None,
@@ -46,8 +46,10 @@ class ModelSensitiveDataRequest(BaseModel):
         if value is None:
             return value
 
-        if value not in set(["local_private", "local", "any"]):
-            raise ValueError("must be one of enum values ('local_private', 'local', 'any')")
+        if value not in set(["per_model", "local_private", "local", "any"]):
+            raise ValueError(
+                "must be one of enum values ('per_model', 'local_private', 'local', 'any')"
+            )
         return value
 
     @field_validator("untraced")

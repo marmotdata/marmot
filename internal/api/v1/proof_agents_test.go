@@ -247,7 +247,7 @@ func proveAgentRuns(t *testing.T, p *proof) {
 				continue
 			}
 			t.Run(way.name+"/"+s.name, func(t *testing.T) {
-				p.setRule(t, way.rule)
+				way.set(t, p)
 				canary := newCanary()
 				call := then(s.put(t, canary))
 				a.says(t, call, call)
@@ -255,7 +255,7 @@ func proveAgentRuns(t *testing.T, p *proof) {
 			})
 		}
 		t.Run(way.name+"/the body of a webhook request", func(t *testing.T) {
-			p.setRule(t, way.rule)
+			way.set(t, p)
 			canary := newCanary()
 			hand := func(llmtest.Request) (*llm.Reply, error) { return handsIn(), nil }
 			a.says(t, hand, hand)
@@ -319,9 +319,9 @@ func proveAgentRuns(t *testing.T, p *proof) {
 			return changes, nil
 		})
 		planned := func(in *tasks.Input) { mayChange(in); in.PlanningModelConnectionID = externalModel }
-		for _, way := range proofWays[:3] {
+		for _, way := range tracedWays() {
 			t.Run(way.name, func(t *testing.T) {
-				p.setRule(t, way.rule)
+				way.set(t, p)
 				canary = newCanary()
 				a.judge(t, way.want, a.run(t, a.agent(t, planned)), canary)
 			})

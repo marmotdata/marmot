@@ -24,6 +24,9 @@ type AssistantHeldModel struct {
 
 	// name
 	Name string `json:"name,omitempty"`
+
+	// Withheld is set when somebody chose that this model is not sent private data.
+	Withheld bool `json:"withheld,omitempty"`
 }
 
 // Validate validates this assistant held model

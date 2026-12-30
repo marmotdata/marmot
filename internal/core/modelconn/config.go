@@ -62,7 +62,7 @@ func FromConfig(cfg config.ModelsConfig) (ConfigModels, error) {
 			}
 		}
 		out.provided = append(out.provided, p)
-		if p.Connection.Location == "" {
+		if p.Connection.Location == "" && p.Connection.PrivateData != PrivateDataWithheld {
 			out.undeclared = append(out.undeclared, undeclared{connection: p.Connection, setting: setting})
 		}
 		return nil
@@ -124,7 +124,7 @@ func (c *ConfigModels) setRule(cfg config.SensitiveDataConfig) error {
 		}
 		c.rule.ContinueOn = p.Connection.ID
 		// Without allowed here the console decides it, and what does not fit then is said when it is read
-		if c.rule.Allowed != "" && !c.rule.permitsSensitive(p.Connection.Location) {
+		if c.rule.Allowed != "" && !c.rule.permitsSensitive(p.Connection) {
 			return fmt.Errorf("%s: %s", settingContinueOn, continueOnNotAllowed)
 		}
 		return nil
@@ -141,11 +141,12 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 	if err != nil {
 		return Provided{}, err
 	}
+	private := PrivateData(m.PrivateData)
 	in := Input{
 		Name: m.Name, Protocol: Protocol(strings.TrimSpace(m.Protocol)), BaseURL: m.BaseURL, Model: m.Model,
 		ContextTokens: m.ContextTokens, MaxOutputTokens: m.MaxOutputTokens, Effort: m.Effort,
 		InputPricePerMTok: m.InputPricePerMTok, OutputPricePerMTok: m.OutputPricePerMTok, APIKey: &key,
-		CachedInputPricePerMTok: m.CachedInputPricePerMTok, Location: Location(m.Location),
+		CachedInputPricePerMTok: m.CachedInputPricePerMTok, Location: Location(m.Location), PrivateData: &private,
 	}
 	if err := normalise(&in); err != nil {
 		return Provided{}, err
@@ -163,7 +164,7 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 		ID: configID(in.Name), Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model,
 		ContextTokens: in.ContextTokens, MaxOutputTokens: in.MaxOutputTokens, Effort: in.Effort,
 		InputPricePerMTok: in.InputPricePerMTok, OutputPricePerMTok: in.OutputPricePerMTok,
-		CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location,
+		CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location, PrivateData: *in.PrivateData,
 		HasAPIKey: *in.APIKey != "", APIKeySource: source, WorkloadIdentity: identity, ReadOnly: true,
 	}
 	return Provided{Connection: c, Build: func(Purpose) (llm.ChatModel, error) { return build(c, *in.APIKey, 0) }}, nil
@@ -287,8 +288,8 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 		return err
 	}
 	for _, u := range c.undeclared {
-		if rule.Allowed == AllowedAny {
-			break
+		if rule.permitsSensitive(u.connection) {
+			continue
 		}
 		suggested, why := SuggestLocation(u.connection.BaseURL, u.connection.Model)
 		log.Warn().Str("model", u.connection.Name).Str("suggested", string(suggested)).Str("reason", why).Str("setting", u.setting).

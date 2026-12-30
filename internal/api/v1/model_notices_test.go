@@ -61,6 +61,15 @@ func TestARefusalSaysWhatToDoAboutIt(t *testing.T) {
 	assert.Equal(t, "Near was not sent what a tool, alert or webhook said", title)
 	assert.Contains(t, message, "Choose in Settings > Models whether to treat it as such")
 
+	// One that somebody keeps private data from is changed on itself, whatever the rule and the configuration say
+	near.PrivateData = modelconn.PrivateDataWithheld
+	_, message = refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonUntraced})
+	assert.Contains(t, message, "change the model's private_data there")
+	near.ReadOnly, near.Location = false, ""
+	_, message = refusalWords(modelconn.Refusal{Connection: near, Reason: modelconn.ReasonSensitive})
+	assert.Contains(t, message, "It is set not to be sent private data. Use another model for them, or change that in Settings > Models.")
+	near = modelconn.Connection{Name: "Near", ReadOnly: true, Location: modelconn.LocationExternal}
+
 	// Where only the configuration may add models, one added before that cannot be changed on the page
 	_, message = refusalWords(modelconn.Refusal{Connection: modelconn.Connection{Name: "Near"}, Reason: modelconn.ReasonSensitive, Managed: true})
 	assert.Contains(t, message, "Add it to Marmot's configuration with its location")

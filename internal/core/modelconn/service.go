@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -81,6 +82,10 @@ func (s *Service) AddProvided(p ...Provided) error {
 	for _, c := range p {
 		c.Connection.ReadOnly = true
 		c.Connection = c.Connection.suggest()
+		if i := slices.IndexFunc(s.provided, func(p Provided) bool { return p.Connection.ID == c.Connection.ID }); i >= 0 {
+			s.provided[i] = c
+			continue
+		}
 		s.provided = append(s.provided, c)
 	}
 	return nil
@@ -112,13 +117,13 @@ func (s *Service) providedByID(id string) (Provided, bool) {
 }
 
 const selectColumns = `id, name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
-	input_price_per_mtok::float8, output_price_per_mtok::float8, cached_input_price_per_mtok::float8, location, api_key_encrypted IS NOT NULL,
+	input_price_per_mtok::float8, output_price_per_mtok::float8, cached_input_price_per_mtok::float8, location, private_data, api_key_encrypted IS NOT NULL,
 	last_test_at, last_test_ok, last_test_message, created_by, created_at, updated_at`
 
 func scan(row pgx.Row) (Connection, error) {
 	var c Connection
 	err := row.Scan(&c.ID, &c.Name, &c.Protocol, &c.BaseURL, &c.Model, &c.ContextTokens, &c.MaxOutputTokens, &c.Effort,
-		&c.InputPricePerMTok, &c.OutputPricePerMTok, &c.CachedInputPricePerMTok, &c.Location, &c.HasAPIKey,
+		&c.InputPricePerMTok, &c.OutputPricePerMTok, &c.CachedInputPricePerMTok, &c.Location, &c.PrivateData, &c.HasAPIKey,
 		&c.LastTestAt, &c.LastTestOK, &c.LastTestMessage, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt)
 	return c.suggest(), err
 }
@@ -278,11 +283,11 @@ func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Conn
 		var err error
 		c, err = scan(tx.QueryRow(ctx, `
 		INSERT INTO model_connections (name, protocol, base_url, model, context_tokens, max_output_tokens, effort,
-			input_price_per_mtok, output_price_per_mtok, api_key_encrypted, created_by, cached_input_price_per_mtok, location)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			input_price_per_mtok, output_price_per_mtok, api_key_encrypted, created_by, cached_input_price_per_mtok, location, private_data)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14, ''))
 		RETURNING `+selectColumns,
 			in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
-			in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy, in.CachedInputPricePerMTok, in.Location))
+			in.InputPricePerMTok, in.OutputPricePerMTok, key, createdBy, in.CachedInputPricePerMTok, in.Location, in.PrivateData))
 		if err != nil {
 			return err
 		}
@@ -297,7 +302,7 @@ func (s *Service) Create(ctx context.Context, in Input, createdBy string) (*Conn
 	return s.keepTest(ctx, in, c), nil
 }
 
-// Update changes a connection. A change to where it points, or to its protocol, keeps the stored key only when the change carries no new one and does not clear it, so a key is never sent somewhere it was not set for: with a new base URL the key must be given again.
+// Update changes a connection. A change to where it points, or to its protocol, keeps the stored key only when the change carries no new one and does not clear it, so a key is never sent somewhere it was not set for: with a new base URL the key must be given again. What was allowed for the old address is not carried over either, unless in says so.
 func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection, error) {
 	if s.Managed() {
 		return nil, ErrManaged
@@ -330,12 +335,15 @@ func (s *Service) Update(ctx context.Context, id string, in Input) (*Connection,
 			input_price_per_mtok = $9, output_price_per_mtok = $10,
 			api_key_encrypted = CASE WHEN $11 THEN $12 ELSE api_key_encrypted END,
 			cached_input_price_per_mtok = $13, location = $14,
+			private_data = CASE WHEN $15::text IS NOT NULL THEN $15
+				WHEN private_data = 'allowed' AND (base_url <> $4 OR protocol <> $3) THEN ''
+				ELSE private_data END,
 			last_test_at = NULL, last_test_ok = NULL, last_test_message = '',
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING `+selectColumns,
 		id, in.Name, in.Protocol, in.BaseURL, in.Model, in.ContextTokens, in.MaxOutputTokens, in.Effort,
-		in.InputPricePerMTok, in.OutputPricePerMTok, setKey, key, in.CachedInputPricePerMTok, in.Location))
+		in.InputPricePerMTok, in.OutputPricePerMTok, setKey, key, in.CachedInputPricePerMTok, in.Location, in.PrivateData))
 	switch {
 	case nameTaken(err):
 		return nil, ErrNameTaken

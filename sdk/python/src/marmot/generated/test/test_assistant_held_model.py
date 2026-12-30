@@ -34,7 +34,8 @@ class TestAssistantHeldModel(unittest.TestCase):
         if include_optional:
             return AssistantHeldModel(
                 location = 'local',
-                name = ''
+                name = '',
+                withheld = True
             )
         else:
             return AssistantHeldModel(

@@ -1620,7 +1620,7 @@ class ModelsApi:
     ) -> ModelSensitiveDataState:
         """Get where sensitive data may go
 
-        Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
+        Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1677,7 +1677,7 @@ class ModelsApi:
     ) -> ApiResponse[ModelSensitiveDataState]:
         """Get where sensitive data may go
 
-        Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
+        Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1734,7 +1734,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Get where sensitive data may go
 
-        Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
+        Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -4534,7 +4534,7 @@ class ModelsApi:
     ) -> ModelConnection:
         """Update a model connection
 
-        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.
+        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -4602,7 +4602,7 @@ class ModelsApi:
     ) -> ApiResponse[ModelConnection]:
         """Update a model connection
 
-        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.
+        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol.
 
         :param id: Model connection ID (required)
         :type id: str
@@ -4670,7 +4670,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """Update a model connection
 
-        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.
+        Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol.
 
         :param id: Model connection ID (required)
         :type id: str

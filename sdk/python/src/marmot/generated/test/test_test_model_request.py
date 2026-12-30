@@ -46,6 +46,7 @@ class TestTestModelRequest(unittest.TestCase):
                 model = '',
                 name = '',
                 output_price_per_mtok = 1.337,
+                private_data = 'allowed',
                 protocol = 'openai'
             )
         else:

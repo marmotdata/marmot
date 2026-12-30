@@ -33,7 +33,7 @@ class TestModelSensitiveDataRequest(unittest.TestCase):
         model = ModelSensitiveDataRequest()
         if include_optional:
             return ModelSensitiveDataRequest(
-                allowed = 'local_private',
+                allowed = 'per_model',
                 continue_on = '',
                 untraced = 'sensitive'
             )

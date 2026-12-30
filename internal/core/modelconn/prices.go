@@ -156,7 +156,9 @@ func defaultPrices(baseURL, model string, location Location) *DefaultPrices {
 		return d
 	}
 	// A local address can pass requests on to a hosted model, which its name then shows
-	if _, why := suggestLocation(baseURL, model); location == LocationLocal && why != ReasonHosted && !hasList(baseURL) {
+	_, why := suggestLocation(baseURL, model)
+	hosted := why == ReasonHosted && strings.Contains(strings.ToLower(model), "cloud")
+	if location == LocationLocal && !hosted && !hasList(baseURL) {
 		return &DefaultPrices{Source: PriceLocal}
 	}
 	return nil

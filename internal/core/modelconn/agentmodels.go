@@ -78,7 +78,7 @@ func (s *Service) ForAgent(ctx context.Context, run, planning, fallback string) 
 	if err != nil {
 		return out, err
 	}
-	kept := func(c *Connection) bool { return c != nil && !rule.permitsSensitive(c.Location) }
+	kept := func(c *Connection) bool { return c != nil && !rule.permitsSensitive(*c) }
 	if rule.ContinueOn != "" && (kept(&out.Run) || kept(out.Planning) || kept(out.Fallback)) {
 		if out.ContinueOn, err = s.Get(ctx, rule.ContinueOn); err != nil && !errors.Is(err, ErrNotFound) {
 			return out, err
@@ -87,13 +87,13 @@ func (s *Service) ForAgent(ctx context.Context, run, planning, fallback string) 
 	return out, nil
 }
 
-// MayHave reports whether the connection id may be sent a context that holds h, by the rule and by where the connection runs now. What cannot be read counts as no. It decides nothing about what is sent, which a Session does, and serves to leave out what would only be refused.
+// MayHave reports whether the connection id may be sent a context that holds h, by the rule and by what the connection says of itself now. What cannot be read counts as no. It decides nothing about what is sent, which a Session does, and serves to leave out what would only be refused.
 func (s *Service) MayHave(ctx context.Context, id string, h sensitivity.Held) bool {
 	rule, err := s.sensitiveData(ctx)
 	if err == nil {
 		var c *Connection
 		if c, err = s.Get(ctx, id); err == nil {
-			return rule.Permits(c.Location, h)
+			return rule.Permits(*c, h)
 		}
 	}
 	log.Warn().Err(err).Str("model", id).Msg("Could not read where sensitive data may go, so it counts as not allowed")

@@ -62,6 +62,9 @@ type AssistantStatus struct {
 
 	// turns today
 	TurnsToday int64 `json:"turns_today,omitempty"`
+
+	// Withheld is set when somebody chose that this model is not sent private data.
+	Withheld bool `json:"withheld,omitempty"`
 }
 
 // Validate validates this assistant status

@@ -92,8 +92,8 @@ var modelsAddCmd = &cobra.Command{
 	Long: `Connect a model.
 
 The model's API key is never a flag value, because that would leave it in the shell's history and the process list. Give it with --key-stdin, --key-env or --key-prompt, or leave it out for a server that needs none. The global --api-key flag is the key for Marmot itself.`,
-	Example: `  marmot models add --name Local --base-url http://localhost:11434/v1 --model gpt-oss:20b --context-tokens 32768 --location local --test
-  marmot models add --name Claude --protocol anthropic --model <model-id> --context-tokens 200000 --key-env ANTHROPIC_API_KEY`,
+	Example: `  marmot models add --name Local --base-url http://localhost:11434/v1 --model <model> --context-tokens 32768 --location local --test
+  marmot models add --name Hosted --base-url https://api.example.com/v1 --model <model> --context-tokens 200000 --location external --key-prompt`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		for _, flag := range []string{"name", "model", "context-tokens"} {
@@ -343,6 +343,13 @@ func applyModelFlags(cmd *cobra.Command, in *marmot.ModelConnectionInput) error 
 	if err := oneOf(cmd, "location", modelLocations); err != nil {
 		return err
 	}
+	if err := oneOf(cmd, "private-data", []string{"allowed", "withheld"}); err != nil {
+		return err
+	}
+	if f.Changed("private-data") {
+		chosen, _ := f.GetString("private-data")
+		in.PrivateData = &chosen
+	}
 	for flag, field := range map[string]*int64{"context-tokens": &in.ContextTokens, "max-output-tokens": &in.MaxOutputTokens} {
 		if f.Changed(flag) {
 			*field, _ = f.GetInt64(flag)
@@ -421,8 +428,8 @@ func testBeforeSaving(cmd *cobra.Command, c *marmot.Client, in marmot.ModelConne
 		ID: id, Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model,
 		ContextTokens: in.ContextTokens, MaxOutputTokens: in.MaxOutputTokens, Effort: in.Effort,
 		InputPricePerMtok: in.InputPricePerMtok, OutputPricePerMtok: in.OutputPricePerMtok, CachedInputPricePerMtok: in.CachedInputPricePerMtok,
-		Location: in.Location,
-		APIKey:   in.APIKey, ClearAPIKey: in.ClearAPIKey,
+		Location: in.Location, PrivateData: in.PrivateData,
+		APIKey: in.APIKey, ClearAPIKey: in.ClearAPIKey,
 	})
 	if err != nil {
 		return err
@@ -479,6 +486,9 @@ func printModel(m *marmot.ModelConnection) error {
 		location += fmt.Sprintf(", so it counts as external; Marmot suggests %s, because %s", m.LocationSuggested, m.LocationReason)
 	}
 	t.AddRow("Location", location)
+	if m.PrivateData != "" {
+		t.AddRow("Private data", m.PrivateData)
+	}
 	t.AddRow("Context tokens", strconv.FormatInt(m.ContextTokens, 10))
 	if m.MaxOutputTokens > 0 {
 		t.AddRow("Maximum output tokens", strconv.FormatInt(m.MaxOutputTokens, 10))
@@ -578,8 +588,8 @@ func printModelDefaults(cmd *cobra.Command, c *marmot.Client, d *marmot.ModelDef
 func addModelFlags(cmd *cobra.Command, defaultProtocol string) {
 	f := cmd.Flags()
 	f.String("name", "", "Name people pick the model by")
-	f.String("protocol", defaultProtocol, "How to talk to it: openai (OpenAI-compatible) or anthropic")
-	f.String("base-url", "", "Where the API starts, such as http://localhost:11434/v1; leave out for Anthropic's public API")
+	f.String("protocol", defaultProtocol, "The API it speaks: openai (OpenAI-compatible, as most do) or anthropic (Anthropic-compatible)")
+	f.String("base-url", "", "Where the API starts, such as http://localhost:11434/v1; with --protocol anthropic it can be left out for Anthropic's own API")
 	f.String("model", "", "The model's name as the server knows it")
 	f.Int64("context-tokens", 0, "The model's context window in tokens")
 	f.Int64("max-output-tokens", 0, "Most tokens in one reply; 0 uses Marmot's default")
@@ -588,6 +598,7 @@ func addModelFlags(cmd *cobra.Command, defaultProtocol string) {
 	f.Float64("output-price", 0, "US dollars per million output tokens, if not the list price")
 	f.Float64("cached-input-price", 0, "US dollars per million input tokens read from the provider's cache, if not the list price")
 	f.String("location", "", "Where the model runs: local (hardware you control), private (a provider under your own contract) or external")
+	f.String("private-data", "", "Whether the model may be sent personal and confidential data and what tools return: allowed or withheld; left out, the location decides")
 	f.Bool("key-stdin", false, "Read the model's API key from standard input")
 	f.String("key-env", "", "Name of the environment variable that holds the model's API key")
 	f.Bool("key-prompt", false, "Ask for the model's API key without showing it")
@@ -605,7 +616,7 @@ func init() {
 	modelsDefaultsSetCmd.Flags().String("agents", "", "Name or id of the default model for agents")
 	modelsDefaultsSetCmd.Flags().String("planning", "", "Name or id of the model that decides on changes in an agent's run")
 	modelsUsageCmd.Flags().String("month", "", "Month as YYYY-MM; the current one when left out")
-	modelsSensitiveSetCmd.Flags().String("allowed", "", "Models sensitive data may go to: local_private (the default), local or any")
+	modelsSensitiveSetCmd.Flags().String("allowed", "", "Models sensitive data may go to: per_model (the default, as set for each model), local_private, local or any")
 	modelsSensitiveSetCmd.Flags().String("untraced", "", "What cannot be traced to the catalog: sensitive (the default) or allowed, which lets it go to every model")
 	modelsSensitiveSetCmd.Flags().String("continue-on", "", "Name or id of the model to go on with when the one in use may not receive something; empty stops instead")
 

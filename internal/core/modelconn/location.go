@@ -3,6 +3,7 @@ package modelconn
 import (
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -32,6 +33,33 @@ func (l Location) lessTrusted(than Location) bool {
 	rank := map[Location]int{LocationLocal: 0, LocationPrivate: 1, LocationExternal: 2}
 	return rank[l.Effective()] > rank[than.Effective()]
 }
+
+// PrivateData is whether a model may be sent personal and confidential data, as somebody chose for that connection.
+type PrivateData string
+
+const (
+	// PrivateDataAllowed lets it have the data, unless a rule for the whole instance is stricter.
+	PrivateDataAllowed PrivateData = "allowed"
+	// PrivateDataWithheld keeps it from the model whatever the rule says, what cannot be traced included.
+	PrivateDataWithheld PrivateData = "withheld"
+)
+
+// stricter reports whether p lets less through than than does: withheld, then nothing chosen, then allowed.
+func (p PrivateData) stricter(than PrivateData) bool {
+	rank := func(p PrivateData) int {
+		switch p {
+		case PrivateDataAllowed:
+			return 0
+		case "":
+			return 1
+		}
+		return 2
+	}
+	return rank(p) > rank(than)
+}
+
+// hostedModel matches the names of models that are only ever hosted, whatever address they are reached at. gpt-oss is OpenAI's own open one, and Google's are called gemma.
+var hostedModel = regexp.MustCompile(`(^|[/.:_-])(claude|gemini|grok|command-[ar]|gpt-\d|chatgpt|o[1-9](-mini|-pro)?($|[-@:]))`)
 
 // cgnat is the range carriers and overlay networks such as Tailscale give addresses from.
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
@@ -75,7 +103,7 @@ func SuggestFor(baseURL, model string) LocationSuggestion {
 	return LocationSuggestion{LocationSuggested: l, LocationReason: locationReasons[code], LocationReasonCode: code, DefaultPrices: defaultPrices(baseURL, model, "")}
 }
 
-// SuggestLocation guesses where a model runs from its address and name, with the reason in words, for a form to offer. Nothing may set a location from it without a person confirming, because a local address does not show that the model runs there: a server on the same machine can pass requests on to a hosted model. It never suggests private, which no address can show.
+// SuggestLocation guesses where a model runs from its address and name, with the reason in words. The console saves it for a model somebody adds there, beside what they chose of private data. Nothing else may set a location from it, because a local address does not show that the model runs there: a server on the same machine can pass requests on to a hosted model. It never suggests private, which no address can show.
 func SuggestLocation(baseURL, model string) (Location, string) {
 	l, code := suggestLocation(baseURL, model)
 	return l, locationReasons[code]
@@ -93,7 +121,7 @@ func suggestLocation(baseURL, model string) (Location, LocationReason) {
 	switch {
 	case why == "":
 		return LocationExternal, ReasonElsewhere
-	case strings.Contains(strings.ToLower(model), "cloud"):
+	case strings.Contains(strings.ToLower(model), "cloud"), hostedModel.MatchString(strings.ToLower(model)):
 		return LocationExternal, ReasonHosted
 	}
 	return LocationLocal, why

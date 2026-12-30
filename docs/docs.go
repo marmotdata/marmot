@@ -12797,7 +12797,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.",
+                "description": "Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.",
                 "produces": [
                     "application/json"
                 ],
@@ -13182,7 +13182,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again.",
+                "description": "Change a model connection. Leave api_key out to keep the stored key, or set clear_api_key to remove it. A change of base URL or protocol needs the key again. Leave private_data out to keep what was chosen, though allowed ends with a change of base URL or protocol.",
                 "consumes": [
                     "application/json"
                 ],
@@ -29308,6 +29308,10 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "withheld": {
+                    "description": "Withheld is set when somebody chose that this model is not sent private data.",
+                    "type": "boolean"
                 }
             }
         },
@@ -29516,6 +29520,10 @@ const docTemplate = `{
                 },
                 "turns_today": {
                     "type": "integer"
+                },
+                "withheld": {
+                    "description": "Withheld is set when somebody chose that this model is not sent private data.",
+                    "type": "boolean"
                 }
             }
         },
@@ -36614,6 +36622,14 @@ const docTemplate = `{
                     "type": "number",
                     "x-nullable": true
                 },
+                "private_data": {
+                    "description": "PrivateData is allowed or withheld once somebody has chosen whether this model may be sent personal and confidential data and what cannot be traced, such as what tools return. It is left out when nobody has, and then the location decides. A stricter rule for the whole instance always wins.",
+                    "type": "string",
+                    "enum": [
+                        "allowed",
+                        "withheld"
+                    ]
+                },
                 "protocol": {
                     "$ref": "#/definitions/ModelProtocol"
                 },
@@ -36675,6 +36691,15 @@ const docTemplate = `{
                 },
                 "output_price_per_mtok": {
                     "type": "number",
+                    "x-nullable": true
+                },
+                "private_data": {
+                    "description": "PrivateData says whether the model may be sent personal and confidential data and what cannot be traced: allowed or withheld, or empty to go by the location. Left out it is empty for a new connection, and a change keeps what was chosen, except that allowed ends when the base URL or protocol changes.",
+                    "type": "string",
+                    "enum": [
+                        "allowed",
+                        "withheld"
+                    ],
                     "x-nullable": true
                 },
                 "protocol": {
@@ -36889,9 +36914,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "allowed": {
-                    "description": "Allowed is local_private for local and private models, the default, local for local ones only, and any for every model, which turns the rule off.",
+                    "description": "Allowed is per_model to go by the private_data of each model, local_private for local and private models, which leaving it out means too, local for local ones only, and any for every model but those whose private_data is withheld.",
                     "type": "string",
                     "enum": [
+                        "per_model",
                         "local_private",
                         "local",
                         "any"
@@ -43607,6 +43633,15 @@ const docTemplate = `{
                 },
                 "output_price_per_mtok": {
                     "type": "number",
+                    "x-nullable": true
+                },
+                "private_data": {
+                    "description": "PrivateData says whether the model may be sent personal and confidential data and what cannot be traced: allowed or withheld, or empty to go by the location. Left out it is empty for a new connection, and a change keeps what was chosen, except that allowed ends when the base URL or protocol changes.",
+                    "type": "string",
+                    "enum": [
+                        "allowed",
+                        "withheld"
+                    ],
                     "x-nullable": true
                 },
                 "protocol": {

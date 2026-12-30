@@ -126,14 +126,14 @@ func proveQuery(t *testing.T, p *proof) {
 		"a plan that is not complete":     {ReferencedMRNs: []string{open}, Incomplete: true},
 		"no plan":                         nil,
 	} {
-		for _, way := range proofWays[:3] {
+		for _, way := range tracedWays() {
 			for _, fails := range []bool{false, true} {
 				how := "/its rows"
 				if fails {
 					how = "/its error"
 				}
 				t.Run(way.name+"/"+name+how, func(t *testing.T) {
-					p.setRule(t, way.rule)
+					way.set(t, p)
 					canary, who := newCanary(), c.queryAsker(t)
 					house.canary, house.plan, house.fails = canary, plan, fails
 					c.calling("query_data", map[string]any{"source": "warehouse", "statement": "SELECT note FROM somewhere"})
@@ -153,9 +153,9 @@ func proveQuery(t *testing.T, p *proof) {
 		"by a comment":   "SELECT note FROM parcels /* */ UNION ALL TABLE guests",
 		"in another way": "SELECT note FROM shop.parcels UNION ALL SELECT note FROM parcels",
 	} {
-		for _, way := range proofWays[:3] {
+		for _, way := range tracedWays() {
 			t.Run(way.name+"/a tagged table the plan left out, "+name, func(t *testing.T) {
-				p.setRule(t, way.rule)
+				way.set(t, p)
 				canary, who := newCanary(), c.queryAsker(t)
 				house.canary, house.plan, house.fails = canary, &pluginsdk.QueryPlan{ReferencedMRNs: []string{open}}, false
 				c.calling("query_data", map[string]any{"source": "warehouse", "statement": statement})

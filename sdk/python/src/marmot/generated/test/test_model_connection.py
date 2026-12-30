@@ -68,6 +68,7 @@ class TestModelConnection(unittest.TestCase):
                 name = '',
                 name_conflict = True,
                 output_price_per_mtok = 1.337,
+                private_data = 'allowed',
                 protocol = 'openai',
                 read_only = True,
                 updated_at = '',

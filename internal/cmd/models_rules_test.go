@@ -170,3 +170,21 @@ func TestModelsPlanningDefault(t *testing.T) {
 	assert.Contains(t, body, "planning_model_id", "none is sent, and not left out")
 	assert.Empty(t, body["planning_model_id"])
 }
+
+func TestModelsSayWhetherAModelMayHavePrivateData(t *testing.T) {
+	onATerminal(t, false)
+	s := newModelServer(t)
+	_, err := runModels(t, "", addLocal("--location", "external")...)
+	require.NoError(t, err)
+	assert.NotContains(t, s.sent(http.MethodPost, "/models").body, "private_data", "nobody said, so the location decides as before")
+
+	for _, may := range []string{"allowed", "withheld"} {
+		s = newModelServer(t)
+		_, err = runModels(t, "", addLocal("--location", "external", "--private-data", may, "--test")...)
+		require.NoError(t, err)
+		assert.Equal(t, may, s.sent(http.MethodPost, "/models").body["private_data"])
+		assert.Equal(t, may, s.sent(http.MethodPost, "/models/test").body["private_data"])
+	}
+	_, err = runModels(t, "", addLocal("--private-data", "some")...)
+	assert.Equal(t, ExitUsage, ExitCode(err))
+}

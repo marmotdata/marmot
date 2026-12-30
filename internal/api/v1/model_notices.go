@@ -35,6 +35,10 @@ func refusalWords(r modelconn.Refusal) (title, message string) {
 		title, message = name+" was not sent what a tool, alert or webhook said", "Marmot can't tell whether that is personal or confidential, so agents that need it stop."
 	}
 	switch {
+	case r.Connection.PrivateData == modelconn.PrivateDataWithheld && r.Connection.ReadOnly:
+		return title, message + " Marmot's configuration withholds it. Use another model for them, or change the model's private_data there."
+	case r.Connection.PrivateData == modelconn.PrivateDataWithheld:
+		return title, message + " It is set not to be sent private data. Use another model for them, or change that in Settings > Models."
 	case r.Connection.Location != "" && r.FixedBy != "":
 		return title, message + " Use another model for them, or change " + r.FixedBy + " in Marmot's configuration."
 	case r.Connection.Location != "" && r.Reason == modelconn.ReasonUntraced:

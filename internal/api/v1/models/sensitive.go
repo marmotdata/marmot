@@ -11,8 +11,8 @@ import (
 
 // SensitiveDataRequest chooses where sensitive data may go, in full: what is empty or left out goes back to its default.
 type SensitiveDataRequest struct {
-	// Allowed is local_private for local and private models, the default, local for local ones only, and any for every model, which turns the rule off.
-	Allowed string `json:"allowed" enums:"local_private,local,any"`
+	// Allowed is per_model to go by the private_data of each model, local_private for local and private models, which leaving it out means too, local for local ones only, and any for every model but those whose private_data is withheld.
+	Allowed string `json:"allowed" enums:"per_model,local_private,local,any"`
 	// Untraced says whether data that cannot be traced to the catalog, such as what a tool returned, counts as sensitive, the default, or may go to every model.
 	Untraced string `json:"untraced" enums:"sensitive,allowed"`
 	// ContinueOn is the id of the model to go on with when the one in use may not receive something. Empty means to stop.
@@ -27,7 +27,7 @@ type SuggestLocationRequest struct {
 
 // getSensitiveData returns the rule in force
 // @Summary Get where sensitive data may go
-// @Description Get which models may receive sensitive data. chosen is false until someone chooses the rule. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
+// @Description Get which models may receive sensitive data. allowed is per_model until someone chooses another rule, and chosen is false until then. The from_config fields mark a part the server's configuration sets. continue_on_removed and continue_on_not_allowed mean the model to go on with cannot be used, so Marmot stops instead.
 // @Tags models
 // @Produce json
 // @Security ApiKeyAuth
