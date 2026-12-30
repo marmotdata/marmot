@@ -7,7 +7,7 @@ title: GitHub App
 
 A GitHub App lets GitHub pipelines use **Connect to GitHub** instead of an access token. Marmot holds the App's private key and gives each run a one-hour token for the repositories the person connecting chose. Marmot connects out to GitHub, and GitHub never needs to reach Marmot.
 
-The App Marmot creates has read-only access to repository contents, metadata, issues and pull requests. That covers cataloging repositories. A feature that changes repositories, such as opening pull requests, needs write access, which an owner of the App grants on GitHub.
+The App Marmot creates has read-only access to repository contents, metadata, issues and pull requests. That covers cataloging repositories. A pipeline connected in the UI only reads: to let a pipeline's tools change repositories, give it an access token instead of a connection.
 
 ## Before you start
 
@@ -41,37 +41,20 @@ Repeat for each account. To change the repositories later, open the installation
 
 The pipeline's token only reaches the repositories in the installation that you can access yourself on GitHub.
 
-## Grant write access
+## Connections only read
 
-Marmot uses write access only for a pipeline whose connection was allowed to make changes. Every other pipeline keeps a read-only token.
+**Connect to GitHub** in a pipeline's form always makes a read-only connection. Granting the App write access on GitHub doesn't change that, and neither does connecting again. If you gave the App write access for this, set those permissions back to **Read-only** or **No access** under **Permissions & events** on GitHub.
 
-| Permission | Read and write access lets Marmot |
-| --- | --- |
-| **Contents** and **Pull requests** | Open, update and merge pull requests. Every change needs these two. |
-| **Issues** | Open, label, assign and comment on issues. |
-| **Actions** | Rerun, cancel and start workflow runs. **Read-only** is enough to list and read runs; it also lets the token download run logs, which the plugin never reads. |
-
-**Issues** and **Actions** are optional: Marmot asks for them only when the installation holds them, so an App without them keeps the pull request changes. When the App lacks **Contents** or **Pull requests**, Marmot refuses the change and says which permissions are missing. To grant permissions:
-
-1. On GitHub, open the settings of the account that owns the App: your own **Settings**, or the organisation's **Settings**.
-2. Select **Developer settings**, then **GitHub Apps**, then **Edit** next to the App. **Settings → Integrations** in Marmot links to this list.
-3. Select **Permissions & events**.
-4. Under **Repository permissions**, set each permission the pipelines need to **Read and write**, then select **Save changes**.
-
-GitHub then asks the owner of each account the App is installed on to accept the new permissions, by email and on the installation's settings page. Until an account accepts, Marmot can't make changes in that account's repositories and says so. The App keeps its read access in the meantime.
-
-An App created with write access before Marmot asked for read-only keeps working as it is. Marmot doesn't lower its permissions. To make it read-only, set **Contents**, **Pull requests**, **Issues** and **Actions** back to **Read-only** or **No access** in **Permissions & events**.
+To let a pipeline's tools open pull requests, work on issues or rerun workflows, select **Use an access token** in the pipeline's form and enter a token with the rights those tools need. The [GitHub plugin's page](/docs/Plugins/GitHub) lists them.
 
 ## Check that it worked
 
-Run the pipeline. It catalogs the repositories you chose. When a feature needs write access, it either works or fails with a message that names the missing permissions.
+Run the pipeline. It catalogs the repositories you chose.
 
 ## Troubleshooting
 
 | What you see | What to do |
 | --- | --- |
-| `The GitHub App <name> has read-only access, and making changes needs read and write access to Contents and Pull requests.` | Grant write access, as described in the section on granting write access. |
-| `The GitHub App <name> has read and write access, but its installation on <account> has not accepted write access to Contents and Pull requests yet.` | The owner of that account accepts the new permissions on the installation's settings page on GitHub. |
 | `some repositories are no longer available to the GitHub App; connect to GitHub again` | The repositories were removed from the installation's **Repository access**. Add them back, or connect to GitHub again. |
 | `the GitHub App is no longer installed or no longer grants access; connect to GitHub again` | Install the App on the account again, then connect to GitHub again. |
 
