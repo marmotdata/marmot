@@ -3,8 +3,10 @@ import { bare, company, insideOf } from '../../../../web/marmot/src/lib/land/tes
 import { checkA11y } from './a11y';
 
 // The land is drawn from made-up answers here, so that every state can be shown on any Marmot. What the server counts is tested where it counts it.
-async function land(page: Page, body: ReturnType<typeof company> | null) {
-	const seen = { asked: 0, body };
+// health is the server's answer to what sources say is wrong; without one no source is read.
+async function land(page: Page, body: ReturnType<typeof company> | object | null, health: object = { state: 'not_read', statements: [], total: 0 }) {
+	const seen = { asked: 0, body: body as ReturnType<typeof company> | null };
+	await page.route('**/api/v1/health-statements*', (route) => route.fulfill({ json: health }));
 	await page.route(/\/api\/v1\/land(\/|\?|$)/, (route) => {
 		const id = /land\/([^?]+)/.exec(route.request().url())?.[1];
 		if (!id) seen.asked++;
@@ -86,6 +88,31 @@ test('a handful of things is a table, and nothing at all is neither', async ({ p
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Jump back in' })).toBeVisible();
 	await expect(region(page)).toHaveCount(0);
+});
+
+test('health is told in the words of what was read, and never as a promise', async ({ page }) => {
+	const ago = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+	const line = async (health: object) => {
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await land(page, bare(company()), health);
+		await page.goto('/');
+		await expect(place(page, 'Orders')).toBeVisible();
+	};
+	await line({ state: 'nothing_reported', read_at: ago, statements: [], total: 0 });
+	await expect(region(page).getByText('Nothing reported wrong', { exact: true })).toBeVisible();
+	await line({ state: 'not_known', read_at: ago, statements: [], total: 0 });
+	await expect(region(page).getByText("What is wrong isn't known now, last read 10 minutes ago")).toBeVisible();
+	await line({ state: 'wrong', read_at: ago, statements: [], total: 3 });
+	await expect(region(page).getByText('3 reported wrong', { exact: true })).toBeVisible();
+	await expect(region(page).getByText("Health isn't read here yet")).toHaveCount(0);
+});
+
+test('somebody who sees more than can be grouped is told so and sent to Discover', async ({ page }) => {
+	await land(page, { state: 'too_many', things: 0, places: [] });
+	await page.goto('/');
+	await expect(page.getByText('You can see too many things here to group them into places.')).toBeVisible();
+	await page.getByRole('link', { name: 'Find them in Discover' }).click();
+	await expect(page).toHaveURL(/\/discover/);
 });
 
 test('a place that is gone leads back to the whole', async ({ page }) => {

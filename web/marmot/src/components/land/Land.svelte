@@ -31,8 +31,8 @@
 		open: (place: LandPlace) => string | null;
 		/** What an answer names, to be lit while the rest is quiet. */
 		light?: Light | null;
-		/** The one step that lets Marmot read what is wrong, for whoever may take it. */
-		health?: { label: string; href: string } | null;
+		/** What the key says of health, and the one step that lets Marmot read it. */
+		health?: { line: string; step?: { label: string; href: string } | null } | null;
 		still?: boolean;
 	} = $props();
 
@@ -351,10 +351,10 @@
 				{:else}
 					<span>{m.land_key_no_need()}</span>
 				{/if}
-				{#if !shown.reads.health}
+				{#if health}
 					<span>
-						{m.land_key_no_health()}
-						{#if health}<mm-link href={health.href}>{health.label}</mm-link>{/if}
+						{health.line}
+						{#if health.step}<mm-link href={health.step.href}>{health.step.label}</mm-link>{/if}
 					</span>
 				{/if}
 				{#if shown.rest}

@@ -3,6 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { formatNumber } from '#lib/utils/format.ts';
 import { filing, type LandBody } from './body.ts';
 import { above, type LandFile } from './file.ts';
+import type { HealthReport } from './health.ts';
 import { inPieces } from './pieces.ts';
 
 /** Under this many places or things a table says more than a land would. */
@@ -16,6 +17,8 @@ export const worthDrawing = (file: LandFile): boolean =>
 /** Reads the levels of the land and keeps the ones read last, as going in needs the way there too. */
 export class LandReader {
 	#files = new Map<string, LandFile>();
+	/** Whether this person sees more than places are worked out for. */
+	tooMany = false;
 
 	/** One level, or null where there is none or it isn't worked out yet. */
 	async read(at: string, fresh = false): Promise<LandFile | null> {
@@ -28,6 +31,7 @@ export class LandReader {
 		if (res.status === 404) return null;
 		if (!res.ok) throw new Error(res.statusText);
 		const body = (await res.json()) as LandBody;
+		if (!at) this.tooMany = body.state === 'too_many';
 		if (body.state && body.state !== 'ready') return null;
 		const file = await inPieces(
 			filing(body, at, way, {
@@ -38,4 +42,11 @@ export class LandReader {
 		this.#files.set(at, file);
 		return file;
 	}
+}
+
+/** What is known of health, or null where it couldn't be found out. */
+export async function readHealth(): Promise<HealthReport | null> {
+	const res = await fetchApi('/health-statements?limit=1').catch(() => null);
+	if (res?.status === 404) return { state: 'not_read', total: 0 };
+	return res?.ok ? ((await res.json()) as HealthReport) : null;
 }

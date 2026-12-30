@@ -4,15 +4,20 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import PlaceTable from '#components/land/PlaceTable.svelte';
-	import { LandReader, worthDrawing } from '#lib/land/api.ts';
+	import { LandReader, readHealth, worthDrawing } from '#lib/land/api.ts';
 	import type { LandFile, LandPlace } from '#lib/land/file.ts';
+	import { healthLine, type HealthReport } from '#lib/land/health.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { assetRouteParams } from '#lib/mrn.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// What Marmot knows, drawn as a land under the ask box, or as a table where there is too little to walk between.
-	let { health = null }: { health?: { label: string; href: string } | null } = $props();
+	interface Props {
+		/** The one step that lets Marmot read what is wrong, for whoever may take it. */
+		healthStep?: { label: string; href: string } | null;
+	}
+	let { healthStep = null }: Props = $props();
 
 	const AGAIN = 2 * 60 * 1000;
 
@@ -22,7 +27,12 @@
 	let Land = $state.raw<LandView | null>(null);
 	let whole = $state.raw<LandFile | null>(null);
 	let newest = $state.raw<LandFile | null>(null);
-	let showing = $state<'waiting' | 'land' | 'table' | 'none'>('waiting');
+	let showing = $state<'waiting' | 'land' | 'table' | 'too_many' | 'none'>('waiting');
+	let report = $state.raw<HealthReport | null>(null);
+	const health = $derived.by(() => {
+		const line = healthLine(report, !!whole?.reads.health);
+		return line ? { line, step: report?.state === 'not_read' ? healthStep : null } : null;
+	});
 
 	/** The address holds only the ids of places, never what they are called. */
 	const at = $derived(page.url.searchParams.get('land') ?? '');
@@ -39,10 +49,12 @@
 		} catch {
 			whole = null;
 		}
-		if (!whole || whole.places.length === 0) showing = 'none';
+		if (reader.tooMany) showing = 'too_many';
+		else if (!whole || whole.places.length === 0) showing = 'none';
 		else if (!worthDrawing(whole)) showing = 'table';
 		else {
 			Land ??= (await import('#components/land/Land.svelte')).default;
+			readHealth().then((r) => (report = r));
 			showing = 'land';
 		}
 	}
@@ -62,7 +74,9 @@
 		if (showing !== 'land') return start();
 		const from = at;
 		const file = await reader.read(from, true).catch(() => null);
-		if (file && from === at && !inside && !assistant.open) newest = file;
+		if (inside || assistant.open) return;
+		if (file && from === at) newest = file;
+		report = await readHealth();
 	}
 
 	onAccessChange(() => {
@@ -100,6 +114,11 @@
 		<PlaceTable file={whole} hrefOf={(p) => (p.open ? null : open(p))} />
 		<p>{m.land_small()}</p>
 	</section>
+{:else if showing === 'too_many'}
+	<p>
+		{m.land_too_many()}
+		<mm-link href={resolve('/discover')}>{m.land_too_many_open()}</mm-link>
+	</p>
 {:else if showing === 'waiting'}
 	<div class="room"></div>
 {/if}

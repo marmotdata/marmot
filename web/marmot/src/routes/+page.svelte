@@ -382,7 +382,7 @@
 	);
 
 	/** Only a Grafana pipeline tells Marmot which alerts fire, once its tool for that is switched on. */
-	let health = $derived.by(() => {
+	let healthStep = $derived.by(() => {
 		if (!canManageIngestion) return null;
 		const grafana = pipelines.find((p) => p.plugin_id === 'grafana');
 		return grafana
@@ -692,11 +692,11 @@
 		</div>
 		<!-- Before the catalog is in use, panels that can only say "nothing yet" stay hidden -->
 		{#if !blank}
-			<HomeLand {health} />
+			<HomeLand {healthStep} />
 			{@render pipelinesPanel()}
 		{/if}
 	{:else}
-		<HomeLand {health} />
+		<HomeLand {healthStep} />
 		<div class:mm-split={attention.length > 0}>
 			{@render jumpBackIn()}
 			{#if attention.length > 0}{@render needsAttention()}{/if}
