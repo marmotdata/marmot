@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // tableRef is a table as MySQL writes it, without its database when that is the one of the connection.
@@ -24,6 +26,20 @@ func preparedReads(ctx context.Context, tx *sql.Tx, statement string) (refs map[
 	}
 	defer func() { _, _ = tx.ExecContext(ctx, `SET optimizer_trace = "enabled=off"`) }()
 
+	refs, sure, err = traceOf(ctx, tx, statement)
+	var refused *mysql.MySQLError
+	if shown := asShown(statement); errors.As(err, &refused) && refused.Number == cannotConvert && shown != statement {
+		// MySQL took the statement, and allows such characters only in strings and comments, so the same tables are read without them
+		return traceOf(ctx, tx, shown)
+	}
+	return refs, sure, err
+}
+
+// cannotConvert is the number of MySQL's error for a character that a column's character set lacks. From 26.10 on it is the answer to reading the trace of a statement with an emoji.
+const cannotConvert = 3854
+
+// traceOf has MySQL prepare a statement and reads the trace of that.
+func traceOf(ctx context.Context, tx *sql.Tx, statement string) (refs map[tableRef]bool, sure bool, err error) {
 	prepared, err := tx.PrepareContext(ctx, statement)
 	if err != nil {
 		return nil, false, fmt.Errorf("planning statement: %w", err)
