@@ -398,10 +398,10 @@ func asksForData(text string, matches []*candidate) bool {
 }
 
 // readsOnlyCatalogue goes with every message of someone whose role allows no queries, whatever they ask. The model has no tool for one then, and answered that no figure could be found without saying why.
-const readsOnlyCatalogue = "(As of this message the person's role does not allow queries on data, though they can read the catalogue, and an administrator can change that.)\n"
+const readsOnlyCatalogue = "(As of this message the person may not query data, though they can read the catalogue, and an administrator can give them the analyst role.)\n"
 
 // noQueryAccess is what the model hears when it asks for a query that the person's role does not allow, or gives a figure without one.
-const noQueryAccess = "As of this message the person's role does not allow them to query data, so you have no tool that reads the data itself. If the catalogue does not answer them, tell them plainly that their role does not allow it and that an administrator can get the figure for them or give them the right. Give no figure you have not read."
+const noQueryAccess = "As of this message the person's role does not allow them to query data, so you have no tool that reads the data itself. If the catalogue does not answer them, tell them that their role does not allow it and that an administrator can get the figure for them or give them the analyst role. Give no figure you have not read."
 
 // claimsChange matches a reply that says a change was made.
 var claimsChange = regexp.MustCompile(`(?i)\b(i('ve|’ve| have)? (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked)|(has|have) been (added|tagged|updated|changed|marked|created|set|switched|renamed|deleted|archived|removed|linked)|(is|are) now (tagged|marked|set|named|linked))\b`)
