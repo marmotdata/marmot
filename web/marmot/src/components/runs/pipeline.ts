@@ -741,13 +741,13 @@ export function keptSecrets(config: ConfigObject, fields: ConfigField[]): string
 const SHARED = ['tags', 'external_links', 'filter'];
 
 // What of a config the server compares before it reuses a secret: everything but the secrets and what is empty
-function withoutSecrets(config: ConfigObject, fields: ConfigField[]): ConfigObject {
+function comparable(config: ConfigObject, fields: ConfigField[]): ConfigObject {
 	const out: ConfigObject = {};
 	for (const [name, value] of Object.entries(config)) {
 		const field = fields.find((f) => f.name === name);
 		if (field?.sensitive || field?.type === 'password' || isEmpty(value)) continue;
 		const inner = (v: ConfigValue): ConfigValue =>
-			isGroup(v) ? withoutSecrets(v, field?.fields ?? []) : v;
+			isGroup(v) ? comparable(v, field?.fields ?? []) : v;
 		out[name] = Array.isArray(value) ? (value.map(inner) as ConfigValue) : inner(value);
 	}
 	return out;
@@ -781,9 +781,9 @@ export function askedAgain(
 	fields: ConfigField[]
 ): { secrets: string[]; widened: boolean } {
 	const changed = changedPaths(
-		withoutSecrets(sent, fields),
-		withoutSecrets(saved, fields),
-		withoutSecrets(shown, fields)
+		comparable(sent, fields),
+		comparable(saved, fields),
+		comparable(shown, fields)
 	).filter((path) => !free.includes(path) && !SHARED.includes(path.split('.')[0]));
 	return {
 		secrets: changed.length > 0 ? keptSecrets(sent, fields) : [],
