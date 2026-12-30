@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -148,7 +150,7 @@ func writeTexts(b *strings.Builder, r reading, texts []passage, section string, 
 	outlines := func() string {
 		var all strings.Builder
 		for _, t := range texts {
-			lines := outline(t.text, headingRe.FindAllStringSubmatchIndex(t.text, -1))
+			lines := outline(t.text, headings(t.text))
 			if t.outside && lines != "" {
 				lines = quoted(lines) + "\n"
 			}
@@ -213,9 +215,30 @@ func writeTexts(b *strings.Builder, r reading, texts []passage, section string, 
 	}
 }
 
+var fenceRe = regexp.MustCompile("(?m)^[ \t]*(`{3,}|~{3,})(.*)$")
+
+// headings are the headings of a text, as headingRe gives them, without the comments in its code, which look the same.
+func headings(text string) [][]int {
+	var code [][2]int
+	open, from := "", 0
+	for _, f := range fenceRe.FindAllStringSubmatchIndex(text, -1) {
+		fence, rest := text[f[2]:f[3]], strings.TrimSpace(text[f[4]:f[5]])
+		switch {
+		case open == "" && (fence[0] == '~' || !strings.Contains(rest, "`")):
+			open, from = fence, f[0]
+		case open != "" && fence[0] == open[0] && len(fence) >= len(open) && rest == "":
+			code = append(code, [2]int{from, f[1]})
+			open = ""
+		}
+	}
+	return slices.DeleteFunc(headingRe.FindAllStringSubmatchIndex(text, -1), func(h []int) bool {
+		return open != "" && h[0] > from || slices.ContainsFunc(code, func(c [2]int) bool { return h[0] > c[0] && h[0] < c[1] })
+	})
+}
+
 // sectionOf is where the section with a heading begins and ends in a text.
 func sectionOf(text, section string) (start, end int, found bool) {
-	heads := headingRe.FindAllStringSubmatchIndex(text, -1)
+	heads := headings(text)
 	for i, h := range heads {
 		if !strings.EqualFold(strings.TrimSpace(text[h[2]:h[3]]), strings.TrimSpace(section)) {
 			continue
@@ -235,7 +258,7 @@ func sectionOf(text, section string) (start, end int, found bool) {
 func breakBefore(text string, from, to int) int {
 	half := from + (to-from)/2
 	cut := 0
-	for _, h := range headingRe.FindAllStringIndex(text[:to], -1) {
+	for _, h := range headings(text[:to]) {
 		if h[0] > half {
 			cut = h[0]
 		}

@@ -209,3 +209,19 @@ func TestADescriptionCutOnTheCardIsReadOn(t *testing.T) {
 	text, _ = must2[FetchOutput](t)(tc.fetch(t.Context(), nil, in))
 	assert.Contains(t, text, "The end of it.")
 }
+
+// A README's commands have comments, which look like headings.
+func TestACommentInCodeIsNoHeading(t *testing.T) {
+	const readme = "# Tool\n\n## Install\n\n```bash\n# get the tool\ncurl -O tool\n```\n\nThen restart it.\n\n1. Or:\n\n   ~~~~\n# by hand\n~~~\n   ~~~~\n\nAsk Ann.\n\n## Use\n\nRun it.\n"
+	tc, _ := brought("Repository", "GitHub", "github", readme, "")
+	text, _ := must2[FetchOutput](t)(tc.fetch(t.Context(), nil, FetchInput{ID: a1, Section: "install"}))
+	for _, want := range []string{"> curl -O tool", "> Then restart it.", "> Ask Ann."} {
+		assert.Contains(t, text, want)
+	}
+	assert.NotContains(t, text, "Run it.")
+	text, _ = must2[FetchOutput](t)(tc.fetch(t.Context(), nil, FetchInput{ID: a1, Section: "get the tool"}))
+	assert.Contains(t, text, "has no section")
+	assert.NotContains(t, text, "- get the tool")
+	assert.NotContains(t, text, "- by hand")
+	assert.Contains(t, text, "- Use")
+}
