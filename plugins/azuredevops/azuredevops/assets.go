@@ -228,7 +228,7 @@ func (b *builder) addRepository(ctx context.Context, c *client, p *project, r *r
 		return "", fmt.Errorf("reading the README of repository %s/%s: %w", p.Name, r.Name, err)
 	}
 	if ok {
-		b.document(m, readme, p.ID, r.ID, metadata)
+		b.document(m, readme, p, r.ID, metadata)
 	}
 	return m, nil
 }
@@ -545,7 +545,7 @@ func (b *builder) addPage(ctx context.Context, c *client, p *project, w *wiki, p
 		return "", fmt.Errorf("reading wiki page %s of %s in project %s: %w", pg.Path, w.Name, p.Name, err)
 	}
 	if strings.TrimSpace(full.Content) != "" {
-		b.document(m, capText(full.Content, maxDocBytes), p.ID, w.RepositoryID, metadata)
+		b.document(m, capText(full.Content, maxDocBytes), p, w.RepositoryID, metadata)
 	}
 	return m, nil
 }
@@ -575,8 +575,15 @@ func (b *builder) addPullRequest(c *client, p *project, pr *pullRequest, repoMRN
 	putIf(metadata, "created_at", pr.CreationDate)
 	putList(metadata, "labels", labels)
 	putList(metadata, "reviewers", reviewers)
-	if b.add(pullRequestType, oneLine(pr.Title), m, pr.Description, link, metadata, labels) {
+	description, closed := pr.Description, !b.everybody(p, pr.Repository.ID)
+	if closed {
+		description = ""
+	}
+	if b.add(pullRequestType, oneLine(pr.Title), m, description, link, metadata, labels) {
 		b.edge(repoMRN, m, "CONTAINS")
+		if text := strings.TrimSpace(pr.Description); closed && text != "" {
+			b.document(m, capText(text, maxDocBytes), p, pr.Repository.ID, metadata)
+		}
 	}
 }
 

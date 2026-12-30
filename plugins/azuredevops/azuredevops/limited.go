@@ -17,8 +17,8 @@ const (
 	gitRead      = 2
 )
 
-// closedReason says what opens a text when Azure DevOps does not tell the credential who may read a project's repositories.
-const closedReason = "Azure DevOps does not tell this account who may read it. Use an account that sees only what everyone may and turn on include_limited."
+// closedReason says what opens a text when Azure DevOps does not say that everybody may read it.
+const closedReason = "Azure DevOps does not say that everyone may read it, as its project is private or this account may not see who can. Use an account that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -175,10 +175,15 @@ func (b *builder) closed(projectID, repoID string) bool {
 	return !b.config.IncludeLimited && b.limitsOf(projectID, repoID).limited(repoID)
 }
 
+// everybody reports whether Azure DevOps says that everyone in the organization may read what a repository holds, as it does of a project that is not private.
+func (b *builder) everybody(p *project, repoID string) bool {
+	return b.config.IncludeLimited || repoID != "" && (p.Visibility == "public" || p.Visibility == "organization") && b.limitsOf(p.ID, repoID) != nil
+}
+
 // document adds a text kept in a repository, and says whether everyone may read it.
-func (b *builder) document(mrn, text, projectID, repoID string, metadata map[string]any) {
+func (b *builder) document(mrn, text string, p *project, repoID string, metadata map[string]any) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: text, Source: provider})
-	if !b.config.IncludeLimited && (repoID == "" || b.limitsOf(projectID, repoID) == nil) {
+	if !b.everybody(p, repoID) {
 		metadata["text_closed_reason"] = closedReason
 		return
 	}

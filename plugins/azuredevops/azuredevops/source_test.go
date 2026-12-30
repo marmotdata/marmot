@@ -128,7 +128,8 @@ func TestDiscover(t *testing.T) {
 	for _, d := range res.Documentation {
 		docs[d.MRN] = d.Content
 	}
-	assert.Equal(t, map[string]string{mOrders: "# Orders service\n", mPage2: "Start here", mPage4: "Install things"}, docs)
+	assert.Equal(t, map[string]string{mOrders: "# Orders service\n", mPage2: "Start here", mPage4: "Install things", mPR: "Adds a refunds table"}, docs)
+	assert.Nil(t, pr.Description, "the project is private, so its text is closed and no description shows its start")
 
 	// The classic pipeline's YAML is never read, and the GitHub pipeline's file lives outside Azure DevOps.
 	assert.False(t, f.called("GET /contoso/Retail/_apis/git/repositories/marmotdata"))

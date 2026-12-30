@@ -109,6 +109,26 @@ func texts(t *testing.T, res *pluginsdk.DiscoveryResult) map[string]bool {
 	return out
 }
 
+func TestOnlyProjectsOpenToTheOrganizationHaveOpenTexts(t *testing.T) {
+	for visibility, open := range map[string]bool{"private": false, "": false, "public": true, "organization": true} {
+		f := newFake(t)
+		project := f.routes["GET /"+testOrg+"/_apis/projects/"+retailID].(map[string]any)
+		project["visibility"] = visibility
+		f.routes["GET /"+testOrg+"/_apis/projects"] = list(project)
+		res, err := f.source().Discover(t.Context(), baseConfig())
+		require.NoError(t, err)
+		text := texts(t, res)
+		require.Contains(t, text, mOrders)
+		require.Contains(t, text, mPage2)
+		for m, opened := range text {
+			assert.Equal(t, open, opened, "%s in a project that is %q", m, visibility)
+		}
+		assert.Equal(t, open, assetsByMRN(res)[mPR].Description != nil)
+		_, stored := text[mPR]
+		assert.Equal(t, !open, stored, "an open pull request's body is its description")
+	}
+}
+
 func TestWhereItIsNotToldTheTextsStayClosed(t *testing.T) {
 	retail := aclRoute + "?token=repoV2/" + retailID
 	for name, set := range map[string]func(f *fake){
