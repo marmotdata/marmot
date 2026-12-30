@@ -89,6 +89,10 @@ func (b *orderBench) exec(sql string, args ...any) {
 func (b *orderBench) search(reads ReadCounts, f Filter) []string {
 	b.Helper()
 	var options []Option
+	// A busy machine may take longer than a search waits
+	if n, ok := reads.(notRead); !ok || !n.slow {
+		options = append(options, WithOrderTime(time.Minute))
+	}
 	if reads != nil {
 		options = append(options, WithReads(reads))
 	}

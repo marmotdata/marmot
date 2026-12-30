@@ -145,7 +145,7 @@ func TestWhichOfTablesOfOneNameIsRead(t *testing.T) {
 	assets := &readAssets{assets: list}
 	tc := readContext(assets)
 	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
-	tc.searchService = search.NewService(search.NewPostgresRepository(db, noRecorder{}), search.WithReads(tc.measured))
+	tc.searchService = search.NewService(search.NewPostgresRepository(db, noRecorder{}), search.WithReads(tc.measured), search.WithOrderTime(time.Minute))
 	order := func(text string) []string {
 		var ids []string
 		for _, found := range regexp.MustCompile(`mrn://asset/table/postgresql/(\w+)\.orders`).FindAllStringSubmatch(text, 5) {

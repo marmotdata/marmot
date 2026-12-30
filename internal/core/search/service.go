@@ -231,6 +231,7 @@ type service struct {
 	validator *validator.Validate
 	reads     ReadCounts
 	replaced  ReplacedTables
+	orderTime time.Duration
 }
 
 // Option sets what a search can do without.
@@ -246,8 +247,13 @@ func WithReplaced(replaced ReplacedTables) Option {
 	return func(s *service) { s.replaced = replaced }
 }
 
+// WithOrderTime sets how long a search waits for either, in place of a quarter of a second.
+func WithOrderTime(d time.Duration) Option {
+	return func(s *service) { s.orderTime = d }
+}
+
 func NewService(repo Repository, options ...Option) Service {
-	s := &service{repo: repo, validator: validator.New()}
+	s := &service{repo: repo, validator: validator.New(), orderTime: orderTime}
 	for _, option := range options {
 		option(s)
 	}

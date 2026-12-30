@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,7 @@ func TestASearchPutsWhatReplacesATableBeforeIt(t *testing.T) {
 	}
 	search := func(f Filter) (ids []string, said *asset.Replaced) {
 		t.Helper()
-		resp, err := NewService(NewPostgresRepository(b.db, quietRecorder{}), WithReplaced(replaced)).Search(t.Context(), f)
+		resp, err := NewService(NewPostgresRepository(b.db, quietRecorder{}), WithReplaced(replaced), WithOrderTime(time.Minute)).Search(t.Context(), f)
 		require.NoError(t, err)
 		for _, r := range resp.Results {
 			ids = append(ids, r.ID)

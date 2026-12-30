@@ -100,7 +100,7 @@ func (s *service) newFirst(ctx context.Context, filter Filter, results []*Result
 	var reading sync.WaitGroup
 	reading.Go(func() {
 		defer fault.Caught(nil, "Reading which tables are replaced failed")
-		ctx, cancel := context.WithTimeout(ctx, orderTime)
+		ctx, cancel := context.WithTimeout(ctx, s.orderTime)
 		defer cancel()
 		var err error
 		if replaced, err = s.replaced(ctx, filter.Viewer, ids); err != nil {
@@ -153,7 +153,7 @@ func (s *service) notRead(ctx context.Context, ids []string) map[string]bool {
 	if !ok || s.reads == nil || len(ids) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, orderTime)
+	ctx, cancel := context.WithTimeout(ctx, s.orderTime)
 	defer cancel()
 	ids, err := repo.unclaimed(ctx, ids)
 	if err == nil && len(ids) > 0 {
