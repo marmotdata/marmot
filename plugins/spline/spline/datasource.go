@@ -174,6 +174,18 @@ func parseJDBCURI(rest string) (dataSourceRef, bool) {
 	lead := ""
 	if i := strings.Index(remainder, "//"); i >= 0 {
 		lead, remainder = remainder[:i+2], remainder[i+2:]
+	} else if strings.EqualFold(subProtocol, "oracle") {
+		// thin:user/password@host:port/service, with the table after it
+		server, table := remainder, ""
+		if firstQueryValue(query, "table", "dbtable") == "" {
+			head, tail, _ := cutLast(remainder, ":")
+			server, table = head, ":"+tail
+		}
+		clean := cleanAddress("jdbc:oracle:"+server, true)
+		if clean == "" {
+			return dataSourceRef{}, false
+		}
+		remainder = clean[strings.LastIndex(clean, "@")+1:] + table
 	}
 
 	authority, path, _ := strings.Cut(remainder, "/")

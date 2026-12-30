@@ -22,6 +22,11 @@ func TestHonestURIsKeepTheirAssets(t *testing.T) {
 		`jdbc:postgresql://h/shop?table="or@ders"`:               {"shop", "public", `"or@ders"`},
 		"jdbc:oracle:thin:u/p4ss@//h:1521/shop:hr.or@ders":       {"shop", "hr", "or@ders"},
 		"jdbc:oracle:thin:@//h:1521/shop:hr.or@ders":             {"shop", "hr", "or@ders"},
+		"jdbc:oracle:thin:@h:1521/shop:hr.orders":                {"shop", "hr", "orders"},
+		"jdbc:oracle:thin:@h/shop:hr.or@ders":                    {"shop", "hr", "or@ders"},
+		"jdbc:oracle:thin:u/p4ss@h:1521/shop:hr.orders":          {"shop", "hr", "orders"},
+		"jdbc:oracle:thin:u/p4/ss@h:1521/shop:hr.orders":         {"shop", "hr", "orders"},
+		"jdbc:oracle:thin:u/p4ss@h:1521/shop?table=hr.or@ders":   {"shop", "hr", "or@ders"},
 		"jdbc:sqlserver://h;databaseName=shop:dbo.or@ders":       {"shop", "dbo", "or@ders"},
 	} {
 		ref, ok := parseDataSourceURI(uri)
@@ -40,6 +45,8 @@ func TestAPasswordInAnAddressNamesNoTable(t *testing.T) {
 		"jdbc:postgresql://u:12/a:b@h/db?table=orders",
 		"jdbc:mysql://u:12?x@h/db:orders",
 		"jdbc:oracle:thin:u/pw/x@//h:1521:q:hr.orders",
+		"jdbc:oracle:thin:u/p w@h:1521/svc:hr.orders",
+		"jdbc:oracle:thin:u/pw@h:1521/svc",
 	} {
 		ref, ok := parseDataSourceURI(uri)
 		assert.False(t, ok, "%s: %v", uri, ref)
