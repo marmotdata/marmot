@@ -177,7 +177,8 @@ func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
 
 	for name, c := range map[string]struct{ notOffered, unread []string }{
 		"objectives":  {[]string{"objective", "keyResult"}, []string{objectiveType, keyResultType}},
-		"subfeatures": {[]string{"subfeature"}, nil},
+		"feature":     {[]string{"feature"}, []string{featureType}},
+		"subfeatures": {[]string{"subfeature"}, []string{featureType}},
 		"features":    {[]string{"feature", "subfeature"}, []string{featureType}},
 	} {
 		res, err := newFakeWithout(t, c.notOffered...).source().Discover(context.Background(), cfg)
@@ -191,6 +192,28 @@ func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
 	res, err = newFakeWithout(t, "objective").source().Discover(context.Background(), pluginsdk.RawConfig{"token": testToken, "include_objectives": false})
 	require.NoError(t, err)
 	assert.Empty(t, res.NotRead, "what the pipeline doesn't ask for is not unread")
+}
+
+func TestAnEmptyListCountsAsUnreadWhereOthersCame(t *testing.T) {
+	for name, c := range map[string]struct{ gone, unread []string }{
+		"no feature":              {[]string{"feature"}, []string{featureType}},
+		"no feature or below":     {[]string{"feature", "subfeature"}, []string{featureType}},
+		"no subfeature":           {[]string{"subfeature"}, nil},
+		"no product":              {[]string{"product"}, []string{productType}},
+		"no component of several": {[]string{"component"}, []string{componentType}},
+		"nothing below a product": {[]string{"component", "feature", "subfeature"}, []string{componentType, featureType}},
+	} {
+		f := newFake(t)
+		f.order = slices.DeleteFunc(f.order, func(id string) bool { return slices.Contains(c.gone, f.entities[id]["type"].(string)) })
+		res, err := f.source().Discover(context.Background(), pluginsdk.RawConfig{"token": testToken})
+		require.NoError(t, err, name)
+		assert.Contains(t, byMRN(res), mrnOf("objective", idConversion), name)
+		var unread []string
+		for _, p := range res.NotRead {
+			unread = append(unread, p.Type)
+		}
+		assert.Equal(t, c.unread, unread, name)
+	}
 }
 
 func newFakeWithout(t *testing.T, types ...string) *fake {

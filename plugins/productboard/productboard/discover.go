@@ -80,6 +80,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		b.addEntities(got)
 	}
+	b.result.NotRead = append(b.result.NotRead, b.cameEmpty()...)
 	if config.JiraSite != "" {
 		if b.jira, err = jiraConnections(ctx, c); err != nil {
 			return nil, err
@@ -103,17 +104,38 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return b.result, nil
 }
 
-// notOffered names the asset types Productboard says nothing of, which earlier runs may have found. Subfeatures are features too, so those count as offered when either is.
+// notOffered names the asset types Productboard doesn't offer in full, which earlier runs may have found. Subfeatures are features too, so those need both.
 func notOffered(configs map[string]*configuration, types []string) []pluginsdk.NotRead {
-	offered := map[string]bool{}
-	for _, t := range types {
-		offered[assetTypes[t]] = offered[assetTypes[t]] || configs[t] != nil
-	}
+	named := map[string]bool{}
 	var out []pluginsdk.NotRead
 	for _, t := range types {
-		if assetType := assetTypes[t]; !offered[assetType] {
-			offered[assetType] = true
-			out = append(out, pluginsdk.NotRead{Type: assetType, Reason: "Productboard doesn't offer " + strings.ToLower(assetType) + "s to this token. The workspace's plan may have changed."})
+		if assetType := assetTypes[t]; configs[t] == nil && !named[assetType] {
+			named[assetType] = true
+			out = append(out, pluginsdk.NotRead{Type: assetType, Reason: "Productboard doesn't offer all " + strings.ToLower(assetType) + "s to this token. The workspace's plan may have changed."})
+		}
+	}
+	return out
+}
+
+// cameEmpty names products, components and features when a list of theirs came back empty though others show that some may be there: products hold the rest, and a feature names what it sits in. An empty list of subfeatures is believed.
+func (b *builder) cameEmpty() []pluginsdk.NotRead {
+	came, orphan := map[string]bool{}, false
+	for _, e := range b.order {
+		came[e.Type] = true
+		orphan = orphan || e.Type == apiFeature && b.parentOf(e) == nil
+	}
+	below := came[apiComponent] || came[apiFeature]
+	var out []pluginsdk.NotRead
+	for _, l := range []struct {
+		entityType string
+		doubtful   bool
+	}{
+		{apiProduct, below},
+		{apiComponent, came[apiProduct] && (orphan || !came[apiFeature])},
+		{apiFeature, came[apiProduct]},
+	} {
+		if l.doubtful && !came[l.entityType] && b.configs[l.entityType] != nil {
+			out = append(out, pluginsdk.NotRead{Type: assetTypes[l.entityType], Reason: "Productboard listed no " + l.entityType + ", though there may be some. The token may have lost the right to read them."})
 		}
 	}
 	return out
