@@ -66,6 +66,8 @@ They read the text of these plugins, which leave out what only some people may s
 - **Code and issues**: Atlassian (Jira), Gitea, GitHub and Linear
 - **Work and support**: Asana, Discourse, Freshdesk, monday.com, Trello and Zendesk
 
+Confluence, Jira, Dropbox and Trello don't say who may open a whole space, project, shared folder or workspace. Only the texts in those that the pipeline names are read, and those of public Trello boards.
+
 For any other plugin the answer says that Marmot stores the text and can't tell who may see it, and gives the link to open it at the source. Its text isn't searched either. The same rule holds for Ask Marmot and for agents. Text added to an asset through the API is read, and the text of an asset marked as sensitive is not.
 
 After an upgrade, update your plugins and run your pipelines once. Until then these texts stay closed, as a plugin has to say of each text that it isn't limited. If its login may not see who can open a page, the answer names the right it needs.

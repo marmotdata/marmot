@@ -24,9 +24,10 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
   your next run after the owner withdraws, and two plugins attaching to one asset keep it there for good.
 - A text sent as documentation is searched and read by models only when the run also sends the statistic
   `marmot.text.open` with the value 1 for its asset. Send it when everybody who may open the space or repository
-  around the text may read it, which a source without limits always means, and never when that isn't known. If the
-  login lacks the right to tell, send the text without it and name the right in the asset's metadata as
-  `text_closed_reason`.
+  around the text may read it, which a source without limits always means, and never when that isn't known. A space
+  or repository that is not open to the whole organisation counts only when somebody chose it, by name or with a
+  setting, and not when the login happens to see it. If the plugin can't tell, or its login lacks the right to, send
+  the text without the statistic and say why in the asset's metadata as `text_closed_reason`.
 - Docs are `plugins/<name>/README.md`, published with each release (R-DOC-2).
 - Every plugin has an E2E test in `test/e2e/plugins/<name>` with an entry in `test/e2e/manifest.json`.
 - Releases are tagged `plugins/<name>/v<version>` by `scripts/release-plugins.sh --push`. Nothing pins them
