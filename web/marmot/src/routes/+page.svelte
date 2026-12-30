@@ -12,6 +12,7 @@
 	import AskMarmot from '#components/assistant/AskMarmot.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import NeedsYou from '#components/home/NeedsYou.svelte';
+	import HomeLand from '#components/home/HomeLand.svelte';
 	import type { AskAsset } from '#lib/assistant/suggest.ts';
 	import QueryBlade from '#components/home/QueryBlade.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
@@ -877,6 +878,8 @@
 	</section>
 
 	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
+
+	{#if !loading && !noAccess && !unreachable && !blank}<HomeLand />{/if}
 
 	{#if loading}
 		<mm-kpi-row label={m.home_kpi_last_day()}>
