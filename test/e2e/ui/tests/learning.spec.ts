@@ -103,8 +103,11 @@ test('nothing moves for somebody who asked for that, and the words stay', async 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await home(page, { ...some, working: true, now: [comparing] });
 	await page.goto('/');
+	// The line is drawn anew once the map stands, and what was found of it before is no longer on the page
+	await expect(region(page).getByRole('link', { name: /^Orders / })).toBeVisible();
 	await expect(line(page)).toContainText('Comparing parts with colours');
 	expect(await line(page).locator('i').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+	expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
 });
 
 test('the server is asked ever more seldom while nothing changes, and not at all in a hidden tab', async ({ page }) => {
