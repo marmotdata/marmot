@@ -45,7 +45,7 @@ func TestTheCommentOfTheColumnAStatementNamesComesFirst(t *testing.T) {
 		"SELECT status\u00a0FROM jobs":                         {"status"},
 		`SELECT note FROM jobs WHERE code='é' AND note<>'été'`: {"code", "note"},
 	} {
-		got := columnComments(commented(t, names...).Schema, statement)
+		got := tablefacts.ColumnComments(commented(t, names...).Schema, statement)
 		var first []string
 		for _, entry := range strings.Split(got, "; ")[:len(want)] {
 			name, _, _ := strings.Cut(entry, ": ")

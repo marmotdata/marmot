@@ -5,15 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
@@ -147,32 +150,93 @@ func (tc *ToolContext) queryData(
 	}
 	result, err := tc.queryService.Query(ctx, tc.principal, input, client)
 	if err != nil {
-		switch {
-		case errors.Is(err, dataquery.ErrDenied):
-			caution.Add(ctx, caution.Denied, "")
-			return tc.errorWithGuidance(
-				"Access denied",
-				err.Error()+"\n\nDon't rewrite the query to get round this. Tell the user which access is missing so an administrator can give your identity access to the data this statement reads.",
-				nil,
-			), nil, nil
-		case errors.Is(err, fault.Err):
-			return toolError(codeInternal, wentWrong), nil, nil
-		case errors.Is(err, dataquery.ErrSourceNotFound):
-			return tc.errorWithGuidance("Unknown source", "Call list_queryable_sources to see the sources you can query.", nil), nil, nil
-		default:
-			return tc.errorWithGuidance(
-				"Query failed",
-				err.Error(),
-				map[string]string{
-					"Read only": "Only read statements run; writes are refused",
-					"Dialect":   "Write the statement in the source's own SQL dialect, e.g. catalog.schema.table for Trino",
-				},
-			), nil, nil
-		}
+		return tc.queryFailed(ctx, args, err), nil, nil
 	}
 
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
 	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement), tc.tableFacts(ctx, result, args.Source, args.Statement))), nil, nil
+}
+
+// queryFailed is why a query gave nothing, with what the catalogue says of the tables it names, so the next one can be right.
+func (tc *ToolContext) queryFailed(ctx context.Context, args QueryDataInput, err error) *mcpsdk.CallToolResult {
+	var res *mcpsdk.CallToolResult
+	switch {
+	case errors.Is(err, dataquery.ErrDenied):
+		caution.Add(ctx, caution.Denied, "")
+		res = tc.errorWithGuidance(
+			"Access denied",
+			err.Error()+"\n\nDon't rewrite the query to get round this. Tell the user which access is missing so an administrator can give your identity access to the data this statement reads.",
+			nil,
+		)
+	case errors.Is(err, fault.Err):
+		res = toolError(codeInternal, wentWrong)
+	case errors.Is(err, dataquery.ErrSourceNotFound):
+		return tc.errorWithGuidance("Unknown source", "Call list_queryable_sources to see the sources you can query.", nil)
+	default:
+		res = tc.errorWithGuidance(
+			"Query failed",
+			err.Error(),
+			map[string]string{
+				"Read only": "Only read statements run; writes are refused",
+				"Dialect":   "Write the statement in the source's own SQL dialect, e.g. catalog.schema.table for Trino",
+			},
+		)
+	}
+	if text, ok := res.Content[0].(*mcpsdk.TextContent); ok {
+		text.Text += scrubAnswer(tc.failedNote(ctx, args.Source, args.Statement))
+	}
+	return res
+}
+
+// failedNote is what the catalogue says of the tables a failed statement names, for a caller who may read it. Ask Marmot adds the same itself, as its person.
+func (tc *ToolContext) failedNote(ctx context.Context, source, statement string) string {
+	if origin.IsAssistant(ctx) || tc.assetService == nil || !tc.may(ctx, "assets", "view") {
+		return ""
+	}
+	return sensitivity.NoAddress(tablefacts.Failed(statement, func(ident string) (*tablefacts.Described, []string) {
+		_, name := tablefacts.NameIn(ident)
+		tables, err := tc.queryService.ListSourceTables(ctx, tc.principal, source, name, 10)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not look up a table that a failed query names")
+			return nil, nil
+		}
+		listed := make([]tablefacts.Named, len(tables))
+		for i, t := range tables {
+			listed[i] = tablefacts.Named{Schema: t.Schema, Name: t.Name}
+		}
+		i, near := tablefacts.Match(ident, listed)
+		if i < 0 {
+			return nil, near
+		}
+		a, err := tc.assetService.Get(ctx, tables[i].AssetID)
+		if err != nil {
+			log.Warn().Err(err).Str("asset", tables[i].AssetID).Msg("Could not read a table that a failed query names")
+			return nil, nil
+		}
+		return tc.described(ctx, tc.told(ctx, a)), nil
+	}))
+}
+
+// described is a table as a query's answer tells of it, with the columns that are sensitive told apart.
+func (tc *ToolContext) described(ctx context.Context, a *asset.Asset) *tablefacts.Described {
+	d := &tablefacts.Described{MRN: deref(a.MRN), Name: deref(a.Name), Providers: a.Providers, Description: deref(a.Description), UserDescription: deref(a.UserDescription), Metadata: a.Metadata, Schema: a.Schema}
+	var err error
+	if d.Tested, err = tc.measured.Tested(ctx, a); err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read which keys tests showed of a table")
+	}
+	if !slices.ContainsFunc(asset.Columns(a.Schema), asset.SchemaColumn.Lists) {
+		return d
+	}
+	// Nobody knows which columns are marked until both are read
+	d.Held = func(string) bool { return true }
+	terms, err := tc.assetService.GetTerms(ctx, a.ID)
+	if err != nil || tc.marks == nil {
+		return d
+	}
+	if marks, err := tc.marks.ListFieldAnnotations(ctx, a.ID); err == nil {
+		d.Held = sensitivity.Describe(a, terms, marks).ColumnHeld
+	}
+	return d
 }
 
 // tableFacts is what the catalogue knows of the tables a query read that bears on its statement, by their MRNs. Ask Marmot says the same in a note of its own.

@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
 // Every answer is reviewed before the person reads it. One that gives a figure nothing read holds, claims a change nobody made or names a web address of its own making goes back to the model once, with what is wrong with it. After that, an answer that claims a change is shown as it is, since the card is the record of one, an address goes with its sentence, and a figure is shown with a line under the answer that says Marmot could not trace it: this check withheld more right answers than wrong ones. Only where no query worked (nothingBehind) does the person read why there is no figure instead. What streams is reviewed too, a sentence at a time, so nothing that goes back is on screen in the meantime.
@@ -400,7 +401,7 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 		}
 		_ = json.Unmarshal(call.Input, &in) //nolint:errcheck // it ran, so it can be read
 		// SELECT 12340 reads nothing but the model's own number
-		if statementTable.MatchString(in.Statement) {
+		if tablefacts.StatementTable.MatchString(in.Statement) {
 			r.read.queried(result.Content)
 		}
 		r.read.sources.WriteString(currencySources(in.Statement, result.Content))
