@@ -601,7 +601,7 @@ func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Cleanup stale runs
-// @Description Mark runs as failed if they've been running too long without updates
+// @Description Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone.
 // @Tags runs
 // @Security ApiKeyAuth
 // @Security BearerAuth
@@ -609,6 +609,11 @@ func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
 // @ID postRunsCleanup
 // @Router /api/v1/runs/cleanup [post]
 func (h *Handler) cleanupStaleRuns(w http.ResponseWriter, r *http.Request) {
+	principal, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+		return
+	}
 	timeoutMinutes := 60
 	if t := r.URL.Query().Get("timeout_minutes"); t != "" {
 		if parsed, err := strconv.Atoi(t); err == nil && parsed > 0 {
@@ -617,7 +622,7 @@ func (h *Handler) cleanupStaleRuns(w http.ResponseWriter, r *http.Request) {
 	}
 
 	timeout := time.Duration(timeoutMinutes) * time.Minute
-	count, err := h.runService.CleanupStaleRuns(r.Context(), timeout)
+	count, err := h.runService.CleanupStaleRuns(r.Context(), runOwner(principal), timeout)
 	if err != nil {
 		respondRunError(w, r, "Failed to clean up stale runs", err)
 		return

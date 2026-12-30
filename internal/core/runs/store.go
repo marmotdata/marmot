@@ -52,8 +52,8 @@ type Repository interface {
 	IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error)
 	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
 	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
-	// CleanupStaleRuns fails the runs that started longer ago than timeout and never ended, and returns them.
-	CleanupStaleRuns(ctx context.Context, timeout time.Duration) ([]*plugin.Run, error)
+	// CleanupStaleRuns fails the runs of owner, in any zone, that started longer ago than timeout and never ended, and returns them.
+	CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) ([]*plugin.Run, error)
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
 	// QueueRecord queues an entity and its checkpoint, to be written with what they are about.
 	QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint)
@@ -446,7 +446,7 @@ func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityTy
 	return found, nil
 }
 
-func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.Duration) ([]*plugin.Run, error) {
+func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) ([]*plugin.Run, error) {
 	cutoffTime := time.Now().Add(-timeout)
 
 	query := `
@@ -456,10 +456,11 @@ func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.
 		    error_message = 'Run timed out - CLI may have been terminated'
 		WHERE status = 'running' 
 		  AND started_at < $1
+		  AND (owner = $2 OR starts_with(owner, $2 || '/'))
 		RETURNING id, pipeline_name, source_name, run_id, status, started_at,
 		          completed_at, error_message, config, summary, created_by, owner`
 
-	stale, err := r.scanMultipleRuns(ctx, query, cutoffTime)
+	stale, err := r.scanMultipleRuns(ctx, query, cutoffTime, owner)
 	if err != nil {
 		return nil, fmt.Errorf("cleaning up stale runs: %w", err)
 	}

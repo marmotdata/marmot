@@ -19013,7 +19013,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Mark runs as failed if they've been running too long without updates",
+                "description": "Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone.",
                 "tags": [
                     "runs"
                 ],

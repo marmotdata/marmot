@@ -137,7 +137,7 @@ func (storeFailingRuns) DestroyPipeline(context.Context, string) (*runs.DestroyR
 	return nil, errStoreDetail
 }
 
-func (storeFailingRuns) CleanupStaleRuns(context.Context, time.Duration) (int, error) {
+func (storeFailingRuns) CleanupStaleRuns(context.Context, string, time.Duration) (int, error) {
 	return 0, errStoreDetail
 }
 

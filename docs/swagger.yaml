@@ -25524,7 +25524,8 @@ paths:
       - runs
   /api/v1/runs/cleanup:
     post:
-      description: Mark runs as failed if they've been running too long without updates
+      description: Mark your own runs as failed if they've been running too long.
+        Runs somebody else or the server started are left alone.
       operationId: postRunsCleanup
       responses:
         "200":

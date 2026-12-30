@@ -199,7 +199,7 @@ type Service interface {
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName string) (map[string]*plugin.RunCheckpoint, error)
 	GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string
 	DestroyPipeline(ctx context.Context, pipelineName string) (*DestroyRunResponse, error)
-	CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error)
+	CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) (int, error)
 	ListRuns(ctx context.Context, pipelineName string, limit, offset int) ([]*plugin.Run, int, error)
 	ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error)
 	GetRun(ctx context.Context, id string) (*plugin.Run, error)
@@ -1433,8 +1433,8 @@ func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[stri
 	return staleEntities
 }
 
-func (s *service) CleanupStaleRuns(ctx context.Context, timeout time.Duration) (int, error) {
-	stale, err := s.repo.CleanupStaleRuns(ctx, timeout)
+func (s *service) CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) (int, error) {
+	stale, err := s.repo.CleanupStaleRuns(ctx, owner, timeout)
 	if err != nil {
 		return 0, err
 	}
