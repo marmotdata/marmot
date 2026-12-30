@@ -16,7 +16,7 @@ GRANT SELECT ON your_database.* TO 'marmot_reader'@'%';
 GRANT SELECT ON information_schema.* TO 'marmot_reader'@'%';
 ```
 
-MySQL shows a view's SQL only to a user with `SHOW VIEW`. Without it a view is catalogued with neither its SQL nor its lineage. To have both:
+MySQL shows a view's SQL only to a user with `SHOW VIEW`. Without it a view is catalogued with neither its SQL nor its lineage, and if the grant is taken away later, Marmot keeps the links it had. To have both:
 
 ```sql
 GRANT SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';

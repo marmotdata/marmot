@@ -45,10 +45,19 @@ func TestDiscover_ShowViewTakenAway(t *testing.T) {
 		"GRANT SHOW VIEW ON "+name+".first TO "+name,
 		"GRANT SHOW VIEW ON "+name+".second TO "+name)
 
+	var notRead []pluginsdk.NotRead
+	var linked []string
 	withSQL := func() []string {
 		t.Helper()
-		result, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"host": host, "port": port, "user": name, "password": "reader", "database": name})
+		result, err := (&Source{}).Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{"host": host, "port": port, "user": name, "password": "reader", "database": name})
 		require.NoError(t, err)
+		notRead, linked = result.NotRead, nil
+		for _, l := range result.Lineage {
+			if l.Type == "DEPENDS_ON" {
+				linked = append(linked, l.Target)
+			}
+		}
+		slices.Sort(linked)
 		views, held := 0, 0
 		readable := []string{}
 		for _, a := range result.Assets {
@@ -68,9 +77,16 @@ func TestDiscover_ShowViewTakenAway(t *testing.T) {
 		slices.Sort(readable)
 		return readable
 	}
+	first, second := "mrn://asset/view/mysql/"+name+".first", "mrn://asset/view/mysql/"+name+".second"
 	assert.Equal(t, []string{"first", "second"}, withSQL())
+	assert.Equal(t, []string{first, second}, linked)
+	assert.Empty(t, notRead)
 	run("REVOKE SHOW VIEW ON " + name + ".first FROM " + name)
 	assert.Equal(t, []string{"second"}, withSQL())
+	assert.Equal(t, []string{second}, linked)
+	assert.Equal(t, []pluginsdk.NotRead{{Under: first, Type: "DEPENDS_ON", Reason: "The SQL of 1 view can't be read with this login; grant SHOW VIEW to link it."}}, notRead)
 	run("REVOKE SHOW VIEW ON " + name + ".second FROM " + name)
 	assert.Empty(t, withSQL())
+	const both = "The SQL of 2 views can't be read with this login; grant SHOW VIEW to link them."
+	assert.ElementsMatch(t, []pluginsdk.NotRead{{Under: first, Type: "DEPENDS_ON", Reason: both}, {Under: second, Type: "DEPENDS_ON", Reason: both}}, notRead)
 }

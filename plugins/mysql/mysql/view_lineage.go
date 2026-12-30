@@ -15,23 +15,23 @@ import (
 
 // discoverViewLineage parses each view's definition and returns a
 // DEPENDS_ON edge, carrying column lineage, from every discovered table or
-// view it reads into the view. A view whose SQL cannot be parsed is logged
-// and skipped.
-func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset, columns map[string][]tableColumn) ([]pluginsdk.LineageEdge, error) {
+// view it reads into the view, and the definitions by the view's name. A
+// view whose SQL cannot be parsed is logged and skipped.
+func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset, columns map[string][]tableColumn) ([]pluginsdk.LineageEdge, map[string]string, error) {
 	if len(dbAssets) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	viewDefs, err := s.fetchViewDefinitions(ctx, dbName)
 	if err != nil {
-		return nil, fmt.Errorf("fetching view definitions: %w", err)
+		return nil, nil, fmt.Errorf("fetching view definitions: %w", err)
 	}
 	if len(viewDefs) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	addViewSQL(dbAssets, viewDefs)
-	return viewColumnLineage(ctx, dbName, dbAssets, viewDefs, columns), nil
+	return viewColumnLineage(ctx, dbName, dbAssets, viewDefs, columns), viewDefs, nil
 }
 
 // addViewSQL gives each view the SQL it is defined by, unless that shows a secret.
@@ -195,7 +195,6 @@ func (s *Source) fetchViewDefinitions(ctx context.Context, dbName string) (map[s
 			continue
 		}
 		if !def.Valid || def.String == "" {
-			log.Debug().Str("view", name).Msg("view definition is empty, grant SHOW VIEW to read it")
 			continue
 		}
 		out[name] = def.String

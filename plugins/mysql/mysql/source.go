@@ -200,12 +200,13 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	if colErr == nil {
 		log.Debug().Str("database", s.config.Database).Msg("Starting view column-lineage discovery")
-		viewLineages, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
+		viewLineages, views, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
 		if err != nil {
 			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
 			notRead = append(notRead, linksNotRead(objectAssets, "View", "views of the database "+s.config.Database)...)
 		} else {
 			lineages = append(lineages, viewLineages...)
+			notRead = append(notRead, viewsWithoutSQL(ctx, objectAssets, views)...)
 			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
 		}
 	}
