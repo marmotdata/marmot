@@ -88,6 +88,7 @@ The query appears under **History** with its row count. If a result says **The r
 | Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for the `analyst` role |
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
+| `Queries are switched off for pipeline "…"` | An administrator [turns on querying](#turn-on-querying-for-a-source) for it |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
 | `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
 
