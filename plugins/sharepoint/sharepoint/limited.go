@@ -9,7 +9,7 @@ import (
 )
 
 // closedReason says what opens a text of which Graph does not tell who may see it.
-const closedReason = "Microsoft Graph does not say who may see it. Connect as an owner of the site, grant the app registration full control of this site alone with Sites.Selected, or use an account that sees only what everyone may and turn on include_limited."
+const closedReason = "Microsoft Graph does not say whether everyone on the site may see it. Connect as an owner of the site, grant the app registration full control of this site alone with Sites.Selected, or use an account that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -328,8 +328,23 @@ func (l *limits) ask(ctx context.Context, lib *libraryLimits, id string) (sight,
 	if err != nil {
 		return unknown, err
 	}
-	lib.answers[id] = lib.site.sight(g)
-	return lib.answers[id], nil
+	seen := lib.site.sight(g)
+	if seen == open && g.without(lib.grants) {
+		// It is shut to a group that its library lets in. Where most libraries are for the same few, those few see it like most of the site.
+		seen = unknown
+	}
+	lib.answers[id] = seen
+	return seen, nil
+}
+
+// without reports whether a group in other is missing here. One person more or less says nothing.
+func (g grants) without(other grants) bool {
+	for who := range other.who {
+		if !g.who[who] && !strings.HasPrefix(who, "user:") && !strings.HasPrefix(who, "siteUser:") {
+			return true
+		}
+	}
+	return false
 }
 
 // listItems reads which of a library's items have permissions of their own. Asked for the hierarchy, Graph marks those and always the root, so without a mark on the root it does not tell.

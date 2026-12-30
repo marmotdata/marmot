@@ -152,6 +152,39 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 	}
 }
 
+func TestAPageForTheFewWhoSeeMostLibrariesStaysClosed(t *testing.T) {
+	everyone, owners := []string{ownersGrant, membersGrant, visitorsGrant}, []string{ownersGrant}
+	auditors := append([]string{strings.ReplaceAll(strings.ReplaceAll(membersGrant, "Members", "Auditors"), `"id":"5"`, `"id":"9"`)}, everyone...)
+	for name, tc := range map[string]struct {
+		page   []string
+		others [3][]string
+		open   bool
+	}{
+		"a page for owners, as most libraries are":           {page: owners, others: [3][]string{owners, owners, owners}},
+		"a page for all where most libraries are not":        {page: everyone, others: [3][]string{owners, owners, owners}, open: true},
+		"a page for all, and two libraries for a group more": {page: everyone, others: [3][]string{auditors, auditors, everyone}, open: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := financeSite(t)
+			f.tree(pageFile)
+			f.grant(pagesDrive, pageFile, tc.page...)
+			drives := []string{`{"id":"` + testDrive + `","name":"Documents","driveType":"documentLibrary"}`}
+			for i, id := range []string{"b!One", "b!Two", "b!Three"} {
+				drives = append(drives, `{"id":"`+id+`","name":"Other","driveType":"documentLibrary"}`)
+				f.grant(id, "root", tc.others[i]...)
+				f.on("GET /drives/"+id+"/items/root/children?$top=200", 200, value())
+			}
+			f.on("GET /sites/"+testSite+"/drives", 200, value(drives...))
+			result, err := f.source().Discover(t.Context(), financeConfig(nil))
+			require.NoError(t, err)
+			page := byMRN(result)[pageMRN]
+			require.NotNil(t, page.MRN)
+			assert.Equal(t, tc.open, page.Metadata["text_closed_reason"] == nil)
+			assert.Equal(t, tc.open, slices.Contains(result.Statistics, pluginsdk.Statistic{AssetMRN: pageMRN, MetricName: "marmot.text.open", Value: 1}))
+		})
+	}
+}
+
 func TestAnOpenFileDoesNotNameTheFolderItIsIn(t *testing.T) {
 	f := financeSite(t)
 	f.tree(reports, summary)
