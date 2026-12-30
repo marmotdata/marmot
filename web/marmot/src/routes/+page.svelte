@@ -92,6 +92,7 @@
 
 	let loading = $state(true);
 	let unreachable = $state(false);
+	let noAccess = $state(false);
 	let summary = $state<AssetSummary>({ types: {}, providers: {} });
 	let myAssets = $state<MyAsset[]>([]);
 	let viewed = $state<ViewedAsset[]>([]);
@@ -141,7 +142,12 @@
 	);
 	// Setup and Pipelines show only before the catalog is in use; the guide goes when hidden, removed or settled
 	let onboarding = $derived(
-		!loading && !unreachable && !setupHidden.value && !setupRemoved.value && !setupComplete
+		!loading &&
+			!unreachable &&
+			!noAccess &&
+			!setupHidden.value &&
+			!setupRemoved.value &&
+			!setupComplete
 	);
 	let blank = $derived(sourceAssets === 0);
 
@@ -458,9 +464,10 @@
 		};
 	}
 
-	async function json<T>(path: string): Promise<T | null> {
+	async function json<T>(path: string, refused?: () => void): Promise<T | null> {
 		try {
 			const res = await fetchApi(path);
+			if (res.status === 403) refused?.();
 			return res.ok ? ((await res.json()) as T) : null;
 		} catch {
 			return null;
@@ -477,6 +484,7 @@
 	}
 
 	async function load() {
+		let refused = false;
 		const now = new Date();
 		const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
 		const dayAgo = new Date(now.getTime() - 86_400_000);
@@ -502,7 +510,7 @@
 			agentRows,
 			staleAssets
 		] = await Promise.all([
-			json<AssetSummary>('/assets/summary'),
+			json<AssetSummary>('/assets/summary', () => (refused = true)),
 			json<{ assets?: MyAsset[] }>('/assets/my-assets?limit=5'),
 			json<ViewedAsset[] | { assets?: ViewedAsset[] }>(
 				`/metrics/top-assets?start=${monthAgo.toISOString()}&end=${now.toISOString()}&limit=5`
@@ -528,8 +536,9 @@
 			listStaleAssets(STALE_SHOWN).catch(() => null),
 			loadFound()
 		]);
-		// The asset summary backs every view, so without it the API is taken to be unreachable
-		unreachable = sum === null;
+		// The asset summary backs every view, so without it Home shows nothing, and the API is taken to be unreachable unless it said no
+		noAccess = refused;
+		unreachable = sum === null && !refused;
 		summary = { types: sum?.types ?? {}, providers: sum?.providers ?? {} };
 		myAssets = mine?.assets ?? [];
 		viewed = Array.isArray(top) ? top : (top?.assets ?? []);
@@ -833,6 +842,8 @@
 			<mm-panel heading={m.home_activity_heading()} icon="history" loading></mm-panel>
 			<mm-panel heading={m.home_attention_heading()} icon="flag" loading></mm-panel>
 		</div>
+	{:else if noAccess}
+		<NoAccess compact thing={m.home_no_access_thing()} />
 	{:else if unreachable}
 		<mm-callout tone="danger" heading={m.home_unreachable_heading()}>
 			{m.home_unreachable_body()}

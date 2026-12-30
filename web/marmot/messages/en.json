@@ -3118,6 +3118,7 @@
 	"home_kpi_refused": "Refused",
 	"home_more_actions": "More actions",
 	"home_needs_admin": "An administrator needs to do this step.",
+	"home_no_access_thing": "the catalog",
 	"home_page_title": "Home - Marmot",
 	"home_pipelines_empty": "No pipelines yet. Add a data source to create one.",
 	"home_pipelines_heading": "Pipelines",
