@@ -24,6 +24,7 @@ A pipeline can have tools when its plugin has them and it signs in with a stored
 | Pipeline | What to do |
 | --- | --- |
 | It signs in through a connection, such as a GitHub App | Use an access token |
+| It signs in with Marmot's identity and still has a token or password | Remove the token or password |
 | It uses a community plugin | There is no way to run its tools here |
 | A runner of your own serves it | Name its tools in that runner's policy file |
 

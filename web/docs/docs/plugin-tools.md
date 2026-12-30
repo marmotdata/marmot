@@ -99,6 +99,7 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 | Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
 | The switches are locked | The tab says why, such as a sign-in through a connection. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | Only an event's switch is locked | The pipeline signs in with Marmot's identity, whose tokens are too short-lived to watch with. Use a stored credential for events. |
+| `Marmot signed in as "pipeline:orders", which the system must trust` | Have the system trust that subject. It changes when the pipeline is renamed. See [workload identity](workload-identity.md). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
 | No **Undo** on a change that ran | The change says why. See [undo a change](approve-changes.md#undo-a-change). |
