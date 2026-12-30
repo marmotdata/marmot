@@ -590,10 +590,10 @@ func (a *ActionTools) change(ctx context.Context, by auth.Principal, p *actions.
 	}
 	switch {
 	case open && root != "":
-		b.WriteString("\nGive the user the link and say that nothing has changed yet. You cannot approve it, and there is no need to ask for it again.")
+		b.WriteString("\nGive the user the link and say that nothing has changed yet. You cannot approve it, and calling this a second time makes no difference.")
 		writeNext(&b, step{"see how it stands later, if the user asks", toolRunAction, map[string]any{"action_id": p.ID}})
 	case open && asked:
-		b.WriteString("\nIt is shown to the person as a card. You cannot approve it, and there is no need to ask for it again.")
+		b.WriteString("\nIt is shown to the person as a card. You cannot approve it, and calling this a second time makes no difference.")
 	}
 	return textResult(b.String())
 }
