@@ -39,6 +39,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/mcp"
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -775,4 +776,31 @@ func TestOnlyFindActionsIsOfferedWhereToolsCouldBeOn(t *testing.T) {
 	assert.Empty(t, offered(switchableSources{could: []string{"loki"}}, who()), "who may not see pipelines isn't told that there is one")
 	assert.Empty(t, offered(switchableSources{}, who("ingestion:view")))
 	assert.Len(t, offered(switchableSources{on: []string{"prod"}}, who()), 3)
+}
+
+type runnableSource struct{ plugin.Source }
+
+func (runnableSource) Binary() plugin.Binary { return plugin.Binary{} }
+
+func TestSwitchableNamesOnlyWhatCouldRead(t *testing.T) {
+	db := pgtest.TempDB(t)
+	registry := plugin.GetRegistry()
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "couldread", Name: "Could read", SupportsTools: true, Tools: toolManifest()}, runnableSource{}))
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "couldwrite", Name: "Could write", SupportsTools: true, Tools: toolManifest()[:1]}, runnableSource{}))
+	t.Cleanup(func() { registry.RemoveCore("couldread"); registry.RemoveCore("couldwrite") })
+	for _, sql := range []string{
+		`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ('a', 'couldread', ''), ('b', 'couldread', ''), ('on', 'couldread', ''), ('writes', 'couldwrite', ''), ('absent', 'nowhere', '')`,
+		`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, served_by_type, served_by_id) VALUES ('served', 'couldread', '', 'user', gen_random_uuid())`,
+		`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = 'on'`,
+	} {
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	s := actionSources{db: db, schedules: runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))}
+	names, err := s.Switchable(t.Context(), 5)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, names)
+	names, err = s.Switchable(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a"}, names)
 }
