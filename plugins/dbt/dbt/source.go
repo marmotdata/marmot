@@ -520,6 +520,10 @@ func (s *Source) discoverModels(ctx context.Context) ([]pluginsdk.Asset, []plugi
 
 	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
 		node := s.manifest.Nodes[nodeID]
+		if node.ResourceType == "snapshot" && namesItsTable(node) {
+			assets = append(assets, s.createMaterializedTableAsset(node, nodeID))
+			continue
+		}
 		if node.ResourceType != "model" {
 			continue
 		}
@@ -707,7 +711,12 @@ func (s *Source) createMaterializedTableAsset(node ManifestNode, nodeID string) 
 	provider := adapter.Name()
 
 	metadata := make(map[string]interface{})
-	metadata["dbt_model"] = node.Name
+	if node.ResourceType == "snapshot" {
+		metadata["dbt_unique_id"] = node.UniqueID
+		metadata["resource_type"] = "snapshot"
+	} else {
+		metadata["dbt_model"] = node.Name
+	}
 	metadata["database"] = node.Database
 	metadata["schema"] = node.Schema
 	metadata["table_name"] = tableName
@@ -781,11 +790,18 @@ func (s *Source) createMaterializedTableAsset(node ManifestNode, nodeID string) 
 
 	allTags := append([]string{}, node.Tags...)
 	allTags = append(allTags, s.config.Tags...)
+	if node.ResourceType == "snapshot" {
+		allTags = append(allTags, "dbt-snapshot")
+	}
 
 	mrnValue := s.warehouseMRN(adapter, assetType, node.Database, node.Schema, tableName)
-	previous := previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue)
-	if builtType != assetType {
-		previous = append(previous, s.warehouseMRN(adapter, builtType, node.Database, node.Schema, tableName))
+	var previous []string
+	// No earlier release filed snapshots.
+	if node.ResourceType != "snapshot" {
+		previous = previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue)
+		if builtType != assetType {
+			previous = append(previous, s.warehouseMRN(adapter, builtType, node.Database, node.Schema, tableName))
+		}
 	}
 
 	var description *string
@@ -860,40 +876,15 @@ func (s *Source) createModelLineage(ctx context.Context, node ManifestNode, node
 	outputMRN := s.warehouseMRN(adapter, outputType, node.Database, node.Schema, tableName)
 
 	upstream := map[string]string{}
-	for _, depNodeID := range node.DependsOn.Nodes {
-		var depNode ManifestNode
-		var found bool
-		var resourceType string
-
-		if n, exists := s.manifest.Nodes[depNodeID]; exists {
-			depNode = n
-			found = true
-			resourceType = n.ResourceType
-		}
-
-		if !found {
-			if n, exists := s.manifest.Sources[depNodeID]; exists {
-				depNode = n
-				found = true
-				resourceType = "source"
-			}
-		}
-
-		if !found {
+	linked := map[string]bool{}
+	for _, dep := range s.tablesRead(nodeID, node) {
+		sourceMRN := s.warehouseMRN(adapter, s.relationType(dep), dep.Database, dep.Schema, relationTable(dep))
+		upstream[dep.UniqueID] = sourceMRN
+		// Two sources may name one table.
+		if linked[sourceMRN] {
 			continue
 		}
-
-		// A source node only becomes an asset when discover_sources is on.
-		// With discover_models on and discover_sources off, an edge here
-		// would point at an MRN the run never creates.
-		if resourceType == "source" && !s.config.DiscoverSources {
-			log.Debug().Str("node", depNodeID).
-				Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
-			continue
-		}
-
-		sourceMRN := s.warehouseMRN(adapter, s.relationType(depNode), depNode.Database, depNode.Schema, relationTable(depNode))
-		upstream[depNodeID] = sourceMRN
+		linked[sourceMRN] = true
 		lineages = append(lineages, pluginsdk.LineageEdge{
 			Source: sourceMRN,
 			Target: modelMRN,
@@ -910,6 +901,56 @@ func (s *Source) createModelLineage(ctx context.Context, node ManifestNode, node
 	})
 
 	return lineages
+}
+
+// tablesRead are the nodes whose tables a model reads and this run catalogues, as an edge from anything else would point at no asset. An ephemeral model has no table and is written into the SQL of what reads it, so what it reads itself stands in its place.
+func (s *Source) tablesRead(id string, node ManifestNode) []ManifestNode {
+	seen := map[string]bool{id: true}
+	var out []ManifestNode
+	var read func(ManifestNode)
+	read = func(node ManifestNode) {
+		for _, depID := range node.DependsOn.Nodes {
+			if seen[depID] {
+				continue
+			}
+			seen[depID] = true
+			dep, ok := s.manifest.Nodes[depID]
+			if !ok {
+				if dep, ok = s.manifest.Sources[depID]; !ok {
+					continue
+				}
+				dep.ResourceType = "source"
+			}
+			dep.UniqueID = depID
+			switch dep.ResourceType {
+			case "model":
+				if s.getMaterialization(dep) == "ephemeral" {
+					read(dep)
+					continue
+				}
+			case "seed":
+			case "snapshot":
+				if !namesItsTable(dep) {
+					continue
+				}
+			case "source":
+				if !s.config.DiscoverSources {
+					log.Debug().Str("node", depID).Msg("Skipping DEPENDS_ON edge, sources are not being discovered")
+					continue
+				}
+			default:
+				continue
+			}
+			out = append(out, dep)
+		}
+	}
+	read(node)
+	return out
+}
+
+// namesItsTable reports whether the manifest says where a snapshot is built.
+func namesItsTable(node ManifestNode) bool {
+	return node.Schema != "" && relationTable(node) != ""
 }
 
 func (s *Source) discoverSources() []pluginsdk.Asset {

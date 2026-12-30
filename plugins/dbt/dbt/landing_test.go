@@ -51,7 +51,7 @@ func TestTablesLandOnTheWarehousesOwnAssets(t *testing.T) {
 		tables++
 		assert.Contains(t, native, mrn)
 	}
-	assert.Equal(t, 10, tables)
+	assert.Equal(t, 11, tables)
 }
 
 // project writes a project's artifacts, given as JSON, to a folder. Without results or a catalog the file is left out.
