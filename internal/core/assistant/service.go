@@ -265,11 +265,13 @@ type Status struct {
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
 	// Model and Connection name the model that answers and the connection it comes from, empty when there is none.
-	Model          string `json:"model"`
-	Connection     string `json:"connection"`
-	LimitReached   bool   `json:"limit_reached"`
-	TurnsPerDay    int64  `json:"turns_per_day,omitempty"`
-	TokensPerMonth int64  `json:"tokens_per_month,omitempty"`
+	Model      string `json:"model"`
+	Connection string `json:"connection"`
+	// ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.
+	ToolResultsHeld bool  `json:"tool_results_held,omitempty"`
+	LimitReached    bool  `json:"limit_reached"`
+	TurnsPerDay     int64 `json:"turns_per_day,omitempty"`
+	TokensPerMonth  int64 `json:"tokens_per_month,omitempty"`
 	Usage
 } // @name AssistantStatus
 
@@ -284,6 +286,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	switch {
 	case err == nil:
 		st.Available, st.Model, st.Connection = true, res.Model.Name(), res.Connection.Name
+		st.ToolResultsHeld = !s.models.MayGoOn(ctx, res.Connection.ID, withoutLookup.Classify(ctx, FromTool))
 	case errors.Is(err, ErrNoModel):
 		st.Reason = ReasonNoModel
 	case errors.Is(err, ErrNoDefault):
@@ -965,7 +968,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			return err
 		}
 		decided.settle(saveCtx)
-		s.refused(ctx, saveCtx, c, convID, sess, explainRefusal(err, c, kept.holds), sink)
+		s.refused(ctx, saveCtx, c, convID, sess, explainRefusal(err, c, kept.holds), false, sink)
 		s.forgetThread(saveCtx, q)
 		sink.Event("done", map[string]string{"status": "failed"})
 		return nil
@@ -1183,7 +1186,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				return s.runOn(ctx, c, convID, state, began, q, sess, turnID, move, sink)
 			}
 			status, pending = "failed", heldFrom(turn.Results)
-			s.refused(ctx, saveCtx, c, convID, sess, movesOn(conn, move), sink)
+			s.refused(ctx, saveCtx, c, convID, sess, movesOn(conn, move), false, sink)
 			break
 		}
 		if refusal != nil {
@@ -1195,7 +1198,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			if sent < len(rows.cards) {
 				text = ranAnyway + text
 			}
-			s.refused(ctx, saveCtx, c, convID, sess, text, sink)
+			s.refused(ctx, saveCtx, c, convID, sess, text, heldTool(refusal, turn.Results), sink)
 			s.forgetThread(saveCtx, q)
 			// Nothing of the turn stays, so the conversation is as clean as it was before it
 			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(saveCtx, sess.chat, began.Results)
@@ -1926,10 +1929,14 @@ func (s *Service) freeIfHeld(ctx context.Context, convID string, state *claimed)
 
 // errorMessage shows and keeps why a turn went wrong: a code the panel has words for and, where the words depend on the instance, those words.
 func (s *Service) errorMessage(ctx context.Context, convID string, code errorCode, sink Sink, text ...string) {
-	body := map[string]string{"code": code.name}
+	body := map[string]any{"code": code.name}
 	if len(text) > 0 && text[0] != "" {
 		body["text"] = text[0]
 	}
+	s.showError(ctx, convID, body, sink)
+}
+
+func (s *Service) showError(ctx context.Context, convID string, body map[string]any, sink Sink) {
 	if m, err := s.store.addMessage(ctx, convID, "error", body, s.now()); err == nil {
 		sink.Event("message", m)
 	}
@@ -1947,12 +1954,23 @@ func mayManageModels(c Caller) bool {
 	return c.Principal != nil && c.Principal.HasPermission("models", "manage")
 }
 
-// refused says why something was not sent to the model, and offers whoever may change that the page to do it on.
-func (s *Service) refused(ctx, saveCtx context.Context, c Caller, convID string, sess *session, why string, sink Sink) {
-	s.errorMessage(saveCtx, convID, errSensitiveData, sink, why)
+// refused says why something was not sent to the model, and offers whoever may change that the page to do it on. byTool is whether it was what a pipeline's tool returned, which the panel can offer to allow.
+func (s *Service) refused(ctx, saveCtx context.Context, c Caller, convID string, sess *session, why string, byTool bool, sink Sink) {
+	body := map[string]any{"code": errSensitiveData.name, "text": why}
+	if byTool {
+		body["tool_result"] = true
+	}
+	s.showError(saveCtx, convID, body, sink)
 	if mayManageModels(c) {
 		s.offerPage(ctx, saveCtx, convID, sess.tr, modelsPage, "Models in Settings", sink)
 	}
+}
+
+// heldTool reports whether what a pipeline's tool returned is what the model was refused, and nothing more than untraced stood in the way.
+func heldTool(refusal *modelconn.RefusedError, results []modelconn.Result) bool {
+	return refusal.Reason == modelconn.ReasonUntraced && slices.ContainsFunc(results, func(r modelconn.Result) bool {
+		return r.From.Kind == sensitivity.Untraced && r.From.From.Why == FromTool.From.Why
+	})
 }
 
 // forgetThread marks the thread that came with a message as not read, since no model kept it, so the next message reads it again rather than going on from its end.
@@ -2018,9 +2036,7 @@ func (s *Service) busyMessage(ctx context.Context, convID string, err error, sin
 	if wait, ok := llm.RetryAfter(err); ok {
 		body["retry_after"] = int64(math.Ceil(wait.Seconds()))
 	}
-	if m, err := s.store.addMessage(ctx, convID, "error", body, s.now()); err == nil {
-		sink.Event("message", m)
-	}
+	s.showError(ctx, convID, body, sink)
 }
 
 func (s *Service) audit(ctx context.Context, userID, convID, actionID, kind string, detail map[string]any) {

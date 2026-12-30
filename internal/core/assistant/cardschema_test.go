@@ -34,6 +34,7 @@ func TestMessagesMatchTheirSchemas(t *testing.T) {
 	h.svc.notice(t.Context(), conv, movedNotice("Claude", true, false), e)
 	h.svc.errorMessage(t.Context(), conv, errStopped, e)
 	h.svc.errorMessage(t.Context(), conv, errModelFailed, e, "Marmot could not reach the model.")
+	h.svc.refused(t.Context(), t.Context(), h.alice, conv, &session{}, "Marmot did not send this to the model.", true, e)
 	h.svc.busyMessage(t.Context(), conv, &llm.RateLimitError{StatusCode: 429, RetryAfter: time.Minute}, e)
 
 	for _, role := range []string{"step", "navigate", "notice", "error"} {

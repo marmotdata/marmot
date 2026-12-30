@@ -27703,6 +27703,10 @@ const docTemplate = `{
                 "tokens_this_month": {
                     "type": "integer"
                 },
+                "tool_results_held": {
+                    "description": "ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.",
+                    "type": "boolean"
+                },
                 "turns_per_day": {
                     "type": "integer"
                 },

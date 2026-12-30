@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 )
 
@@ -64,6 +65,11 @@ func (h *Handler) getSensitiveData(w http.ResponseWriter, r *http.Request) {
 // @ID setModelSensitiveData
 // @Router /api/v1/models/sensitive-data [put]
 func (h *Handler) setSensitiveData(w http.ResponseWriter, r *http.Request) {
+	// The assistant is held to this rule, so it never changes it
+	if origin.IsAssistant(r.Context()) {
+		common.RespondError(w, http.StatusForbidden, "The assistant cannot change where sensitive data may go")
+		return
+	}
 	var in SensitiveDataRequest
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")

@@ -29,6 +29,7 @@ func init() {
 		run  func(*testing.T, *proof)
 	}{
 		{"what a tool returned", proveToolResult},
+		{"what a tool returned can be allowed", proveToolAllowed},
 		{"what a change came to", proveChangeOutcome},
 		{"what two changes came to", proveTwoChanges},
 		{"a conversation from before", proveOldConversation},
@@ -254,6 +255,56 @@ func proveToolResult(t *testing.T, p *proof) {
 		h := c.say(t, who, "", person("look it up"), nil)
 		c.settled(t, way, who, h, canary)
 	})
+}
+
+// The panel offers to allow what tools return only when that is what was held back and allowing it would help. Once it is allowed the answer gets it.
+func proveToolAllowed(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	c.calling("get_probe", map[string]any{})
+	ask := func(from sensitivity.Origin) (h *heard, offered bool, canary string) {
+		canary = newCanary()
+		c.tools.canary, c.tools.from = canary, from
+		h = c.say(t, c.asker(t), "", person("look it up"), nil)
+		require.NoError(t, p.db.QueryRow(t.Context(), `SELECT count(*) > 0 FROM assistant_messages WHERE conversation_id = $1 AND role = 'error' AND body->>'tool_result' = 'true'`, h.conversation).Scan(&offered))
+		return h, offered, canary
+	}
+	held := func(r modelconn.SensitiveData) bool {
+		p.setRule(t, r)
+		st, err := c.service.Status(t.Context())
+		require.NoError(t, err)
+		return st.ToolResultsHeld
+	}
+	assert.False(t, held(modelconn.SensitiveData{Allowed: modelconn.AllowedAny}))
+	assert.False(t, held(modelconn.SensitiveData{ContinueOn: localModel}), "another model takes over")
+	assert.False(t, held(modelconn.SensitiveData{Untraced: modelconn.UntracedAllowed}))
+	assert.True(t, held(modelconn.SensitiveData{}))
+
+	h, offered, canary := ask(assistant.FromTool)
+	assert.Equal(t, "failed", h.status)
+	assert.True(t, offered)
+	p.check(t, stops, canary)
+	for name, from := range map[string]sensitivity.Origin{
+		"text of another origin": {},
+		"data that is marked":    {Kind: sensitivity.Derived, From: sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read people, tagged PII"}},
+	} {
+		h, offered, _ = ask(from)
+		assert.Equal(t, "failed", h.status, name)
+		assert.False(t, offered, name)
+	}
+
+	require.False(t, held(modelconn.SensitiveData{Allowed: modelconn.AllowedLocal, Untraced: modelconn.UntracedAllowed}), "whatever sensitive data may do")
+	h, offered, canary = ask(assistant.FromTool)
+	assert.Equal(t, "done", h.status)
+	assert.False(t, offered)
+	p.check(t, goesThrough, canary)
+
+	defaults, err := p.server.ModelConnections().Defaults(t.Context())
+	require.NoError(t, err)
+	_, err = p.server.ModelConnections().SetDefaults(t.Context(), modelconn.Defaults{ChatModelID: localModel}, "")
+	require.NoError(t, err)
+	assert.False(t, held(modelconn.SensitiveData{}), "a local model may have it")
+	_, err = p.server.ModelConnections().SetDefaults(t.Context(), defaults, "")
+	require.NoError(t, err)
 }
 
 // What a change returned after someone approved it, which is owed to a model that waits for it.

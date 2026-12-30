@@ -26,6 +26,8 @@ var (
 	byPerson       = sensitivity.Origin{Kind: sensitivity.Person}
 	ofCatalog      = sensitivity.Origin{Kind: sensitivity.Catalog}
 	untracedOrigin = sensitivity.Origin{}
+	// FromTool is where what a plugin's tool returned came from, its plan and its errors included: Marmot cannot trace it.
+	FromTool = sensitivity.Origin{From: sensitivity.Held{Why: "Used what a pipeline's tool returned"}}
 )
 
 // derived is the origin of text a model wrote, or that was put together, in a context that held h.

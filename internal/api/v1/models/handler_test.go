@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/settings"
@@ -403,4 +404,22 @@ func TestAWorkloadIdentityIsShownWithoutItsToken(t *testing.T) {
 		assert.NotContains(t, viewer, "identity_token_path")
 		assert.Contains(t, admin, path)
 	}
+}
+
+// The assistant is held to the rule for sensitive data, so it can't change it with the sign-in of the administrator it works for. Someone who may not manage models can't either.
+func TestWhereSensitiveDataMayGoIsNotTheAssistantsToChange(t *testing.T) {
+	f := newFixture(t)
+	const path, allow = "/api/v1/models/sensitive-data", `{"allowed":"local","untraced":"allowed","continue_on":""}`
+	assert.Equal(t, http.StatusForbidden, f.call(t, f.user, http.MethodPut, path, path, allow).Code)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(allow))
+	f.h.setSensitiveData(rec, req.WithContext(origin.WithAssistant(req.Context())))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, f.call(t, f.admin, http.MethodGet, path, path, "").Body.String(), `"untraced":"sensitive"`)
+
+	rec = f.call(t, f.admin, http.MethodPut, path, path, allow)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"untraced":"allowed"`)
+	assert.Contains(t, rec.Body.String(), `"allowed":"local"`)
 }

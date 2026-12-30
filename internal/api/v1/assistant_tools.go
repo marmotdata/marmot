@@ -81,14 +81,11 @@ func toolDef(name, description string, input any) (llm.ToolDef, error) {
 // listing are the tools that say what a plugin's tools are, which the catalog holds, and run none.
 var listing = []string{"find_actions", "describe_action"}
 
-// returned is where what a plugin's tool returned came from, its plan and its errors included: Marmot cannot trace it.
-var returned = sensitivity.Origin{From: sensitivity.Held{Why: "Used what a pipeline's tool returned"}}
-
 // Call runs one of the tools for a turn. A change becomes a card that stays when the person writes on, since others may be asked to approve it too.
 func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
 	ctx = actions.InConversation(ctx, c.ConversationID)
 	got := p.tools.Call(ctx, c.Principal, actions.Origin(actions.OriginChatTurn, turnID), call.Name, call.Input)
-	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: returned}
+	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: assistant.FromTool}
 	switch {
 	case slices.Contains(listing, call.Name) && (got.Ours || !got.Failed):
 		result.From = sensitivity.Origin{Kind: sensitivity.Catalog}
@@ -254,7 +251,7 @@ var theirs = []string{"plan_again", "plan_changed"}
 func stateOf(a *actionsAPI.Action, undone *time.Time) *assistant.ActionState {
 	now := time.Now()
 	st := &assistant.ActionState{
-		Result: mcp.ChangeState(a.Proposal, now), From: returned, CanUndo: a.Can.Undo.Allowed, OutcomeUnknown: a.OutcomeUnknown, UndoUnknown: a.UndoUnknown, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
+		Result: mcp.ChangeState(a.Proposal, now), From: assistant.FromTool, CanUndo: a.Can.Undo.Allowed, OutcomeUnknown: a.OutcomeUnknown, UndoUnknown: a.UndoUnknown, ExpiresAt: a.ExpiresAt, DecidedAt: a.DecidedAt, UndoneAt: undone, Details: a,
 	}
 	switch a.Status {
 	case actions.StatusPending, actions.StatusApproving:

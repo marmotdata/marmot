@@ -28,6 +28,10 @@
 		"retry_after": {
 			"type": "integer",
 			"minimum": 0
+		},
+		"tool_result": {
+			"type": "boolean",
+			"description": "What a pipeline's tool returned is what the model was not sent."
 		}
 	}
 }
