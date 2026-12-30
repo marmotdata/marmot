@@ -97,7 +97,7 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 | --- | --- |
 | Ask Marmot says that the plugin runs its tools only for agents | Update the plugin, or [ask through an agent](#ask-through-an-agent). |
 | Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
-| Ask Marmot stops when it reads a source | The model runs outside your network and may not be sent what tools return. Someone who manages models can select **Allow for every source** where the answer stopped. See [what that lets through](Configure/models.md#choose-where-sensitive-data-may-go). |
+| Ask Marmot stops when it reads a source | The model runs outside your network and may not be sent what tools return. Someone who manages models can select **Allow…** where the answer stopped, then **Ask again**. See [what that lets through](Configure/models.md#choose-where-sensitive-data-may-go). |
 | The switches are locked | The tab says why, such as a sign-in through a connection. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | Only an event's switch is locked | The pipeline signs in with Marmot's identity, whose tokens are too short-lived to watch with. Use a stored credential for events. |
 | `Marmot signed in as "pipeline:orders", which the system must trust` | Have the system trust that subject. It changes when the pipeline is renamed. See [workload identity](workload-identity.md). |
