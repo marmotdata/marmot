@@ -206,6 +206,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	reached := &reachedAddresses{}
+	ctx = reached.watch(ctx)
 
 	c, err := newConfigClient(ctx, s.config)
 	if err != nil {
@@ -292,6 +294,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Lineage:      d.lineage,
 		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
+		ReachedAt:    reached.at(s.config.Host),
 	}, nil
 }
 
@@ -544,7 +547,14 @@ func (d *discovery) datasourceAsset(ds datasource) pluginsdk.Asset {
 		"access":     ds.Access,
 	})
 
+	// In direct mode the address is used by people's browsers and not by Grafana, so it could be anything there.
+	var pointsAt []pluginsdk.Pointer
+	if server, ok := pluginsdk.HostIdentifier(ds.URL); ok && ds.Access != "direct" {
+		pointsAt = append(pointsAt, server.As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress))
+	}
+
 	return pluginsdk.Asset{
+		PointsAt:      pointsAt,
 		Name:          &name,
 		MRN:           &dsMRN,
 		Type:          "DataSource",

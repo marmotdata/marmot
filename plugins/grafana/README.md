@@ -2,6 +2,8 @@ The Grafana plugin catalogues dashboards, their panels as charts, Grafana-manage
 
 Its read tools let a task diagnosing an alert query the metrics, logs and alerts behind it through the data sources Grafana already has. Every query goes through Grafana's data source proxy and Alertmanager API, so the pipeline holds one Grafana token rather than one per backend. Its alerting tools and trigger act only on the folders listed under **Folders** in the pipeline's **Tools** settings (`tools.folders`), which is empty unless you set it.
 
+When another plugin catalogs the server a data source reads from, such as a Kubernetes Service, Marmot links the two by the data source's address. An address that only means something inside a cluster is linked when the pipeline reached Grafana at a Service of that cluster. Otherwise the data source's page asks people who manage pipelines which cluster Grafana is in. Data sources in browser mode are not linked.
+
 ## Required permissions
 
 Create a service account under **Administration > Service accounts** with the **Viewer** role, and add a token to it (`glsa_...`). Viewer reads dashboards, library panels, alert rules and the data source list. A pipeline whose tools silence alerts or annotate dashboards needs a token of an **Editor** service account instead, since a Viewer may do neither. If the token cannot list data sources, the run still completes, but no data source assets are created and the tools cannot find their data sources. A token that cannot read alert rules fails the run, so that no rule reads as removed; leave alert rules out of discovery if Grafana restricts them.
