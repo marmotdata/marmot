@@ -276,6 +276,8 @@ export interface PipelineTools {
 	can_switch_off: Option;
 	/** The settings, as dotted paths, that take the pipeline's secret again when they change, since a tool that is on and changes things goes by them. */
 	secret_lists?: string[];
+	/** The settings, as dotted paths, that whoever asks may change without entering the pipeline's secret again. */
+	free_lists?: string[];
 	updated_by?: string;
 	updated_at?: string;
 }

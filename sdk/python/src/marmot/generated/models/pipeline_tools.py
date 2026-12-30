@@ -36,6 +36,10 @@ class PipelineTools(BaseModel):
         default=None,
         description="Connected is whether the runner that has the pipeline is connected now.",
     )
+    free_lists: list[StrictStr] | None = Field(
+        default=None,
+        description="FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.",
+    )
     pipeline: StrictStr | None = None
     pipeline_id: StrictStr | None = None
     plugin_id: StrictStr | None = None
@@ -58,6 +62,7 @@ class PipelineTools(BaseModel):
         "can_switch_off",
         "can_switch_on",
         "connected",
+        "free_lists",
         "pipeline",
         "pipeline_id",
         "plugin_id",
@@ -154,6 +159,7 @@ class PipelineTools(BaseModel):
                 if obj.get("can_switch_on") is not None
                 else None,
                 "connected": obj.get("connected"),
+                "free_lists": obj.get("free_lists"),
                 "pipeline": obj.get("pipeline"),
                 "pipeline_id": obj.get("pipeline_id"),
                 "plugin_id": obj.get("plugin_id"),

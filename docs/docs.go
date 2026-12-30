@@ -34918,6 +34918,13 @@ const docTemplate = `{
                     "description": "Connected is whether the runner that has the pipeline is connected now.",
                     "type": "boolean"
                 },
+                "free_lists": {
+                    "description": "FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "pipeline": {
                     "type": "string"
                 },
@@ -43554,6 +43561,10 @@ const docTemplate = `{
                 },
                 "plugin_id": {
                     "type": "string"
+                },
+                "queries": {
+                    "description": "Queries says whether the source's plugin answers data queries. A process from before it could say so leaves it out.",
+                    "type": "boolean"
                 },
                 "tools": {
                     "description": "Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.",

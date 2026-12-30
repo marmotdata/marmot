@@ -244,29 +244,63 @@ test('the form shows TLS as the Kafka plugin takes it, and an edit beside it doe
 	}
 });
 
-test('a changed list that a switched on change goes by asks for the kept secrets again', () => {
-	const fields = [
-		{ ...field('token', 'password'), label: 'Token' },
-		{ ...field('auth', 'object'), fields: [{ ...field('key'), label: 'Key', sensitive: true }] },
-		{ ...field('tools', 'object'), fields: [field('books', 'multiselect')] }
-	];
-	const saved = { token: '********', auth: { key: '********' }, tools: { books: ['a'] } };
-	const asks = (config: ConfigObject, lists = ['tools.books'], shown: ConfigObject = saved) =>
-		askedAgain(config, { saved: shown, shown }, lists, fields);
+const guarded = [
+	{ ...field('host'), label: 'Host' },
+	{ ...field('port', 'int'), default: 443 },
+	{ ...field('token', 'password'), label: 'Token' },
+	{ ...field('auth', 'object'), fields: [{ ...field('key'), label: 'Key', sensitive: true }] },
+	{
+		...field('tools', 'object'),
+		fields: [field('books', 'multiselect'), field('read_books', 'bool')]
+	},
+	{ ...field('filter', 'object'), fields: [field('include', 'multiselect')] }
+] as ConfigField[];
+const kept = { host: 'a', token: '********', auth: { key: '********' }, tools: { books: ['a'] } };
+const asksAgain = (
+	change: (config: ConfigObject) => void,
+	{ saved = kept as ConfigObject, widens = [] as string[], free = [] as string[] } = {}
+) => {
+	const { config, ...opened } = openConfig(saved, guarded);
+	change(config);
+	return askedAgain(configToSave(config, opened, [], guarded), opened, { widens, free }, guarded);
+};
 
-	const changed = { ...saved, tools: { books: ['a', 'b'] } };
-	assert.deepEqual(asks(changed), ['Token', 'Key']);
-	assert.deepEqual(asks(changed, []), [], 'no change is switched on');
-	assert.deepEqual(asks(saved), []);
-	assert.deepEqual(asks({ ...changed, token: 'new' }), ['Key'], 'one is entered');
-	assert.deepEqual(asks({ ...changed, token: 'new', auth: {} }), []);
+test('a changed list that a switched on change goes by asks for the kept secrets again', () => {
+	const lists = { widens: ['tools.books'] };
+	const add = (config: ConfigObject) => ((config.tools as ConfigObject).books = ['a', 'b']);
+	assert.deepEqual(asksAgain(add, lists), { secrets: ['Token', 'Key'], widened: true });
+	assert.deepEqual(asksAgain(add, { free: ['tools.books'] }).secrets, [], 'only reads go by it');
+	assert.deepEqual(asksAgain(add), { secrets: ['Token', 'Key'], widened: false });
 	assert.deepEqual(
-		asks({ token: '********', tools: { books: ['b'] } }, undefined, { token: '********' }),
-		['Token']
+		asksAgain((c) => (add(c), (c.token = 'new')), lists).secrets,
+		['Key'],
+		'one is entered'
 	);
-	const empty = { token: '********', tools: { books: [] } };
-	assert.deepEqual(asks(empty, undefined, { token: '********' }), [], 'nothing was added');
-	assert.deepEqual(empty, { token: '********', tools: { books: [] } });
+	assert.deepEqual(asksAgain((c) => (add(c), (c.token = 'new'), (c.auth = {})), lists).secrets, []);
+	assert.deepEqual(
+		asksAgain((c) => ((c.tools as ConfigObject).books = []), {
+			saved: { token: '********' },
+			...lists
+		}).secrets,
+		[],
+		'nothing was added'
+	);
+});
+
+test('any other changed setting asks for the kept secrets again before it is saved', () => {
+	const both = ['Token', 'Key'];
+	for (const [what, change, want] of [
+		['nothing', () => {}, []],
+		['the host', (c) => (c.host = 'b'), both],
+		['a setting with a default', (c) => (c.port = 80), both],
+		['a switch beside the lists', (c) => ((c.tools as ConfigObject).read_books = true), both],
+		['the host and back', (c) => ((c.host = 'b'), (c.host = 'a')), []],
+		['tags', (c) => (c.tags = ['x']), []],
+		['a filter', (c) => ((c.filter as ConfigObject).include = ['x']), []],
+		['a secret alone', (c) => (c.token = 'new'), []]
+	] as [string, (config: ConfigObject) => void, string[]][])
+		assert.deepEqual(asksAgain(change), { secrets: want, widened: false }, what);
+	assert.deepEqual(asksAgain((c) => (c.host = 'b'), { saved: { host: 'a' } }).secrets, []);
 });
 
 test('a setting in a group is changed where it stands, and its group is made when there is none', () => {

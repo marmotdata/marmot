@@ -737,22 +737,58 @@ export function keptSecrets(config: ConfigObject, fields: ConfigField[]): string
 	return [...new Set(labels)];
 }
 
-/** The secrets to enter again because one of lists changed: a tool that is on and changes things goes by it. */
-export function askedAgain(
-	config: ConfigObject,
-	{ shown }: EditedConfig,
-	lists: string[],
-	fields: ConfigField[]
+// The settings every plugin has, which say nothing of how a source is reached
+const SHARED = ['tags', 'external_links', 'filter'];
+
+// What of a config the server compares before it reuses a secret: everything but the secrets and what is empty
+function withoutSecrets(config: ConfigObject, fields: ConfigField[]): ConfigObject {
+	const out: ConfigObject = {};
+	for (const [name, value] of Object.entries(config)) {
+		const field = fields.find((f) => f.name === name);
+		if (field?.sensitive || field?.type === 'password' || isEmpty(value)) continue;
+		const inner = (v: ConfigValue): ConfigValue =>
+			isGroup(v) ? withoutSecrets(v, field?.fields ?? []) : v;
+		out[name] = Array.isArray(value) ? (value.map(inner) as ConfigValue) : inner(value);
+	}
+	return out;
+}
+
+// The paths of the settings that are neither as they were saved nor as the form first showed them
+function changedPaths(
+	now: ConfigObject,
+	saved: ConfigObject,
+	shown: ConfigObject,
+	prefix = ''
 ): string[] {
-	const at = (from: ConfigObject, path: string): ConfigValue => {
-		const value = path
-			.split('.')
-			.reduce<ConfigValue>((v, name) => (isGroup(v) ? v[name] : undefined), from);
-		return isEmpty(value) ? null : value;
+	const group = (v: ConfigValue): ConfigObject => (isGroup(v) ? v : {});
+	return [...new Set([...Object.keys(now), ...Object.keys(saved)])].flatMap((name) => {
+		if (isGroup(now[name]) || isGroup(saved[name]))
+			return changedPaths(
+				group(now[name]),
+				group(saved[name]),
+				group(shown[name]),
+				`${prefix}${name}.`
+			);
+		return isSame(now[name], saved[name]) || isSame(now[name], shown[name]) ? [] : [prefix + name];
+	});
+}
+
+/** The secrets the server takes again with sent, the settings about to be saved, and whether that is because one of widens changed: a tool that is on and changes things goes by those. Those in free it lets change beside a kept secret. */
+export function askedAgain(
+	sent: ConfigObject,
+	{ saved, shown }: EditedConfig,
+	{ widens, free }: { widens: string[]; free: string[] },
+	fields: ConfigField[]
+): { secrets: string[]; widened: boolean } {
+	const changed = changedPaths(
+		withoutSecrets(sent, fields),
+		withoutSecrets(saved, fields),
+		withoutSecrets(shown, fields)
+	).filter((path) => !free.includes(path) && !SHARED.includes(path.split('.')[0]));
+	return {
+		secrets: changed.length > 0 ? keptSecrets(sent, fields) : [],
+		widened: changed.some((path) => widens.includes(path))
 	};
-	return lists.some((path) => !isSame(at(config, path), at(shown, path)))
-		? keptSecrets(config, fields)
-		: [];
 }
 
 /** The object that holds the setting at a dotted path, and its name there. */

@@ -111,9 +111,9 @@
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
 	let queryCapable = $derived(plugin?.supports_query === true);
-	// The lists a tool that is on and changes things goes by, and the secrets a change to one takes again
-	let secretLists = $state.raw<string[]>([]);
-	let enterAgain = $derived(askedAgain(config, opened, secretLists, plugin?.config_spec ?? []));
+	// The lists a tool that is on and changes things goes by, those that may change beside a kept secret, and the secrets saving takes again
+	let toolLists = $state.raw<{ widens: string[]; free: string[] }>({ widens: [], free: [] });
+	let enterAgain = $derived(askedAgain(toSend(), opened, toolLists, plugin?.config_spec ?? []));
 
 	$effect(() => {
 		setCrumbs([
@@ -415,7 +415,7 @@
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
 		// Without them saving still says what to enter again
 		getPipelineTools(pipelineId).then(
-			(tools) => (secretLists = tools.secret_lists ?? []),
+			(tools) => (toolLists = { widens: tools.secret_lists ?? [], free: tools.free_lists ?? [] }),
 			() => {}
 		);
 	});
@@ -577,11 +577,13 @@
 						<AllowanceConfirm needs={gate.needs} />
 					{/if}
 
-					{#if enterAgain.length > 0}
+					{#if enterAgain.secrets.length > 0}
 						<mm-callout
 							tone="warning"
 							compact
-							heading={m.pipelines_tools_enter_again({ secret: formatList(enterAgain) })}
+							heading={enterAgain.widened
+								? m.pipelines_tools_enter_again({ secret: formatList(enterAgain.secrets) })
+								: m.pipelines_settings_enter_again({ secret: formatList(enterAgain.secrets) })}
 						></mm-callout>
 					{/if}
 

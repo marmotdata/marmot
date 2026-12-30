@@ -25,6 +25,9 @@ type PluginserveEnrolSource struct {
 	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
+	// Queries says whether the source's plugin answers data queries. A process from before it could say so leaves it out.
+	Queries bool `json:"queries,omitempty"`
+
 	// Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.
 	Tools struct {
 		PluginserveServedTools

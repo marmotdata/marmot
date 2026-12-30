@@ -52,6 +52,9 @@ class TestPipelineToolsList(unittest.TestCase):
                                 ],
                             reason = '', ),
                         connected = True,
+                        free_lists = [
+                            ''
+                            ],
                         pipeline = '',
                         pipeline_id = '',
                         plugin_id = '',

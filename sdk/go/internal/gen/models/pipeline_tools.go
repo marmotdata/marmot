@@ -29,6 +29,9 @@ type PipelineTools struct {
 	// Connected is whether the runner that has the pipeline is connected now.
 	Connected bool `json:"connected,omitempty"`
 
+	// FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.
+	FreeLists []string `json:"free_lists"`
+
 	// pipeline
 	Pipeline string `json:"pipeline,omitempty"`
 

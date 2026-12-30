@@ -38,6 +38,7 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                     },
                 name = '',
                 plugin_id = '',
+                queries = True,
                 tools = marmot.generated.models.pluginserve_served_tools.PluginserveServedTools(
                     manifest = [
                         marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
