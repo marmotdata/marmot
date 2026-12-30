@@ -34,68 +34,6 @@ export function sourceState(
 	return others.length > 0 ? 'failed' : 'none';
 }
 
-export interface SetupRun {
-	id: string;
-	schedule_id?: string;
-	pipeline_name?: string;
-	status: string;
-	extracting_at?: string;
-	writing_at?: string;
-	finished_at?: string;
-	assets_created?: number;
-	assets_updated?: number;
-	lineage_created?: number;
-}
-
-/** What Marmot is doing with a source it reads for the first time. */
-export interface FirstRead {
-	phase: 'connecting' | 'reading' | 'writing' | 'read';
-	name: string;
-	things: number;
-	links: number;
-	/** How many others are being read for the first time as well. */
-	others: number;
-}
-
-/** How long after its end a first read is still told of. */
-export const TOLD_FOR = 5 * 60 * 1000;
-
-const underWay = (r: SetupRun) => ['pending', 'claimed', 'running'].includes(r.status);
-
-/** The first read under way, or else the one that has just ended well. The runs come newest first. */
-export function firstRead(runs: SetupRun[], now: number): FirstRead | null {
-	const first = runs.filter(
-		(r, i) =>
-			r.schedule_id &&
-			r.pipeline_name &&
-			!runs.slice(i + 1).some((b) => b.schedule_id === r.schedule_id && b.status === 'succeeded')
-	);
-	const reading = first.filter(underWay);
-	const run =
-		reading[0] ??
-		first.find(
-			(r) =>
-				r.status === 'succeeded' &&
-				r.finished_at &&
-				now - new Date(r.finished_at).getTime() < TOLD_FOR
-		);
-	if (!run) return null;
-	return {
-		phase:
-			run.status === 'succeeded'
-				? 'read'
-				: run.writing_at
-					? 'writing'
-					: run.extracting_at
-						? 'reading'
-						: 'connecting',
-		name: run.pipeline_name!,
-		things: (run.assets_created ?? 0) + (run.assets_updated ?? 0),
-		links: run.lineage_created ?? 0,
-		others: Math.max(0, reading.length - 1)
-	};
-}
-
 /** The step to go on with: the first that is neither done nor skipped. */
 export const nextStep = (
 	steps: SetupStep[],

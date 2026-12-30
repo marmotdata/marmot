@@ -5,7 +5,6 @@
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import ConnectDrawer, { type ConnectTab } from '#components/home/ConnectDrawer.svelte';
 	import SetupSteps from '#components/home/SetupSteps.svelte';
-	import WorkingOut from '#components/home/WorkingOut.svelte';
 	import AskLater from '#components/home/AskLater.svelte';
 	import AskMarmot from '#components/assistant/AskMarmot.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
@@ -608,9 +607,6 @@
 				/>
 			</div>
 		{/if}
-		{#if !loading && setupBegun.value && canViewIngestion}
-			<WorkingOut {canQuery} onread={load} />
-		{/if}
 	</section>
 
 	{#if asks && !loading && canManageIngestion && source === 'none' && !noAccess && !unreachable}
@@ -641,7 +637,7 @@
 	{:else}
 		<!-- The land takes its room before it is known whether there is one, so on an empty Marmot nothing stands below it -->
 		{#if asks && blank}<AskLater mayConnect={canManageModels} />{/if}
-		<HomeLand {healthStep} />
+		<HomeLand {healthStep} connected={!blank || source !== 'none'} onlearned={load} />
 		{#if asks && !blank}<AskLater mayConnect={canManageModels} />{/if}
 		{#if !settingUp && (jumpItems.length > 0 || !blank)}
 			<div class:mm-split={attention.length > 0}>

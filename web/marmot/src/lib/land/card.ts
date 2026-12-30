@@ -293,6 +293,7 @@ export async function cardPainter(canvas: HTMLCanvasElement): Promise<Painter | 
 			risen: s.risen,
 			time: s.drift,
 			tw: s.lit,
+			st: s.stirred,
 			dpr: s.scale,
 			HY: RISE,
 			dark: +s.dark
@@ -305,6 +306,7 @@ export async function cardPainter(canvas: HTMLCanvasElement): Promise<Painter | 
 		if (u.mA) gl.uniform4fv(u.mA, s.fromWindow);
 		if (u.mB) gl.uniform4fv(u.mB, s.toWindow);
 		if (u.box) gl.uniform4f(u.box, s.half.x, s.half.z, s.half.x, s.half.z);
+		if (u['stir[0]']) gl.uniform4fv(u['stir[0]'], s.stirs);
 		if (u.src) gl.uniform2fv(u.src, s.source);
 		if (u.px) gl.uniform2f(u.px, canvas.width / 2, canvas.height / 2);
 		return u;

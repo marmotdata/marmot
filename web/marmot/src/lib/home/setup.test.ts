@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { firstRead, nextStep, sourceState, TOLD_FOR, type SetupRun } from './setup.ts';
+import { nextStep, sourceState } from './setup.ts';
 
 const nothing = { types: {}, providers: {} };
 const docker = { plugin_id: 'docker', last_run_status: 'succeeded' };
@@ -51,45 +51,6 @@ test('a source of which nothing was ever read is told apart', () => {
 		sourceState([failed], { types: { Table: { count: 3 } }, providers: { PostgreSQL: 3 } }),
 		'connected'
 	);
-});
-
-const now = Date.parse('2026-12-30T12:00:00Z');
-const at = (before: number) => new Date(now - before).toISOString();
-const run = (over: Partial<SetupRun>): SetupRun => ({
-	id: 'r',
-	schedule_id: 's',
-	pipeline_name: 'shop',
-	status: 'running',
-	...over
-});
-
-test('a first read is told by how far it is', () => {
-	const phase = (over: Partial<SetupRun>) => firstRead([run(over)], now)?.phase;
-	assert.equal(phase({ status: 'pending' }), 'connecting');
-	assert.equal(phase({ extracting_at: at(2) }), 'reading');
-	assert.equal(phase({ extracting_at: at(2), writing_at: at(1) }), 'writing');
-	assert.equal(phase({ status: 'failed', finished_at: at(1) }), undefined);
-});
-
-test('what a first read found is told for a while, in its own numbers', () => {
-	const ended = { status: 'succeeded', assets_created: 40, assets_updated: 2, lineage_created: 12 };
-	assert.deepEqual(firstRead([run({ ...ended, finished_at: at(1000) })], now), {
-		phase: 'read',
-		name: 'shop',
-		things: 42,
-		links: 12,
-		others: 0
-	});
-	assert.equal(firstRead([run({ ...ended, finished_at: at(TOLD_FOR) })], now), null);
-});
-
-test('a later read of the same source is nothing new', () => {
-	const before = run({ id: 'a', status: 'succeeded', finished_at: at(TOLD_FOR * 9) });
-	assert.equal(firstRead([run({}), before], now), null);
-	assert.equal(firstRead([run({}), { ...before, status: 'failed' }], now)?.phase, 'connecting');
-	const second = run({ schedule_id: 't', pipeline_name: 'till' });
-	assert.equal(firstRead([run({}), second, before], now)?.name, 'till');
-	assert.equal(firstRead([run({}), second], now)?.others, 1);
 });
 
 test('the next step is the first that is neither done nor skipped', () => {

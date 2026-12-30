@@ -3227,6 +3227,79 @@
 	"home_jump_ran": "Saved query · Run {when}",
 	"home_jump_saved": "Saved query · Saved {when}",
 	"home_jump_viewed": "{kind} · Viewed {when}",
+	"home_learned_ask": "Only a person can tell",
+	"home_learned_ask_done": "Settled.",
+	"home_learned_failed": "That could not be saved. Try again.",
+	"home_learned_lately": "Lately",
+	"home_learned_likely": "Likely",
+	"home_learned_join": "{of} joins to {other} by {columns}",
+	"home_learned_join_all": [
+		{
+			"declarations": [
+				"input of",
+				"input other",
+				"input columns",
+				"input count",
+				"input formatted",
+				"local countPlural = count: plural"
+			],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{of} joins to {other} by {columns}, its one value matches",
+				"countPlural=other": "{of} joins to {other} by {columns}, all {formatted} values match"
+			}
+		}
+	],
+	"home_learned_join_some": "{of} joins to {other} by {columns}, {found} of {formatted} values match",
+	"home_learned_link": "{of} is linked to {other}",
+	"home_learned_replaces": "{of} replaces {other}",
+	"home_learned_span": "{of} holds {said}",
+	"home_learned_repeats": "{of} may hold the same thing twice, by {columns}",
+	"home_learned_none": "Nothing yet. It shows here as Marmot finds it.",
+	"home_learned_title": "What Marmot learned",
+	"home_learning_counting": "Counting what is in {name}",
+	"home_learning_joining": "Comparing {name} with {other}",
+	"home_learning_joins": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} join proved",
+				"countPlural=other": "{formatted} joins proved"
+			}
+		}
+	],
+	"home_learning_last": "Last learned {when}",
+	"home_learning_linking": "Finding what {name} is linked to",
+	"home_learning_links": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} link",
+				"countPlural=other": "{formatted} links"
+			}
+		}
+	],
+	"home_learning_phase_counting": "Counting what is in tables",
+	"home_learning_phase_joining": "Checking which tables join",
+	"home_learning_phase_linking": "Finding what is linked",
+	"home_learning_phase_placing": "Working out what belongs together",
+	"home_learning_phase_reading": "Reading a source",
+	"home_learning_phase_writing": "Writing down what was read",
+	"home_learning_reading": "Reading {name}",
+	"home_learning_to_confirm": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} to confirm",
+				"countPlural=other": "{formatted} to confirm"
+			}
+		}
+	],
+	"home_learning_working": "Learning from what it read",
+	"home_learning_writing": "Writing down what is in {name}",
 	"home_needs_admin": "An administrator needs to do this step.",
 	"home_needs_heading": "Needs you",
 	"home_needs_kind_changes": "changes to approve",
@@ -3317,65 +3390,6 @@
 	"home_step_source_title": "Connect a source",
 	"home_unreachable_body": "Check that the Marmot server and its PostgreSQL database are running, then try again.",
 	"home_unreachable_heading": "Home could not be loaded.",
-	"home_working_connecting": "Connecting to {name}.",
-	"home_working_counting": [
-		{
-			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Now counting what is in its tables: {formatted} query so far.",
-				"countPlural=other": "Now counting what is in its tables: {formatted} queries so far."
-			}
-		}
-	],
-	"home_working_found": [
-		{
-			"declarations": [
-				"input name",
-				"input count",
-				"input formatted",
-				"local countPlural = count: plural"
-			],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{name} is read: {formatted} thing found.",
-				"countPlural=other": "{name} is read: {formatted} things found."
-			}
-		}
-	],
-	"home_working_links": [
-		{
-			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{formatted} link between them.",
-				"countPlural=other": "{formatted} links between them."
-			}
-		}
-	],
-	"home_working_others": [
-		{
-			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{formatted} more source is being read.",
-				"countPlural=other": "{formatted} more sources are being read."
-			}
-		}
-	],
-	"home_working_read": "{name} is read.",
-	"home_working_reading": "Reading {name}.",
-	"home_working_so_far": [
-		{
-			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{formatted} thing in Marmot so far.",
-				"countPlural=other": "{formatted} things in Marmot so far."
-			}
-		}
-	],
-	"home_working_writing": "Writing down what is in {name}.",
 	"icons_category_cloud_devops": "Cloud & DevOps",
 	"icons_category_data_infra": "Data & Infra",
 	"icons_category_general": "General",
@@ -3832,7 +3846,6 @@
 	"land_too_many": "You can see too many things here to group them into places.",
 	"land_too_many_open": "Find them in Discover",
 	"land_unsorted": "In no place yet",
-	"land_working": "Marmot is working out where the things it read belong.",
 	"lineage_add_downstream_description": "Pick the asset that {name} feeds.",
 	"lineage_add_downstream_heading": "Add downstream asset",
 	"lineage_add_upstream_description": "Pick the asset that feeds {name}.",

@@ -64,6 +64,22 @@ export async function whereLie(ids: string[]): Promise<Lying[]> {
 	return res?.ok ? ((await res.json()) as { things: Lying[] }).things : [];
 }
 
+/** Remembers where things lie until the land changes, in which they may move. */
+export class Whereabouts {
+	#lying = new Map<string, Lying>();
+
+	async find(ids: string[]): Promise<Lying[]> {
+		const lying = this.#lying;
+		const unknown = ids.filter((id) => !lying.has(id));
+		if (unknown.length) for (const thing of await whereLie(unknown)) lying.set(thing.id, thing);
+		return ids.flatMap((id) => lying.get(id) ?? []);
+	}
+
+	forget(): void {
+		this.#lying = new Map();
+	}
+}
+
 /** What is known of health, or null where it couldn't be found out. */
 export async function readHealth(): Promise<HealthReport | null> {
 	const res = await fetchApi('/health-statements?limit=1').catch(() => null);

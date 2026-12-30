@@ -56,7 +56,14 @@ export interface Scenery {
 	/** 0 to 1: how quiet everything that isn't lit is. */
 	hush: number;
 	source: [number, number];
+	/** Places that something happens in now: middle, reach and height, four numbers each. */
+	stirs: Float32Array;
+	/** 0 to 1 while they stir once, or -1. */
+	stirred: number;
 }
+
+/** At most this many places stir at once. */
+export const STIRS = 4;
 
 /** Draws the land. One does it with the graphics card, the other paints a still. */
 export interface Painter {

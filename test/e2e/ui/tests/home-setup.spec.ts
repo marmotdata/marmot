@@ -19,6 +19,7 @@ async function fake(page: Page) {
 		apps: [] as Json[],
 		queries: { marmot: 0, clients: 0 },
 		summary: { types: {}, providers: {} } as Json,
+		learned: { working: false, now: [], things: 0, links: 0, joins: { proved: 0 }, newest: [], to_confirm: [] } as Json,
 		sent: [] as string[]
 	};
 	// The browser starts as one that never opened this Marmot, and then keeps what it is told to
@@ -40,6 +41,7 @@ async function fake(page: Page) {
 	await answer('**/api/v1/metrics/top-assets*', () => []);
 	await answer('**/api/v1/assets/stale*', () => ({ assets: [], total: 0 }));
 	await answer('**/api/v1/home/needs', () => ({ rows: [], looked: [], unread: [] }));
+	await answer('**/api/v1/home/learned', () => state.learned);
 	await answer(/\/api\/v1\/land(\?|$)/, () => ({ state: 'ready', things: 0, places: [] }));
 	await answer('**/api/v1/query/history*', (url) => {
 		const total = url.searchParams.get('caller') ? state.queries.marmot : state.queries.clients;
@@ -349,25 +351,25 @@ test('a Marmot that has its source and model asks nothing, then or later', async
 	await expect(steps(page)).toHaveCount(0);
 });
 
-test('what is being read is told in the numbers of the run', async ({ page }) => {
+test('what Marmot is at stands right under the steps, and moves nothing when it comes and goes', async ({ page }) => {
 	const state = await fake(page);
 	state.pipelines = [shop];
-	const run = { id: 'r1', schedule_id: 'p1', pipeline_name: 'shop', status: 'running', created_at: ago(9) };
-	state.runs = [{ ...run, extracting_at: ago(5) }];
 	await page.goto('/');
-	const said = page.locator('.working');
-	await expect(said).toHaveText('Reading shop.');
-	state.summary = { types: { Table: { count: 1204 } }, providers: { Kelp: 1204 } };
-	state.runs = [{ ...run, extracting_at: ago(5), writing_at: ago(1) }];
-	await expect(said).toHaveText('Writing down what is in shop. 1,204 things in Marmot so far.');
-	state.runs = [{ ...run, status: 'succeeded', finished_at: ago(1), assets_created: 1204, lineage_created: 1 }];
-	await expect(said).toHaveText('shop is read: 1,204 things found. 1 link between them.');
-	state.queries.marmot = 17;
-	await expect(said).toContainText('Now counting what is in its tables: 17 queries so far.');
+	await expect(open(page).getByRole('heading', { name: 'Connect a model' })).toBeVisible();
+	const line = page.getByRole('button', { name: /^(Reading|Counting|Last learned)/ });
+	await expect(line).toHaveCount(0);
+	const before = (await steps(page).boundingBox())!;
+	state.learned = { ...state.learned, working: true, now: [{ doing: 'reading', of: 'shop' }] };
+	await expect(line).toHaveText('Reading shop');
+	expect(await steps(page).boundingBox()).toEqual(before);
+	const under = (await line.boundingBox())!.y - before.y - before.height;
+	expect(under).toBeGreaterThan(0);
+	expect(under).toBeLessThan(120);
+	state.learned = { ...state.learned, now: [{ doing: 'counting', of: 'orders' }], things: 1204, links: 1 };
+	await expect(line).toHaveText(/^\s*Counting what is in orders\s*1 link$/);
 	await checkA11y(page, '/ while Marmot works things out');
-	// A read that nobody waited for says nothing
-	state.runs = [{ ...run, status: 'succeeded', finished_at: ago(3600), assets_created: 1204 }];
-	await expect(said).toHaveCount(0);
+	state.learned = { ...state.learned, working: false, now: [], last_learned_at: ago(1) };
+	await expect(line).toHaveText(/^\s*Last learned just now\s*1 link$/);
 });
 
 test('without a model the map stands at the top under the greeting, and one line under it says what a model is for', async ({ page }) => {

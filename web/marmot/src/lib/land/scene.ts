@@ -12,7 +12,7 @@ import { above, inside, placeOf, type LandFile } from './file.ts';
 import { glowFrom, type Light } from './glow.ts';
 import { HALF, shaping, smoothstep, type Ground, type Lying } from './ground.ts';
 import { readInk } from './ink.ts';
-import type { Ink, Painter, Shape, Window } from './painter.ts';
+import { STIRS, type Ink, type Painter, type Shape, type Window } from './painter.ts';
 import { atOnce, inPieces, pause, type Pieces } from './pieces.ts';
 import { stillPainter } from './still.ts';
 import { putTags, type Box, type Slot, type Tag } from './tags.ts';
@@ -73,6 +73,8 @@ const WHOLE: Window = [0, 0, 1, 1];
 const LIGHT = 4600;
 const CHANGE = 2000;
 const FLIGHT = 950;
+/** Milliseconds a place stirs, once each time it is told to. */
+const STIR = 2800;
 /** After this long without a hand on the land the mist comes to rest. */
 const AWAKE = 900;
 /** Frames slower than this many milliseconds, about thirty in a row, and the land is drawn plainer, then as a still. */
@@ -108,6 +110,8 @@ export class Scene {
 	#exits: Lit['exits'] = [];
 	#source: [number, number] = [9, 9];
 	#hushed = 0;
+	#stirs = new Float32Array(STIRS * 4);
+	#stirAt: number | null = null;
 	#quiet = false;
 	#gain: [number, number, number] = [1, 1, 1];
 	#wanted: [number, number, number] = [1, 1, 1];
@@ -352,6 +356,24 @@ export class Scene {
 		this.#painter.reach(level.shape, glow.dots, light.named ? 1.8 : 1);
 		this.#litAt = performance.now() - (this.#calmly ? 2 * LIGHT : 0);
 		this.#on.onlit({ from: placeOf(light.from), places: glow.lit, exits: this.#exits });
+		this.#wake();
+	}
+
+	/** Lets these places stir once, as something happens in them now. Nothing does where nothing may move, nor under a light. */
+	stir(spots: string[]): void {
+		const ground = this.#ground;
+		const stirring = this.#stirAt !== null && performance.now() - this.#stirAt < STIR;
+		if (!ground || !spots.length || stirring || this.#calmly || this.#move || this.#litAt !== null)
+			return;
+		this.#stirs.fill(0);
+		for (const [i, at] of [...new Set(spots)].slice(0, STIRS).entries()) {
+			const spot = ground.at.get(at) ?? ground.by.get(at);
+			if (!spot) continue;
+			const { x, z, r } = spot;
+			const top = Math.max(ground.heightAt(x, z), ground.by.get(at)?.peak.y ?? 0);
+			this.#stirs.set([x, z, r, top], i * 4);
+		}
+		this.#stirAt = performance.now();
 		this.#wake();
 	}
 
@@ -754,6 +776,10 @@ export class Scene {
 		}
 		const lit = this.#litAt !== null && now - this.#litAt < LIGHT;
 		const awake = now - this.#woken < AWAKE;
+		// A light or a flight ends it, so that only one thing at a time asks to be looked at
+		if (this.#stirAt !== null && (move || this.#litAt !== null || now - this.#stirAt >= STIR))
+			this.#stirAt = null;
+		if (this.#stirAt !== null) busy = true;
 		if (calm) this.#risen = 1;
 		else {
 			const follow = 1 - Math.exp(-seconds * 3.2);
@@ -823,7 +849,9 @@ export class Scene {
 			drift: this.#drift,
 			lit: this.#litAt === null || flying ? -1 : (now - this.#litAt) / 1000,
 			hush: this.#hushed,
-			source: this.#source
+			source: this.#source,
+			stirs: this.#stirs,
+			stirred: this.#stirAt === null ? -1 : Math.max(0, now - this.#stirAt) / STIR
 		});
 	}
 }

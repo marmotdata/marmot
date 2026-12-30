@@ -100,19 +100,21 @@ test('a handful of things is a table, and nothing at all is neither', async ({ p
 test('after a first import the page says that it is at it, and the land appears by itself', async ({ page }) => {
 	await page.clock.install();
 	const seen = await land(page, { state: 'pending', working: true, things: 0, places: [] });
+	await page.route('**/api/v1/home/learned', (route) => route.fulfill({ json: { working: true, now: [{ doing: 'placing' }], things: 30, links: 0, joins: { proved: 0 }, newest: [], to_confirm: [] } }));
 	await page.goto('/');
-	const line = page.getByText('Marmot is working out where the things it read belong.');
+	const line = page.getByRole('button', { name: 'Working out what belongs together' });
 	await expect(line).toBeVisible();
 	await checkA11y(page, '/ while the land is made');
 	const few = bare(company());
 	seen.body = { ...few, working: true, things: 30, places: few.places.slice(0, 2), more: undefined, unsorted: undefined } as ReturnType<typeof company>;
 	await page.clock.runFor('00:06');
 	await expect(region(page).getByRole('grid')).toBeVisible();
+	await expect(region(page).getByText('Marmot draws these as a land once there are more places to walk between.')).toHaveCount(0);
 	await expect(line).toBeVisible();
 	seen.body = company();
 	await page.clock.runFor('00:06');
 	await expect(place(page, 'Orders')).toBeVisible();
-	await expect(line).toHaveCount(0);
+	await expect(line).toHaveCount(1);
 });
 
 test('names stand without quotation marks, and a place that was guessed from names says so inside', async ({ page }) => {

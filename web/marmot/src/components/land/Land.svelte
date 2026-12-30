@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { typeIcon } from '@marmotdata/icons';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import PlaceTable from './PlaceTable.svelte';
 	import { inside, type LandFile, type LandPlace } from '#lib/land/file.ts';
-	import { lightOn, type Lying } from '#lib/land/answer.ts';
+	import { lightOn, spotOf, type Lying } from '#lib/land/answer.ts';
 	import { Scene, type Lens, type Lit } from '#lib/land/scene.ts';
 	import { readPlace, sayLevel, sayPlace, unknownIn } from '#lib/land/words.ts';
 	import { theme } from '#lib/stores/theme.ts';
@@ -18,6 +18,8 @@
 		open,
 		lying = [],
 		health = null,
+		stirring = [],
+		top,
 		still = false
 	}: {
 		/** The level to show: '' for the whole, else ids joined by '/'. */
@@ -33,6 +35,10 @@
 		lying?: Lying[];
 		/** What the key says of health, and the one step that lets Marmot read it. */
 		health?: { line: string; step?: { label: string; href: string } | null } | null;
+		/** Where something happens now. Each new list lets those places stir once. */
+		stirring?: Lying[];
+		/** Stands in the free room of the header, over the land. */
+		top?: Snippet;
 		still?: boolean;
 	} = $props();
 
@@ -44,6 +50,7 @@
 	let stage: HTMLElement;
 	let ends: HTMLElement;
 	let trail: HTMLElement;
+	let upper = $state<HTMLElement>();
 	let scene: Scene | null = null;
 	let shown = $state.raw<LandFile | null>(null);
 	let over = $state<string | null>(null);
@@ -115,7 +122,7 @@
 		scene = new Scene(stage, on, {
 			source: load,
 			still,
-			taken: () => [...trail.children, ...ends.children]
+			taken: () => [...trail.children, ...ends.children, ...(upper?.children ?? [])]
 		});
 		begin(at);
 		return () => {
@@ -140,6 +147,11 @@
 		// It lights again whenever another level stands
 		const now = shown && lightOn(shown, lying);
 		untrack(() => (now ? scene?.light(now, true) : lit && scene?.light(null)));
+	});
+
+	$effect(() => {
+		const now = stirring;
+		untrack(() => shown && scene?.stir(now.flatMap((thing) => spotOf(shown!, thing) ?? [])));
 	});
 
 	let stands = false;
@@ -226,7 +238,7 @@
 
 <section class="land" aria-label={m.land_heading()} aria-busy={!shown}>
 	<header>
-		<div class="trail" bind:this={trail}>
+		<div class="trail" class:free={(shown?.trail.length ?? 0) < 2} bind:this={trail}>
 			{#each shown?.trail ?? [] as step, i (step.id)}
 				{@const path = shown!.trail
 					.slice(1, i + 1)
@@ -249,6 +261,11 @@
 				{/if}
 			{/each}
 		</div>
+		{#if top}
+			<div class="top" class:within={(shown?.trail.length ?? 0) > 1} bind:this={upper}>
+				{@render top()}
+			</div>
+		{/if}
 		<div class="ends" bind:this={ends}>
 			<mm-button
 				size="sm"
@@ -374,6 +391,8 @@
 	header {
 		position: relative;
 		z-index: 2;
+		/* The same whatever stands in it, so that the land never moves */
+		min-block-size: var(--space-8);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -388,7 +407,19 @@
 		font: var(--text-label);
 		white-space: nowrap;
 	}
+	.ends {
+		margin-inline-start: auto;
+	}
+	.top {
+		flex: 1;
+		min-inline-size: 0;
+	}
+	/* Nothing leads back from the whole, so its room is for what stands beside it */
+	.trail.free {
+		display: none;
+	}
 	.trail > *,
+	.top > :global(*),
 	.ends > * {
 		pointer-events: auto;
 	}
@@ -600,6 +631,10 @@
 		.tell {
 			/* Three lines, so that a longer sentence doesn't push the page down */
 			min-block-size: 4.8em;
+		}
+		/* The way back needs the room */
+		.top.within {
+			display: none;
 		}
 		.keys {
 			column-gap: var(--space-4);

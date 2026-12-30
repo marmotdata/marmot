@@ -3,9 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import LearnedDrawer from './LearnedDrawer.svelte';
+	import WorkingOut from './WorkingOut.svelte';
 	import PlaceTable from '#components/land/PlaceTable.svelte';
 	import { namedLast, type Lying } from '#lib/land/answer.ts';
-	import { LandReader, readHealth, whereLie, worthDrawing } from '#lib/land/api.ts';
+	import { LandReader, readHealth, Whereabouts, whereLie, worthDrawing } from '#lib/land/api.ts';
+	import { Learning } from '#lib/home/learning.svelte.ts';
+	import { worthTelling } from '#lib/home/learning.ts';
 	import type { LandFile, LandPlace } from '#lib/land/file.ts';
 	import { healthLine, type HealthReport } from '#lib/land/health.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
@@ -17,8 +21,12 @@
 	interface Props {
 		/** The one step that lets Marmot read what is wrong, for whoever may take it. */
 		healthStep?: { label: string; href: string } | null;
+		/** Whether anything is connected, so that there may soon be something to tell of. */
+		connected?: boolean;
+		/** Marmot has done with what it was at, so the page has more to show. */
+		onlearned?: () => void;
 	}
-	let { healthStep = null }: Props = $props();
+	let { healthStep = null, connected = false, onlearned }: Props = $props();
 
 	const AGAIN = 2 * 60 * 1000;
 	/** How soon the land is asked for again while it is still being made. */
@@ -54,6 +62,28 @@
 		return () => (gone = true);
 	});
 
+	const learning = new Learning(
+		() => void again(),
+		() => {
+			onlearned?.();
+			void again();
+		}
+	);
+	const learned = $derived(learning.now && worthTelling(learning.now) ? learning.now : null);
+	let reading = $state(false);
+
+	/** Where the things lie that Marmot is at now. Each answer of the server lets them stir once, and nothing stirs beside a lit answer. */
+	let stirring = $state.raw<Lying[]>([]);
+	const whereabouts = new Whereabouts();
+	$effect(() => {
+		if (!learning.beats || showing !== 'land') return;
+		const at = (learning.now?.now ?? []).slice(0, 3).flatMap((n) => [n.id, n.with_id]);
+		const ids = [...new Set(at.filter((id) => id !== undefined))];
+		let gone = false;
+		whereabouts.find(ids).then((things) => gone || (stirring = things));
+		return () => (gone = true);
+	});
+
 	/** The address holds only the ids of places, never what they are called. */
 	const at = $derived(page.url.searchParams.get('land') ?? '');
 
@@ -66,6 +96,7 @@
 	async function start() {
 		try {
 			whole = await reader.read('', true);
+			whereabouts.forget();
 		} catch {
 			whole = null;
 		}
@@ -96,21 +127,32 @@
 		const from = at;
 		const file = await reader.read(from, true).catch(() => null);
 		if (inside || assistant.open) return;
-		if (file && from === at) newest = file;
+		if (file && from === at) {
+			if (file !== newest) whereabouts.forget();
+			newest = file;
+		}
 		report = await readHealth();
 	}
 
 	onAccessChange(() => {
 		reader = new LandReader();
+		whereabouts.forget();
 		start();
+		learning.seen();
 	});
 
 	onMount(() => {
 		// Nothing of it is asked for or loaded before the page itself stands
 		let paint = requestAnimationFrame(() => {
-			paint = requestAnimationFrame(() => start());
+			paint = requestAnimationFrame(() => {
+				void start();
+				learning.seen();
+			});
 		});
-		return () => cancelAnimationFrame(paint);
+		return () => {
+			cancelAnimationFrame(paint);
+			learning.stop();
+		};
 	});
 	$effect(() => {
 		const every = setInterval(again, working ? SOON : AGAIN);
@@ -118,7 +160,19 @@
 	});
 </script>
 
-<svelte:document onvisibilitychange={again} />
+<svelte:document
+	onvisibilitychange={() => {
+		void again();
+		learning.seen();
+	}}
+/>
+
+<!-- Only a new phase is read out, not every name and number on the way -->
+<p class="mm-visually-hidden" role="status">{learning.said}</p>
+
+{#snippet top()}
+	{#if learned}<WorkingOut {learned} onopen={() => (reading = true)} />{/if}
+{/snippet}
 
 {#if showing === 'land' && Land}
 	<div
@@ -128,22 +182,32 @@
 		onfocusin={() => (inside = true)}
 		onfocusout={() => (inside = false)}
 	>
-		<Land {at} {load} file={newest} {link} {open} {health} {lying} />
+		<Land {at} {load} file={newest} {link} {open} {health} {lying} {stirring} {top} />
 	</div>
 {:else if showing === 'table' && whole}
 	<section aria-label={m.land_heading()}>
+		<div class="row">{@render top()}</div>
 		<PlaceTable file={whole} hrefOf={(p) => (p.open ? null : open(p))} />
-		<p role="status">{working ? m.land_working() : m.land_small()}</p>
+		{#if !working}<p>{m.land_small()}</p>{/if}
 	</section>
 {:else if showing === 'too_many'}
+	<div class="row">{@render top()}</div>
 	<p>
 		{m.land_too_many()}
 		<mm-link href={resolve('/discover')}>{m.land_too_many_open()}</mm-link>
 	</p>
-{:else if showing === 'none' && working}
-	<p role="status">{m.land_working()}</p>
+{:else if showing === 'none' && (learned || connected)}
+	<div class="row">{@render top()}</div>
 {:else if showing === 'waiting'}
-	<div class="room"></div>
+	<div class="room">{@render top()}</div>
+{/if}
+
+{#if reading && learned}
+	<LearnedDrawer
+		{learned}
+		onsettled={() => void learning.look()}
+		onclose={() => (reading = false)}
+	/>
 {/if}
 
 <style>
@@ -152,7 +216,13 @@
 		color: var(--mm-text-2);
 		font: var(--text-caption);
 	}
+	/* It keeps its height while there is nothing to say yet, so that nothing below moves when there is */
+	.row {
+		container-type: inline-size;
+		min-block-size: var(--space-8);
+	}
 	.room {
+		container-type: inline-size;
 		block-size: min(clamp(21rem, 60vh, 41rem), 68cqi);
 	}
 </style>

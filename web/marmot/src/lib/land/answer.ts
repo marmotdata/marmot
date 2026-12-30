@@ -28,7 +28,7 @@ export function lightOn(file: LandFile, things: Lying[]): Light | null {
 }
 
 /** The part of the ground a thing lies on, the smallest that is drawn. */
-function spotOf(file: LandFile, { id, place, inner }: Lying): string | null {
+export function spotOf(file: LandFile, { id, place, inner }: Lying): string | null {
 	const way = [place, inner, id].filter((step) => step !== undefined);
 	const gone = file.at ? file.at.split('/') : [];
 	if (gone.some((step, i) => step !== way[i])) return null;

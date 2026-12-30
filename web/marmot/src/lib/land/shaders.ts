@@ -1,3 +1,5 @@
+import { STIRS } from './painter.ts';
+
 // The land's shaders. Two levels are bound at once, A and B, and `mx` says how far the one has become the other.
 
 const HEAD = `#version 300 es
@@ -52,6 +54,7 @@ in vec2 p; out vec2 g;
 void main() { g = p * ext; vec4 a, b; land(g, a, b); gl_Position = P * vec4(g.x, surface(a), g.y, 1.); }`;
 
 const LAND_FRAGMENT = `${HEAD}${ground('soft')}
+uniform vec4 stir[${STIRS}]; uniform float st;
 in vec2 g; out vec4 o;
 float line(float q, float width) { return 1. - smoothstep(.1, dpr * width, abs(fract(q - .5) - .5) / max(fwidth(q), 1e-4)); }
 void main() {
@@ -71,6 +74,16 @@ void main() {
 	c = mix(c, mix(paper, ring, mix(.12, 0., dark)), smoothstep(.25, .95, b.w) * mix(.85, .75, dark));
 	c = mix(c, mist, fog * mix(.86, .2, dark));
 	c = mix(c, gold, b.z * gain.y * (.4 + .6 * up) * (1. - fog) * mix(.62, .5, dark));
+	// Where Marmot is at work the rings warm once from the foot to the top, as if walked
+	if (st >= 0.) {
+		float rings = max(line(q, 1.2) * step(.6, q), line(q2, 1.) * low * step(.6, q2)), on = 0.;
+		for (int i = 0; i < ${STIRS}; i++) {
+			if (stir[i].z <= 0.) continue;
+			float d = distance(g, stir[i].xy) / stir[i].z, rise = a.x / max(stir[i].w, .02);
+			on = max(on, exp(-d * d * 1.1) * (.3 + .7 * exp(-pow((rise - st * 1.5 + .2) / .4, 2.))));
+		}
+		c = mix(c, go, on * sin(st * 3.1416) * (.08 + .36 * rings));
+	}
 	c = mix(c, heat, clamp(b.y * gain.x * (.86 + .14 * sin(time * 1.3 + g.x * 3. + g.y * 5.)) * mix(.55, .72, dark), 0., .8));
 	float quiet = 1.;
 	if (tw >= 0.) {
