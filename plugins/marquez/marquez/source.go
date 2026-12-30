@@ -166,17 +166,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	for _, ns := range namespaces {
 		list, err := c.listDatasets(ctx, ns.Name, config.PageSize)
 		if err != nil {
-			return nil, fmt.Errorf("listing the datasets of Marquez namespace %s: %w", ns.Name, err)
+			return nil, fmt.Errorf("listing the datasets of Marquez namespace %s: %w", addressName(ns.Name), err)
 		}
 		datasets = append(datasets, list...)
 		if config.IncludeJobs {
 			list, err := c.listJobs(ctx, ns.Name, config.PageSize)
 			if err != nil {
-				return nil, fmt.Errorf("listing the jobs of Marquez namespace %s: %w", ns.Name, err)
+				return nil, fmt.Errorf("listing the jobs of Marquez namespace %s: %w", addressName(ns.Name), err)
 			}
 			jobs = append(jobs, list...)
 		}
 	}
+	namespaces, datasets, jobs = storedNamespaces(namespaces, datasets, jobs)
 	sort.SliceStable(datasets, func(i, j int) bool {
 		return datasets[i].Namespace+"\x00"+datasets[i].Name < datasets[j].Namespace+"\x00"+datasets[j].Name
 	})
@@ -201,6 +202,34 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	log.Info().Int("assets", len(d.result.Assets)).Int("lineage", len(d.result.Lineage)).Msg("Marquez discovery completed")
 	return d.result, nil
+}
+
+// storedNamespaces names each namespace without the user or secret it may hold, as a producer can send a connection string for one. What is in a namespace that can't be read is left out.
+func storedNamespaces(namespaces []namespace, datasets []dataset, jobs []job) ([]namespace, []dataset, []job) {
+	namespaces = readable(namespaces, func(ns *namespace) *string { return &ns.Name })
+	datasets = readable(datasets, func(ds *dataset) *string { return &ds.Namespace })
+	jobs = readable(jobs, func(j *job) *string { return &j.Namespace })
+	for i := range jobs {
+		jobs[i].Inputs = readable(jobs[i].Inputs, func(n *nodeID) *string { return &n.Namespace })
+		jobs[i].Outputs = readable(jobs[i].Outputs, func(n *nodeID) *string { return &n.Namespace })
+	}
+	return namespaces, datasets, jobs
+}
+
+// readable cleans the namespace of each item and keeps the items it can be read of.
+func readable[T any](items []T, namespace func(*T) *string) []T {
+	kept := items[:0]
+	for _, item := range items {
+		name := namespace(&item)
+		stored := addressName(*name)
+		if stored == "" && *name != "" {
+			log.Warn().Msg("Leaving out part of a Marquez namespace whose name cannot be read")
+			continue
+		}
+		*name = stored
+		kept = append(kept, item)
+	}
+	return kept
 }
 
 // datasetMRN is the MRN of a dataset by namespace and name: the one imported in this run, or the one its namespace and name give.

@@ -110,7 +110,7 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 	// both read this.
 	metadata["namespace"] = namespacePath(ident)
 	metadata["table_uuid"] = meta.TableUUID().String()
-	metadata["location"] = meta.Location()
+	metadata["location"] = addressName(meta.Location())
 	metadata["format_version"] = meta.FormatVersion()
 	metadata["last_updated_ms"] = meta.LastUpdatedMillis()
 
@@ -185,7 +185,7 @@ func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) plugin
 
 	metadata["namespace"] = namespacePath(ident)
 	metadata["view_uuid"] = meta.ViewUUID().String()
-	metadata["location"] = meta.Location()
+	metadata["location"] = addressName(meta.Location())
 	metadata["format_version"] = meta.FormatVersion()
 
 	var schemaMap map[string]string

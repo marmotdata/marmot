@@ -63,7 +63,7 @@ func (s *Source) createNamespaceAsset(ctx context.Context, ns table.Identifier) 
 		log.Warn().Err(err).Str("namespace", nsPath).Msg("Failed to load namespace properties")
 	} else {
 		if loc, ok := props["location"]; ok {
-			metadata["location"] = loc
+			metadata["location"] = addressName(loc)
 		}
 		for k, v := range props {
 			if k == "description" {

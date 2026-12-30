@@ -1,9 +1,11 @@
 package marquez
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestJobIsSentWithoutSecrets(t *testing.T) {
@@ -17,4 +19,13 @@ func TestJobIsSentWithoutSecrets(t *testing.T) {
 	for _, link := range asset.ExternalLinks {
 		assert.NotContains(t, link.URL, "p4ss")
 	}
+}
+
+func TestNamespacesAreSentWithoutSecrets(t *testing.T) {
+	result := marquezWith(t, "postgres://u:p4ss@db:5432", "https://h/x?page=1&token=p4ss")
+	require.Len(t, result.Assets, 4)
+	sent, err := json.Marshal(result)
+	require.NoError(t, err)
+	assert.NotContains(t, string(sent), "p4ss")
+	assert.Contains(t, string(sent), "postgres://db:5432")
 }

@@ -27,7 +27,7 @@ func (s *Source) tableLineage(dbName, tableMRN string, table types.Table) []plug
 	if table.StorageDescriptor != nil {
 		location = safeStr(table.StorageDescriptor.Location)
 	}
-	if bucket := s3Bucket(location); bucket != "" {
+	if bucket := s3Bucket(addressName(location)); bucket != "" {
 		edges = append(edges, pluginsdk.LineageEdge{Source: mrn.Asset("Bucket", "S3", bucket).String(), Target: tableMRN, Type: "FEEDS"})
 	}
 	if source, ok := sourceTableMRN(table); ok {

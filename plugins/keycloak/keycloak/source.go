@@ -777,7 +777,7 @@ func (b *builder) addClient(realm string, c *gocloak.Client, mrn string) {
 	putIf(metadata, "root_url", cleanAddress(str(c.RootURL), true))
 	var uris []string
 	for _, u := range c.RedirectURIs {
-		if u = oneLine(u); u != "" {
+		if u = addressName(oneLine(u)); u != "" {
 			uris = append(uris, u)
 		}
 	}

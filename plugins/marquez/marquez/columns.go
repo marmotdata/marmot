@@ -48,6 +48,7 @@ func columnMappings(out *Dataset) map[datasetKey]columnSources {
 				continue
 			}
 			ns, _ := f["namespace"].(string)
+			ns = addressName(ns)
 			name, _ := f["name"].(string)
 			field, _ := f["field"].(string)
 			if ns == "" || name == "" || field == "" {

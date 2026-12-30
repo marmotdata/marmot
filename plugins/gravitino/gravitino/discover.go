@@ -309,7 +309,7 @@ func (c *collector) walkFilesets(ctx context.Context, ml string, cat catalog, sc
 			metalake: ml, cat: cat, objType: objFileset, fullName: cat.Name + "." + sc + "." + name, name: name,
 			comment: f.Comment, properties: f.Properties, assetType: "Fileset", providerStr: provider,
 			mrn:      c.cfg.AssetMRN("Fileset", provider, ml, cat.Name, sc, name),
-			metadata: map[string]any{"fileset_type": strings.ToLower(f.Type), "storage_locations": locations},
+			metadata: map[string]any{"fileset_type": strings.ToLower(f.Type), "storage_locations": storedLocations(locations)},
 		}
 		if err := c.emit(ctx, o, nil); err != nil {
 			return err
@@ -327,6 +327,17 @@ func (c *collector) walkFilesets(ctx context.Context, ml string, cat catalog, sc
 		}
 	}
 	return nil
+}
+
+// storedLocations are the locations fit to store, without a user or a secret.
+func storedLocations(locations []string) []string {
+	out := make([]string, 0, len(locations))
+	for _, loc := range locations {
+		if loc = addressName(loc); loc != "" {
+			out = append(out, loc)
+		}
+	}
+	return out
 }
 
 // filesetLocations returns every location of a fileset, sorted, from its named locations and its default one.

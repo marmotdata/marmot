@@ -353,7 +353,7 @@ func (d *discovery) databaseAsset(database string, info *databaseInfo) pluginsdk
 		"database": database,
 	}
 	putString(metadata, "comment", info.Comment)
-	putString(metadata, "location", info.Location)
+	putString(metadata, "location", addressName(info.Location))
 	putString(metadata, "owner", info.Owner)
 	putString(metadata, "owner_type", info.OwnerType)
 	putString(metadata, "hive_version", d.version)
@@ -511,7 +511,7 @@ func (s *Source) objectAsset(database, table string, info *tableInfo, partitions
 	putString(metadata, "owner_type", info.Details["OwnerType"])
 	putString(metadata, "created", hiveTime(info.Details["CreateTime"]))
 	putString(metadata, "last_access", hiveTime(info.Details["LastAccessTime"]))
-	putString(metadata, "location", info.Details["Location"])
+	putString(metadata, "location", addressName(info.Details["Location"]))
 	putString(metadata, "input_format", info.Storage["InputFormat"])
 	putString(metadata, "output_format", info.Storage["OutputFormat"])
 	if serde := info.Storage["SerDe Library"]; serde != "" && serde != "null" {
