@@ -57,6 +57,7 @@ func (g *governed) RecentPipelineRuns(ctx context.Context, in agent.PipelineRunS
 		}
 		if r.Summary != nil {
 			out.AssetsCreated, out.AssetsUpdated, out.AssetsDeleted = r.Summary.AssetsCreated, r.Summary.AssetsUpdated, r.Summary.AssetsDeleted
+			out.Warnings = len(r.Summary.Warnings)
 		}
 		if r.Status == "failed" {
 			out.Error = truncate(runErrorFor(id, r), 300)

@@ -53,6 +53,19 @@ func TestRecentPipelineRunsRedactsConnectionDetailWithoutIngestionManage(t *test
 	}
 }
 
+// An agent that starts once a pipeline has loaded has to know that part of the source was not read, but not in words that others wrote.
+func TestIngestionEventSaysHowManyWarningsTheRunLeft(t *testing.T) {
+	svc := NewService(Config{}, Deps{})
+	svc.IngestionFinished(t.Context(), &plugin.Run{PipelineName: "shop", SourceName: "postgresql", Status: plugin.StatusCompleted, Summary: &plugin.RunSummary{Warnings: []string{"The login may not list tables."}}})
+	in := <-svc.events.queue
+	raw, _ := json.Marshal(triggerDetail{Events: []CatalogEvent{*in.catalog}})
+	seen := (&Service{}).visibleEvents(t.Context(), identityWith(asUser(person("alice")), "ingestion:view"), raw)
+	told := triggerContext(seen, false)
+	if !strings.Contains(told, `"result":"succeeded","warnings":1`) || strings.Contains(told, "may not list") {
+		t.Errorf("the run is told %s", told)
+	}
+}
+
 // A failed run's event carries its error to tasks triggered by it, so the detail follows the same rule as the runs API for the run-as principal.
 func TestIngestionEventDetailIsRedactedWithoutIngestionManage(t *testing.T) {
 	svc := NewService(Config{}, Deps{})

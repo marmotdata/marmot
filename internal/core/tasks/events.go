@@ -439,6 +439,9 @@ func pipelineEvent(run *plugin.Run, at time.Time) *incoming {
 		return nil
 	}
 	ev := CatalogEvent{Type: EventIngestionFinished, Pipeline: run.PipelineName, Name: run.SourceName, Result: result, At: at.UTC()}
+	if run.Summary != nil {
+		ev.Warnings = len(run.Summary.Warnings)
+	}
 	if run.Status == plugin.StatusFailed && run.ErrorMessage != "" {
 		ev.Detail = truncate(llm.RedactSecrets(run.ErrorMessage), 300)
 		// The run's config is gone by the time a task reads the event, so the redacted error is worked out now and chosen per principal then.

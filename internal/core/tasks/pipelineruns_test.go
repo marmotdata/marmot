@@ -51,7 +51,7 @@ func sampleRuns() *fakeRuns {
 	done := runsNow.Add(-time.Hour)
 	return &fakeRuns{runs: []*plugin.Run{
 		{PipelineName: "shop", SourceName: "postgresql", Status: plugin.StatusFailed, StartedAt: runsNow.Add(-2 * time.Hour), CompletedAt: &done, ErrorMessage: "timeout " + strings.Repeat("y", 500)},
-		{PipelineName: "events", SourceName: "kafka", Status: plugin.StatusCompleted, StartedAt: runsNow.Add(-3 * time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 4, AssetsUpdated: 9, AssetsDeleted: 1}, ErrorMessage: "warning only"},
+		{PipelineName: "events", SourceName: "kafka", Status: plugin.StatusCompleted, StartedAt: runsNow.Add(-3 * time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 4, AssetsUpdated: 9, AssetsDeleted: 1, Warnings: []string{"The login may not list tables."}}, ErrorMessage: "warning only"},
 		{PipelineName: "shop", SourceName: "postgresql", Status: plugin.StatusCompleted, StartedAt: runsNow.Add(-30 * time.Hour)},
 	}}
 }
@@ -69,6 +69,9 @@ func TestRecentPipelineRunsKeepsTheWindowAndTheLimit(t *testing.T) {
 	failed, ok := page.Runs[0], page.Runs[1]
 	if failed.Status != "failed" || len([]rune(failed.Error)) != 300 || !strings.HasPrefix(failed.Error, "timeout") {
 		t.Errorf("a failed run carries its reason, capped: %+v", failed)
+	}
+	if ok.Warnings != 1 {
+		t.Errorf("a completed run says that it left a warning: %+v", ok)
 	}
 	if ok.Error != "" || ok.AssetsCreated != 4 || ok.AssetsUpdated != 9 || ok.AssetsDeleted != 1 {
 		t.Errorf("a completed run carries what it changed and no error: %+v", ok)

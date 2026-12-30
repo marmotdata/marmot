@@ -178,6 +178,8 @@ type PipelineRun struct {
 	AssetsCreated int        `json:"assets_created"`
 	AssetsUpdated int        `json:"assets_updated"`
 	AssetsDeleted int        `json:"assets_deleted"`
+	// Warnings is how many warnings a run that succeeded left. Their text is written outside Marmot, so only the number is told.
+	Warnings int `json:"warnings,omitempty"`
 	// Error is why a failed run failed, cut short.
 	Error string `json:"error,omitempty"`
 }

@@ -660,7 +660,9 @@ type CatalogEvent struct {
 	Pipeline  string `json:"pipeline,omitempty"`
 	// Result is how a pipeline run ended: succeeded or failed.
 	Result string `json:"result,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	// Warnings is how many warnings a pipeline run that succeeded left, such as for a part of its source it could not read.
+	Warnings int    `json:"warnings,omitempty"`
+	Detail   string `json:"detail,omitempty"`
 	// ViewerDetail is a pipeline run's error without its connection detail, which replaces Detail for a run-as principal that may view ingestion but not manage it. It never leaves the stored trigger: visibleEvents clears it.
 	ViewerDetail string    `json:"viewer_detail,omitempty"`
 	At           time.Time `json:"at"`
