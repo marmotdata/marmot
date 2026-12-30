@@ -196,7 +196,19 @@ func ownMarmot(t *testing.T, name string) *harness.Client {
 		}
 		args = append(args, "-e", k+"="+v)
 	}
-	docker(append(args, docker("inspect", "-f", "{{.Config.Image}}", db), "run")...)
+	args = append(args, docker("inspect", "-f", "{{.Config.Image}}", db), "run")
+	for try := 1; ; try++ {
+		out, err := exec.Command("docker", args...).CombinedOutput()
+		if err == nil {
+			break
+		}
+		// Rootless Docker sometimes picks a port that something else has, as in harness.Fixture.Up
+		if try == 3 || !strings.Contains(string(out), "failed to set up container networking") {
+			t.Fatalf("starting a second Marmot: %v\n%s", err, out)
+		}
+		docker("rm", "-f", name)
+		time.Sleep(3 * time.Second)
+	}
 	for _, network := range []string{"default", "inside", "site"} {
 		docker("network", "connect", fx.Project+"_"+network, name)
 	}

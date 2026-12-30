@@ -99,13 +99,15 @@ func TestLinks(t *testing.T) {
 	}
 }
 
-// judged tells what links are worth and fails on a wrong one.
+// judged tells what links are worth and fails on a wrong one between two sources. Those inside one are judged once, in NoneIsWrong.
 func judged(t *testing.T, w *world.World, name string, held []world.Held, have *catalogued) {
 	t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
 		v := w.Truth.Judge(held, have.known)
 		t.Logf("%s, of %d links read:\n%s", name, len(held), v)
 		for _, h := range v.Wrong {
-			t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
+			if h.A.Provider != h.B.Provider {
+				t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
+			}
 		}
 	})
 }

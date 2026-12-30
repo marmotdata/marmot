@@ -21,13 +21,6 @@
     "match": "(?s)^\\s+links_test\\.go:\\d+: wrong link: Namespace home/media-tools with (Deployment|Service) home/media/tools-loki, in the lineage API as CONTAINS\\s*$"
   },
   {
-    "id": "LINKS-SERVED-BY",
-    "test": "suites/links/TestLinks/served_by",
-    "summary": "Nothing links a data source with the Service its address names",
-    "evidence": "the baseline of 2026-12-30: none of 12 found",
-    "match": "(?s)^\\s+links_test\\.go:\\d+: served by: found 0 of 12 true links, the bar is 80%\\s*$"
-  },
-  {
     "id": "LINKS-RULE-WATCHES",
     "test": "suites/links/TestLinks/rule_watches",
     "summary": "Nothing links an alert rule with what its query names",
@@ -58,15 +51,8 @@
   {
     "id": "LINKS-ADDRESS-SECRETS",
     "test": "suites/links/TestLinks/a_password_in_an_address",
-    "summary": "The address of a Grafana data source is kept as it was typed, and nothing links it",
+    "summary": "The address of a Grafana data source is kept as it was typed",
     "evidence": "the baseline of 2026-12-30: three tables hold the made-up password",
-    "match": "(?s)^\\s+later_test\\.go:\\d+: (not found: DataSource (Logs with a password with Service home/monitoring/loki|Orders with a password with Service home/data/postgres)|the table (asset_contributions|assets|search_index) holds the (password|token) of an address)\\s*$"
-  },
-  {
-    "id": "LINKS-MADE-ANEW",
-    "test": "suites/links/TestLinks/a_Service_made_anew",
-    "summary": "Nothing links a data source with a Service that was made anew",
-    "evidence": "the baseline of 2026-12-30: no link before or after",
-    "match": "(?s)^\\s+later_test\\.go:\\d+: once it's made anew on its own port: the link of DataSource Sensors with Service home/data/victoria-metrics is there: false, want true\\s*$"
+    "match": "(?s)^\\s+later_test\\.go:\\d+: the table (asset_contributions|assets|search_index) holds the (password|token) of an address\\s*$"
   }
 ]
