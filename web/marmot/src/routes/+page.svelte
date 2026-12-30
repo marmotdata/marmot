@@ -572,7 +572,8 @@
 
 	<!-- The box is kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
 	<section class="hero">
-		<h1>{greeting}</h1>
+		<!-- Setting up is work of its own and greets nobody, so its page has a title only for those who hear it -->
+		<h1 class:mm-visually-hidden={!asks}>{asks ? greeting : m.nav_home()}</h1>
 		{#if asks}
 			{#if assistant.ready}
 				<p>{m.assistant_home_intro()}</p>

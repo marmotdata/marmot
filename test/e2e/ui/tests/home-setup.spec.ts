@@ -78,6 +78,7 @@ test('a new Marmot asks for one thing at a time, and every step can be skipped a
 	await expect(open(page).getByRole('heading', { name: 'Connect a source' })).toBeVisible();
 	await expect(steps(page).getByText('1 of 3')).toBeVisible();
 	await expect(open(page).getByText('Once one is connected, Marmot works out the rest by itself.')).toBeVisible();
+	await expect(page.getByText(/^Good (morning|afternoon|evening)/)).toHaveCount(0);
 	await expect(page.getByText('No model connected')).toHaveCount(0);
 	await expect(page.getByText(/Run a query|Add context|Invite your team/)).toHaveCount(0);
 	await checkA11y(page, '/ connecting a source');
@@ -134,10 +135,16 @@ test('the source step leads with what was found, and without it takes an address
 	state.suggestions = [];
 	await page.reload();
 	const field = open(page).getByRole('searchbox');
+	// With nothing found there is still something to press, of what this Marmot has
+	const common = open(page).getByRole('group', { name: 'Common sources' });
+	await expect(common.getByRole('link')).toHaveText(['PostgreSQL']);
+	await expect(common.getByRole('link')).toHaveAttribute('href', '/pipelines/new?plugin=postgresql');
+	await checkA11y(page, '/ with common sources');
 	await field.fill('postgres://reader:Kestrel77blue@db.kelp.test:5433/shop');
 	await expect(open(page).getByRole('button', { name: 'Connect db.kelp.test:5433' })).toBeVisible();
 	expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))).not.toContain('Kestrel77blue');
 	await field.fill('postgres');
+	await expect(common).toHaveCount(0);
 	await expect(open(page).getByRole('link', { name: 'PostgreSQL' })).toHaveAttribute('href', '/pipelines/new?plugin=postgresql');
 	await expect(open(page).getByRole('link', { name: 'See all sources' })).toHaveAttribute('href', '/pipelines/new');
 });

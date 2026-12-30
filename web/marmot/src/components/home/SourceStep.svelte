@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '@marmotdata/elements/button.js';
 	import '@marmotdata/elements/search-field.js';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -21,6 +22,8 @@
 	}
 
 	const SHOWN = 5;
+	// To begin with where nothing was found: databases, code and what runs, so that most people see one of theirs
+	const COMMON = ['postgresql', 'snowflake', 'bigquery', 'dbt', 'github', 'kubernetes'];
 
 	let plugins = $state<Plugin[]>([]);
 	let search = $state('');
@@ -36,6 +39,9 @@
 			.sort((a, b) => a.name.localeCompare(b.name))
 			.slice(0, SHOWN);
 	});
+	let common = $derived(
+		leads || search.trim() ? [] : COMMON.flatMap((id) => plugins.find((p) => p.id === id) ?? [])
+	);
 
 	onMount(async () => {
 		try {
@@ -67,6 +73,17 @@
 	></mm-search-field>
 {/if}
 <FoundSources {search} allows={(id) => plugins.some((p) => p.id === id)} menu={false} bind:count />
+{#if common.length > 0}
+	<div class="common" role="group" aria-label={m.home_step_source_common()}>
+		{#each common as p (p.id)}
+			<mm-button size="sm" href="{resolve('/pipelines/new')}?plugin={encodeURIComponent(p.id)}">
+				<mm-provider-logo slot="icon" provider={pluginLogo(p.id, p.icon)} size="16" decorative
+				></mm-provider-logo>
+				{p.name}
+			</mm-button>
+		{/each}
+	</div>
+{/if}
 {#if matches.length > 0}
 	<mm-list aria-label={m.home_step_source_title()}>
 		{#each matches as p (p.id)}
@@ -85,6 +102,11 @@
 </div>
 
 <style>
+	.common {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
 	p {
 		margin: calc(-1 * var(--space-2)) 0 0;
 		font: var(--text-dense);

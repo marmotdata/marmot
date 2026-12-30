@@ -94,7 +94,8 @@
 		goto(resolve(`/pipelines/new?${query}` as '/pipelines/new'));
 	}
 
-	function whereSeen({ address, seen }: SourceSuggestion): string {
+	function whereSeen(s: SourceSuggestion): string {
+		const { address, seen } = s;
 		const { name, host, image } = seen;
 		if (seen.kind === 'file') {
 			const place = seen.others
@@ -108,8 +109,8 @@
 			return address ? m.found_sources_address_in_file({ address, place }) : place;
 		}
 		return image
-			? m.found_sources_seen_image({ name, image, host })
-			: m.found_sources_seen({ name, host });
+			? m.found_sources_seen_image({ source: s.name, image, host })
+			: m.found_sources_seen({ source: s.name, host });
 	}
 
 	let list = $state<HTMLElement>();
@@ -189,7 +190,7 @@
 						size="20"
 						decorative
 					></mm-provider-logo>
-					{s.name}
+					{nameOf(s)}
 					{#if menu}<mm-menu-button
 							slot="end"
 							data-found={s.id}
