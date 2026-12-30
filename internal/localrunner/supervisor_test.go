@@ -466,6 +466,7 @@ func TestWhichStatesAreStarting(t *testing.T) {
 	}{
 		"it has not looked yet":                    {State{Status: StatusIdle}, true},
 		"it took the lock":                         {State{Status: StatusLeading, Message: "starting"}, true},
+		"it reads its audit log first":             {State{Status: StatusLeading, Message: "starting; it reads its audit log first, and no tool runs until that is done"}, true},
 		"it lost its connection":                   {State{Status: StatusLeading, Message: "reconnecting"}, true},
 		"it is up and has yet to say what it runs": {State{Status: StatusLeading, Healthy: true}, true},
 		"the lock is held for now":                 {State{Status: StatusWaiting, Since: now.Add(-10 * time.Second)}, true},
