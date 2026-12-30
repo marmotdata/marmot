@@ -40,8 +40,8 @@ func (c closedTo) Sees(_ context.Context, _ auth.Principal, ids []string) (map[s
 
 // server runs statements on a real PostgreSQL, in the database the config names or else in postgres, as the plugin does.
 type server struct {
-	databases map[string]*pgxpool.Pool
-	planned   []string
+	databases    map[string]*pgxpool.Pool
+	planned, ran []string
 }
 
 func (s *server) in(config map[string]any) (string, *pgxpool.Pool) {
@@ -85,7 +85,8 @@ func (s *server) PlanQuery(ctx context.Context, _ string, config map[string]any,
 }
 
 func (s *server) ExecuteQuery(ctx context.Context, _ string, config map[string]any, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
-	_, pool := s.in(config)
+	name, pool := s.in(config)
+	s.ran = append(s.ran, name)
 	rows, err := pool.Query(ctx, req.Statement, pgx.QueryExecModeExec)
 	if err != nil {
 		return nil, err
@@ -125,7 +126,7 @@ func newServerBench(t *testing.T, pluginID string) *serverBench {
 	_ = plugin.GetRegistry().Register(pluginsdk.Meta{ID: pluginID, Name: pluginID, SupportsQuery: true}, nopSource{})
 	b := &serverBench{T: t, catalog: pgtest.TempDB(t), server: &server{databases: map[string]*pgxpool.Pool{}}}
 	b.repo = NewPostgresRepository(b.catalog)
-	b.source = &Source{Name: "server", PluginID: pluginID, Config: map[string]any{"host": "db", "user": "reader"}}
+	b.source = &Source{Name: "server", PluginID: pluginID, Config: map[string]any{"host": "db", "user": "reader"}, Writer: "run:server"}
 	require.NoError(t, b.catalog.QueryRow(t.Context(), `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable) VALUES ('server', $1, '{}', '', true, true) RETURNING id`, pluginID).Scan(&b.source.ID))
 	b.suffix = "_" + strings.ToLower(rand.Text())
 	for _, name := range []string{"postgres", "shop", "billing", "hr"} {
@@ -172,16 +173,21 @@ func (b *serverBench) table(database, schema, name string) {
 	require.NoError(b, err)
 	_, err = b.catalog.Exec(b.Context(), `INSERT INTO asset_schedules (asset_id, schedule_id) VALUES ($1, $2)`, id, b.source.ID)
 	require.NoError(b, err)
+	_, err = b.catalog.Exec(b.Context(), `INSERT INTO asset_contributions (asset_id, writer, role, fields) SELECT id, $2, 'native', jsonb_build_object('name', name, 'metadata', metadata) FROM assets WHERE id = $1`, id, b.source.Writer)
+	require.NoError(b, err)
 }
 
 func (b *serverBench) ask(statement string, hidden ...string) (*QueryResult, error) {
-	b.server.planned = nil
+	return b.service(hidden...).Query(b.Context(), fakePrincipal{admin: true}, QueryInput{Source: "server", Statement: b.real(statement)}, ClientMCP)
+}
+
+func (b *serverBench) service(hidden ...string) Service {
+	b.server.planned, b.server.ran = nil, nil
 	closed := closedTo{}
 	for _, id := range hidden {
 		closed[b.real(id)] = true
 	}
-	svc := NewService(b.repo, &fakeSources{sources: map[string]*Source{"server": b.source}}, &fakeAssets{}, b.server, nil, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 10, MaxRowsCap: 10, Sight: closed})
-	return svc.Query(b.Context(), fakePrincipal{admin: true}, QueryInput{Source: "server", Statement: b.real(statement)}, ClientMCP)
+	return NewService(b.repo, &fakeSources{sources: map[string]*Source{"server": b.source}}, &fakeAssets{}, b.server, nil, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 10, MaxRowsCap: 10, Sight: closed})
 }
 
 func (b *serverBench) lastLogged() *Query {
@@ -289,7 +295,7 @@ func TestAHiddenTableChoosesNoDatabase(t *testing.T) {
 	b.table("postgres", "public", "orders")
 	_, err = b.ask("SELECT v FROM orders", "postgres.public.orders")
 	require.ErrorContains(t, err, b.real("orders is in several databases: {billing} and {shop}."))
-	assert.Empty(t, b.server.planned)
+	assert.Empty(t, b.server.ran)
 }
 
 // What ran before still runs, also where the catalog doesn't know all.
@@ -376,7 +382,7 @@ func TestCockroachReadsAcrossDatabases(t *testing.T) {
 		"SELECT * FROM shop.public.orders@primary":                      "shop",
 		"SELECT * FROM shop.public.orders, billing.public.invoices":     "",
 		"SELECT * FROM shop.public.orders JOIN jobs ON true":            "",
-		"SELECT * FROM jobs":                                            "defaultdb",
+		"SELECT * FROM jobs":                                            "",
 		"SELECT * FROM shop.public.orders JOIN shop.public.more ON 1=1": "shop",
 	} {
 		f.runner.planned = nil

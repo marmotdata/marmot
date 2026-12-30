@@ -225,7 +225,10 @@ func (m *memRepo) PartitionsOf(context.Context, []string) (map[string][]Partitio
 func (m *memRepo) SourceDatabases(context.Context, string, string) ([]string, error) {
 	return m.databases, nil
 }
-func (m *memRepo) TablesNamed(_ context.Context, _, _ string, names []string) ([]PlacedTable, error) {
+func (m *memRepo) HasTablesIn(_ context.Context, _, database string) (bool, error) {
+	return slices.ContainsFunc(m.placed, func(t PlacedTable) bool { return t.Database == database }), nil
+}
+func (m *memRepo) TablesNamed(_ context.Context, _ string, names []string) ([]PlacedTable, error) {
 	var out []PlacedTable
 	for _, t := range m.placed {
 		if slices.Contains(names, t.Name) {

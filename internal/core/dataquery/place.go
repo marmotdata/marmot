@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/marmotdata/plugin-sdk/mrn"
@@ -19,12 +20,22 @@ import (
 type place struct {
 	// tries are the databases to plan it in, first to last, with "" for the one the settings lead to. The first that can plan it runs it.
 	tries []string
+	// closed is set when the one the settings lead to can plan it with a table that the asker may not view. It is planned there all the same, so that the time it takes doesn't tell, and never runs there.
+	closed bool
 	// refusal is why none was chosen, which is said when the statement can't be planned as it is either.
 	refusal error
 	// several is set when the source has tables in more than one database, so that it is worth saying which it was.
 	several bool
-	// elsewhere says that other databases have tables of the same names.
-	elsewhere string
+	// there is the one database that was found, and elsewhere says that databases it didn't run in have tables of the same names.
+	there, elsewhere string
+}
+
+// others is what to say of a statement that ran in a database.
+func (p *place) others(database string) string {
+	if strings.EqualFold(database, p.there) {
+		return ""
+	}
+	return p.elsewhere
 }
 
 // misplaced is the refusal of a statement that no single database was found for. It names nothing that the asker may not view.
@@ -67,28 +78,48 @@ func tablesNamed(dialect, statement string) (out [][]string) {
 	return nil
 }
 
-// placeOf finds the database that holds the tables a statement names, by what the catalog says of those the principal may view.
+// databasesKept is how long the databases that a source has tables in are remembered. They only decide whether a result says which one it is from, and reading them goes through all the source's tables.
+const databasesKept = time.Minute
+
+type keptDatabases struct {
+	names []string
+	at    time.Time
+}
+
+func (s *service) databasesOf(ctx context.Context, source *Source, label string) ([]string, error) {
+	if kept, ok := s.databases.Load(source.ID); ok {
+		if kept, ok := kept.(keptDatabases); ok && time.Since(kept.at) < databasesKept {
+			return kept.names, nil
+		}
+	}
+	names, err := s.repo.SourceDatabases(ctx, source.ID, label)
+	if err == nil {
+		s.databases.Store(source.ID, keptDatabases{names, time.Now()})
+	}
+	return names, err
+}
+
+// placeOf finds the database that holds the tables a statement names, by what the source's own pipeline said of those the principal may view.
 func (s *service) placeOf(ctx context.Context, principal auth.Principal, source *Source, statement string) (*place, error) {
-	today := &place{tries: []string{""}}
+	out := &place{tries: []string{""}}
 	locator := sourceTableLocators[source.PluginID]
 	if source.Served || len(source.Config) == 0 || !locator.eachDatabase(source.Config) {
-		return today, nil
+		return out, nil
 	}
 	names := tablesNamed(dialectOf(source.PluginID), statement)
 	if len(names) == 0 {
-		return today, nil
+		return out, nil
 	}
-	found, err := s.repo.SourceDatabases(ctx, source.ID, locator.label)
+	found, err := s.databasesOf(ctx, source, locator.label)
 	if err != nil {
 		return nil, err
 	}
-	databases := userDatabases(found)
-	today.several = len(databases) > 1
+	out.several = len(reachable(source.Config, found)) > 1
 	last := make([]string, len(names))
 	for i, name := range names {
 		last[i] = name[len(name)-1]
 	}
-	all, err := s.repo.TablesNamed(ctx, source.ID, locator.label, last)
+	all, err := s.repo.TablesNamed(ctx, source.Writer, last)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +138,7 @@ func (s *service) placeOf(ctx context.Context, principal auth.Principal, source 
 	var tables, hidden []PlacedTable
 	for _, t := range all {
 		switch {
-		case !slices.Contains(databases, t.Database):
+		case len(reachable(source.Config, []string{t.Database})) == 0:
 		case seen[t.AssetID]:
 			tables = append(tables, t)
 		default:
@@ -115,7 +146,7 @@ func (s *service) placeOf(ctx context.Context, principal auth.Principal, source 
 		}
 	}
 
-	usual := locator.database.choose(source.Config, databases)
+	usual := locator.database.fallback
 	look := lookup{crosses: locator.database.crosses}
 	for _, in := range locator.bare(source.Config) {
 		look.path = append(look.path, in["schema"])
@@ -123,14 +154,22 @@ func (s *service) placeOf(ctx context.Context, principal auth.Principal, source 
 	var (
 		known  []namedIn
 		common []string
-		// maybe is set when the usual database has a table of a name, where the login may or may not find it by the name alone
-		maybe bool
+		// whole is set while each name says its database too
+		whole = true
 	)
 	for _, name := range names {
-		in, others := look.find(name, tables)
-		if len(name) == 3 && len(in) == 0 && everything && slices.Contains(databases, name[0]) {
-			in = []string{name[0]}
+		in, _ := look.find(name, tables)
+		if len(name) == 3 && len(in) == 0 && everything && len(reachable(source.Config, name[:1])) > 0 {
+			// The catalog may know the database and not yet the table
+			there, err := s.repo.HasTablesIn(ctx, source.Writer, name[0])
+			if err != nil {
+				return nil, err
+			}
+			if there {
+				in = []string{name[0]}
+			}
 		}
+		whole = whole && (len(name) == 3 || look.crosses && len(name) == 2 && slices.Equal(in, name[:1]))
 		if len(in) == 0 {
 			continue
 		}
@@ -140,50 +179,47 @@ func (s *service) placeOf(ctx context.Context, principal auth.Principal, source 
 			common = slices.DeleteFunc(slices.Clone(common), func(d string) bool { return !slices.Contains(in, d) })
 		}
 		known = append(known, namedIn{name, in})
-		maybe = maybe || slices.Contains(others, usual)
+	}
+	if len(known) == 0 {
+		return out, nil
+	}
+	if slices.Contains(common, usual) {
+		if rest := slices.DeleteFunc(slices.Clone(common), func(d string) bool { return d == usual }); len(rest) > 0 {
+			out.elsewhere = alsoIn(known, rest, look, tables)
+		}
+		return out, nil
 	}
 	// What the asker may not view in the usual database is not to be found out by a statement that was meant for another
-	closed := slices.ContainsFunc(names, func(name []string) bool {
+	out.closed = slices.ContainsFunc(names, func(name []string) bool {
 		in, others := look.find(name, hidden)
 		return slices.Contains(in, usual) || slices.Contains(others, usual)
 	})
-	out := &place{several: today.several}
-	switch {
-	case len(known) == 0:
-		return today, nil
-	case slices.Contains(common, usual):
-		out.tries = []string{usual}
-		if len(common) > 1 {
-			rest := slices.DeleteFunc(slices.Clone(common), func(d string) bool { return d == usual })
-			out.elsewhere = fmt.Sprintf("%s also in %s. To read one there, write its database too, as in %s.", namesAre(known), listed(rest), look.example(known, rest[0], tables))
+	if len(common) == 1 {
+		// A name alone goes on meaning the table it meant before the catalog knew of the others, which it may not have in the usual database
+		out.there, out.elsewhere = common[0], alsoIn(known, common, look, tables)
+		if out.tries = []string{"", out.there}; whole {
+			out.tries = []string{out.there, ""}
 		}
-	case len(common) == 1 && maybe && !closed:
-		out.tries = []string{"", common[0]}
-	case len(common) == 1:
-		out.tries = []string{common[0]}
-		if !closed {
-			out.tries = append(out.tries, "")
-		}
-	default:
-		if !closed {
-			// What ran before the catalog knew of the others goes on running
-			out.tries = []string{""}
-		}
-		if len(common) > 1 {
-			out.refusal = misplaced(fmt.Sprintf("%s in several databases: %s. Write the database of the one you mean too, as in %s.", namesAre(known), listed(common), look.example(known, common[0], tables)))
-			break
-		}
-		parts := make([]string, len(known))
-		for i, k := range known {
-			parts[i] = strings.Join(k.name, ".") + " is in " + listed(k.in)
-		}
-		if look.crosses {
-			out.refusal = misplaced(fmt.Sprintf("these tables are in different databases: %s. Write the database of each too, as in %s.", strings.Join(parts, "; "), look.example(known, known[0].in[0], tables)))
-			break
-		}
+		return out, nil
+	}
+	if len(common) > 1 {
+		out.refusal = misplaced(fmt.Sprintf("%s in several databases: %s. Write the database of the one you mean too, as in %s.", namesAre(known), listed(common), look.example(known, common[0], tables)))
+		return out, nil
+	}
+	parts := make([]string, len(known))
+	for i, k := range known {
+		parts[i] = strings.Join(k.name, ".") + " is in " + listed(k.in)
+	}
+	if look.crosses {
+		out.refusal = misplaced(fmt.Sprintf("these tables are in different databases: %s. Write the database of each too, as in %s.", strings.Join(parts, "; "), look.example(known, known[0].in[0], tables)))
+	} else {
 		out.refusal = misplaced(fmt.Sprintf("a statement reads one database, and these tables are in different ones: %s. Query each database on its own.", strings.Join(parts, "; ")))
 	}
 	return out, nil
+}
+
+func alsoIn(known []namedIn, databases []string, look lookup, tables []PlacedTable) string {
+	return fmt.Sprintf("%s also in %s. To read one there, write its database too, as in %s.", namesAre(known), listed(databases), look.example(known, databases[0], tables))
 }
 
 // namedIn is a table as a statement names it, with the databases that have one of that name.
@@ -280,8 +316,11 @@ func (s *service) planIn(ctx context.Context, runner sourceRunner, at *place, pl
 		}
 		in(database, runner)
 		resources, failed := plan()
-		if failed == nil {
+		if failed == nil && (database != "" || !at.closed) {
 			return resources, database, nil
+		}
+		if failed == nil {
+			continue
 		}
 		// What the database that was found has to say tells more than that the usual one has no such table
 		if err == nil || database != "" {
@@ -326,29 +365,34 @@ func asMisplaced(err error) (error, bool) {
 	return nil, false
 }
 
-// TablesNamed gives a source's catalogued tables and views of some names, by where they are. It reads its plugin's own properties before the merged metadata as ListSourceTables does.
-func (r *PostgresRepository) TablesNamed(ctx context.Context, sourceID, sourceLabel string, names []string) ([]PlacedTable, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT a.id, at.database, at.schema, at.name
-		FROM asset_schedules link
-		JOIN assets a ON a.id = link.asset_id
-		LEFT JOIN LATERAL (
-			SELECT s->'properties' AS props
-			FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
-			WHERE s->>'name' = $2
-			LIMIT 1
-		) p ON true
-		CROSS JOIN LATERAL (
-			SELECT COALESCE(p.props->>'database', a.metadata->>'database', '') AS database,
-			       COALESCE(p.props->>'schema', a.metadata->>'schema', '') AS schema,
-			       COALESCE(p.props->>'table_name', a.metadata->>'table_name', a.name, '') AS name
-		) at
-		WHERE link.schedule_id = $1
-		  AND a.type IN ('Table', 'View', 'Materialized View')
-		  AND at.name = ANY($3) AND at.database <> '' AND at.schema <> '' AND at.schema <> ALL($4)
-		ORDER BY at.database, at.schema, at.name`, sourceID, sourceLabel, names, systemSchemas)
+// ofPipeline is the tables and views that a pipeline's runs sent and still send, each where its own run said it is. What people, other pipelines or the API say of an asset places nothing.
+const ofPipeline = `
+	FROM asset_contributions c
+	JOIN assets a ON a.id = c.asset_id
+	CROSS JOIN LATERAL (
+		SELECT COALESCE(c.fields->'metadata'->>'database', '') AS database, COALESCE(c.fields->'metadata'->>'schema', '') AS schema,
+		       COALESCE(c.fields->'metadata'->>'table_name', c.fields->>'name', '') AS name
+	) at
+	WHERE c.writer = $1 AND a.type IN ('Table', 'View', 'Materialized View')
+	  AND at.database <> '' AND at.schema <> '' AND at.schema <> ALL($2)`
+
+// TablesNamed gives the tables and views of some names that a pipeline sends, by where they are. An MRN ends in the name, which finds them without reading them all.
+func (r *PostgresRepository) TablesNamed(ctx context.Context, writer string, names []string) ([]PlacedTable, error) {
+	ends := make([]string, len(names))
+	for i, name := range names {
+		ends[i] = "%" + likeEscaper.Replace(strings.TrimPrefix(mrn.JoinPath("x", name), "x"))
+	}
+	rows, err := r.db.Query(ctx, `SELECT a.id, at.database, at.schema, at.name`+ofPipeline+` AND at.name = ANY($3) AND a.mrn LIKE ANY($4) ORDER BY at.database, at.schema, at.name`, writer, systemSchemas, names, ends)
 	if err != nil {
 		return nil, fmt.Errorf("finding tables by name: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PlacedTable])
+}
+
+// HasTablesIn reports whether a pipeline sends tables of a database.
+func (r *PostgresRepository) HasTablesIn(ctx context.Context, writer, database string) (there bool, err error) {
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+ofPipeline+` AND at.database = $3)`, writer, systemSchemas, database).Scan(&there); err != nil {
+		return false, fmt.Errorf("looking for a database's tables: %w", err)
+	}
+	return there, nil
 }

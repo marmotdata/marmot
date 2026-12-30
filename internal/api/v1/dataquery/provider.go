@@ -106,6 +106,7 @@ func sourceFromSchedule(s *runs.Schedule) *dataquery.Source {
 		Served:        s.Served(),
 		CheckTables:   s.ChecksTables(),
 		Config:        s.Config,
+		Writer:        runs.WriterKey(s.Name, s.PluginID, "schedule:"+s.ID),
 	}
 }
 

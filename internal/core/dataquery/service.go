@@ -12,6 +12,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -89,6 +90,8 @@ type Source struct {
 	// Served is set when a plugin running outside Marmot answers this source's queries; Marmot then holds no usable config for it.
 	Served bool           `json:"served"`
 	Config map[string]any `json:"-"`
+	// Writer is what the source's pipeline signs with when it describes an asset, which nobody else can. Without it no query is sent to a database the settings don't lead to.
+	Writer string `json:"-"`
 	// CheckTables lets Marmot measure the source's tables by itself (see Checks).
 	CheckTables bool `json:"-"`
 
@@ -273,6 +276,8 @@ type service struct {
 	byTable   bool
 	running   *runningQueries
 	loadState pluginLoadState
+	// databases holds keptDatabases by source ID.
+	databases sync.Map
 }
 
 func NewService(repo Repository, sources SourceProvider, assets asset.Service, runner QueryRunner, ingest IngestTrigger, encryptor *crypto.Encryptor, opts Options) Service {
@@ -623,7 +628,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	result.QueryID = record.ID
 	result.ReferencedMRNs, result.WholeSource = resources, wholeSource
 	result.Context = assetContext
-	result.Database, result.Elsewhere = database, at.elsewhere
+	result.Database, result.Elsewhere = database, at.others(database)
 
 	// The query is over and logged, so nothing that goes wrong from here may take its answer away
 	_ = fault.Try(fault.About{"query_id": record.ID, "source": source.Name}, "Following up a finished query failed", func() error {

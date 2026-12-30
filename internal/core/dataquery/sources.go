@@ -72,6 +72,8 @@ type SourceTablesFilter struct {
 	EveryDatabase bool
 	// Queried lists the tables that people's queries reach, with the database in each statement where the source has several.
 	Queried bool
+	// Databases, when set, are the only ones to list tables of.
+	Databases []string
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
 	Assets func(idExpr string, next int) (sql string, args []any)
 }
@@ -170,6 +172,20 @@ func userDatabases(databases []string) []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// reachable is userDatabases without those that a config leaves out, whatever the catalog still holds of them, and without names that begin with a slash, which a connection string drops and so leads to another database.
+func reachable(config map[string]any, databases []string) []string {
+	var left []string
+	for _, key := range plugin.SettingKeys(config, "exclude_databases") {
+		names, _ := config[key].([]any)
+		for _, database := range names {
+			left = append(left, fmt.Sprint(database))
+		}
+	}
+	return slices.DeleteFunc(userDatabases(databases), func(database string) bool {
+		return slices.Contains(left, database) || strings.HasPrefix(database, "/")
+	})
 }
 
 var managedDatabases = []string{"azure_maintenance", "azure_sys", "cloudsqladmin", "rdsadmin"}
@@ -553,6 +569,10 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 	if f.AssetID != "" {
 		args = append(args, f.AssetID)
 		where += fmt.Sprintf(" AND a.id = $%d", len(args))
+	}
+	if f.Databases != nil {
+		args = append(args, "database", f.Databases)
+		where += fmt.Sprintf(" AND %s = ANY($%d)", prop(len(args)-1), len(args))
 	}
 	for _, key := range f.Required {
 		args = append(args, key)
@@ -952,13 +972,13 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 				if err != nil {
 					return nil, err
 				}
-				databases := userDatabases(found)
+				databases := reachable(source.Config, found)
 				usual = locator.database.choose(source.Config, databases)
 				if filter.Queried {
 					filter.EveryDatabase = locator.database.each
 				}
 				if apart = filter.EveryDatabase && len(databases) > 1; apart {
-					filter.Metadata, filter.Required = nil, append(slices.Clone(filter.Required), "database")
+					filter.Metadata, filter.Databases = nil, databases
 				} else {
 					filter.Metadata = map[string]string{"database": usual}
 				}
@@ -990,19 +1010,21 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		}
 	}
 
-	tables, meta, err := s.repo.ListSourceTables(ctx, filter)
+	list := func() ([]SourceTable, map[string]map[string]any, error) {
+		tables, meta, err := s.repo.ListSourceTables(ctx, filter)
+		if err == nil && narrowed {
+			tables, err = s.viewable(ctx, principal, tables, func(t SourceTable) bool { return metaString(meta[t.MRN], "database") == usual })
+		}
+		return tables, meta, err
+	}
+	tables, meta, err := list()
 	if err != nil {
 		return nil, err
 	}
 	if len(tables) == 0 && filter.Search != "" {
-		// Nothing contains what was asked for, which a letter that is wrong is enough for
+		// Nothing contains what was asked for, which a letter that is wrong is enough for, and a table that may not be viewed reads as one that isn't there
 		filter.Alike, filter.Limit = true, alikeRead
-		if tables, meta, err = s.repo.ListSourceTables(ctx, filter); err != nil {
-			return nil, err
-		}
-	}
-	if narrowed {
-		if tables, err = s.viewable(ctx, principal, tables, func(t SourceTable) bool { return metaString(meta[t.MRN], "database") == usual }); err != nil {
+		if tables, meta, err = list(); err != nil {
 			return nil, err
 		}
 	}
