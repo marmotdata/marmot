@@ -236,6 +236,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		nameCutShort(ctx, b.result, "Not every project of some groups was read. Raise the pipeline's max_projects to read the rest, and set instance_url to GitLab's external URL.", []string{groupType}, projectType)
 	}
 
+	b.letGo(ctx)
 	if b.leftOut > 0 {
 		log.Info().Int("items", b.leftOut).Msg("Left out groups, projects and parts of projects that only some people may see")
 	}
@@ -375,8 +376,10 @@ type builder struct {
 	cut bool
 	// leftOut counts the groups, projects and parts of projects left out because only some people may see them.
 	leftOut int
-	config  *Config
-	client  *client
+	// left names them, for when Marmot would keep them.
+	left   []leftOut
+	config *Config
+	client *client
 	// host is the instance's host, the first level of every MRN, so two
 	// instances never share an asset.
 	host     string

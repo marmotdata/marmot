@@ -77,4 +77,17 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 		f.change(opened)
 		recordRuns(t, name, run, narrow(c.path, c.to))
 	}
+
+	// Marmot keeps several of a kind that all go at once, unless the run names them.
+	f = newFake(t)
+	f.change(opened)
+	answers("/api/v4/projects/20/issues", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"iid": 3, "title": "Loads are slow", "confidential": false}, {"iid": 4, "title": "Loads are late", "confidential": false}})
+	})
+	recordRuns(t, "all issues there are", run, narrow("acme/data/pipelines", having(forAll, "issues_access_level", "private")))
+	f = newFake(t)
+	f.change(opened)
+	recordRuns(t, "all projects there are", run, func() {
+		f.change(map[string]map[string]any{"acme/website": forMembers, "acme/data/pipelines": forMembers})
+	})
 }

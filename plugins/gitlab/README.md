@@ -22,7 +22,7 @@ Something limited later leaves the catalog with the next run. What people wrote 
 
 To have a limited subgroup or project in the catalog, name it in `groups` or `projects`. One named in `tools.projects` can be read by the tools, and a trigger reads the projects its own settings name. `include_limited` brings in everything limited except confidential issues.
 
-A private top-level group is catalogued, with the private projects in it, because GitLab makes its members members of all of them. Who the members of a group are isn't looked at, nor what each role may see. So connect with an account that sees only the groups everyone may see, or name the ones to catalogue. The check takes no request in a run, and at most one in a read tool.
+A private top-level group is catalogued, with the private projects in it, because GitLab makes its members members of all of them. Who the members of a group are isn't looked at, nor what each role may see. So connect with an account that sees only the groups everyone may see, or name the ones to catalogue. The check takes no request in a run, and at most one in a read tool. A run that finds no open issue at all, or no merge request or branch, also lists those kept for members, to tell Marmot which have to leave the catalog.
 
 ## Naming
 

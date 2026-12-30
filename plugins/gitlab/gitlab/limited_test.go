@@ -143,6 +143,57 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 	}
 }
 
+func TestWhatIsLeftOutIsNamedWhereNothingOfItsKindIsSent(t *testing.T) {
+	const pipelines = "acme/data/pipelines"
+	allOpen := map[string]map[string]any{"acme": forAll, "acme/data": forAll, "acme/website": forAll, pipelines: forAll}
+	with := func(path string, to map[string]any) map[string]map[string]any {
+		out := maps.Clone(allOpen)
+		out[path] = to
+		return out
+	}
+	both := with(pipelines, forMembers)
+	both["acme/website"] = forMembers
+	for name, tc := range map[string]struct {
+		change map[string]map[string]any
+		want   []string
+	}{
+		"nothing left out":         {allOpen, nil},
+		"one project of two":       {with(pipelines, forMembers), nil},
+		"every project":            {both, []string{projectType, projectType}},
+		"issues for members":       {with(pipelines, having(forAll, "issues_access_level", "private")), []string{issueType + " #3"}},
+		"merge requests, not told": {with(pipelines, having(forAll, "merge_requests_access_level", nil)), []string{mergeRequestType + " !7", mergeRequestType + " !8"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.change(tc.change)
+			raw := pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken, "include_branches": false}
+			result, err := (&Source{}).Discover(pluginsdk.AcceptNotRead(t.Context()), raw)
+			require.NoError(t, err)
+			var named []string
+			for _, a := range result.Assets {
+				if !a.AttachOnly {
+					continue
+				}
+				assert.Equal(t, pluginsdk.Asset{MRN: a.MRN, Type: a.Type, Providers: []string{provider}, AttachOnly: true}, a, "the name alone")
+				line := a.Type
+				for _, mark := range []string{"#", "!"} {
+					if _, key, ok := strings.Cut(*a.MRN, mark); ok {
+						line += " " + mark + strings.Trim(key, `"`)
+					}
+				}
+				named = append(named, line)
+			}
+			assert.ElementsMatch(t, tc.want, named)
+
+			result, err = (&Source{}).Discover(t.Context(), raw)
+			require.NoError(t, err)
+			for _, a := range result.Assets {
+				assert.False(t, a.AttachOnly, "a Marmot that can't let go is sent no names")
+			}
+		})
+	}
+}
+
 func TestReadsAnswerForALimitedProjectAsForNone(t *testing.T) {
 	const path = "acme/data/pipelines"
 	project := func(levels map[string]any) string {

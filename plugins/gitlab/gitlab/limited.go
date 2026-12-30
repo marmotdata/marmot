@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
@@ -52,14 +56,83 @@ func (b *builder) leaveOut(groups []group, projects []project) ([]group, []proje
 	groups = slices.DeleteFunc(groups, func(g group) bool {
 		out := !byName && b.narrower(g.Visibility, g.FullPath, visible)
 		b.leftOut += btoi(out)
+		if out {
+			b.left = append(b.left, leftOut{assetType: groupType, mrn: b.mrn(groupType, g.FullPath)})
+		}
 		return out
 	})
 	projects = slices.DeleteFunc(projects, func(p project) bool {
 		out := !b.config.named(p.PathWithNamespace) && b.narrower(p.Visibility, p.PathWithNamespace, visible)
 		b.leftOut += btoi(out)
+		if out {
+			b.left = append(b.left, leftOut{assetType: projectType, mrn: b.mrn(projectType, p.PathWithNamespace)})
+		}
 		return out
 	})
 	return groups, projects
+}
+
+// leftOut is a group or project the run leaves out, or with a project the kind of thing in it that it leaves out.
+type leftOut struct {
+	assetType, mrn string
+	in             *project
+}
+
+// letGo names what was left out when part of GitLab was not read, or nothing of its type is sent. Marmot then keeps what it does not find, unless the run names it: an attach-only asset that no other source describes is withdrawn with what it held. It carries the MRN alone. A part of a project that is for its members is listed for that, but only when nothing of its type is sent.
+func (b *builder) letGo(ctx context.Context) {
+	if len(b.left) == 0 || !pluginsdk.AcceptsNotRead(ctx) {
+		return
+	}
+	all, types := len(b.result.NotRead) > 0 || len(b.result.Assets) == 0, map[string]bool{}
+	for _, a := range b.result.Assets {
+		types[a.Type] = true
+	}
+	for _, l := range b.left {
+		if types[l.assetType] && (!all || l.in != nil) {
+			continue
+		}
+		mrns := []string{l.mrn}
+		if l.in != nil {
+			var err error
+			if mrns, err = b.membersPart(ctx, l.in, l.assetType); err != nil {
+				log.Warn().Err(err).Str("project", l.in.PathWithNamespace).Msg("Could not list what is for members alone, so what Marmot has of it may stay")
+			}
+		}
+		for _, m := range mrns {
+			if !b.seen[m] {
+				b.seen[m] = true
+				b.result.Assets = append(b.result.Assets, pluginsdk.Asset{MRN: &m, Type: l.assetType, Providers: []string{provider}, AttachOnly: true})
+			}
+		}
+	}
+}
+
+// membersPart lists the MRNs of a project's issues, merge requests or branches, and nothing else of them.
+func (b *builder) membersPart(ctx context.Context, p *project, assetType string) ([]string, error) {
+	path, mark := "/repository/branches", ""
+	var query url.Values
+	switch assetType {
+	case issueType:
+		path, mark, query = "/issues", "#", url.Values{"state": {"opened"}, "confidential": {"false"}}
+	case mergeRequestType:
+		path, mark, query = "/merge_requests", "!", url.Values{"state": {"opened"}}
+	}
+	items, err := getPaged[struct {
+		IID  int    `json:"iid"`
+		Name string `json:"name"`
+	}](ctx, b.client, "/projects/"+strconv.Itoa(p.ID)+path, query, maxChildren)
+	if refused(err) {
+		return nil, nil
+	}
+	var mrns []string
+	for _, it := range items {
+		key := it.Name
+		if mark != "" {
+			key = mark + strconv.Itoa(it.IID)
+		}
+		mrns = append(mrns, b.mrn(assetType, p.PathWithNamespace, key))
+	}
+	return mrns, err
 }
 
 func btoi(b bool) int {
@@ -82,6 +155,23 @@ func (b *builder) partLimited(p *project, levels ...string) bool {
 	out := b.config.membersOnly(p, levels...)
 	b.leftOut += btoi(out)
 	return out
+}
+
+// leavePart notes the kinds of things in a project that are for its members alone, as far as the pipeline takes them in.
+func (b *builder) leavePart(p *project) {
+	for _, part := range []struct {
+		assetType string
+		wanted    bool
+		levels    []string
+	}{
+		{mergeRequestType, b.config.IncludeMergeRequests, []string{p.MergeRequestsAccessLevel, p.RepositoryAccessLevel}},
+		{branchType, b.config.IncludeBranches, []string{p.RepositoryAccessLevel}},
+		{issueType, b.config.IncludeIssues, []string{p.IssuesAccessLevel}},
+	} {
+		if part.wanted && b.config.membersOnly(p, part.levels...) {
+			b.left = append(b.left, leftOut{assetType: part.assetType, in: p})
+		}
+	}
 }
 
 // readable refuses what a read tool may not show of a project, in the words for one that is not there.

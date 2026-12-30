@@ -257,6 +257,7 @@ func defaultOwners(text string) []string {
 func (b *builder) children(ctx context.Context, p *project, parent string) {
 	base := "/projects/" + strconv.Itoa(p.ID)
 	open := url.Values{"state": {"opened"}, "order_by": {"updated_at"}, "sort": {"desc"}}
+	b.leavePart(p)
 
 	// A project answers 403 or 404 for what is turned off in it, as it does for what the token may not read.
 	off := func(level string, enabled *bool) bool { return level == "disabled" || enabled != nil && !*enabled }
