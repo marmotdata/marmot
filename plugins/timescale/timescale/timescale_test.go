@@ -2,6 +2,7 @@ package timescale
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -363,59 +364,45 @@ func TestApplyAggregateMetadata_RecordsFinalizedWhenReported(t *testing.T) {
 
 // Reading table references off a view definition.
 
-func TestReferencedObjects_FindsATableAfterFrom(t *testing.T) {
-	known := map[string]bool{"conditions": true}
-
-	assert.Equal(t, []string{"conditions"},
-		referencedObjects("SELECT avg(temperature) FROM conditions GROUP BY 1", known))
-}
-
-func TestReferencedObjects_FindsATableAfterJoin(t *testing.T) {
-	known := map[string]bool{"customers": true, "conditions": true}
-
-	assert.Equal(t, []string{"conditions", "customers"},
-		referencedObjects("SELECT c.name FROM customers c JOIN conditions co ON co.customer_id = c.id", known))
-}
-
-func TestReferencedObjects_StripsTheSchemaQualifier(t *testing.T) {
-	known := map[string]bool{"conditions": true}
-
-	assert.Equal(t, []string{"conditions"}, referencedObjects("SELECT * FROM public.conditions", known))
-}
-
-func TestReferencedObjects_HandlesQuotedIdentifiers(t *testing.T) {
-	known := map[string]bool{"daily readings": true}
-
-	assert.Equal(t, []string{"daily readings"}, referencedObjects(`SELECT * FROM "daily readings"`, known))
-}
-
-// An edge to an asset that was never created is dropped by the server, so
-// only names this run actually discovered are worth emitting.
-func TestReferencedObjects_IgnoresNamesThatWereNotDiscovered(t *testing.T) {
-	known := map[string]bool{"conditions": true}
-
-	assert.Equal(t, []string{"conditions"},
-		referencedObjects("SELECT * FROM conditions JOIN somewhere_else USING (id)", known))
-}
-
-func TestReferencedObjects_IgnoresAKeywordFollowingFrom(t *testing.T) {
-	known := map[string]bool{"conditions": true}
-
-	assert.Equal(t, []string{"conditions"}, referencedObjects("SELECT * FROM ONLY conditions", known))
-}
-
-func TestReferencedObjects_ReturnsEachTableOnce(t *testing.T) {
-	known := map[string]bool{"conditions": true}
-
-	assert.Equal(t, []string{"conditions"},
-		referencedObjects("SELECT * FROM conditions UNION ALL SELECT * FROM conditions", known))
-}
-
-func TestReferencedObjects_ReturnsNothingForATableDefinition(t *testing.T) {
-	assert.Empty(t, referencedObjects("", map[string]bool{"conditions": true}))
-}
-
 // View lineage. The edge runs from the table a view reads to the view.
+
+// linesOf is viewLineage over the objects, with what PostgreSQL would have recorded that each view reads.
+func linesOf(objects []object, ts *timescaleInfo, recorded map[string][]string) []pluginsdk.LineageEdge {
+	named := func(key string) schemaTable {
+		schema, table, _ := strings.Cut(key, ".")
+		return schemaTable{schema, table}
+	}
+	assets := viewAssets(&Config{}, objects)
+	reads := &viewReads{relations: map[uint32]*readRelation{}, types: map[uint32]readType{}}
+	ids := map[string]uint32{}
+	var last uint32
+	idsOf := func(keys []string) (found []uint32) {
+		for _, key := range keys {
+			if ids[key] == 0 {
+				last++
+				ids[key] = last
+				name := named(key)
+				source := assets[name]
+				source.Database, source.Schema, source.Table = "shop", name.schema, name.table
+				reads.relations[ids[key]] = &readRelation{name: name, source: source}
+			}
+			found = append(found, ids[key])
+		}
+		return found
+	}
+	for _, o := range objects {
+		if o.Kind != kindTable {
+			reads.views = append(reads.views, viewRead{name: schemaTable{o.Schema, o.Name}, sql: o.Definition, relations: idsOf(recorded[o.key()])})
+		}
+	}
+	if ts != nil {
+		for key, agg := range ts.aggregates {
+			agg.direct = schemaTable{"_timescaledb_internal", "_direct_view_" + agg.ViewName}
+			reads.views = append(reads.views, viewRead{name: agg.direct, sql: agg.Definition, relations: idsOf(recorded["direct "+key])})
+		}
+	}
+	return viewLineage(context.Background(), "shop", assets, ts, reads)
+}
 
 func TestViewLineage_LinksAPlainViewToItsTables(t *testing.T) {
 	objects := []object{
@@ -425,7 +412,7 @@ func TestViewLineage_LinksAPlainViewToItsTables(t *testing.T) {
 			Definition: "SELECT c.name FROM customers c JOIN conditions co ON co.customer_id = c.id"},
 	}
 
-	edges := viewLineage(context.Background(), &Config{}, objects, nil)
+	edges := linesOf(objects, nil, map[string][]string{"public.customer_readings": {"public.customers", "public.conditions"}})
 
 	require.Len(t, edges, 2)
 	// conditions is only joined on, so its edge has no column lineage.
@@ -452,7 +439,7 @@ func TestViewLineage_ExpandsAStarFromDiscoveredColumns(t *testing.T) {
 			Definition: "SELECT * FROM conditions WHERE time > now() - interval '1 day'"},
 	}
 
-	edges := viewLineage(context.Background(), &Config{}, objects, nil)
+	edges := linesOf(objects, nil, map[string][]string{"public.recent": {"public.conditions"}})
 
 	require.Len(t, edges, 1)
 	assert.ElementsMatch(t, []pluginsdk.ColumnEdge{
@@ -478,7 +465,7 @@ func TestViewLineage_AggregateCarriesColumnLineageFromTheCatalogQuery(t *testing
 	agg.Definition = `SELECT time_bucket('1 day'::interval, conditions."time") AS bucket, conditions.device_id, avg(conditions.temperature) AS avg_temp FROM conditions GROUP BY (time_bucket('1 day'::interval, conditions."time")), conditions.device_id`
 	ts := &timescaleInfo{aggregates: map[string]*aggregate{"public.conditions_daily": agg}}
 
-	edges := viewLineage(context.Background(), &Config{}, objects, ts)
+	edges := linesOf(objects, ts, map[string][]string{"public.conditions_daily": {"_timescaledb_internal._materialized_hypertable_2"}, "direct public.conditions_daily": {"public.conditions"}})
 
 	require.Len(t, edges, 1)
 	assert.Equal(t, "mrn://asset/table/postgresql/shop.public.conditions", edges[0].Source)
@@ -499,10 +486,10 @@ func TestViewLineage_KeepsTableEdgesWhenTheDefinitionDoesNotParse(t *testing.T) 
 		Source: "mrn://asset/table/postgresql/shop.public.conditions",
 		Target: "mrn://asset/view/postgresql/shop.public.broken",
 		Type:   "VIEW_OF",
-	}}, viewLineage(context.Background(), &Config{}, objects, nil))
+	}}, linesOf(objects, nil, map[string][]string{"public.broken": {"public.conditions"}}))
 }
 
-func TestViewLineage_AddsSourcesOnlyTheParserResolves(t *testing.T) {
+func TestViewLineage_FollowsACTE(t *testing.T) {
 	objects := []object{
 		{Database: "shop", Schema: "public", Name: "conditions", Kind: kindTable, Columns: []column{
 			{Column: pluginsdk.Column{Name: "device_id", DataType: "text"}},
@@ -511,9 +498,9 @@ func TestViewLineage_AddsSourcesOnlyTheParserResolves(t *testing.T) {
 			Definition: "WITH d AS (SELECT device_id FROM conditions) SELECT device_id FROM d"},
 	}
 
-	// The scan sees only the CTE name d after FROM; the parser follows it
-	// back to conditions.
-	edges := viewLineage(context.Background(), &Config{}, objects, nil)
+	// Only the CTE name d stands after FROM; the parser follows it back to
+	// conditions.
+	edges := linesOf(objects, nil, map[string][]string{"public.devices": {"public.conditions"}})
 
 	assert.Equal(t, []pluginsdk.LineageEdge{{
 		Source:        "mrn://asset/table/postgresql/shop.public.conditions",
@@ -537,7 +524,7 @@ func TestViewLineage_LinksAnAggregateToItsSourceHypertable(t *testing.T) {
 		"public.conditions_daily": sampleAggregate(),
 	}}
 
-	edges := viewLineage(context.Background(), &Config{}, objects, ts)
+	edges := linesOf(objects, ts, map[string][]string{"public.conditions_daily": {"_timescaledb_internal._materialized_hypertable_2"}})
 
 	require.Len(t, edges, 1)
 	assert.Equal(t, pluginsdk.LineageEdge{
@@ -557,7 +544,7 @@ func TestViewLineage_NeverPointsAtTheMaterializationHypertable(t *testing.T) {
 		"public.conditions_daily": sampleAggregate(),
 	}}
 
-	for _, edge := range viewLineage(context.Background(), &Config{}, objects, ts) {
+	for _, edge := range linesOf(objects, ts, map[string][]string{"public.conditions_daily": {"_timescaledb_internal._materialized_hypertable_2"}}) {
 		assert.NotContains(t, edge.Source, "materialized_hypertable")
 	}
 }
@@ -568,7 +555,7 @@ func TestViewLineage_SkipsTables(t *testing.T) {
 		{Database: "shop", Schema: "public", Name: "conditions", Kind: kindTable},
 	}
 
-	assert.Empty(t, viewLineage(context.Background(), &Config{}, objects, nil))
+	assert.Empty(t, linesOf(objects, nil, nil))
 }
 
 func TestViewLineage_SkipsAViewOverAnUndiscoveredTable(t *testing.T) {
@@ -576,7 +563,7 @@ func TestViewLineage_SkipsAViewOverAnUndiscoveredTable(t *testing.T) {
 		{Database: "shop", Schema: "public", Name: "report", Kind: kindView, Definition: "SELECT * FROM archived_orders"},
 	}
 
-	assert.Empty(t, viewLineage(context.Background(), &Config{}, objects, nil))
+	assert.Empty(t, linesOf(objects, nil, map[string][]string{"public.report": {"public.archived_orders"}}))
 }
 
 func TestViewLineage_EmitsEachEdgeOnce(t *testing.T) {
@@ -594,7 +581,7 @@ func TestViewLineage_EmitsEachEdgeOnce(t *testing.T) {
 
 	// The catalog names conditions as the source and the definition mentions
 	// it too, which must not produce the edge twice.
-	assert.Len(t, viewLineage(context.Background(), &Config{}, objects, ts), 1)
+	assert.Len(t, linesOf(objects, ts, map[string][]string{"public.conditions_daily": {"public.conditions"}, "direct public.conditions_daily": {"public.conditions"}}), 1)
 }
 
 func TestViewLineage_LinksAViewToAnotherView(t *testing.T) {
@@ -603,7 +590,7 @@ func TestViewLineage_LinksAViewToAnotherView(t *testing.T) {
 		{Database: "shop", Schema: "public", Name: "conditions_weekly", Kind: kindView, Definition: "SELECT * FROM conditions_daily"},
 	}
 
-	edges := viewLineage(context.Background(), &Config{}, objects, nil)
+	edges := linesOf(objects, nil, map[string][]string{"public.conditions_daily": {"public.conditions"}, "public.conditions_weekly": {"public.conditions_daily"}})
 
 	require.Len(t, edges, 1)
 	assert.Equal(t, "mrn://asset/view/postgresql/shop.public.conditions_daily", edges[0].Source)
@@ -615,7 +602,7 @@ func TestViewLineage_SkipsASelfReference(t *testing.T) {
 		{Database: "shop", Schema: "public", Name: "loop", Kind: kindView, Definition: "SELECT * FROM loop"},
 	}
 
-	assert.Empty(t, viewLineage(context.Background(), &Config{}, objects, nil))
+	assert.Empty(t, linesOf(objects, nil, map[string][]string{"public.loop": {"public.loop"}}))
 }
 
 // Statistics assembly. A hypertable's parent table holds no rows of its own.

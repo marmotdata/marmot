@@ -250,7 +250,11 @@ func (s *Source) discoverDatabase(ctx context.Context, dbName, dbMRN string) (*p
 		})
 	}
 
-	lineages = append(lineages, viewLineage(ctx, s.config, objects, ts)...)
+	viewLineages, err := s.discoverViewLineage(ctx, dbName, objects, ts)
+	if err != nil {
+		log.Warn().Err(err).Str("database", dbName).Msg("Failed to discover view lineage")
+	}
+	lineages = append(lineages, viewLineages...)
 
 	if s.config.DiscoverForeignKeys {
 		fkLineages, keys, err := s.discoverForeignKeys(ctx, dbName)
