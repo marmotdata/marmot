@@ -42,7 +42,7 @@ Some pages open with what the asset is linked to in other systems, such as the K
 
 A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in. It can when the pipeline reached the source by its Service name, such as `grafana.monitoring.svc`. An IP address alone doesn't tell, as other networks use the same ones. When Marmot can't tell, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline. The question says which pipeline read each cluster, or who sent it when Marmot didn't read it itself. A cluster needs a name of its own when another has things of the same name, so the page first asks for the **Cluster name** of those that lack one. The page then says who chose it and when, and they can take it back there. They can also change a cluster that Marmot found itself.
 
-You see a link only when you may view both assets. A link is not [lineage](lineage.md): it moves no data and starts no agent or notification.
+You see a link only when you may view both assets. [Lineage](lineage.md) follows links too, so the graph of a Kubernetes Service goes on to the dashboards behind it. A link starts no agent or notification.
 
 ## Describe an asset
 

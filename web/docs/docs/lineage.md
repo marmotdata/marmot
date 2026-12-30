@@ -46,6 +46,7 @@ An edge that carries column-level lineage shows how many columns it maps. Select
 - **OpenLineage.** Tools that already emit [OpenLineage](open-lineage.md) events can send them to Marmot as they are.
 - **Manually.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
 - **Agent runs.** When an agent records a run, such as through the [Claude Agent SDK](Agents/claude-agent.md) or [LangChain](Agents/langchain.md) integrations, Marmot records an observed edge from each asset it looked up to the agent. The key needs `assets:manage` as well as `agents:emit` for these edges.
+- **Links to other systems.** Marmot adds an edge when one asset names an address that exactly one other answers to; see [links to other systems](assets.md#links-to-other-systems). Nobody can delete these. They go when the source no longer names the address.
 - **Data queries.** When an agent's service account [queries](data-queries.md) a table, Marmot records an observed edge from the table to the agent.
 
 ## Send lineage from your own pipelines
