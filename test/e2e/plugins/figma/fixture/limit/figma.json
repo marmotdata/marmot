@@ -1,0 +1,45 @@
+{
+  "mappings": [
+    {
+      "name": "Design system is invite-only",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v2/teams/1001/folders",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "name": "Design",
+          "folders": [
+            {
+              "id": "2001",
+              "name": "Design system",
+              "parent_folder_id": null,
+              "sharing_audience_control": "invite_only",
+              "created_at": "2026-01-05T09:00:00Z"
+            },
+            {
+              "id": "2002",
+              "name": "Marketing site",
+              "parent_folder_id": null,
+              "sharing_audience_control": "plan_view",
+              "created_at": "2026-01-05T09:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

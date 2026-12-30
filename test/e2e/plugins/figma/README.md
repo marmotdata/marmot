@@ -7,6 +7,7 @@ The plugin has no endpoint setting, so it reaches the fake through `HTTPS_PROXY`
 | Request | Fixture |
 |---|---|
 | `GET /v1/teams/1001/projects` | team Design: Design system and Marketing site |
+| `GET /v2/teams/1001/folders` | both projects, open to everyone in the plan |
 | `GET /v1/projects/{id}/files` | Core library; Landing and Old icons |
 | `GET /v1/files/{key}/meta` | name, editor type and URL, with creator and last editor user objects (traps) |
 | `GET /v1/files/LIBCORE1/components` | Variant=Primary (a variant of Button) and Avatar |
@@ -22,7 +23,7 @@ them reaches an asset. The Button set's GitHub dev resource must yield a `REFERE
 `mrn://asset/repository/github/e2e-acme.web-ui`, which nothing in the run catalogues, so it is listed under
 `unresolved_lineage`.
 
-`fixture/remove` drops Old icons from Marketing site's files. `fixture/break` renames and redescribes Button.
+`fixture/remove` drops Old icons from Marketing site's files. `fixture/limit` makes Design system invite-only. `fixture/break` renames and redescribes Button.
 
 Source: Figma's published OpenAPI description of the REST API, version 0.47.0,
 https://github.com/figma/rest-api-spec/blob/main/openapi/openapi.yaml (MIT licence, read 2026-12-20), for paths,

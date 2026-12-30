@@ -42,6 +42,7 @@ type fileMeta struct {
 		Name       string `json:"name"`
 		EditorType string `json:"editorType"`
 		URL        string `json:"url"`
+		LinkAccess string `json:"link_access"`
 	} `json:"file"`
 }
 
@@ -171,7 +172,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{config: config, c: c, result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]bool{}}
+	b := &builder{config: config, c: c, result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]bool{}, open: map[string]bool{}}
 	found := map[string]bool{}
 	for _, teamID := range config.Teams {
 		if err := b.team(ctx, teamID, found); err != nil {
@@ -183,6 +184,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			log.Warn().Str("project", p).Msg("Configured project is in none of the configured Figma teams")
 		}
 	}
+	b.sayWhoMaySee()
+	b.letGo(ctx)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -198,12 +201,22 @@ type builder struct {
 	result *pluginsdk.DiscoveryResult
 	seen   map[string]bool
 	edges  map[string]bool
+	// open holds the MRNs of the components and styles whose file everyone may open, and left the IDs of the projects left out.
+	open map[string]bool
+	left []string
 }
 
 func (b *builder) team(ctx context.Context, teamID string, found map[string]bool) error {
 	var tp teamProjects
 	if err := b.c.get(ctx, "/v1/teams/"+url.PathEscape(teamID)+"/projects", nil, &tp); err != nil {
 		return fmt.Errorf("listing the projects of Figma team %s: %w", teamID, err)
+	}
+	audience := map[string]string{}
+	if !b.config.IncludeLimited {
+		var err error
+		if audience, err = audiences(ctx, b.c, teamID); err != nil {
+			return err
+		}
 	}
 	teamName := oneLine(tp.Name)
 	if teamName == "" {
@@ -216,6 +229,11 @@ func (b *builder) team(ctx context.Context, teamID string, found map[string]bool
 			continue
 		}
 		found[p.ID] = true
+		open := b.projectOpen(p.ID, audience[p.ID])
+		if !open && audience[p.ID] == inviteOnly {
+			b.left = append(b.left, p.ID)
+			continue
+		}
 		projectMRN := b.config.AssetMRN(projectType, provider, p.ID)
 		if !b.add(projectType, oneLine(p.Name), projectMRN, "", "", map[string]any{"project_id": p.ID, "team": teamName}) {
 			continue
@@ -226,7 +244,7 @@ func (b *builder) team(ctx context.Context, teamID string, found map[string]bool
 			return fmt.Errorf("listing the files of Figma project %s: %w", p.ID, err)
 		}
 		for _, f := range pf.Files {
-			if err := b.file(ctx, f.Key, oneLine(p.Name), teamName, projectMRN); err != nil {
+			if err := b.file(ctx, f.Key, oneLine(p.Name), teamName, projectMRN, open); err != nil {
 				return err
 			}
 		}
@@ -234,7 +252,7 @@ func (b *builder) team(ctx context.Context, teamID string, found map[string]bool
 	return nil
 }
 
-func (b *builder) file(ctx context.Context, key, project, team, projectMRN string) error {
+func (b *builder) file(ctx context.Context, key, project, team, projectMRN string, open bool) error {
 	if !fileKeyPattern.MatchString(key) {
 		return fmt.Errorf("Figma listed a file with key %q, which is not a file key", key)
 	}
@@ -242,6 +260,7 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 	if err := b.c.get(ctx, filePath(key)+"/meta", nil, &meta); err != nil {
 		return fmt.Errorf("reading the metadata of Figma file %s: %w", key, err)
 	}
+	open = open || slices.Contains(openLinks, meta.File.LinkAccess)
 	lib, err := readLibrary(ctx, b.c, key)
 	if err != nil {
 		return err
@@ -264,6 +283,12 @@ func (b *builder) file(ctx context.Context, key, project, team, projectMRN strin
 		return nil
 	}
 	b.edge(projectMRN, fileMRN, containsEdge)
+	texts := len(b.result.Documentation)
+	defer func() {
+		for _, d := range b.result.Documentation[texts:] {
+			b.open[d.MRN] = open
+		}
+	}()
 
 	if b.config.IncludeComponents && (len(lib.Components) > 0 || len(lib.Sets) > 0) {
 		links := map[string][]devResource{}

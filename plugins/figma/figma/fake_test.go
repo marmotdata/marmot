@@ -45,6 +45,8 @@ type fake struct {
 	devRes   map[string][]map[string]any
 	vars     map[string]map[string]any
 	nextID   int
+	// audience is who may open each project, by ID.
+	audience map[string]string
 }
 
 func user() map[string]any {
@@ -64,7 +66,7 @@ func comp(key, node, name, desc, page, frame string, set map[string]any) map[str
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, fail: map[string]int{}, nextID: 500}
+	f := &fake{t: t, fail: map[string]int{}, nextID: 500, audience: map[string]string{"2001": "plan_view", "2002": "plan_view"}}
 	f.teams = map[string]map[string]any{"1001": {"name": "Design", "projects": []any{
 		map[string]any{"id": "2001", "name": "Design system"},
 		map[string]any{"id": "2002", "name": "Marketing site"},
@@ -154,6 +156,17 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, http.StatusNotFound, map[string]any{"status": 404, "error": true, "message": "Not found"})
 	}
 	switch {
+	case r.Method == http.MethodGet && len(parts) == 4 && parts[0] == "v2" && parts[1] == "teams" && parts[3] == "folders":
+		var folders []any
+		for _, id := range []string{"2001", "2002"} {
+			folder := map[string]any{"id": id, "name": "Project " + id, "parent_folder_id": nil}
+			if a := f.audience[id]; a != "" {
+				folder["sharing_audience_control"] = a
+			}
+			folders = append(folders, folder)
+		}
+		f.reply(w, 200, map[string]any{"name": "Design", "folders": folders})
+		return
 	case r.Method == http.MethodGet && len(parts) == 4 && parts[1] == "teams" && parts[3] == "projects":
 		if v, ok := f.teams[parts[2]]; ok {
 			f.reply(w, 200, v)

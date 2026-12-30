@@ -27,28 +27,30 @@ type FileFields struct {
 // ComponentFields represents Figma published component and component set metadata fields
 // +marmot:metadata
 type ComponentFields struct {
-	ComponentKey string   `json:"component_key" metadata:"component_key" description:"Figma component key, which stays the same across files that use the component"`
-	FileKey      string   `json:"file_key" metadata:"file_key" description:"Key of the library file the component is published from"`
-	File         string   `json:"file" metadata:"file" description:"Name of that file"`
-	NodeID       string   `json:"node_id" metadata:"node_id" description:"ID of the component's node in the file"`
-	Page         string   `json:"page" metadata:"page" description:"Page of the file the component is on"`
-	Frame        string   `json:"frame" metadata:"frame" description:"Frame that contains the component"`
-	ComponentSet string   `json:"component_set" metadata:"component_set" description:"Component set the component is a variant of"`
-	DevResources []string `json:"dev_resources" metadata:"dev_resources" description:"URLs of the Dev Mode resources linked to the component, such as code, stories or tickets"`
-	CreatedAt    string   `json:"created_at" metadata:"created_at" description:"When the component was created"`
-	UpdatedAt    string   `json:"updated_at" metadata:"updated_at" description:"When the component was last published"`
+	ComponentKey     string   `json:"component_key" metadata:"component_key" description:"Figma component key, which stays the same across files that use the component"`
+	FileKey          string   `json:"file_key" metadata:"file_key" description:"Key of the library file the component is published from"`
+	File             string   `json:"file" metadata:"file" description:"Name of that file"`
+	NodeID           string   `json:"node_id" metadata:"node_id" description:"ID of the component's node in the file"`
+	Page             string   `json:"page" metadata:"page" description:"Page of the file the component is on"`
+	Frame            string   `json:"frame" metadata:"frame" description:"Frame that contains the component"`
+	ComponentSet     string   `json:"component_set" metadata:"component_set" description:"Component set the component is a variant of"`
+	DevResources     []string `json:"dev_resources" metadata:"dev_resources" description:"URLs of the Dev Mode resources linked to the component, such as code, stories or tickets"`
+	CreatedAt        string   `json:"created_at" metadata:"created_at" description:"When the component was created"`
+	UpdatedAt        string   `json:"updated_at" metadata:"updated_at" description:"When the component was last published"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the description of the component, and what opens it"`
 }
 
 // StyleFields represents Figma published style metadata fields
 // +marmot:metadata
 type StyleFields struct {
-	StyleKey  string `json:"style_key" metadata:"style_key" description:"Figma style key, which stays the same across files that use the style"`
-	StyleType string `json:"style_type" metadata:"style_type" description:"Kind of style: FILL, TEXT, EFFECT or GRID"`
-	FileKey   string `json:"file_key" metadata:"file_key" description:"Key of the library file the style is published from"`
-	File      string `json:"file" metadata:"file" description:"Name of that file"`
-	NodeID    string `json:"node_id" metadata:"node_id" description:"ID of the style's node in the file"`
-	CreatedAt string `json:"created_at" metadata:"created_at" description:"When the style was created"`
-	UpdatedAt string `json:"updated_at" metadata:"updated_at" description:"When the style was last published"`
+	StyleKey         string `json:"style_key" metadata:"style_key" description:"Figma style key, which stays the same across files that use the style"`
+	StyleType        string `json:"style_type" metadata:"style_type" description:"Kind of style: FILL, TEXT, EFFECT or GRID"`
+	FileKey          string `json:"file_key" metadata:"file_key" description:"Key of the library file the style is published from"`
+	File             string `json:"file" metadata:"file" description:"Name of that file"`
+	NodeID           string `json:"node_id" metadata:"node_id" description:"ID of the style's node in the file"`
+	CreatedAt        string `json:"created_at" metadata:"created_at" description:"When the style was created"`
+	UpdatedAt        string `json:"updated_at" metadata:"updated_at" description:"When the style was last published"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the description of the style, and what opens it"`
 }
 
 // CollectionFields represents Figma published variable collection metadata fields

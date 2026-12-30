@@ -21,7 +21,7 @@ import (
 )
 
 // leavesOutRestricted are the plugins that leave out what only some of a source's people may see. Each has a TestRecordWhatIsRestrictedLater.
-var leavesOutRestricted = []string{"asana", "atlassian", "azuredevops", "bookstack", "clickup", "discourse", "dropbox", "freshdesk", "gitbook", "github", "gitlab", "googledrive", "guru", "intercom", "linear", "looker", "mediawiki", "monday", "outline", "pagerduty", "sharepoint", "trello", "wikijs", "zendesk"}
+var leavesOutRestricted = []string{"asana", "atlassian", "azuredevops", "bookstack", "clickup", "discourse", "dropbox", "figma", "freshdesk", "gitbook", "github", "gitlab", "googledrive", "guru", "intercom", "linear", "looker", "mediawiki", "monday", "outline", "pagerduty", "sharepoint", "trello", "wikijs", "zendesk"}
 
 // nothingEmptied are those whose restricted things sit in nothing the plugin sends.
 var nothingEmptied = map[string]bool{"github": true, "linear": true}

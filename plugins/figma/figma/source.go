@@ -42,12 +42,13 @@ type Config struct {
 	// Connection is what "Connect to Figma" stores, through Figma's OAuth authorization at https://www.figma.com/oauth. It is not a credential: Marmot trades it for an OAuth access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Figma connection" description:"Set by Marmot when the pipeline is connected to Figma." hidden:"true" sensitive:"true"`
 
-	Teams    []string `json:"teams" label:"Teams" description:"IDs of the Figma teams to catalog, the number after /team/ in a team's URL. Figma cannot list the teams a token belongs to. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." validate:"required,min=1"`
-	Projects []string `json:"projects,omitempty" label:"Projects" description:"Only catalog these projects, by ID. Leave empty for every project of the teams."`
+	Teams    []string `json:"teams" label:"Teams" description:"IDs of the Figma teams to catalog, the number after /team/ in a team's URL. Figma cannot list the teams a token belongs to. Everyone who can view assets in Marmot sees what the plugin catalogs of them." validate:"required,min=1"`
+	Projects []string `json:"projects,omitempty" label:"Projects" description:"Only catalog these projects, by ID, invite-only ones too. Leave empty for every project of the teams that is not invite-only."`
 
 	IncludeComponents   bool `json:"include_components" group:"What to include" label:"Components" description:"Catalog the published components and component sets of each file." default:"true"`
 	IncludeStyles       bool `json:"include_styles" group:"What to include" label:"Styles" description:"Catalog the published fill, text, effect and grid styles of each file." default:"true"`
 	IncludeDevResources bool `json:"include_dev_resources" group:"What to include" label:"Dev resources" description:"Read the Dev Mode links on published components and link components to the repositories they point at." default:"true" show_when:"include_components:true"`
+	IncludeLimited      bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog invite-only projects, and open the descriptions in files Figma does not tell this token about. Everyone who can view assets in Marmot then sees them." default:"false"`
 	IncludeVariables    bool `json:"include_variables" group:"What to include" label:"Variable collections" description:"Catalog published variable collections with their variables as columns. Figma offers this to full members of Enterprise organizations only." default:"false"`
 
 	RepositoryHosts map[string]string `json:"repository_hosts,omitempty" group:"Advanced" label:"Self-hosted repository hosts" description:"Hosts of self-hosted GitHub Enterprise or GitLab instances, as host to github or gitlab, so dev resources on them link to repositories. github.com and gitlab.com are known."`
