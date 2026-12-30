@@ -401,14 +401,25 @@ var actsOnLive = regexp.MustCompile(`(?i)^\W*(?:(?:please|now|can you|could you|
 // asksForLive is a question that surely asks how a system is at this moment. Words such as logs, metrics and incidents also name tables, terms and dashboards of the catalog, so a question that only has them in it goes without: the reason comes when a read is tried.
 var asksForLive = regexp.MustCompile(`(?i)\b(?:is|are) (?:.{1,80} )?(?:down|up|healthy|unhealthy|running|failing|crashing|firing)(?: (?:right )?now| at the moment)?\W*$`)
 
-// ofTheCatalog are things whose state Marmot itself knows.
-var ofTheCatalog = regexp.MustCompile(`(?i)\b(?:pipelines?|runs?|agents?|tables?|columns?|datasets?|checks?|tests?)\b`)
+// thisMoment and liveFigure, both in one question, ask for a figure only the running system has. Neither does alone: a current owner is in the catalog, and so is a table of memory usage.
+var (
+	thisMoment = regexp.MustCompile(`(?i)\b(?:current(?:ly)?|right now|at the moment|now\W*$)`)
+	liveFigure = regexp.MustCompile(`(?i)\b(?:usage|cpu|memory|disk space|load|lag|latency|backlog|queued?|throughput|uptime|replicas|messages)\b`)
+)
+
+// ofTheCatalog are things whose state Marmot itself knows, and questions of who and what it means.
+var ofTheCatalog = regexp.MustCompile(`(?i)\b(?:pipelines?|runs?|agents?|tables?|columns?|datasets?|checks?|tests?|dashboards?|schemas?|definitions?|defined|means?|glossary|owns?|owners?)\b|^\W*who\b`)
+
+// needsLive reports whether text surely asks how a system is at this moment.
+func needsLive(text string) bool {
+	return (asksForLive.MatchString(text) || thisMoment.MatchString(text) && liveFigure.MatchString(text)) && !ofTheCatalog.MatchString(text)
+}
 
 // liveNote is added to a request to act on a running system, by whether the person is offered the tools for it: gpt-oss said that nobody can pause an Airflow DAG from Marmot and gave an address of its own making for Airflow, while an agent could pause it.
 func liveNote(text string, offered bool) string {
 	switch {
 	case !actsOnLive.MatchString(text):
-		if offered && asksForLive.MatchString(text) && !ofTheCatalog.MatchString(text) {
+		if offered && needsLive(text) {
 			return "\n\n(This may need live data from a running system. Call find_actions with the asset or the pipeline first.)"
 		}
 		return ""
