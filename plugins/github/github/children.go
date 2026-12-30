@@ -373,6 +373,7 @@ func (ch *children) document(mrn, body string) {
 	ch.result.Documentation = append(ch.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(body, maxBodyBytes), Source: provider,
 	})
+	ch.result.Statistics = append(ch.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 
 func setLogins(metadata map[string]any, key string, accounts []account) {

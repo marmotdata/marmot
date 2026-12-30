@@ -17,6 +17,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. Whoever may open a repository reads all its texts, and a private one is only here when the pipeline chose it, so every text gets it.
+const openStatistic = "marmot.text.open"
+
 // tokenEnv is read when the config carries no token, so a runner can keep
 // the token in its environment and out of the pipeline file.
 const tokenEnv = "GITHUB_TOKEN"
@@ -459,6 +462,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		result.Assets = append(result.Assets, asset)
 		if doc != nil {
 			result.Documentation = append(result.Documentation, *doc)
+			result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: doc.MRN, MetricName: openStatistic, Value: 1})
 		}
 		describeChildren(ctx, c, config, r, d, *asset.MRN, result)
 	}
