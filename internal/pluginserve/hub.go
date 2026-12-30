@@ -718,6 +718,10 @@ func (h *Hub) route(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, may
 			return status.Error(codes.Unavailable, ErrNotConnected.Error())
 		}
 		peer, signed, err := h.forwardTo(ctx, fq, owner, tried)
+		if errors.Is(err, ErrNotConnected) && h.localSession(fq.Source, owner) != nil {
+			// It came here from the other replica between the two looks
+			continue
+		}
 		if err != nil && isTool(fq.Operation) {
 			return notSent(err)
 		}
