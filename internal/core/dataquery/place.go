@@ -177,6 +177,10 @@ func (s *service) placeOf(ctx context.Context, principal auth.Principal, source 
 		for i, k := range known {
 			parts[i] = strings.Join(k.name, ".") + " is in " + listed(k.in)
 		}
+		if look.crosses {
+			out.refusal = misplaced(fmt.Sprintf("these tables are in different databases: %s. Write the database of each too, as in %s.", strings.Join(parts, "; "), look.example(known, known[0].in[0], tables)))
+			break
+		}
 		out.refusal = misplaced(fmt.Sprintf("a statement reads one database, and these tables are in different ones: %s. Query each database on its own.", strings.Join(parts, "; ")))
 	}
 	return out, nil

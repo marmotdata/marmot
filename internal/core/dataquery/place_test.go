@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -383,4 +384,7 @@ func TestCockroachReadsAcrossDatabases(t *testing.T) {
 		require.NoError(t, err, statement)
 		assert.Equal(t, []string{want}, f.runner.planned, statement)
 	}
+	f.runner.plans = func(string, string) (*pluginsdk.QueryPlan, error) { return nil, errors.New("no such table") }
+	_, err := f.svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: "crdb", Statement: "SELECT 1 FROM orders, invoices"}, ClientAPI)
+	require.EqualError(t, err, "query failed: these tables are in different databases: invoices is in billing; orders is in shop. Write the database of each too, as in billing.public.invoices.")
 }
