@@ -26,7 +26,7 @@ Between runs, Marmot asks a source only what people and agents query, and [what 
 | --- | --- | --- |
 | Lineage | What the source declares, and the definitions of its views and models | [Lineage](lineage.md) |
 | Links between systems | One thing names an address or another exact identifier that only one other thing has | [The page of either](assets.md#links-to-other-systems) |
-| Joins that nothing declares | Names of columns suggest a join, then counting how many values are found in the other table proves it | The **Schema** tab |
+| Joins that nothing declares | Names of columns suggest a join, then counting how many values are found in the other table proves it | The **Schema** tab and Home |
 | Empty columns, categories and periods | [Counts](data-queries.md#tables-marmot-checks-by-itself) of a table's rows | The **Schema** tab |
 | Rows that may be there twice, such as a total beside its parts | The sums of a table's number columns | The **Schema** tab |
 | Whether a table is read | PostgreSQL's own counters | Told to Ask Marmot, agents and MCP clients |
@@ -44,19 +44,25 @@ Which table replaces another is something Marmot doesn't work out. A person [say
 Marmot tells Ask Marmot, agents and MCP clients only what it holds to be a fact, with where it comes from and when it was last checked:
 
 - **A link** is made only when exactly one thing answers to the address. When two do, Marmot links neither.
-- **A join** is told once nearly all values of a column are found in the other table and there are enough of them to rule out chance. Numbers that count up without a gap, such as the IDs of a new table, match by chance. Marmot tells such a join once a view or a query that people run joins the tables the same way. One that Marmot only guesses isn't shown to anyone.
-- **Rows that may be there twice** can be a guess. People see it on the table's page, and models aren't told until someone confirms it.
+- **A join** is told once nearly all values of a column are found in the other table and there are enough of them to rule out chance. Numbers that count up without a gap, such as the IDs of a new table, match by chance. Until something else speaks for such a join, it's a guess. It becomes a fact when a view or a query that people run joins the tables the same way, or when someone confirms it.
+- **Rows that may be there twice** can be a guess too.
+
+Ask Marmot, agents and MCP clients aren't told a guess until someone confirms it. People see it on the table's **Schema** tab, and up to five at a time wait under what Marmot has learned on Home. Marmot asks about a join only when the values of at least 99% of the rows are found, the names fit and chance is the only doubt left. Other guesses at joins aren't shown to anyone.
 
 A link goes by itself once the source no longer names the address. The rest you can correct:
 
 | When | Do this | Needs |
 | --- | --- | --- |
 | A count, join or key is wrong | Open the column on the **Schema** tab and select **Not right** | `assets:manage` |
-| A guess is right | Select **That's right** beside it | `assets:manage` |
+| A guess is right | Select **That's right** beside it, on Home or on the **Schema** tab | `assets:manage`, and sight of both tables for a join |
 | Marmot asks which cluster a source runs in | Choose it on the asset's page | `ingestion:manage` |
 | Marmot takes a table to be about people and it isn't | Select **Not about people** on its page | `models:manage` |
 
-What you turned off stays off when the table is counted again. Counts are dropped after 60 days unless a run renews them.
+What you turned off stays off when the table is counted again.
+
+A join that someone confirmed is told as theirs, and people see who said it and when. Later counts don't overturn it. If they prove the join, it's a fact with the name still beside it. If they speak against it, the join is still told, with a warning that the last count doesn't fit. **Not right** takes the confirmation back.
+
+Counts are dropped after 60 days unless a run renews them.
 
 ## With and without a model
 
