@@ -1,7 +1,20 @@
 -- The web addresses that stand in the descriptions, documents, links and metadata of assets, so that Marmot can tell what its assets point at. The server reads the texts beside the saves. A trigger only notes which asset to read, so that whatever writes a text counts, a server of the previous release too.
--- Saves use these tables, so a transaction left open makes this give up and be tried again rather than have everybody wait behind it.
-SET LOCAL lock_timeout = '3s';
-LOCK TABLE assets, documentation, doc_pages IN SHARE ROW EXCLUSIVE MODE;
+-- Saves use these tables, in more than one order. So this waits for them for less than the second after which Postgres stops one of two that wait for each other, lets the saves through and tries again. Where they leave no gap it waits longer in the end, so that a server does start.
+SET LOCAL lock_timeout = '500ms';
+DO $$
+BEGIN
+    FOR try IN 1..10 LOOP
+        BEGIN
+            LOCK TABLE assets, documentation, doc_pages IN SHARE ROW EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            PERFORM pg_sleep(0.25);
+        END;
+    END LOOP;
+    SET LOCAL lock_timeout = '3s';
+    LOCK TABLE assets, documentation, doc_pages IN SHARE ROW EXCLUSIVE MODE;
+END
+$$;
 
 -- One row for each address an asset names. Only its host is kept in the clear. The parts of the path may be a person's name or a token, so they are kept as hashes with a key of the server, and the user, query and fragment not at all.
 CREATE TABLE IF NOT EXISTS asset_web_addresses (
