@@ -61,6 +61,8 @@ type Config struct {
 	IncludeProcesses bool  `json:"include_processes" group:"Discovery" description:"Catalog each dataflow as a Process asset between the objects it reads and writes. Turned off, lineage runs straight from sources to targets" default:"true"`
 	IncludeBI        bool  `json:"include_bi" group:"Discovery" label:"Include BI" description:"Import the reports of the BI servers Alation catalogs, such as Tableau or Power BI. Alation lets only the Server Admin role read them, and that role sees more than everyone may." default:"false"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants although Alation does not say who may see them. Turn it on when the account sees only what everyone may." default:"false"`
+
 	AttachOnly  bool              `json:"attach_only" group:"Advanced" label:"Only add to existing assets" description:"Only add to the assets another pipeline already catalogs for objects of systems Marmot has a plugin for, such as Snowflake tables, instead of creating them. Documents, dataflows, reports and objects of other systems are still created" default:"false"`
 	SystemZones map[string]string `json:"system_zones,omitempty" group:"Advanced" label:"System zones" description:"Zone of each system Alation describes, keyed by the data source's host or by its ID, so its objects land on the assets that system's own pipeline made"`
 
@@ -150,5 +152,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	log.Info().Int("assets", len(c.assets)).Int("lineage", len(c.lineage)).Int("glossary_terms", len(c.terms)).Int("documentation", len(c.docs)).Msg("Alation discovery completed")
-	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, GlossaryTerms: c.terms, Documentation: c.docs}, nil
+	result := &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, GlossaryTerms: c.terms, Documentation: c.docs}
+	sayWhoMaySee(result, config.IncludeLimited, func(string) string { return closedReason })
+	return result, nil
 }

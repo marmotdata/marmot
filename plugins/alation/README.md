@@ -6,7 +6,11 @@ Lineage comes from Alation's dataflows: each dataflow becomes a process with `FE
 
 For a refresh token, the Alation user creates one under **Authentication** in their profile and gives it with their numeric user ID; the plugin exchanges it for an API access token on every run. For OAuth client credentials, which Alation Cloud Service offers, an admin registers an OAuth client application under **Admin Settings** > **Authorization** and picks the role its system user runs as.
 
-The Viewer role can read everything the plugin imports except BI reports, which Alation lets only the Server Admin role read. That role sees more than everyone may, so leave BI reports out if everyone who can view assets in Marmot must not see them all. The plugin reads only the data sources, documents and terms the user or client can see. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who else may see them, so use an account that sees only what everyone may.
+The Viewer role can read everything the plugin imports except BI reports, which Alation lets only the Server Admin role read. That role sees more than everyone may, so leave BI reports out if everyone who can view assets in Marmot must not see them all. The plugin reads only the data sources, documents and terms the user or client can see. Everyone who can view assets in Marmot sees what the plugin catalogues.
+
+## Who may see the texts
+
+What the plugin reads of a document does not say who may see it, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. Use an account that sees only what everyone may, then turn on `include_limited`.
 
 ## Naming
 
