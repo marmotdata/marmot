@@ -3668,6 +3668,7 @@
 	"lineage_copy_link": "Copy link",
 	"lineage_create_error": "The lineage could not be added. Try again.",
 	"lineage_delete_body": "The edge from {source} to {target} leaves the catalog. If a plugin declares it, it comes back on the plugin's next run.",
+	"lineage_delete_body_several": "The line from {source} to {target} stands for several edges: {types}. All of them leave the catalog. Those a plugin declares come back on its next run.",
 	"lineage_delete_edge": "Delete edge",
 	"lineage_delete_error": "The lineage edge could not be deleted. Try again.",
 	"lineage_delete_heading": "Delete this lineage edge?",

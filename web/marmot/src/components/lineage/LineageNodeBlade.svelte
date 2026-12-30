@@ -7,7 +7,7 @@
 	import type { LineageEdge, LineageNode } from '#lib/lineage/types.ts';
 	import { linkPartName, type LinkPart } from '#lib/lineage/names.ts';
 	import { discoverPathname, type DiscoverPath } from '#lib/mrn.ts';
-	import { assetHref, edgeKind, providerOf } from './graph';
+	import { assetHref, columnsByPair, edgeKind, observedIn, providerOf } from './graph';
 	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
@@ -100,7 +100,7 @@
 					? m.lineage_origin_observed_word()
 					: m.lineage_origin_declared_word()
 	);
-	let observations = $derived(edges.reduce((s, e) => s + (e.observation_count ?? 0), 0));
+	let observations = $derived(observedIn(edges));
 	let lastSeen = $derived(
 		edges
 			.map((e) => e.last_seen_at ?? '')
@@ -108,21 +108,8 @@
 			.pop() ?? ''
 	);
 	let job = $derived(edges.find((e) => e.job_mrn)?.job_mrn ?? '');
-	// Column mappings, one line per output column, each naming the assets it joins, so they stay readable when the canvas draws the data flowing through a job rather than straight across.
-	// Column mappings grouped by the pair of assets they join, each output column next to the columns it came from, so they stay readable when the canvas draws the data flowing through a job.
-	let columnGroups = $derived(
-		columnEdges
-			.filter((e) => e.column_lineage?.length)
-			.map((e) => ({
-				key: `${e.source}\n${e.target}`,
-				heading: `${nameOf(e.source)} → ${nameOf(e.target)}`,
-				rows: (e.column_lineage ?? []).map((c) => ({
-					to: c.to_column,
-					from: (c.from_columns ?? []).join(', '),
-					how: c.transform ?? ''
-				}))
-			}))
-	);
+	// Each output column stands next to the columns it came from, so the mappings stay readable when the canvas draws the data flowing through a job.
+	let columnGroups = $derived(columnsByPair(columnEdges));
 	let declaredBy = $derived(
 		[...new Set(edges.map((e) => e.declared_by).filter((d): d is string => !!d))].join(', ')
 	);
@@ -251,9 +238,11 @@
 			<div class="mm-stack" style="--mm-gap: var(--space-4)">
 				{#each columnGroups as group (group.key)}
 					<div class="mm-stack" style="--mm-gap: var(--space-2)">
-						<mm-text variant="caption" tone="secondary">{group.heading}</mm-text>
+						<mm-text variant="caption" tone="secondary">
+							{nameOf(group.source)} → {nameOf(group.target)}
+						</mm-text>
 						<mm-description-list>
-							{#each group.rows as row (row.to)}
+							{#each group.rows as row (row.key)}
 								<mm-description term={row.to} mono>
 									{row.from}{#if row.how}<mm-text variant="caption" tone="secondary">
 											· {row.how.toLowerCase()}

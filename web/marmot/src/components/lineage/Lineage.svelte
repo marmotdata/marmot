@@ -30,6 +30,7 @@
 		edgeKind,
 		flowNeighbourCount,
 		isGroupId,
+		linksOfLine,
 		oneRelationPerPair,
 		partOfLink
 	} from './graph';
@@ -364,33 +365,44 @@
 
 	async function onEdgeDelete(e: CustomEvent<MmLineageEdgeDeleteDetail>) {
 		const { source, target, kind } = e.detail;
-		const candidates = (lineageData?.edges ?? []).filter(
+		const stored = lineageData?.edges ?? [];
+		const candidates = oneRelationPerPair(stored).filter(
 			(x) => x.source === source && x.target === target
 		);
 		const edge = candidates.find((x) => edgeKind(x.type) === kind) ?? candidates[0];
 		if (!edge) return;
+		const links = linksOfLine(stored, edge);
 		// A plugin or person declared one link on each partition, so they are deleted there.
-		if (edge.partition_links && !(edge.partition && edge.partition_links === 1)) {
+		if (links.some((l) => l.partition_links && !(l.partition && l.partition_links === 1))) {
 			toasts.info(m.lineage_delete_on_partitions());
 			return;
 		}
 		const ok = await MmConfirmDialog.confirm({
 			heading: m.lineage_delete_heading(),
-			body: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
+			body:
+				links.length > 1
+					? m.lineage_delete_body_several({
+							source: nameOf(source),
+							target: nameOf(target),
+							types: links.map((l) => l.type).join(', ')
+						})
+					: m.lineage_delete_body({ source: nameOf(source), target: nameOf(target) }),
 			confirmLabel: m.lineage_delete_edge()
 		});
 		if (!ok) return;
 		try {
-			const res = await fetchApi(`/lineage/direct/${encodeURIComponent(edge.id)}`, {
-				method: 'DELETE'
-			});
-			if (!res.ok) throw new Error();
+			for (const link of links) {
+				const res = await fetchApi(`/lineage/direct/${encodeURIComponent(link.id)}`, {
+					method: 'DELETE'
+				});
+				if (!res.ok) throw new Error();
+			}
 			toasts.success(m.lineage_deleted());
-			await fetchLineage();
 		} catch (err) {
 			console.error('Error deleting lineage:', err);
 			toasts.error(m.lineage_delete_error());
 		}
+		await fetchLineage();
 	}
 
 	async function copyLink() {

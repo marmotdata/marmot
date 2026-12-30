@@ -214,6 +214,46 @@ export function oneRelationPerPair(edges: LineageEdge[]): LineageEdge[] {
 	return kept.map((e) => (columns.has(e) ? { ...e, column_lineage: columns.get(e) } : e));
 }
 
+/** The stored links that the line `edge` stands for: every declared one between the two assets, or the observed one alone. */
+export function linksOfLine(edges: LineageEdge[], edge: LineageEdge): LineageEdge[] {
+	if (edgeOrigin(edge) !== 'declared') return [edge];
+	return edges.filter(
+		(e) => edgeOrigin(e) === 'declared' && e.source === edge.source && e.target === edge.target
+	);
+}
+
+/** How many runs observed the edges. A declared edge has a count too, which says nothing of that. */
+export function observedIn(edges: LineageEdge[]): number {
+	return edges
+		.filter((e) => edgeOrigin(e) === 'observed')
+		.reduce((sum, e) => sum + (e.observation_count ?? 0), 0);
+}
+
+export interface ColumnGroup {
+	key: string;
+	source: string;
+	target: string;
+	rows: { key: string; to: string; from: string; how: string }[];
+}
+
+/** The column mappings by the pair of assets they join, each once however many relations of the pair carry it. */
+export function columnsByPair(edges: LineageEdge[]): ColumnGroup[] {
+	const groups = new Map<string, ColumnGroup>();
+	for (const { source, target, column_lineage } of edges) {
+		if (!column_lineage?.length) continue;
+		const key = `${source}\n${target}`;
+		const group = groups.get(key) ?? { key, source, target, rows: [] };
+		groups.set(key, group);
+		for (const c of column_lineage) {
+			const from = (c.from_columns ?? []).join(', ');
+			const row = { to: c.to_column, from, how: c.transform ?? '' };
+			const rowKey = JSON.stringify(row);
+			if (!group.rows.some((r) => r.key === rowKey)) group.rows.push({ key: rowKey, ...row });
+		}
+	}
+	return [...groups.values()];
+}
+
 /**
  * Drops the direct dataset edges OpenLineage adds alongside a job, which carry the job's column mappings, when the job and both of its edges are drawn: the data already visibly flows through the job, and a second line straight across reads as another path. The job's own edges stay drawn while it is selected (`tracedJob`), so its columns can be traced; with the job off the canvas they are always drawn.
  */

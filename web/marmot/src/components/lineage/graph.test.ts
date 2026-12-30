@@ -4,8 +4,11 @@ import type { Asset } from '../../lib/assets/types.ts';
 import type { LineageResponse } from '../../lib/lineage/types.ts';
 import {
 	buildGraph,
+	columnsByPair,
 	containedByType,
 	flowNeighbourIds,
+	linksOfLine,
+	observedIn,
 	partOfLink,
 	tableOfPartition
 } from './graph.ts';
@@ -107,4 +110,40 @@ test('one declared line is drawn for two relations between the same assets, the 
 	const seen = [said('FEEDS'), said('AGENT_LOOKUP', { origin: 'observed' })];
 	assert.equal(draw(seen).length, 2);
 	assert.equal(draw([said('FEEDS', { job_mrn: 'a' }), said('FEEDS', { job_mrn: 'b' })]).length, 2);
+});
+
+test('two relations of one pair that both carry columns make one group with each mapping once', () => {
+	const id = { from_columns: ['id'], to_column: 'id' };
+	const total = { from_columns: ['price', 'tax'], to_column: 'total', transform: 'SUM' };
+	const groups = columnsByPair([
+		{ ...edge('a', 'b', 'FEEDS'), column_lineage: [id, total] },
+		{ ...edge('a', 'b', 'FOREIGN_KEY'), column_lineage: [id, { ...id, from_columns: ['key'] }] },
+		{ ...edge('b', 'a', 'FEEDS'), column_lineage: [id] },
+		edge('a', 'c', 'FEEDS')
+	]);
+	assert.deepEqual(
+		groups.map((g) => [g.source, g.target, g.rows.map((r) => `${r.from} > ${r.to} ${r.how}`)]),
+		[
+			['a', 'b', ['id > id ', 'price, tax > total SUM', 'key > id ']],
+			['b', 'a', ['id > id ']]
+		]
+	);
+	for (const keys of [groups.map((g) => g.key), ...groups.map((g) => g.rows.map((r) => r.key))])
+		assert.equal(new Set(keys).size, keys.length);
+});
+
+test('only what was observed counts as observed in runs', () => {
+	const declared = { ...edge('a', 'b', 'FEEDS'), observation_count: 1 };
+	const seen = { ...declared, origin: 'observed' as const, observation_count: 4 };
+	assert.equal(observedIn([declared, { ...declared, type: 'REFERENCES' }]), 0);
+	assert.equal(observedIn([declared, seen]), 4);
+});
+
+test('deleting a line takes every declared relation it stands for and nothing else', () => {
+	const feeds = edge('a', 'b', 'FEEDS');
+	const key = { ...edge('a', 'b', 'FOREIGN_KEY'), id: 'key' };
+	const seen = { ...feeds, id: 'seen', origin: 'observed' as const };
+	const all = [feeds, key, seen, edge('b', 'a', 'FEEDS'), edge('a', 'c', 'FEEDS')];
+	assert.deepEqual(linksOfLine(all, feeds), [feeds, key]);
+	assert.deepEqual(linksOfLine(all, seen), [seen]);
 });
