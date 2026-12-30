@@ -552,7 +552,7 @@ func (h *Handler) destroyPipeline(w http.ResponseWriter, r *http.Request) {
 // @Produce json
 // @Param id path string true "Run ID"
 // @Param entity_type query string false "Filter by entity type (asset, lineage, documentation)"
-// @Param status query string false "Filter by status (created, updated, deleted, failed)"
+// @Param status query string false "Filter by status (created, updated, unchanged, kept, deleted, failed)"
 // @Param limit query int false "Number of results per page" default(100)
 // @Param offset query int false "Number of results to skip" default(0)
 // @Security ApiKeyAuth

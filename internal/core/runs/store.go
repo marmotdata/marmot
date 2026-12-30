@@ -57,6 +57,11 @@ type Repository interface {
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
 	// QueueRecord queues an entity and its checkpoint, to be written with what they are about.
 	QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint)
+	// KeptTypes counts by type, and KeptAssets lists, what a run kept because it found none of its type.
+	KeptTypes(ctx context.Context, runDBID string) ([]plugin.MissingType, error)
+	KeptAssets(ctx context.Context, runDBID string) ([]string, error)
+	// ClaimMissing notes who has what a run kept removed, and reports false when that is settled or a later run of the same pipeline, source and owner has looked again or is looking now.
+	ClaimMissing(ctx context.Context, runDBID, by string) (bool, error)
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 }
 

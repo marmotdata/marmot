@@ -60,6 +60,15 @@ class TestPluginRun(unittest.TestCase):
                     lineage_created = 56,
                     lineage_deleted = 56,
                     lineage_updated = 56,
+                    missing = marmot.generated.models.missing_assets.MissingAssets(
+                        removed_at = '',
+                        removed_by = '',
+                        types = [
+                            marmot.generated.models.missing_type.MissingType(
+                                count = 56,
+                                type = '', )
+                            ],
+                        warning = 56, ),
                     total_entities = 56,
                     warnings = [
                         ''

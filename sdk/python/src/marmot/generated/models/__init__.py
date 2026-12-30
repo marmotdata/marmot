@@ -351,6 +351,8 @@ __all__ = [
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "MissingAssets",
+    "MissingType",
     "ModelAPIKeySource",
     "ModelAgentUsage",
     "ModelConnection",
@@ -468,6 +470,7 @@ __all__ = [
     "ReindexStatusResponse",
     "RejectToolActionRequest",
     "RelatedTermsResponse",
+    "RemoveMissingResponse",
     "RemoveTermRequest",
     "RenameTaskRequest",
     "RenewRunRequest",
@@ -1038,6 +1041,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion
     from marmot.generated.models.mfa_setup_result import MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus
+    from marmot.generated.models.missing_assets import MissingAssets
+    from marmot.generated.models.missing_type import MissingType
     from marmot.generated.models.model_api_key_source import ModelAPIKeySource
     from marmot.generated.models.model_agent_usage import ModelAgentUsage
     from marmot.generated.models.model_connection import ModelConnection
@@ -1155,6 +1160,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reindex_status_response import ReindexStatusResponse
     from marmot.generated.models.reject_tool_action_request import RejectToolActionRequest
     from marmot.generated.models.related_terms_response import RelatedTermsResponse
+    from marmot.generated.models.remove_missing_response import RemoveMissingResponse
     from marmot.generated.models.remove_term_request import RemoveTermRequest
     from marmot.generated.models.rename_task_request import RenameTaskRequest
     from marmot.generated.models.renew_run_request import RenewRunRequest
@@ -1714,6 +1720,8 @@ else:
         "MetadataValueSuggestion": ".metadata_value_suggestion",
         "MfaSetupResult": ".mfa_setup_result",
         "MfaStatus": ".mfa_status",
+        "MissingAssets": ".missing_assets",
+        "MissingType": ".missing_type",
         "ModelAPIKeySource": ".model_api_key_source",
         "ModelAgentUsage": ".model_agent_usage",
         "ModelConnection": ".model_connection",
@@ -1831,6 +1839,7 @@ else:
         "ReindexStatusResponse": ".reindex_status_response",
         "RejectToolActionRequest": ".reject_tool_action_request",
         "RelatedTermsResponse": ".related_terms_response",
+        "RemoveMissingResponse": ".remove_missing_response",
         "RemoveTermRequest": ".remove_term_request",
         "RenameTaskRequest": ".rename_task_request",
         "RenewRunRequest": ".renew_run_request",

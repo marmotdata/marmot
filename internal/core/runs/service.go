@@ -207,6 +207,8 @@ type Service interface {
 	GetByRunID(ctx context.Context, runID string) (*plugin.Run, error)
 	HideRemoved(ctx context.Context, entities []*RunEntity) error
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
+	// RemoveMissing removes the assets a run kept because it found none of their type, on the word of the person named. It takes the run's ID, not its run ID.
+	RemoveMissing(ctx context.Context, id, by string) (*RemoveMissingResponse, error)
 	SetCompletionObserver(observer RunCompletionObserver)
 	// SetFinishObserver registers what hears of every run that ends. Call it before any run can.
 	SetFinishObserver(observer FinishObserver)
@@ -360,6 +362,9 @@ func (s *service) CompleteRun(ctx context.Context, runID string, status plugin.R
 	run.CompletedAt = &now
 	run.Summary = summary
 	run.ErrorMessage = errorMessage
+	if err := s.noteMissing(ctx, run); err != nil {
+		log.Error().Err(err).Str("run_id", runID).Msg("Failed to count what a run kept, so it can't be removed from the run")
+	}
 
 	if err := s.repo.Update(ctx, run); err != nil {
 		return fmt.Errorf("updating run: %w", err)

@@ -131,6 +131,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 	}
 	inFilter := namesInFilter(run.Config)
 	added := 0
+	var keptNow []string
 	keep := func(roots []string) int {
 		before, seen := added, map[string]bool{}
 		for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
@@ -143,6 +144,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 			// What isn't this pipeline's, such as a schema it only links to or one its filter leaves out by now, still tells what is below it.
 			if inBaseline(m) && !k.assets[m] && inFilter(stored[m]) {
 				k.assets[m] = true
+				keptNow = append(keptNow, m)
 				added++
 			}
 			queue = append(queue, children[m]...)
@@ -226,7 +228,16 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		response.Warnings = append(response.Warnings, emptiedWarning(fromEmptied, emptied))
 	}
 	if len(lost) > 0 {
-		response.Warnings = append(response.Warnings, kindsWarning(lost, added-fromEmptied))
+		name := func(m string) string {
+			if a := stored[m]; a != nil && a.Name != nil {
+				return *a.Name
+			}
+			return ""
+		}
+		if err := s.recordKept(ctx, run, keptNow[fromEmptied:], name); err != nil {
+			return nil, false, err
+		}
+		response.Warnings = append(response.Warnings, kindsWarning(lost, added-fromEmptied, run.ID))
 	}
 	log.Warn().Str("run_id", run.RunID).Str("pipeline", run.PipelineName).Int("kept", added).Strs("emptied", emptied).Interface("kinds", lost).Msg("Kept what a run found empty")
 	return k, true, nil
@@ -365,8 +376,12 @@ func WithNothing(warnings []string, nothing string, filtered bool) ([]string, bo
 	return slices.Insert(slices.Clone(warnings), 0, nothing), true
 }
 
+const noneOfType = foundNo + "ne of the assets of type "
+
+func isKindsWarning(w string) bool { return strings.HasPrefix(w, noneOfType) }
+
 // kindsWarning says of which kinds a run found nothing and what it kept, and how to say that they are really gone.
-func kindsWarning(lost map[string]int, kept int) string {
+func kindsWarning(lost map[string]int, kept int, id string) string {
 	kinds, of := make([]string, 0, len(lost)), 0
 	for _, kind := range slices.Sorted(maps.Keys(lost)) {
 		kinds = append(kinds, fmt.Sprintf("%s (%d)", kind, lost[kind]))
@@ -383,7 +398,7 @@ func kindsWarning(lost map[string]int, kept int) string {
 	if n := kept - of; n > 0 {
 		inside = fmt.Sprintf(" and %d more that were in them", n)
 	}
-	return fmt.Sprintf(foundNo+"ne of the assets of type %s it had before, so Marmot kept them%s: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, delete them in Marmot, or delete what held them to remove them all with the next run. If the pipeline shouldn't read them any more, leave them out in its settings", names, inside)
+	return fmt.Sprintf(noneOfType+"%s it had before, so Marmot kept them%s: they couldn't be read, or are really gone. Check that the login may still list them. If they are really gone, remove them on the run's page or with: marmot runs remove-missing %s. If the pipeline shouldn't read them any more, leave them out in its settings", names, inside, id)
 }
 
 // emptiedWarning says what a run kept because it found nothing where there was something, and how to say that it is really gone.

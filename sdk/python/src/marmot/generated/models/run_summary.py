@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.missing_assets import MissingAssets
+
 
 class RunSummary(BaseModel):
     """
@@ -49,6 +51,7 @@ class RunSummary(BaseModel):
         description="LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.",
     )
     lineage_updated: StrictInt | None = None
+    missing: MissingAssets | None = None
     total_entities: StrictInt | None = None
     warnings: list[StrictStr] | None = Field(
         default=None,
@@ -69,6 +72,7 @@ class RunSummary(BaseModel):
         "lineage_created",
         "lineage_deleted",
         "lineage_updated",
+        "missing",
         "total_entities",
         "warnings",
     ]
@@ -105,11 +109,15 @@ class RunSummary(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of missing
+        if self.missing:
+            _dict["missing"] = self.missing.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -136,6 +144,9 @@ class RunSummary(BaseModel):
                 "lineage_created": obj.get("lineage_created"),
                 "lineage_deleted": obj.get("lineage_deleted"),
                 "lineage_updated": obj.get("lineage_updated"),
+                "missing": MissingAssets.from_dict(obj["missing"])
+                if obj.get("missing") is not None
+                else None,
                 "total_entities": obj.get("total_entities"),
                 "warnings": obj.get("warnings"),
             }

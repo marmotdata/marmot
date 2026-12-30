@@ -178,7 +178,7 @@ func TestAKindThatIsMissingWholeIsKept(t *testing.T) {
 				}
 				require.Len(t, warnings, 1)
 				assert.Contains(t, warnings[0], c.warns)
-				assert.Contains(t, warnings[0], "delete them in Marmot")
+				assert.Contains(t, warnings[0], "marmot runs remove-missing ")
 			}
 			assert.Empty(t, p.run(t, boardsWithout()), "a good run says nothing")
 			for _, thing := range boards {

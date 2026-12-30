@@ -56,6 +56,15 @@ class TestListJobRunsResponse(unittest.TestCase):
                         identity_refused = True,
                         lineage_created = 56,
                         log = '',
+                        missing = marmot.generated.models.missing_assets.MissingAssets(
+                            removed_at = '',
+                            removed_by = '',
+                            types = [
+                                marmot.generated.models.missing_type.MissingType(
+                                    count = 56,
+                                    type = '', )
+                                ],
+                            warning = 56, ),
                         pipeline_name = '',
                         plugin_run_id = '',
                         run_id = '',

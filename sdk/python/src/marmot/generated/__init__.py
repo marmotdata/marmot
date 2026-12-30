@@ -398,6 +398,8 @@ __all__ = [
     "MetadataValueSuggestion",
     "MfaSetupResult",
     "MfaStatus",
+    "MissingAssets",
+    "MissingType",
     "ModelAPIKeySource",
     "ModelAgentUsage",
     "ModelConnection",
@@ -515,6 +517,7 @@ __all__ = [
     "ReindexStatusResponse",
     "RejectToolActionRequest",
     "RelatedTermsResponse",
+    "RemoveMissingResponse",
     "RemoveTermRequest",
     "RenameTaskRequest",
     "RenewRunRequest",
@@ -1454,6 +1457,8 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
     from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
+    from marmot.generated.models.missing_assets import MissingAssets as MissingAssets
+    from marmot.generated.models.missing_type import MissingType as MissingType
     from marmot.generated.models.model_api_key_source import ModelAPIKeySource as ModelAPIKeySource
     from marmot.generated.models.model_agent_usage import ModelAgentUsage as ModelAgentUsage
     from marmot.generated.models.model_connection import ModelConnection as ModelConnection
@@ -1688,6 +1693,9 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.related_terms_response import (
         RelatedTermsResponse as RelatedTermsResponse,
+    )
+    from marmot.generated.models.remove_missing_response import (
+        RemoveMissingResponse as RemoveMissingResponse,
     )
     from marmot.generated.models.remove_term_request import RemoveTermRequest as RemoveTermRequest
     from marmot.generated.models.rename_task_request import RenameTaskRequest as RenameTaskRequest
@@ -2441,6 +2449,8 @@ else:
         "MetadataValueSuggestion": ".models.metadata_value_suggestion",
         "MfaSetupResult": ".models.mfa_setup_result",
         "MfaStatus": ".models.mfa_status",
+        "MissingAssets": ".models.missing_assets",
+        "MissingType": ".models.missing_type",
         "ModelAPIKeySource": ".models.model_api_key_source",
         "ModelAgentUsage": ".models.model_agent_usage",
         "ModelConnection": ".models.model_connection",
@@ -2558,6 +2568,7 @@ else:
         "ReindexStatusResponse": ".models.reindex_status_response",
         "RejectToolActionRequest": ".models.reject_tool_action_request",
         "RelatedTermsResponse": ".models.related_terms_response",
+        "RemoveMissingResponse": ".models.remove_missing_response",
         "RemoveTermRequest": ".models.remove_term_request",
         "RenameTaskRequest": ".models.rename_task_request",
         "RenewRunRequest": ".models.renew_run_request",

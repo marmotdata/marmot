@@ -4,9 +4,12 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // JobRun job run
@@ -71,6 +74,9 @@ type JobRun struct {
 	// log
 	Log string `json:"log,omitempty"`
 
+	// missing
+	Missing *MissingAssets `json:"missing,omitempty"`
+
 	// pipeline name
 	PipelineName string `json:"pipeline_name,omitempty"`
 
@@ -103,12 +109,78 @@ type JobRun struct {
 }
 
 // Validate validates this job run
-func (m *JobRun) Validate(_ strfmt.Registry) error {
+func (m *JobRun) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateMissing(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this job run based on context it is used
-func (m *JobRun) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *JobRun) validateMissing(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Missing) { // not required
+		return nil
+	}
+
+	if m.Missing != nil {
+		if err := m.Missing.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this job run based on the context it is used
+func (m *JobRun) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateMissing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *JobRun) contextValidateMissing(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Missing != nil {
+
+		if typeutils.IsZero(m.Missing) { // not required
+			return nil
+		}
+
+		if err := m.Missing.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("missing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("missing")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

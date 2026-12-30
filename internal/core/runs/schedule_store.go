@@ -191,7 +191,8 @@ type JobRun struct {
 	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
 	Warnings []string `json:"warnings,omitempty"`
 	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
-	FoundNothing bool `json:"found_nothing,omitempty"`
+	FoundNothing bool                  `json:"found_nothing,omitempty"`
+	Missing      *plugin.MissingAssets `json:"missing,omitempty"`
 	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
 	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
 	// IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.
@@ -1029,6 +1030,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
 			jr.certificate_not_trusted,
 			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
@@ -1067,6 +1069,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&run.CreatedBy,
 		&run.Warnings,
 		&run.FoundNothing,
+		&run.Missing,
 		&run.CertificateNotTrusted,
 		&usedIdentity,
 	)
@@ -1185,6 +1188,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
 			jr.certificate_not_trusted,
 			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
@@ -1242,6 +1246,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&run.CreatedBy,
 			&run.Warnings,
 			&run.FoundNothing,
+			&run.Missing,
 			&run.CertificateNotTrusted,
 			&usedIdentity,
 		)
@@ -1409,6 +1414,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
+			pr.summary->'missing' as missing,
 			jr.certificate_not_trusted,
 			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
@@ -1447,6 +1453,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&run.CreatedBy,
 		&run.Warnings,
 		&run.FoundNothing,
+		&run.Missing,
 		&run.CertificateNotTrusted,
 		&usedIdentity,
 	)

@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.missing_assets import MissingAssets
+
 
 class JobRun(BaseModel):
     """
@@ -57,6 +59,7 @@ class JobRun(BaseModel):
     )
     lineage_created: StrictInt | None = None
     log: StrictStr | None = None
+    missing: MissingAssets | None = None
     pipeline_name: StrictStr | None = None
     plugin_run_id: StrictStr | None = None
     run_id: StrictStr | None = None
@@ -90,6 +93,7 @@ class JobRun(BaseModel):
         "identity_refused",
         "lineage_created",
         "log",
+        "missing",
         "pipeline_name",
         "plugin_run_id",
         "run_id",
@@ -134,11 +138,15 @@ class JobRun(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of missing
+        if self.missing:
+            _dict["missing"] = self.missing.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -170,6 +178,9 @@ class JobRun(BaseModel):
                 "identity_refused": obj.get("identity_refused"),
                 "lineage_created": obj.get("lineage_created"),
                 "log": obj.get("log"),
+                "missing": MissingAssets.from_dict(obj["missing"])
+                if obj.get("missing") is not None
+                else None,
                 "pipeline_name": obj.get("pipeline_name"),
                 "plugin_run_id": obj.get("plugin_run_id"),
                 "run_id": obj.get("run_id"),

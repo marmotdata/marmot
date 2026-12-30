@@ -171,8 +171,25 @@ type RunSummary struct {
 	// Warnings are what a person should know of a run that succeeded, one line each, such as a part of the source it could not read.
 	Warnings []string `json:"warnings,omitempty"`
 	// FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.
-	FoundNothing bool `json:"found_nothing,omitempty"`
+	FoundNothing bool           `json:"found_nothing,omitempty"`
+	Missing      *MissingAssets `json:"missing,omitempty"`
 } // @name RunSummary
+
+// MissingAssets are the assets a run kept because it found none of their type, and those that were in them. Only a person can say that they are really gone.
+type MissingAssets struct {
+	Types []MissingType `json:"types"`
+	// Warning is the place among the run's warnings, from 0, of the one that tells this, or -1 when none does.
+	Warning int `json:"warning"`
+	// RemovedBy and RemovedAt say who had them removed and when.
+	RemovedBy string     `json:"removed_by,omitempty"`
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+} // @name MissingAssets
+
+// MissingType is a type of asset and how many of it a run kept.
+type MissingType struct {
+	Type  string `json:"type"`
+	Count int    `json:"count"`
+} // @name MissingType
 
 // RunCheckpoint tracks what entities were processed in a run
 type RunCheckpoint struct {

@@ -4318,6 +4318,8 @@ definitions:
         type: integer
       log:
         type: string
+      missing:
+        $ref: '#/definitions/MissingAssets'
       pipeline_name:
         type: string
       plugin_run_id:
@@ -5479,6 +5481,29 @@ definitions:
       example:
         $ref: '#/definitions/Asset'
       value:
+        type: string
+    type: object
+  MissingAssets:
+    properties:
+      removed_at:
+        type: string
+      removed_by:
+        description: RemovedBy and RemovedAt say who had them removed and when.
+        type: string
+      types:
+        items:
+          $ref: '#/definitions/MissingType'
+        type: array
+      warning:
+        description: Warning is the place among the run's warnings, from 0, of the
+          one that tells this, or -1 when none does.
+        type: integer
+    type: object
+  MissingType:
+    properties:
+      count:
+        type: integer
+      type:
         type: string
     type: object
   ModelAPIKeySource:
@@ -7495,6 +7520,21 @@ definitions:
       total:
         type: integer
     type: object
+  RemoveMissingResponse:
+    properties:
+      assets_deleted:
+        description: AssetsDeleted are the assets nobody else describes. The others
+          only lost what this pipeline said of them.
+        type: integer
+      missing:
+        $ref: '#/definitions/MissingAssets'
+      warnings:
+        description: Warnings are what a person should know of it, such as assets
+          kept because people wrote on them.
+        items:
+          type: string
+        type: array
+    type: object
   RemoveTermRequest:
     properties:
       term_id:
@@ -7904,6 +7944,8 @@ definitions:
         type: integer
       lineage_updated:
         type: integer
+      missing:
+        $ref: '#/definitions/MissingAssets'
       total_entities:
         type: integer
       warnings:
@@ -25587,7 +25629,8 @@ paths:
         in: query
         name: entity_type
         type: string
-      - description: Filter by status (created, updated, deleted, failed)
+      - description: Filter by status (created, updated, unchanged, kept, deleted,
+          failed)
         in: query
         name: status
         type: string
@@ -25612,6 +25655,58 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get run entities
+      tags:
+      - runs
+  /api/v1/runs/{id}/remove-missing:
+    post:
+      description: 'Remove the assets a run kept because it found none of their type,
+        as listed in its summary''s missing, once a person knows that they are really
+        gone. Only the latest run of a pipeline can be asked: when a later one has
+        looked again, or is looking now, nothing is removed and the answer is 409.
+        Asking again after they were removed changes nothing. An asset comes back
+        when a run finds it again.'
+      operationId: postRunsIDRemoveMissing
+      parameters:
+      - description: Run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/RemoveMissingResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove what a run didn't find
       tags:
       - runs
   /api/v1/runs/assets/batch:

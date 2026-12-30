@@ -17,6 +17,12 @@ type RunList = runs.GetRunsOKBody
 // RunEntities is the response from RunsService.Entities.
 type RunEntities = models.RunEntitiesResponse
 
+// MissingAssets are the assets a run kept because it found none of their type.
+type MissingAssets = models.MissingAssets
+
+// RemovedMissing is the response from RunsService.RemoveMissing.
+type RemovedMissing = models.RemoveMissingResponse
+
 // RunsListOptions filters RunsService.List. Pipelines and Statuses are comma-separated.
 type RunsListOptions struct {
 	Pipelines string
@@ -86,6 +92,15 @@ func (s *RunsService) Entities(ctx context.Context, runID string, opts RunEntiti
 		p = p.WithOffset(&opts.Offset)
 	}
 	resp, err := s.gen.Runs.GetRunsIDEntities(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// RemoveMissing removes the assets the latest run of a pipeline kept because it found none of their type, once they are known to be gone.
+func (s *RunsService) RemoveMissing(ctx context.Context, runID string) (*RemovedMissing, error) {
+	resp, err := s.gen.Runs.PostRunsIDRemoveMissing(runs.NewPostRunsIDRemoveMissingParams().WithContext(ctx).WithID(runID), nil)
 	if err != nil {
 		return nil, mapErr(err)
 	}
