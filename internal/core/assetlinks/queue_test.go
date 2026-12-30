@@ -225,3 +225,35 @@ func TestWhatIsHeldIsTakenOnceItIsLetGo(t *testing.T) {
 	require.NoError(t, f.Join(ctx))
 	assert.Zero(t, f.waiting())
 }
+
+// A connection that wrote to a table while it was small keeps the plans that were good for it. Very many written at once afterwards still take a second or so and not minutes.
+func TestManyAtOnceAfterVeryFew(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.shares(20000, ofOneSource[:2]...)
+	conn, err := f.db.Acquire(ctx)
+	require.NoError(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(ctx, `SET statement_timeout = '40s'`)
+	require.NoError(t, err)
+	say := func(writer string, from, to int) {
+		_, err := conn.Exec(ctx, `INSERT INTO asset_identifiers (asset_id, writer, relation, evidence, kind, value, standing) SELECT 's' || g, $1::text, 'served_by', 'address', 'host', 'one.example.com:443', 1 FROM generate_series($2::int, $3::int) g`, writer, from, to)
+		require.NoError(t, err)
+	}
+	// Emptied, the table is small again and its indexes are not, which makes reading a whole one look cheap
+	say(ofOneSource[0], 0, 19999)
+	_, err = conn.Exec(ctx, `DELETE FROM asset_identifiers`)
+	require.NoError(t, err)
+	_, err = conn.Exec(ctx, `VACUUM ANALYZE asset_identifiers`)
+	require.NoError(t, err)
+	for n := range 8 {
+		say(ofOneSource[0], n, n)
+	}
+	for _, writer := range ofOneSource[:2] {
+		say(writer, 8, 19999)
+	}
+	_, err = conn.Exec(ctx, `DELETE FROM asset_identifiers`)
+	require.NoError(t, err)
+	assert.Zero(t, f.waiting())
+}

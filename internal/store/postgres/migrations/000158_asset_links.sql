@@ -65,59 +65,67 @@ CREATE OR REPLACE FUNCTION marmot_writer_source(writer TEXT) RETURNS TEXT LANGUA
     SELECT COALESCE(substring(writer FROM '^run:.*/([^/#]*)#(?:schedule|user|service_account):'), split_part(writer, '/', -1))
 $$;
 
--- Neither this nor the trigger reads a whole table, even one so new that it still seems empty.
+-- This and the trigger read what they need in one go and compare it by hashing, planned anew each time. Looking things up one by one is left to no plan, as after a first run the planner knows nothing of the table yet, or what was true when it was nearly empty, and may then read all of it for each.
 -- Has identifiers looked at again. Nobody waits for anybody here: one that waits already is held until this transaction ends, so that it isn't taken before what changed can be seen, and one that is being taken is noted anew.
-CREATE OR REPLACE FUNCTION marmot_look_again(kinds TEXT[], vals TEXT[]) RETURNS VOID LANGUAGE sql SET enable_seqscan = off AS $$
-    WITH named AS (SELECT DISTINCT kind, value FROM unnest(kinds, vals) n(kind, value)),
+CREATE OR REPLACE FUNCTION marmot_look_again(kinds TEXT[], vals TEXT[]) RETURNS VOID LANGUAGE plpgsql SET enable_seqscan = off SET enable_nestloop = off SET plan_cache_mode = force_custom_plan AS $$
+BEGIN
+    WITH named AS (SELECT DISTINCT n.kind, n.value FROM unnest(kinds, vals) n(kind, value)),
     waiting AS MATERIALIZED (
         SELECT q.kind, q.value FROM asset_identifier_changes q JOIN named n ON n.kind = q.kind AND n.value = q.value
-        WHERE q.after_pointer = 0 AND NOT q.wanted AND q.not_before <= clock_timestamp() FOR KEY SHARE OF q SKIP LOCKED)
-    INSERT INTO asset_identifier_changes (kind, value) SELECT kind, value FROM named EXCEPT SELECT kind, value FROM waiting
+        WHERE q.value = ANY (vals) AND q.after_pointer = 0 AND NOT q.wanted AND q.not_before <= clock_timestamp() FOR KEY SHARE OF q SKIP LOCKED)
+    INSERT INTO asset_identifier_changes (kind, value) SELECT kind, value FROM named EXCEPT SELECT kind, value FROM waiting;
+END
 $$;
 
 -- Notes what changed. What another pipeline says of the same asset and source is only noted where that makes the two mean one thing that were two, or two that were one: neither happens while its standing is the same and something stays that both say, or while both say something and nothing in common.
-CREATE OR REPLACE FUNCTION marmot_note_identifiers() RETURNS trigger LANGUAGE plpgsql SET enable_seqscan = off AS $$
+CREATE OR REPLACE FUNCTION marmot_note_identifiers() RETURNS trigger LANGUAGE plpgsql SET enable_seqscan = off SET enable_nestloop = off SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
+    assets TEXT[];
+    ids BIGINT[];
     kinds TEXT[];
     vals TEXT[];
 BEGIN
-    -- One pair of pipelines at a time, since a join of everything touched with everything there is planned by guesses that a table which just grew makes very wrong. The value is not looked up by its index, as very many may name the same one
-    WITH touched AS MATERIALIZED (
-        SELECT asset_id, writer, relation, kind, marmot_writer_source(writer) AS source, array_agg(id) AS ids, array_agg(value) AS vals, array_agg(scope) AS scopes, array_agg(unplaced) AS unplaceds, array_agg(standing) AS standings
-        FROM changed GROUP BY asset_id, writer, relation, kind),
-    turned AS (
-        SELECT t.asset_id, t.writer, t.relation, t.kind, o.writer AS other
-        FROM touched t
-        CROSS JOIN LATERAL (
-            SELECT DISTINCT i.writer FROM asset_identifiers i
-            WHERE i.asset_id = t.asset_id AND i.relation = t.relation AND i.kind = t.kind AND i.writer <> t.writer AND marmot_writer_source(i.writer) = t.source) o
-        CROSS JOIN LATERAL (
-            SELECT TG_OP = 'UPDATE' OR min(w.standing) <> max(w.standing) OR NOT COALESCE(CASE WHEN bool_or(w.stays) THEN bool_or(w.stays AND s.surely) OR NOT bool_or(s.maybe) ELSE bool_or(s.surely) END, false) AS it
-            FROM (
-                SELECT i.value, i.scope, i.unplaced, i.standing, true AS stays FROM asset_identifiers i
-                WHERE i.asset_id = t.asset_id AND i.writer = t.writer AND i.relation = t.relation AND i.kind = t.kind AND i.id <> ALL (t.ids)
-                UNION ALL SELECT v.*, false FROM unnest(t.vals, t.scopes, t.unplaceds, t.standings) v) w
-            CROSS JOIN LATERAL (
-                SELECT count(*) > 0 AS maybe, bool_or(i.scope = w.scope AND NOT i.unplaced AND NOT w.unplaced) AS surely FROM asset_identifiers i
-                WHERE i.asset_id = t.asset_id AND i.writer = o.writer AND i.relation = t.relation AND i.kind = t.kind AND i.value || '' = w.value) s) turns
-        WHERE turns.it),
+    SELECT array_agg(DISTINCT asset_id), array_agg(id) INTO assets, ids FROM changed;
+    IF ids IS NULL THEN
+        RETURN NULL;
+    END IF;
+    WITH said AS MATERIALIZED (
+        -- All that each writer said of the assets before or says of them now, and what of it stays the same
+        SELECT asset_id, relation, kind, writer, marmot_writer_source(writer) AS source, bool_or(NOT stays) AS touched, bool_or(stays) AS some, min(standing) AS lowest, max(standing) AS highest, array_agg(value) AS vals,
+            COALESCE(array_agg(value) FILTER (WHERE there), '{}') AS vals_there,
+            COALESCE(array_agg(value || chr(31) || scope) FILTER (WHERE NOT unplaced AND there), '{}') AS placed_there,
+            COALESCE(array_agg(value || chr(31) || scope) FILTER (WHERE NOT unplaced AND stays), '{}') AS placed_stays,
+            COALESCE(array_agg(value || chr(31) || scope) FILTER (WHERE NOT unplaced), '{}') AS placed
+        FROM (
+            SELECT asset_id, relation, kind, writer, value::text, scope, unplaced, standing, true AS stays, true AS there FROM asset_identifiers WHERE asset_id = ANY (assets) AND id <> ALL (ids)
+            UNION ALL SELECT asset_id, relation, kind, writer, value::text, scope, unplaced, standing, false, TG_OP <> 'DELETE' FROM changed) s
+        GROUP BY asset_id, relation, kind, writer),
     named AS (
-        SELECT kind, value FROM changed
+        SELECT kind, value::text FROM changed
         UNION
-        SELECT i.kind, i.value FROM turned t JOIN asset_identifiers i ON i.asset_id = t.asset_id AND i.relation = t.relation AND i.kind = t.kind AND i.writer IN (t.writer, t.other))
-    SELECT array_agg(n.kind), array_agg(n.value) INTO kinds, vals FROM named n
-    WHERE EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.kind = n.kind AND i.value = n.value) OR (n.kind = 'host' AND n.value IN (SELECT unnest(reached_at) FROM source_places));
+        SELECT t.kind, unnest(t.vals_there || o.vals_there) FROM said t JOIN said o ON o.asset_id = t.asset_id AND o.relation = t.relation AND o.kind = t.kind AND o.source = t.source
+        WHERE t.touched AND o.writer <> t.writer AND o.vals_there <> '{}'
+            AND (TG_OP = 'UPDATE' OR t.lowest <> t.highest OR NOT CASE WHEN t.some THEN t.placed_stays && o.placed_there OR NOT t.vals && o.vals_there ELSE t.placed && o.placed_there END))
+    SELECT array_agg(n.kind), array_agg(n.value) INTO kinds, vals FROM named n;
+
+    IF TG_OP = 'DELETE' THEN
+        -- What nobody says any more is looked at by nobody
+        WITH named AS (SELECT * FROM unnest(kinds, vals) n(kind, value)),
+        kept AS MATERIALIZED (
+            SELECT kind, value::text FROM asset_identifiers WHERE value = ANY (vals)
+            UNION SELECT 'host', unnest(reached_at) FROM source_places),
+        gone AS (
+            DELETE FROM asset_identifier_changes WHERE id IN (
+                SELECT q.id FROM asset_identifier_changes q JOIN (SELECT kind, value FROM named EXCEPT SELECT kind, value FROM kept) c ON c.kind = q.kind AND c.value = q.value
+                WHERE q.value = ANY (vals) FOR UPDATE OF q SKIP LOCKED))
+        SELECT array_agg(n.kind), array_agg(n.value) INTO kinds, vals FROM (SELECT kind, value FROM named INTERSECT SELECT kind, value FROM kept) n;
+    END IF;
     PERFORM marmot_look_again(kinds, vals);
 
     IF TG_OP = 'UPDATE' THEN
-        SELECT array_agg(i.kind), array_agg(i.value) INTO kinds, vals
-        FROM (SELECT DISTINCT asset_id, relation, kind FROM was) w JOIN asset_identifiers i ON i.asset_id = w.asset_id AND i.relation = w.relation AND i.kind = w.kind;
+        SELECT array_agg(DISTINCT asset_id) INTO assets FROM was;
+        SELECT array_agg(i.kind), array_agg(i.value) INTO kinds, vals FROM asset_identifiers i JOIN (SELECT DISTINCT asset_id, relation, kind FROM was) w ON i.asset_id = w.asset_id AND i.relation = w.relation AND i.kind = w.kind WHERE i.asset_id = ANY (assets);
         PERFORM marmot_look_again(kinds, vals);
-    ELSIF TG_OP = 'DELETE' THEN
-        DELETE FROM asset_identifier_changes WHERE id IN (
-            SELECT q.id FROM asset_identifier_changes q JOIN (SELECT DISTINCT kind, value FROM changed) c ON c.kind = q.kind AND c.value = q.value
-            WHERE NOT EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.kind = c.kind AND i.value = c.value) AND NOT (c.kind = 'host' AND c.value IN (SELECT unnest(reached_at) FROM source_places))
-            FOR UPDATE OF q SKIP LOCKED);
     END IF;
     RETURN NULL;
 END
