@@ -47,6 +47,9 @@ type PipelineTool struct {
 	// params
 	Params []*PluginsdkToolParam `json:"params"`
 
+	// Problem is why it cannot be switched on for this pipeline while others can.
+	Problem string `json:"problem,omitempty"`
+
 	// read only
 	ReadOnly bool `json:"read_only,omitempty"`
 

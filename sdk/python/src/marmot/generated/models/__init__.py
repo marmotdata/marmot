@@ -388,6 +388,9 @@ __all__ = [
     "PinPluginVersionRequest",
     "PipelineIdentity",
     "PipelineTool",
+    "PipelineToolRepositories",
+    "PipelineToolRepositoriesRequest",
+    "PipelineToolRepository",
     "PipelineTools",
     "PipelineToolsList",
     "PipelineTrigger",
@@ -1079,6 +1082,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest
     from marmot.generated.models.pipeline_identity import PipelineIdentity
     from marmot.generated.models.pipeline_tool import PipelineTool
+    from marmot.generated.models.pipeline_tool_repositories import PipelineToolRepositories
+    from marmot.generated.models.pipeline_tool_repositories_request import (
+        PipelineToolRepositoriesRequest,
+    )
+    from marmot.generated.models.pipeline_tool_repository import PipelineToolRepository
     from marmot.generated.models.pipeline_tools import PipelineTools
     from marmot.generated.models.pipeline_tools_list import PipelineToolsList
     from marmot.generated.models.pipeline_trigger import PipelineTrigger
@@ -1759,6 +1767,9 @@ else:
         "PinPluginVersionRequest": ".pin_plugin_version_request",
         "PipelineIdentity": ".pipeline_identity",
         "PipelineTool": ".pipeline_tool",
+        "PipelineToolRepositories": ".pipeline_tool_repositories",
+        "PipelineToolRepositoriesRequest": ".pipeline_tool_repositories_request",
+        "PipelineToolRepository": ".pipeline_tool_repository",
         "PipelineTools": ".pipeline_tools",
         "PipelineToolsList": ".pipeline_tools_list",
         "PipelineTrigger": ".pipeline_trigger",

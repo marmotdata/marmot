@@ -52,6 +52,10 @@ class PipelineTool(BaseModel):
     )
     var_true: StrictBool | None = Field(default=None, alias="true")
     params: list[PluginsdkToolParam] | None = None
+    problem: StrictStr | None = Field(
+        default=None,
+        description="Problem is why it cannot be switched on for this pipeline while others can.",
+    )
     read_only: StrictBool | None = None
     reversibility: StrictStr | None = None
     risk: StrictInt | None = None
@@ -71,6 +75,7 @@ class PipelineTool(BaseModel):
         "off_setting",
         "true",
         "params",
+        "problem",
         "read_only",
         "reversibility",
         "risk",
@@ -158,6 +163,7 @@ class PipelineTool(BaseModel):
                 "params": [PluginsdkToolParam.from_dict(_item) for _item in obj["params"]]
                 if obj.get("params") is not None
                 else None,
+                "problem": obj.get("problem"),
                 "read_only": obj.get("read_only"),
                 "reversibility": obj.get("reversibility"),
                 "risk": obj.get("risk"),

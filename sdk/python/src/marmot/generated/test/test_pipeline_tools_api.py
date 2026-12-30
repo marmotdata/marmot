@@ -59,6 +59,30 @@ class TestPipelineToolsApi(unittest.IsolatedAsyncioTestCase):
         Get a pipeline's tools
         """
 
+    async def test_list_connection_repositories(self) -> None:
+        """Test case for list_connection_repositories
+
+        List a new GitHub connection's repositories
+        """
+
+    def test_list_connection_repositories_sync(self) -> None:
+        """Test case for list_connection_repositories (synchronous)
+
+        List a new GitHub connection's repositories
+        """
+
+    async def test_list_pipeline_tool_repositories(self) -> None:
+        """Test case for list_pipeline_tool_repositories
+
+        List a pipeline's GitHub repositories
+        """
+
+    def test_list_pipeline_tool_repositories_sync(self) -> None:
+        """Test case for list_pipeline_tool_repositories (synchronous)
+
+        List a pipeline's GitHub repositories
+        """
+
     async def test_list_pipeline_tools(self) -> None:
         """Test case for list_pipeline_tools
 

@@ -6368,6 +6368,10 @@ definitions:
         items:
           $ref: '#/definitions/pluginsdk.ToolParam'
         type: array
+      problem:
+        description: Problem is why it cannot be switched on for this pipeline while
+          others can.
+        type: string
       read_only:
         type: boolean
       reversibility:
@@ -6390,6 +6394,36 @@ definitions:
       title:
         type: string
     type: object
+  PipelineToolRepositories:
+    properties:
+      can_read:
+        allOf:
+        - $ref: '#/definitions/AllowedOption'
+        description: CanRead says why tools can read nothing through the connection,
+          when they cannot.
+      repositories:
+        items:
+          $ref: '#/definitions/PipelineToolRepository'
+        type: array
+    type: object
+  PipelineToolRepositoriesRequest:
+    properties:
+      connection:
+        type: string
+    required:
+    - connection
+    type: object
+  PipelineToolRepository:
+    properties:
+      chosen:
+        type: boolean
+      id:
+        type: integer
+      name:
+        type: string
+      private:
+        type: boolean
+    type: object
   PipelineTools:
     properties:
       can_switch_off:
@@ -6399,6 +6433,11 @@ definitions:
       connected:
         description: Connected is whether the runner that has the pipeline is connected
           now.
+        type: boolean
+      connection:
+        description: Connection is whether the pipeline signs in through a GitHub
+          connection. Its tools then only read, and private repositories are chosen
+          for them one by one.
         type: boolean
       free_lists:
         description: FreeLists are the paths of the settings whoever asks may change
@@ -8399,6 +8438,13 @@ definitions:
     type: object
   SetPipelineToolsRequest:
     properties:
+      private_repositories:
+        description: PrivateRepositories are the ids of the private repositories tools
+          may read, for a pipeline that signs in through a GitHub connection. Left
+          out, they stay as they are.
+        items:
+          type: integer
+        type: array
       reads_only:
         description: ReadsOnly refuses the request when it would switch on a tool
           that makes changes, or switch on or change a trigger. What is on already
@@ -22562,6 +22608,55 @@ paths:
       summary: Switch a pipeline's tools
       tags:
       - pipeline-tools
+  /api/v1/pipeline-tools/{pipeline}/repositories:
+    get:
+      description: List the repositories a pipeline's GitHub connection covers, and
+        which of the private ones were chosen for its tools. When tools can read nothing
+        through the connection, can_read says why.
+      operationId: listPipelineToolRepositories
+      parameters:
+      - description: Pipeline ID
+        in: path
+        name: pipeline
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineToolRepositories'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/CodedError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a pipeline's GitHub repositories
+      tags:
+      - pipeline-tools
   /api/v1/pipeline-tools/check:
     post:
       consumes:
@@ -22603,6 +22698,53 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Check whether a new pipeline can have tools
+      tags:
+      - pipeline-tools
+  /api/v1/pipeline-tools/repositories:
+    post:
+      consumes:
+      - application/json
+      description: List the repositories a GitHub connection covers, before the pipeline
+        that will hold it is saved. Nothing is stored.
+      operationId: listConnectionRepositories
+      parameters:
+      - description: The connection
+        in: body
+        name: connection
+        required: true
+        schema:
+          $ref: '#/definitions/PipelineToolRepositoriesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineToolRepositories'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/CodedError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/CodedError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/CodedError'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a new GitHub connection's repositories
       tags:
       - pipeline-tools
   /api/v1/pipelines/{pipelineName}:

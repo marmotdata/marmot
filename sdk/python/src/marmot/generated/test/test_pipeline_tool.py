@@ -57,6 +57,7 @@ class TestPipelineTool(unittest.TestCase):
                         required = True,
                         type = 'string', )
                     ],
+                problem = '',
                 read_only = True,
                 reversibility = 'reversible',
                 risk = 56,

@@ -74,6 +74,18 @@ type ClientService interface {
 	// GetPipelineToolsContext get a pipelines tools.
 	GetPipelineToolsContext(ctx context.Context, params *GetPipelineToolsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPipelineToolsOK, error)
 
+	// ListConnectionRepositories list a new git hub connections repositories.
+	ListConnectionRepositories(params *ListConnectionRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListConnectionRepositoriesOK, error)
+
+	// ListConnectionRepositoriesContext list a new git hub connections repositories.
+	ListConnectionRepositoriesContext(ctx context.Context, params *ListConnectionRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListConnectionRepositoriesOK, error)
+
+	// ListPipelineToolRepositories list a pipelines git hub repositories.
+	ListPipelineToolRepositories(params *ListPipelineToolRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolRepositoriesOK, error)
+
+	// ListPipelineToolRepositoriesContext list a pipelines git hub repositories.
+	ListPipelineToolRepositoriesContext(ctx context.Context, params *ListPipelineToolRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolRepositoriesOK, error)
+
 	// ListPipelineTools list pipelines tools.
 	ListPipelineTools(params *ListPipelineToolsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolsOK, error)
 
@@ -287,6 +299,140 @@ func (a *Client) GetPipelineToolsContext(ctx context.Context, params *GetPipelin
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getPipelineTools: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListConnectionRepositories lists a new git hub connections repositories.
+//
+// List the repositories a GitHub connection covers, before the pipeline that will hold it is saved. Nothing is stored..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListConnectionRepositoriesContext] instead.
+func (a *Client) ListConnectionRepositories(params *ListConnectionRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListConnectionRepositoriesOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListConnectionRepositoriesContext(ctx, params, authInfo, opts...)
+}
+
+// ListConnectionRepositoriesContext lists a new git hub connections repositories.
+//
+// List the repositories a GitHub connection covers, before the pipeline that will hold it is saved. Nothing is stored..
+//
+// Do not use the deprecated [ListConnectionRepositoriesParams.Context] with this method: it would be ignored.
+func (a *Client) ListConnectionRepositoriesContext(ctx context.Context, params *ListConnectionRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListConnectionRepositoriesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListConnectionRepositoriesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listConnectionRepositories",
+		Method:             "POST",
+		PathPattern:        "/api/v1/pipeline-tools/repositories",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListConnectionRepositoriesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListConnectionRepositoriesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listConnectionRepositories: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ListPipelineToolRepositories lists a pipelines git hub repositories.
+//
+// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListPipelineToolRepositoriesContext] instead.
+func (a *Client) ListPipelineToolRepositories(params *ListPipelineToolRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolRepositoriesOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListPipelineToolRepositoriesContext(ctx, params, authInfo, opts...)
+}
+
+// ListPipelineToolRepositoriesContext lists a pipelines git hub repositories.
+//
+// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why..
+//
+// Do not use the deprecated [ListPipelineToolRepositoriesParams.Context] with this method: it would be ignored.
+func (a *Client) ListPipelineToolRepositoriesContext(ctx context.Context, params *ListPipelineToolRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolRepositoriesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListPipelineToolRepositoriesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listPipelineToolRepositories",
+		Method:             "GET",
+		PathPattern:        "/api/v1/pipeline-tools/{pipeline}/repositories",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListPipelineToolRepositoriesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListPipelineToolRepositoriesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listPipelineToolRepositories: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

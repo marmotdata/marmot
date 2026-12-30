@@ -33,6 +33,9 @@ class TestSetPipelineToolsRequest(unittest.TestCase):
         model = SetPipelineToolsRequest()
         if include_optional:
             return SetPipelineToolsRequest(
+                private_repositories = [
+                    56
+                    ],
                 reads_only = True,
                 tools = [
                     ''

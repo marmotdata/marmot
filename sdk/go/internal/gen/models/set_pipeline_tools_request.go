@@ -17,6 +17,9 @@ import (
 // swagger:model SetPipelineToolsRequest
 type SetPipelineToolsRequest struct {
 
+	// PrivateRepositories are the ids of the private repositories tools may read, for a pipeline that signs in through a GitHub connection. Left out, they stay as they are.
+	PrivateRepositories []int64 `json:"private_repositories"`
+
 	// ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.
 	ReadsOnly bool `json:"reads_only,omitempty"`
 

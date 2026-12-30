@@ -29,6 +29,9 @@ type PipelineTools struct {
 	// Connected is whether the runner that has the pipeline is connected now.
 	Connected bool `json:"connected,omitempty"`
 
+	// Connection is whether the pipeline signs in through a GitHub connection. Its tools then only read, and private repositories are chosen for them one by one.
+	Connection bool `json:"connection,omitempty"`
+
 	// FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.
 	FreeLists []string `json:"free_lists"`
 

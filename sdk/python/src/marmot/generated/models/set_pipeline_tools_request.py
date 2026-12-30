@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,6 +28,10 @@ class SetPipelineToolsRequest(BaseModel):
     SetPipelineToolsRequest
     """
 
+    private_repositories: list[StrictInt] | None = Field(
+        default=None,
+        description="PrivateRepositories are the ids of the private repositories tools may read, for a pipeline that signs in through a GitHub connection. Left out, they stay as they are.",
+    )
     reads_only: StrictBool | None = Field(
         default=None,
         description="ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.",
@@ -36,7 +40,7 @@ class SetPipelineToolsRequest(BaseModel):
     triggers: dict[str, PipelineTriggerSettings] = Field(
         description="Triggers are the triggers that are on, by name."
     )
-    __properties: ClassVar[list[str]] = ["reads_only", "tools", "triggers"]
+    __properties: ClassVar[list[str]] = ["private_repositories", "reads_only", "tools", "triggers"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -98,6 +102,7 @@ class SetPipelineToolsRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "private_repositories": obj.get("private_repositories"),
                 "reads_only": obj.get("reads_only"),
                 "tools": obj.get("tools"),
                 "triggers": dict(

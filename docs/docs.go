@@ -14202,6 +14202,79 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/pipeline-tools/repositories": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the repositories a GitHub connection covers, before the pipeline that will hold it is saved. Nothing is stored.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "List a new GitHub connection's repositories",
+                "operationId": "listConnectionRepositories",
+                "parameters": [
+                    {
+                        "description": "The connection",
+                        "name": "connection",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PipelineToolRepositoriesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineToolRepositories"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/pipeline-tools/{pipeline}": {
             "get": {
                 "security": [
@@ -14331,6 +14404,80 @@ const docTemplate = `{
                         "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/pipeline-tools/{pipeline}/repositories": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "List a pipeline's GitHub repositories",
+                "operationId": "listPipelineToolRepositories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pipeline ID",
+                        "name": "pipeline",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineToolRepositories"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -35107,6 +35254,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/pluginsdk.ToolParam"
                     }
                 },
+                "problem": {
+                    "description": "Problem is why it cannot be switched on for this pipeline while others can.",
+                    "type": "string"
+                },
                 "read_only": {
                     "type": "boolean"
                 },
@@ -35137,6 +35288,53 @@ const docTemplate = `{
                 }
             }
         },
+        "PipelineToolRepositories": {
+            "type": "object",
+            "properties": {
+                "can_read": {
+                    "description": "CanRead says why tools can read nothing through the connection, when they cannot.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    ]
+                },
+                "repositories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PipelineToolRepository"
+                    }
+                }
+            }
+        },
+        "PipelineToolRepositoriesRequest": {
+            "type": "object",
+            "required": [
+                "connection"
+            ],
+            "properties": {
+                "connection": {
+                    "type": "string"
+                }
+            }
+        },
+        "PipelineToolRepository": {
+            "type": "object",
+            "properties": {
+                "chosen": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "private": {
+                    "type": "boolean"
+                }
+            }
+        },
         "PipelineTools": {
             "type": "object",
             "properties": {
@@ -35148,6 +35346,10 @@ const docTemplate = `{
                 },
                 "connected": {
                     "description": "Connected is whether the runner that has the pipeline is connected now.",
+                    "type": "boolean"
+                },
+                "connection": {
+                    "description": "Connection is whether the pipeline signs in through a GitHub connection. Its tools then only read, and private repositories are chosen for them one by one.",
                     "type": "boolean"
                 },
                 "free_lists": {
@@ -37924,6 +38126,13 @@ const docTemplate = `{
                 "triggers"
             ],
             "properties": {
+                "private_repositories": {
+                    "description": "PrivateRepositories are the ids of the private repositories tools may read, for a pipeline that signs in through a GitHub connection. Left out, they stay as they are.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "reads_only": {
                     "description": "ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.",
                     "type": "boolean"

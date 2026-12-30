@@ -48,6 +48,7 @@ class TestPipelineTools(unittest.TestCase):
                         ],
                     reason = '', ),
                 connected = True,
+                connection = True,
                 free_lists = [
                     ''
                     ],
@@ -84,6 +85,7 @@ class TestPipelineTools(unittest.TestCase):
                                 required = True,
                                 type = 'string', )
                             ],
+                        problem = '',
                         read_only = True,
                         reversibility = 'reversible',
                         risk = 56,

@@ -24,6 +24,7 @@ import (
 	core "github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -46,6 +47,8 @@ type Hub interface {
 type Runner interface {
 	State() localrunner.State
 	Tools() *core.Store
+	Repositories(ctx context.Context, schedule *runs.Schedule) ([]githubconnect.ToolRepository, error)
+	ConnectionRepositories(ctx context.Context, config map[string]any) ([]githubconnect.ToolRepository, error)
 }
 
 // Handler serves /api/v1/pipeline-tools and /api/v1/local-runner.
@@ -79,6 +82,8 @@ func (h *Handler) Routes() []common.Route {
 		route(http.MethodGet, "/api/v1/pipeline-tools/{pipeline}", h.get, use, view),
 		route(http.MethodPut, "/api/v1/pipeline-tools/{pipeline}", h.set, manage, [2]string{"ingestion", "manage"}),
 		route(http.MethodPost, "/api/v1/pipeline-tools/check", h.check, [2]string{"ingestion", "manage"}),
+		route(http.MethodGet, "/api/v1/pipeline-tools/{pipeline}/repositories", h.repositories, manage, [2]string{"ingestion", "manage"}),
+		route(http.MethodPost, "/api/v1/pipeline-tools/repositories", h.connectionRepositories, manage, [2]string{"ingestion", "manage"}),
 		route(http.MethodGet, "/api/v1/local-runner", h.localRunner, manage),
 	}
 }
@@ -100,6 +105,8 @@ type PipelineTools struct {
 	SecretLists []string `json:"secret_lists,omitempty"`
 	// FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.
 	FreeLists []string `json:"free_lists,omitempty"`
+	// Connection is whether the pipeline signs in through a GitHub connection. Its tools then only read, and private repositories are chosen for them one by one.
+	Connection bool `json:"connection,omitempty"`
 	// UpdatedBy is the username of whoever last switched something. It is empty when a service account did, which the action log names.
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
@@ -128,6 +135,8 @@ type Tool struct {
 	EmptyList string `json:"empty_list,omitempty"`
 	// OffSetting is the label of the setting that has to be on before a read sees anything. Absent when it is on, or when there is no such setting.
 	OffSetting string `json:"off_setting,omitempty"`
+	// Problem is why it cannot be switched on for this pipeline while others can.
+	Problem string `json:"problem,omitempty"`
 } // @name PipelineTool
 
 // Trigger is one kind of event a pipeline's plugin can watch for.
@@ -168,6 +177,8 @@ type SetRequest struct {
 	Triggers *map[string]TriggerSettings `json:"triggers" binding:"required"`
 	// ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.
 	ReadsOnly bool `json:"reads_only,omitempty"`
+	// PrivateRepositories are the ids of the private repositories tools may read, for a pipeline that signs in through a GitHub connection. Left out, they stay as they are.
+	PrivateRepositories *[]int64 `json:"private_repositories,omitempty"`
 } // @name SetPipelineToolsRequest
 
 // CheckRequest is a pipeline nobody has saved yet.
@@ -176,6 +187,26 @@ type CheckRequest struct {
 	// Config is the plugin's settings. Which secrets are filled in is all that counts of them, so send any other text in place of each.
 	Config map[string]any `json:"config"`
 } // @name CheckPipelineToolsRequest
+
+// Repositories are what the tools of a pipeline that signs in through a GitHub connection could read.
+type Repositories struct {
+	Repositories []Repository `json:"repositories"`
+	// CanRead says why tools can read nothing through the connection, when they cannot.
+	CanRead common.Option `json:"can_read"`
+} // @name PipelineToolRepositories
+
+// Repository is one repository of a connection. Tools read a private one only once it is chosen, and a public one without.
+type Repository struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Private bool   `json:"private"`
+	Chosen  bool   `json:"chosen"`
+} // @name PipelineToolRepository
+
+// RepositoriesRequest is a GitHub connection of a pipeline nobody has saved yet.
+type RepositoriesRequest struct {
+	Connection string `json:"connection" binding:"required"`
+} // @name PipelineToolRepositoriesRequest
 
 // list returns the pipelines with their tools
 // @Summary List pipelines' tools
@@ -322,11 +353,11 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 	for name, t := range *req.Triggers {
 		triggers[name] = core.Trigger(t)
 	}
-	set := h.runner.Tools().Set
-	if req.ReadsOnly {
-		set = h.runner.Tools().SetReads
+	sel := core.Selection{Tools: *req.Tools, Triggers: triggers, ReadsOnly: req.ReadsOnly}
+	if req.PrivateRepositories != nil {
+		sel.PrivateRepos = append([]int64{}, *req.PrivateRepositories...)
 	}
-	now, err := set(r.Context(), schedule.ID, *req.Tools, triggers, common.CreatedBy(r.Context()), recordBy(by))
+	now, err := h.runner.Tools().Save(r.Context(), schedule.ID, sel, common.CreatedBy(r.Context()), recordBy(by))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -365,14 +396,96 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, canSwitchOn(r, core.EligibleConfig(req.PluginID, req.Config)))
 }
 
+// repositories lists what a pipeline's tools could read through its GitHub connection
+// @Summary List a pipeline's GitHub repositories
+// @Description List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.
+// @Tags pipeline-tools
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param pipeline path string true "Pipeline ID"
+// @Success 200 {object} Repositories
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.CodedError
+// @Failure 409 {object} common.CodedError
+// @Failure 500 {object} common.CodedError
+// @Failure 503 {object} common.CodedError
+// @ID listPipelineToolRepositories
+// @Router /api/v1/pipeline-tools/{pipeline}/repositories [get]
+func (h *Handler) repositories(w http.ResponseWriter, r *http.Request) {
+	if !ready(w) {
+		return
+	}
+	schedule, settings, ok := h.read(w, r)
+	if !ok {
+		return
+	}
+	found, err := h.runner.Repositories(r.Context(), schedule)
+	h.answerRepositories(w, r, found, settings.PrivateRepos, err)
+}
+
+// connectionRepositories lists what tools could read through a GitHub connection before its pipeline is saved
+// @Summary List a new GitHub connection's repositories
+// @Description List the repositories a GitHub connection covers, before the pipeline that will hold it is saved. Nothing is stored.
+// @Tags pipeline-tools
+// @Accept json
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param connection body RepositoriesRequest true "The connection"
+// @Success 200 {object} Repositories
+// @Failure 400 {object} common.CodedError
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 409 {object} common.CodedError
+// @Failure 500 {object} common.CodedError
+// @ID listConnectionRepositories
+// @Router /api/v1/pipeline-tools/repositories [post]
+func (h *Handler) connectionRepositories(w http.ResponseWriter, r *http.Request) {
+	var req RepositoriesRequest
+	if !common.DecodeStrict(w, r, maxBody, &req, false) {
+		return
+	}
+	found, err := h.runner.ConnectionRepositories(r.Context(), map[string]any{githubconnect.ConnectionKey: req.Connection})
+	h.answerRepositories(w, r, found, nil, err)
+}
+
+func (h *Handler) answerRepositories(w http.ResponseWriter, r *http.Request, found []githubconnect.ToolRepository, chosen []int64, err error) {
+	out := Repositories{Repositories: []Repository{}, CanRead: common.Option{Allowed: true}}
+	var refused *githubconnect.Error
+	switch {
+	case errors.As(err, &refused):
+		code := string(refused.Reason)
+		if code == "" {
+			code = "no_answer"
+		}
+		out.CanRead = common.Option{Code: code, Reason: common.Sentence(refused.Message)}
+	case errors.Is(err, githubconnect.ErrNotAvailable):
+		common.RespondCoded(w, http.StatusConflict, "no_connection", "This pipeline does not sign in through a GitHub connection")
+		return
+	case err != nil:
+		fail(w, r, err)
+		return
+	}
+	for _, f := range found {
+		out.Repositories = append(out.Repositories, Repository{ID: f.ID, Name: line(f.Name, 200), Private: f.Private, Chosen: f.Private && slices.Contains(chosen, f.ID)})
+	}
+	common.RespondJSON(w, http.StatusOK, out)
+}
+
 // recordBy adds to the action log that by switched a pipeline's tools. A trigger's settings may hold anything, so only its name is kept.
 func recordBy(by auth.Principal) core.Record {
 	names := func(s *core.Settings) []string { return append([]string{}, slices.Sorted(maps.Keys(s.Triggers))...) }
 	tools := func(s *core.Settings) []string { return append([]string{}, s.Tools...) }
 	return func(ctx context.Context, tx pgx.Tx, c core.Change) error {
-		return actions.Append(ctx, tx, time.Now(), actions.Entry{Kind: EventChanged, Actor: by.AuditSubject(), Detail: map[string]any{
+		detail := map[string]any{
 			"pipeline_id": c.ScheduleID, "source": c.Pipeline, "tools": tools(c.Now), "triggers": names(c.Now), "tools_before": tools(c.Was), "triggers_before": names(c.Was),
-		}})
+		}
+		if !slices.Equal(c.Was.PrivateRepos, c.Now.PrivateRepos) {
+			detail["private_repositories"], detail["private_repositories_before"] = append([]int64{}, c.Now.PrivateRepos...), append([]int64{}, c.Was.PrivateRepos...)
+		}
+		return actions.Append(ctx, tx, time.Now(), actions.Entry{Kind: EventChanged, Actor: by.AuditSubject(), Detail: detail})
 	}
 }
 
@@ -426,6 +539,10 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 		}
 	}
 
+	var unchangeable string
+	if err := core.CanChange(schedule); err != nil {
+		out.Connection, unchangeable = true, common.Sentence(err.Error())
+	}
 	for _, spec := range specs {
 		t := Tool{
 			Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), ReadOnly: spec.ReadOnly(), Risk: int(spec.Risk),
@@ -439,6 +556,8 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 		if t.ReadOnly {
 			gap := core.ReadGap(schedule, spec.Name)
 			t.EmptyList, t.OffSetting = line(gap.List, 200), line(gap.Switch, 200)
+		} else {
+			t.Problem = unchangeable
 		}
 		out.Tools = append(out.Tools, t)
 	}

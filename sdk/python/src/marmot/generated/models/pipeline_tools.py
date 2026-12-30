@@ -36,6 +36,10 @@ class PipelineTools(BaseModel):
         default=None,
         description="Connected is whether the runner that has the pipeline is connected now.",
     )
+    connection: StrictBool | None = Field(
+        default=None,
+        description="Connection is whether the pipeline signs in through a GitHub connection. Its tools then only read, and private repositories are chosen for them one by one.",
+    )
     free_lists: list[StrictStr] | None = Field(
         default=None,
         description="FreeLists are the paths of the settings whoever asks may change without entering the pipeline's password or token again.",
@@ -62,6 +66,7 @@ class PipelineTools(BaseModel):
         "can_switch_off",
         "can_switch_on",
         "connected",
+        "connection",
         "free_lists",
         "pipeline",
         "pipeline_id",
@@ -159,6 +164,7 @@ class PipelineTools(BaseModel):
                 if obj.get("can_switch_on") is not None
                 else None,
                 "connected": obj.get("connected"),
+                "connection": obj.get("connection"),
                 "free_lists": obj.get("free_lists"),
                 "pipeline": obj.get("pipeline"),
                 "pipeline_id": obj.get("pipeline_id"),
