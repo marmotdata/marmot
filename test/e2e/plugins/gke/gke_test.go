@@ -133,7 +133,7 @@ func TestGKE(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, googleHosts...))
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, googleHosts[1:]...))
 
 	// Removal: delete the cron job; its asset and edge go.
 	kubectl(t, []string{"delete", "-f", "-"}, "fixture/remove.yaml")

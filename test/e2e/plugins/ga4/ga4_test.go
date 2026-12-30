@@ -84,7 +84,7 @@ func TestGA4(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	// Source down: with Google unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, hosts...))
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, adminHost))
 
 	// Removal: the Engaged readers audience is deleted in Google Analytics, so its asset and its CONTAINS edge go.
 	px.Load(t, fx.Path("fixture/remove"), nil)

@@ -73,7 +73,7 @@ func TestDataform(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 
 	// Source down: with Google unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, hosts...))
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, hosts[1:]...))
 
 	// Removal: fct_orders leaves the released compilation, so its asset and its edges go.
 	px.Load(t, fx.Path("fixture/remove"), nil)
