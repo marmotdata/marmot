@@ -1,0 +1,51 @@
+package lineage
+
+import (
+	"slices"
+)
+
+// typeDirect is the type of an edge declared without one.
+const typeDirect = "DIRECT"
+
+// flows are the relations that say data goes from one asset to the other, those that say how before the one that doesn't.
+var flows = []string{"FEEDS", "PRODUCES", "CONSUMES", "DEPENDS_ON", "VIEW_OF", "DLQ", typeDirect}
+
+// unmoved are the relations along which nothing goes.
+var unmoved = []string{"FOREIGN_KEY", "REFERENCES", "CONTAINS"}
+
+// standing orders the edges between two assets, the one that says most of what goes between them first. What somebody declared comes before what was only observed.
+func standing(e LineageEdge) int {
+	is := relation(e.Type)
+	at := len(flows)
+	if i := slices.Index(flows, is); i >= 0 {
+		at = i
+	} else if i := slices.Index(unmoved, is); i >= 0 {
+		at = len(flows) + 1 + i
+	}
+	if e.Origin == "observed" {
+		at += len(flows) + len(unmoved) + 1
+	}
+	return at
+}
+
+// flowFirst puts the edges between the same two assets in the order of their standing, in the places they have between them, for readers that take the first for the link.
+func flowFirst(edges []LineageEdge) {
+	at := map[[2]string][]int{}
+	for i, e := range edges {
+		k := [2]string{e.Source, e.Target}
+		at[k] = append(at[k], i)
+	}
+	for _, places := range at {
+		if len(places) == 1 {
+			continue
+		}
+		between := make([]LineageEdge, len(places))
+		for i, p := range places {
+			between[i] = edges[p]
+		}
+		slices.SortStableFunc(between, func(a, b LineageEdge) int { return standing(a) - standing(b) })
+		for i, p := range places {
+			edges[p] = between[i]
+		}
+	}
+}

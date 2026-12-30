@@ -46,6 +46,8 @@ type Service interface {
 	// FindEdge returns the stored edge of a type between two assets, or nil when there is none.
 	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
+	// ForgetSender takes a sender off the edge of a type that it no longer sends and that stays, because somebody else says it too.
+	ForgetSender(ctx context.Context, source, target, edgeType, sender string) error
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	SetLineageChangeObserver(observer LineageChangeObserver)

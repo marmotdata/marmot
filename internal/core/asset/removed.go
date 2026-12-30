@@ -163,7 +163,7 @@ var back = []struct{ what, query string }{
 
 // endsNow is the lineage in $1 with the MRNs its ends have by now. An end that was merged into another asset meanwhile is that one, and one that got another MRN goes by its own. One that isn't there has none.
 const endsNow = `
-	WITH edges AS (SELECT l.id, e.event_id, e.job_mrn, e.created_at, e.type, e.origin, e.declared_by, e.column_lineage,
+	WITH edges AS (SELECT l.id, e.event_id, e.job_mrn, e.created_at, e.type, e.origin, e.declared_by, e.column_lineage, e.sent_by,
 			COALESCE((SELECT mrn FROM assets WHERE id = l.source_id), (SELECT a.mrn FROM mrn_aliases m JOIN assets a ON a.id = m.entity_id WHERE m.kind = 'asset' AND m.alias = e.source_mrn)) AS source,
 			COALESCE((SELECT mrn FROM assets WHERE id = l.target_id), (SELECT a.mrn FROM mrn_aliases m JOIN assets a ON a.id = m.entity_id WHERE m.kind = 'asset' AND m.alias = e.target_mrn)) AS target
 		FROM removed_lineage l, jsonb_populate_record(NULL::lineage_edges, l.edge) e WHERE l.id = ANY($1::uuid[])),
@@ -174,9 +174,9 @@ const holdPairs = endsNow + ` SELECT pg_advisory_xact_lock(k) FROM (SELECT DISTI
 
 // lineageBack draws the lineage in $1 again, except where somebody has declared the same meanwhile.
 const lineageBack = endsNow + `,
-	drawn AS (INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage)
-		SELECT DISTINCT ON (source, target) id, source, target, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage FROM whole w JOIN lineage_events USING (event_id)
-		WHERE source <> target AND NOT EXISTS (SELECT 1 FROM lineage_edges e WHERE e.source_mrn = w.source AND e.target_mrn = w.target) ORDER BY source, target, created_at DESC ON CONFLICT DO NOTHING)
+	drawn AS (INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage, sent_by)
+		SELECT DISTINCT ON (source, target, UPPER(type)) id, source, target, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage, sent_by FROM whole w JOIN lineage_events USING (event_id)
+		WHERE source <> target AND NOT EXISTS (SELECT 1 FROM lineage_edges e WHERE e.source_mrn = w.source AND e.target_mrn = w.target AND UPPER(e.type) IS NOT DISTINCT FROM UPPER(w.type)) ORDER BY source, target, UPPER(type), created_at DESC ON CONFLICT DO NOTHING)
 	DELETE FROM removed_lineage l USING whole WHERE l.id = whole.id`
 
 // atOnce is how many assets are given back what is kept of them in one transaction.

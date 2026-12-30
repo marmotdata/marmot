@@ -68,7 +68,13 @@ func (s *service) createColumnLineage(ctx context.Context, event *RunEvent, job 
 				continue
 			}
 			columns := bySource[k].edges()
-			if _, err := s.CreateDeclaredLineage(ctx, in.mrn, out.mrn, "", job.mrn, openLineageWriter, columns); err != nil {
+			// The columns say how data goes along a link, so they go on the one that is there, whoever declared it and however it calls the flow.
+			flow, err := s.repo.FlowType(ctx, in.mrn, out.mrn)
+			if err != nil {
+				log.Warn().Err(err).Str("source", in.mrn).Str("target", out.mrn).Msg("Failed to look for the link that columns go on")
+				continue
+			}
+			if _, err := s.CreateDeclaredLineage(ctx, in.mrn, out.mrn, flow, job.mrn, openLineageWriter, columns); err != nil {
 				log.Warn().Err(err).Str("source", in.mrn).Str("target", out.mrn).Msg("Failed to create column lineage")
 			}
 		}

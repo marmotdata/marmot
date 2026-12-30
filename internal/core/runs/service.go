@@ -1291,7 +1291,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 				}
 				switch checkpoint.EntityType {
 				case "lineage":
-					if s.deleteCheckpointedEdge(ctx, key) {
+					if s.deleteCheckpointedEdge(ctx, pipelineName, owner, key) {
 						response.LineageDeleted++
 						response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, key)
 						track("lineage", key, StatusDeleted, "")
@@ -1414,25 +1414,25 @@ func (s *service) withdrawPipelineTerms(ctx context.Context, pipelineName string
 	return deleted
 }
 
-// deleteCheckpointedEdge deletes the edge a lineage checkpoint names. Keys from before kinded MRNs mangled the MRNs inside them beyond recovery and are skipped.
-func (s *service) deleteCheckpointedEdge(ctx context.Context, key string) bool {
-	lineageType, source, target, ok := parseLineageCheckpointKey(key)
-	if !ok {
-		return false
-	}
-	_, err := s.assetService.GetByMRN(ctx, source)
+// deleteCheckpointedEdge deletes the edge a lineage checkpoint of a destroyed pipeline names, where only this pipeline says it. Keys from before kinded MRNs mangled the MRNs inside them beyond recovery and are skipped.
+func (s *service) deleteCheckpointedEdge(ctx context.Context, pipelineName, owner, key string) bool {
+	elsewhere, err := s.repo.CheckpointedElsewhere(ctx, "lineage", key, pipelineName, "", "", false)
 	if err != nil {
+		log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to check whether another pipeline still sends an edge, keeping it")
 		return false
 	}
-	edge, err := s.lineageService.FindEdge(ctx, source, target, lineageType)
-	if err != nil || edge == nil {
+	if elsewhere {
+		s.forgetSender(ctx, "lineage", key, owner)
 		return false
 	}
-	if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
-		log.Error().Err(err).Str("edge_id", edge.ID).Msg("Failed to delete lineage edge")
-		return false
+	deleted, err := s.deleteDeclaredEdge(ctx, key, pipelineName)
+	if err != nil {
+		log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete lineage edge")
 	}
-	return true
+	if !deleted {
+		s.forgetSender(ctx, "lineage", key, owner)
+	}
+	return deleted
 }
 
 func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string {

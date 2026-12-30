@@ -50,7 +50,7 @@ type Repository interface {
 	ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error)
 	// IdleOwners returns when each other owner of the same person last ran a pipeline's source, leaving out one that ran in the last 30 days and since this owner's first run, which is another system still in use.
 	IdleOwners(ctx context.Context, pipelineName, sourceName, owner string) (map[string]time.Time, error)
-	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. With samePipelineSource only the other owners of this pipeline and source are asked.
+	// CheckpointedElsewhere reports whether the latest completed run of any other pipeline, source or owner still sends an entity. Without a source every run of the pipeline is left out. With samePipelineSource only the other owners of this pipeline and source are asked.
 	CheckpointedElsewhere(ctx context.Context, entityType, entityMRN, pipelineName, sourceName, owner string, samePipelineSource bool) (bool, error)
 	// CleanupStaleRuns fails the runs of owner, in any zone, that started longer ago than timeout and never ended, and returns them.
 	CleanupStaleRuns(ctx context.Context, owner string, timeout time.Duration) ([]*plugin.Run, error)
@@ -449,7 +449,7 @@ func (r *PostgresRepository) CheckpointedElsewhere(ctx context.Context, entityTy
 			WHERE c.entity_type = $1 AND c.entity_mrn = $2
 			  AND c.operation NOT IN ('deleted', 'failed')
 			  AND r.status = 'completed'
-			  AND NOT (r.pipeline_name = $3 AND r.source_name = $4 AND r.owner = $5)
+			  AND NOT (r.pipeline_name = $3 AND ($4 = '' OR r.source_name = $4 AND r.owner = $5))
 			  AND (NOT $6 OR (r.pipeline_name = $3 AND r.source_name = $4))
 			  -- Only each writer's latest run that recorded anything counts, as for a baseline.
 			  AND r.id = (

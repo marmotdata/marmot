@@ -1,6 +1,7 @@
 package lineage
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
 )
@@ -98,7 +100,7 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 	if edge.Type != "" {
 		lineageType = edge.Type
 	}
-	edgeID, err := h.lineageService.CreateDeclaredLineage(r.Context(), edge.Source, edge.Target, lineageType, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
+	edgeID, err := h.lineageService.CreateDeclaredLineage(sending(r), edge.Source, edge.Target, lineageType, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
 	if err != nil {
 		log.Error().Err(err).
 			Str("source", edge.Source).
@@ -296,6 +298,14 @@ func declarerOf(r *http.Request) string {
 		return principal.DisplayName()
 	}
 	return ""
+}
+
+// sending is the request's context with the caller as the sender of what it declares.
+func sending(r *http.Request) context.Context {
+	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+		return lineage.WithSender(r.Context(), runs.OwnerOf(principal))
+	}
+	return r.Context()
 }
 
 func isVisitor(r *http.Request) bool {

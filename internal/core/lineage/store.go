@@ -23,7 +23,10 @@ type Repository interface {
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error)
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
 	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
+	// FlowType returns the type of the declared edge that already says data goes from one asset to the other, the one without a kind first, and an empty string when there is none.
+	FlowType(ctx context.Context, source, target string) (string, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
+	ForgetSender(ctx context.Context, source, target, edgeType, sender string) error
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error
@@ -178,7 +181,7 @@ func (r *PostgresRepository) EdgeExists(ctx context.Context, source, target stri
 func (r *PostgresRepository) FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error) {
 	var id string
 	err := r.db.QueryRow(ctx,
-		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 AND UPPER(type) = UPPER($3) ORDER BY origin = 'declared' DESC, id LIMIT 1",
+		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 AND "+relationSQL("type")+" = "+relationSQL("$3")+" ORDER BY origin = 'declared' DESC, id LIMIT 1",
 		source, target, edgeType,
 	).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -188,6 +191,22 @@ func (r *PostgresRepository) FindEdge(ctx context.Context, source, target, edgeT
 		return nil, fmt.Errorf("finding lineage edge: %w", err)
 	}
 	return r.GetDirectLineage(ctx, id)
+}
+
+func (r *PostgresRepository) FlowType(ctx context.Context, source, target string) (string, error) {
+	var edgeType string
+	err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(type, '') FROM lineage_edges
+		WHERE source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND `+relationSQL("type")+` = ANY($3::text[])
+		ORDER BY `+relationSQL("type")+` = '`+typeDirect+`' DESC, array_position($3::text[], `+relationSQL("type")+`), id LIMIT 1`,
+		source, target, flows).Scan(&edgeType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("finding what flows between two assets: %w", err)
+	}
+	return edgeType, nil
 }
 
 func (r *PostgresRepository) DeleteDirectLineage(ctx context.Context, edgeID string) error {
@@ -244,131 +263,44 @@ type DeclareOutcome struct {
 	TookOver bool
 }
 
-// CreateDeclaredLineage writes a declared edge, or returns the existing one. declaredBy, when set, records who declared it and takes over an existing edge, so the latest pipeline to write an edge is the one shown. columnLineage, when set, replaces the edge's column mappings, so the newest parse wins.
+// CreateDeclaredLineage writes a declared edge, or returns the existing one of its relation. declaredBy, when set, records who declared it and takes over an existing edge, so the latest pipeline to write an edge is the one shown. columnLineage, when set, replaces the edge's column mappings, so the newest parse wins.
 func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error) {
-	tx, err := r.db.Begin(ctx)
+	edge := Declared{Source: sourceMRN, Target: targetMRN, Type: lineageType, JobMRN: jobMRN, ColumnLineage: columnLineage}
+	pairs, err := pairsOf([]Declared{edge})
 	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("starting transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	// Writers racing to declare the same edge, such as OpenLineage events for one job arriving together, take turns, so the edge is created once.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || chr(10) || $2, 0))`, sourceMRN, targetMRN); err != nil {
-		return DeclareOutcome{}, fmt.Errorf("locking edge: %w", err)
-	}
-
-	var existingID string
-	err = tx.QueryRow(ctx,
-		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 LIMIT 1",
-		sourceMRN, targetMRN).Scan(&existingID)
-	switch {
-	case err == nil:
-		// Newer column lineage wins over older. Both changes are one, because a second in the same transaction checks the foreign keys again, and so waits for whoever merges an asset at the edge while that one waits for the edge.
-		var columns *string
-		if len(columnLineage) > 0 {
-			raw, err := json.Marshal(columnLineage)
-			if err != nil {
-				return DeclareOutcome{}, fmt.Errorf("marshaling column lineage: %w", err)
-			}
-			text := string(raw)
-			columns = &text
-		}
-		outcome := DeclareOutcome{EdgeID: existingID, Existed: true}
-		if err := tx.QueryRow(ctx, `
-			WITH taken AS (
-				SELECT id FROM lineage_edges
-				WHERE $4 <> '' AND source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND declared_by IS DISTINCT FROM $4
-			), changed AS (
-				UPDATE lineage_edges e SET
-					declared_by = CASE WHEN e.id IN (SELECT id FROM taken) THEN $4 ELSE e.declared_by END,
-					column_lineage = CASE WHEN e.id = $3 THEN COALESCE($5::jsonb, e.column_lineage) ELSE e.column_lineage END
-				WHERE e.id = ANY(ARRAY(SELECT id FROM taken) || CASE WHEN $5::jsonb IS NULL THEN '{}' ELSE ARRAY[$3::uuid] END)
-			)
-			SELECT EXISTS (SELECT 1 FROM taken)`,
-			sourceMRN, targetMRN, existingID, declaredBy, columns).Scan(&outcome.TookOver); err != nil {
-			return DeclareOutcome{}, fmt.Errorf("updating edge: %w", err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return DeclareOutcome{}, fmt.Errorf("committing transaction: %w", err)
-		}
-		return outcome, nil
-	case !errors.Is(err, pgx.ErrNoRows):
-		return DeclareOutcome{}, fmt.Errorf("checking edge existence: %w", err)
-	}
-
-	eventID := uuid.New()
-	edgeID := uuid.New()
-	now := time.Now()
-
-	// Use the actual lineage type (DEPENDS_ON, CREATES, TRANSFORMS, etc.)
-	if lineageType == "" {
-		lineageType = "DIRECT"
-	}
-
-	eventData := map[string]interface{}{
-		"source": sourceMRN,
-		"target": targetMRN,
-		"type":   lineageType,
-	}
-	eventDataJSON, err := json.Marshal(eventData)
-	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("marshaling event data: %w", err)
-	}
-
-	_, err = tx.Exec(ctx, `
-        INSERT INTO lineage_events (
-            event_id,
-            event_time,
-            event_type,
-            event_data
-        )
-        VALUES ($1, $2, $3, $4)`,
-		eventID,
-		now,
-		"DIRECT",
-		eventDataJSON,
-	)
-	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("inserting lineage event: %w", err)
-	}
-
-	if err := r.ensureAssetsExist(ctx, tx, sourceMRN, targetMRN); err != nil {
 		return DeclareOutcome{}, err
 	}
-
-	// job_mrn records which job moved the data. It is optional: most
-	// declared lineage is a plain relationship with no job behind it.
-	var job *string
-	if jobMRN != "" {
-		job = &jobMRN
-	}
-	var declarer *string
-	if declaredBy != "" {
-		declarer = &declaredBy
-	}
-
-	var columnLineageJSON []byte
-	if len(columnLineage) > 0 {
-		columnLineageJSON, err = json.Marshal(columnLineage)
+	var outcome DeclareOutcome
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		stored, err := lockPairs(ctx, tx, pairs, declaredBy)
 		if err != nil {
-			return DeclareOutcome{}, fmt.Errorf("marshaling column lineage: %w", err)
+			return err
 		}
-	}
-
-	_, err = tx.Exec(ctx, `
-        INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, job_mrn, declared_by, column_lineage)
-        VALUES ($1, $2, $3, $4, $5, 'declared', $6, $7, $8)`,
-		edgeID, sourceMRN, targetMRN, eventID, lineageType, job, declarer, columnLineageJSON,
-	)
+		b, columns := &pgx.Batch{}, pairs[0].columns
+		if s := stored[0]; s.id != nil {
+			outcome = DeclareOutcome{EdgeID: *s.id, Existed: true, TookOver: len(s.taken) > 0}
+			var changed changedEdges
+			changed.add(s, columns)
+			changed.queue(b, declaredBy, senderOf(ctx))
+		} else {
+			if err := r.ensureAssetsExist(ctx, tx, sourceMRN, targetMRN); err != nil {
+				return err
+			}
+			var added newEdges
+			if outcome.EdgeID, err = added.add(edge, columns); err != nil {
+				return err
+			}
+			added.queue(b, declaredBy, senderOf(ctx))
+		}
+		if err := tx.SendBatch(ctx, b).Close(); err != nil {
+			return fmt.Errorf("writing edge: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return DeclareOutcome{}, fmt.Errorf("inserting lineage edge: %w", err)
+		return DeclareOutcome{}, err
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return DeclareOutcome{}, fmt.Errorf("committing transaction: %w", err)
-	}
-
-	return DeclareOutcome{EdgeID: edgeID.String()}, nil
+	return outcome, nil
 }
 
 func (r *PostgresRepository) ensureAssetsExist(ctx context.Context, tx pgx.Tx, sourceMRN, targetMRN string) error {
@@ -561,7 +493,11 @@ func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nod
 		return nil, fmt.Errorf("iterating edges: %w", err)
 	}
 
-	return w.fold(ctx, edges, shown)
+	if edges, err = w.fold(ctx, edges, shown); err != nil {
+		return nil, err
+	}
+	flowFirst(edges)
+	return edges, nil
 }
 
 func (r *PostgresRepository) scanLineageNodes(ctx context.Context, tx pgx.Tx, query string, args ...interface{}) ([]LineageNode, error) {

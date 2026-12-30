@@ -579,7 +579,7 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		}
 		order = queries + ` DESC,
 			(SELECT count(*) FROM lineage_edges e WHERE e.target_mrn = a.mrn AND e.type = 'FOREIGN_KEY') DESC,
-			(SELECT count(*) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
+			(SELECT count(DISTINCT e.target_mrn) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
 			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name, a.mrn`
 	}
 

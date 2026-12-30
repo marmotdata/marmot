@@ -1,10 +1,12 @@
 package lineage
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -47,21 +49,32 @@ func (s *service) DeclareLineages(ctx context.Context, edges []Declared, declare
 	return out, nil
 }
 
-// declaredPair is all that a call says of two assets. Whatever its type, a second edge between them is the first one again.
+// relation is what an edge's type says, by which the edges between two assets are told apart.
+func relation(edgeType string) string {
+	return cmp.Or(strings.ToUpper(edgeType), typeDirect)
+}
+
+// relationSQL is relation in SQL, of a column or parameter. What is sent is compared with what is stored in SQL alone, since Go and Postgres don't agree on the capitals of every letter.
+func relationSQL(edgeType string) string {
+	return `COALESCE(NULLIF(UPPER(` + edgeType + `), ''), '` + typeDirect + `')`
+}
+
+// declaredPair is all that a call says of one relation between two assets, which is one edge however often it is sent.
 type declaredPair struct {
-	source, target string
-	edges          []int
-	columns        *string
+	source, target, kind string
+	edges                []int
+	columns              *string
 }
 
 func pairsOf(edges []Declared) ([]*declaredPair, error) {
 	var pairs []*declaredPair
-	at := map[[2]string]*declaredPair{}
+	at := map[[3]string]*declaredPair{}
 	for i, e := range edges {
-		p := at[[2]string{e.Source, e.Target}]
+		key := [3]string{e.Source, e.Target, relation(e.Type)}
+		p := at[key]
 		if p == nil {
-			p = &declaredPair{source: e.Source, target: e.Target}
-			at[[2]string{e.Source, e.Target}] = p
+			p = &declaredPair{source: e.Source, target: e.Target, kind: e.Type}
+			at[key] = p
 			pairs = append(pairs, p)
 		}
 		p.edges = append(p.edges, i)
@@ -77,14 +90,14 @@ func pairsOf(edges []Declared) ([]*declaredPair, error) {
 	return pairs, nil
 }
 
-// storedPair is what the catalog holds of a pair.
+// storedPair is what the catalog holds of a declaredPair.
 type storedPair struct {
 	id *string
 	// partitions is set for an edge that decides which tables a partition is in, because its trigger locks the records of those in no fixed order.
 	partitions bool
-	// taken are the edges another declarer has, and columns whether the mappings differ.
-	taken   []string
-	columns bool
+	// taken are the edges another declarer has, sent those that get another sender, and columns is whether the mappings differ.
+	taken, sent []string
+	columns     bool
 }
 
 // DeclareLineages waits for other writers of the same edges first. Once it holds a lock on anything else it does not queue for what somebody else holds but leaves that out, so that it is no part of a deadlock, whose victim could be what a person saves.
@@ -95,7 +108,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 	}
 	out := make([]Declaration, len(edges))
 	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		stored, err := lockPairs(ctx, tx, pairs, edges, declaredBy)
+		stored, err := lockPairs(ctx, tx, pairs, declaredBy)
 		if err != nil {
 			return err
 		}
@@ -103,7 +116,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 		for i, p := range pairs {
 			if s := stored[i]; s.id == nil {
 				ends = append(ends, p.source, p.target)
-			} else if change = append(change, s.taken...); s.columns {
+			} else if change = append(append(change, s.taken...), s.sent...); s.columns {
 				change = append(change, *s.id)
 			}
 		}
@@ -133,7 +146,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 					return err
 				}
 			default:
-				if !all(mine, s.taken) || s.columns && !mine[*s.id] {
+				if !all(mine, s.taken) || !all(mine, s.sent) || s.columns && !mine[*s.id] {
 					continue
 				}
 				outcome.EdgeID, outcome.TookOver = *s.id, len(s.taken) > 0
@@ -148,8 +161,8 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 		}
 
 		b := &pgx.Batch{}
-		changed.queue(b, declaredBy)
-		added.queue(b, declaredBy)
+		changed.queue(b, declaredBy, senderOf(ctx))
+		added.queue(b, declaredBy, senderOf(ctx))
 		if alongside != nil {
 			alongside(b, out)
 		}
@@ -164,11 +177,11 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 	return out, nil
 }
 
-// lockPairs makes other writers of the same edges wait, with the locks CreateDeclaredLineage takes, and reads what is stored.
-func lockPairs(ctx context.Context, tx pgx.Tx, pairs []*declaredPair, edges []Declared, declaredBy string) ([]storedPair, error) {
-	sources, targets, types, columns := make([]string, len(pairs)), make([]string, len(pairs)), make([]string, len(pairs)), make([]*string, len(pairs))
+// lockPairs makes other writers of the same edges wait, whatever their relation, and reads what is stored.
+func lockPairs(ctx context.Context, tx pgx.Tx, pairs []*declaredPair, declaredBy string) ([]storedPair, error) {
+	sources, targets, kinds, columns := make([]string, len(pairs)), make([]string, len(pairs)), make([]string, len(pairs)), make([]*string, len(pairs))
 	for i, p := range pairs {
-		sources[i], targets[i], types[i], columns[i] = p.source, p.target, edges[p.edges[0]].Type, p.columns
+		sources[i], targets[i], kinds[i], columns[i] = p.source, p.target, p.kind, p.columns
 	}
 	// In one order for everybody who takes several.
 	if _, err := tx.Exec(ctx, `
@@ -179,20 +192,22 @@ func lockPairs(ctx context.Context, tx pgx.Tx, pairs []*declaredPair, edges []De
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT e.id::text,
-			(u.type = 'CONTAINS' OR EXISTS (SELECT 1 FROM lineage_edges c WHERE c.source_mrn = u.s AND c.target_mrn = u.t AND c.type = 'CONTAINS'))
-				AND (EXISTS (SELECT 1 FROM assets a WHERE a.mrn = u.s AND a.type = 'Table')
+			u.relation = 'CONTAINS' AND (EXISTS (SELECT 1 FROM assets a WHERE a.mrn = u.s AND a.type = 'Table')
 					OR EXISTS (SELECT 1 FROM assets a JOIN asset_partitions p ON p.asset_id = a.id WHERE a.mrn = u.t)),
 			ARRAY(SELECT o.id::text FROM lineage_edges o
-				WHERE $5 <> '' AND o.source_mrn = u.s AND o.target_mrn = u.t AND o.origin = 'declared' AND o.declared_by IS DISTINCT FROM $5),
+				WHERE $5 <> '' AND o.source_mrn = u.s AND o.target_mrn = u.t AND `+relationSQL("o.type")+` = u.relation AND o.origin = 'declared' AND o.declared_by IS DISTINCT FROM $5),
+			ARRAY(SELECT o.id::text FROM lineage_edges o
+				WHERE o.source_mrn = u.s AND o.target_mrn = u.t AND `+relationSQL("o.type")+` = u.relation AND o.origin = 'declared' AND `+notesSender("o", "$6::text")+`),
 			u.c IS NOT NULL AND e.id IS NOT NULL AND e.column_lineage IS DISTINCT FROM u.c::jsonb
-		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS u(s, t, type, c, n)
-		LEFT JOIN LATERAL (SELECT id, column_lineage FROM lineage_edges WHERE source_mrn = u.s AND target_mrn = u.t LIMIT 1) e ON true
-		ORDER BY u.n`, sources, targets, types, columns, declaredBy)
+		FROM (SELECT s, t, `+relationSQL("type")+` AS relation, c, n FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS sent(s, t, type, c, n)) u
+		LEFT JOIN LATERAL (SELECT f.id, f.column_lineage FROM lineage_edges f WHERE f.source_mrn = u.s AND f.target_mrn = u.t AND `+relationSQL("f.type")+` = u.relation
+			ORDER BY f.origin = 'declared' DESC, f.id LIMIT 1) e ON true
+		ORDER BY u.n`, sources, targets, kinds, columns, declaredBy, senderOf(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("reading edges: %w", err)
 	}
 	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s storedPair, err error) {
-		err = row.Scan(&s.id, &s.partitions, &s.taken, &s.columns)
+		err = row.Scan(&s.id, &s.partitions, &s.taken, &s.sent, &s.columns)
 		return s, err
 	})
 	if err != nil {
@@ -226,33 +241,36 @@ func all(held map[string]bool, keys []string) bool {
 	return true
 }
 
-// changedEdges are the edges that exist and get another declarer, other mappings or both.
+// changedEdges are the edges that exist and get another declarer, another sender or other mappings.
 type changedEdges struct {
-	ids     []string
-	taken   []bool
-	columns []*string
+	ids         []string
+	taken, sent []bool
+	columns     []*string
 }
 
 func (c *changedEdges) add(s storedPair, columns *string) {
-	for _, id := range s.taken {
+	ids := slices.Concat(s.taken, s.sent)
+	if s.columns {
+		ids = append(ids, *s.id)
+	}
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
 		var its *string
 		if s.columns && id == *s.id {
 			its = columns
 		}
-		c.ids, c.taken, c.columns = append(c.ids, id), append(c.taken, true), append(c.columns, its)
-	}
-	if s.columns && !slices.Contains(s.taken, *s.id) {
-		c.ids, c.taken, c.columns = append(c.ids, *s.id), append(c.taken, false), append(c.columns, columns)
+		c.ids, c.columns = append(c.ids, id), append(c.columns, its)
+		c.taken, c.sent = append(c.taken, slices.Contains(s.taken, id)), append(c.sent, slices.Contains(s.sent, id))
 	}
 }
 
 // queue changes each edge once. A second change in the same transaction checks the foreign keys again, and so waits for whoever merges an asset at the edge while that one waits for the edge.
-func (c *changedEdges) queue(b *pgx.Batch, declaredBy string) {
+func (c *changedEdges) queue(b *pgx.Batch, declaredBy, sender string) {
 	if len(c.ids) == 0 {
 		return
 	}
-	b.Queue(`UPDATE lineage_edges e SET declared_by = CASE WHEN u.taken THEN $4 ELSE e.declared_by END, column_lineage = COALESCE(u.c::jsonb, e.column_lineage)
-		FROM unnest($1::uuid[], $2::boolean[], $3::text[]) AS u(id, taken, c) WHERE e.id = u.id`, c.ids, c.taken, c.columns, declaredBy)
+	b.Queue(`UPDATE lineage_edges e SET declared_by = CASE WHEN u.taken THEN $4 ELSE e.declared_by END, column_lineage = COALESCE(u.c::jsonb, e.column_lineage), sent_by = CASE WHEN u.sent THEN $6 ELSE e.sent_by END
+		FROM unnest($1::uuid[], $2::boolean[], $3::text[], $5::boolean[]) AS u(id, taken, c, sent) WHERE e.id = u.id`, c.ids, c.taken, c.columns, declaredBy, c.sent, sender)
 }
 
 // newEdges are the columns of the edges to insert, each with an event of its own.
@@ -262,10 +280,7 @@ type newEdges struct {
 }
 
 func (n *newEdges) add(e Declared, columns *string) (string, error) {
-	kind := e.Type
-	if kind == "" {
-		kind = "DIRECT"
-	}
+	kind := cmp.Or(e.Type, typeDirect)
 	data, err := json.Marshal(map[string]any{"source": e.Source, "target": e.Target, "type": kind})
 	if err != nil {
 		return "", fmt.Errorf("marshaling event data: %w", err)
@@ -281,14 +296,14 @@ func (n *newEdges) add(e Declared, columns *string) (string, error) {
 	return id, nil
 }
 
-func (n *newEdges) queue(b *pgx.Batch, declaredBy string) {
+func (n *newEdges) queue(b *pgx.Batch, declaredBy, sender string) {
 	if len(n.ids) == 0 {
 		return
 	}
 	b.Queue(`INSERT INTO lineage_events (event_id, event_time, event_type, event_data)
 		SELECT id, $3, 'DIRECT', data::jsonb FROM unnest($1::uuid[], $2::text[]) AS u(id, data)`, n.events, n.data, time.Now())
-	b.Queue(`INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, job_mrn, declared_by, column_lineage)
-		SELECT id, s, t, event, type, 'declared', job, NULLIF($8, ''), c::jsonb
+	b.Queue(`INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin, job_mrn, declared_by, column_lineage, sent_by)
+		SELECT id, s, t, event, type, 'declared', job, NULLIF($8, ''), c::jsonb, NULLIF($9, '')
 		FROM unnest($1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[], $6::text[], $7::text[]) AS u(id, s, t, event, type, job, c)`,
-		n.ids, n.sources, n.targets, n.events, n.types, n.jobs, n.columns, declaredBy)
+		n.ids, n.sources, n.targets, n.events, n.types, n.jobs, n.columns, declaredBy, sender)
 }

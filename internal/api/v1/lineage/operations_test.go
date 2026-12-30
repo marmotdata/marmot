@@ -30,8 +30,9 @@ func (s *recordingService) CreateDeclaredLineage(_ context.Context, _, _, _, _, 
 	return "edge-1", nil
 }
 
-func (s *recordingService) EdgeExists(context.Context, string, string) (bool, error) {
-	return false, nil
+func (s *recordingService) DeclareLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (lineage.DeclareOutcome, error) {
+	id, err := s.CreateDeclaredLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
+	return lineage.DeclareOutcome{EdgeID: id}, err
 }
 
 func TestCreateDirectLineageStoresColumnLineage(t *testing.T) {
@@ -65,24 +66,20 @@ func TestCreateDirectLineageStoresColumnLineage(t *testing.T) {
 	}
 }
 
-// failingEdgeService fails to write, or to check, the edges whose source it names.
+// failingEdgeService fails to write the edges whose source it names.
 type failingEdgeService struct {
 	recordingService
 	failCreate, failCheck string
 }
 
-func (s *failingEdgeService) EdgeExists(_ context.Context, source, _ string) (bool, error) {
+func (s *failingEdgeService) DeclareLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (lineage.DeclareOutcome, error) {
 	if source == s.failCheck {
-		return false, errors.New("connection reset")
+		return lineage.DeclareOutcome{}, errors.New("connection reset")
 	}
-	return false, nil
-}
-
-func (s *failingEdgeService) CreateDeclaredLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (string, error) {
 	if source == s.failCreate {
-		return "", errors.New("insert or update on table \"lineage_edges\" violates foreign key constraint")
+		return lineage.DeclareOutcome{}, errors.New("insert or update on table \"lineage_edges\" violates foreign key constraint")
 	}
-	return s.recordingService.CreateDeclaredLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
+	return s.recordingService.DeclareLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
 }
 
 func TestBatchLineageReportsEveryEdge(t *testing.T) {

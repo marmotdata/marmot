@@ -44,7 +44,7 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		var samePipelineSource bool
 		switch cp.EntityType {
 		case "lineage":
-			// Another pipeline may send the same edge, which is one row whoever declares it.
+			// Another pipeline may send the same relation, which is one row whoever declares it.
 		case "documentation":
 			// Each pipeline stores its documents under its own source, so only another owner of this pipeline and source shares them.
 			samePipelineSource = true
@@ -62,6 +62,7 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 			continue
 		}
 		if elsewhere {
+			s.forgetSender(ctx, cp.EntityType, renamed, run.Owner)
 			continue
 		}
 
@@ -78,6 +79,7 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		}
 		// Nothing to record when it was already gone, such as an edge that went with an asset this run withdrew.
 		if !deleted {
+			s.forgetSender(ctx, cp.EntityType, renamed, run.Owner)
 			continue
 		}
 		if cp.EntityType == "lineage" {
@@ -93,6 +95,17 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		if err := s.addCheckpoint(ctx, run, cp.EntityType, key, StatusDeleted, []string{}); err != nil {
 			log.Error().Err(err).Str("run_id", run.RunID).Str("entity_mrn", key).Msg("Failed to add deleted checkpoint")
 		}
+	}
+}
+
+// forgetSender takes a run's owner off a link that it no longer sends and others still say.
+func (s *service) forgetSender(ctx context.Context, entityType, key, owner string) {
+	lineageType, source, target, ok := parseLineageCheckpointKey(key)
+	if entityType != "lineage" || !ok || owner == "" || s.lineageService == nil {
+		return
+	}
+	if err := s.lineageService.ForgetSender(ctx, source, target, lineageType, owner); err != nil {
+		log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to take the sender off a link it no longer sends")
 	}
 }
 

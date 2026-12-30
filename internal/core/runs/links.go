@@ -37,7 +37,7 @@ type link struct {
 
 // writeLinks writes some of a run's links together, and each that this leaves over by itself. A run that is cut stops between two writes.
 func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []LineageInput) ([]LineageResult, error) {
-	cut, ctx := ctx, context.WithoutCancel(ctx)
+	cut, ctx := ctx, lineage.WithSender(context.WithoutCancel(ctx), w.run.Owner)
 	n := len(inputs)
 	mrns := make([]string, 3*n)
 	for i, lin := range inputs {

@@ -1,8 +1,10 @@
 package lineage
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -59,7 +61,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 	seenEdges := make(map[string]struct{})
 
 	for _, edge := range edges {
-		edgeKey := edge.Source + "->" + edge.Target
+		edgeKey := edge.Source + "->" + edge.Target + ":" + cmp.Or(strings.ToUpper(edge.Type), "DIRECT")
 		if _, exists := seenEdges[edgeKey]; exists {
 			results = append(results, BatchLineageResult{
 				Edge:   edge,
@@ -69,18 +71,9 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 		}
 		seenEdges[edgeKey] = struct{}{}
 
-		exists, err := h.lineageService.EdgeExists(r.Context(), edge.Source, edge.Target)
-		if err != nil {
-			log.Error().Err(err).
-				Str("source", edge.Source).
-				Str("target", edge.Target).
-				Msg("Failed to check lineage edge")
-			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to check lineage edge"})
-			continue
-		}
-
 		// Existing edges are written too, so a re-sent edge refreshes its column lineage and declarer.
-		if _, err := h.lineageService.CreateDeclaredLineage(r.Context(), edge.Source, edge.Target, edge.Type, edge.JobMRN, declarerOf(r), edge.ColumnLineage); err != nil {
+		outcome, err := h.lineageService.DeclareLineage(sending(r), edge.Source, edge.Target, edge.Type, edge.JobMRN, declarerOf(r), edge.ColumnLineage)
+		if err != nil {
 			log.Error().Err(err).
 				Str("source", edge.Source).
 				Str("target", edge.Target).
@@ -90,7 +83,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 		}
 
 		status := "created"
-		if exists {
+		if outcome.Existed {
 			status = "existing"
 		}
 		results = append(results, BatchLineageResult{
