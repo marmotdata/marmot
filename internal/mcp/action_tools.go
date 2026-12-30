@@ -281,13 +281,18 @@ func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before s
 		log.Warn().Err(err).Msg("Listing the pipelines with tools failed")
 		return unavailable("list the pipelines that have tools")
 	}
+	more := ""
 	if !by.HasPermission("ingestion", "view") {
+		if len(names) > maxListedSource {
+			// Not how many: some of the others may have nothing for them.
+			more = "\n\nThere may be more: only the first pipelines were looked at. One not shown can still be used by its name."
+		}
 		names = slices.DeleteFunc(names[:min(len(names), maxListedSource)], func(name string) bool {
 			tools, err := a.broker.ForPipeline(ctx, by, name)
 			return err != nil || len(tools) == 0
 		})
 		if len(names) == 0 {
-			return textResult(before + "Give the id of an asset, or the name of a pipeline, to find tools for it.")
+			return textResult(before + "Give the id of an asset, or the name of a pipeline, to find tools for it." + more)
 		}
 	}
 	if len(names) == 0 {
@@ -298,9 +303,10 @@ func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before s
 	for _, name := range names[:min(len(names), maxListedSource)] {
 		fmt.Fprintf(&b, "\n- %s", oneLine(name))
 	}
-	if more := len(names) - maxListedSource; more > 0 {
-		fmt.Fprintf(&b, "\n\n%d more are not shown.", more)
+	if left := len(names) - maxListedSource; left > 0 {
+		more = fmt.Sprintf("\n\n%d more are not shown.", left)
 	}
+	b.WriteString(more)
 	writeNext(&b, step{"see what one can do", toolFindActions, map[string]any{"pipeline": names[0]}})
 	return textResult(b.String())
 }
