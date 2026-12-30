@@ -3749,7 +3749,7 @@
 		}
 	],
 	"land_say_wrong_one": "It is wrong now.",
-	"land_small": "The land appears when there is more than one place to walk between.",
+	"land_small": "Marmot draws these as a land once there are more places to walk between.",
 	"land_unsorted": "In no place yet",
 	"lineage_add_downstream_description": "Pick the asset that {name} feeds.",
 	"lineage_add_downstream_heading": "Add downstream asset",

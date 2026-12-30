@@ -80,7 +80,7 @@ test('a handful of things is a table, and nothing at all is neither', async ({ p
 	const seen = await land(page, { ...few, things: 30, places: few.places.slice(0, 2), more: undefined, unsorted: undefined });
 	await page.goto('/');
 	await expect(region(page).getByRole('grid')).toBeVisible();
-	await expect(region(page).getByText('The land appears when there is more than one place to walk between.')).toBeVisible();
+	await expect(region(page).getByText('Marmot draws these as a land once there are more places to walk between.')).toBeVisible();
 	await expect(region(page).locator('canvas')).toHaveCount(0);
 	seen.body = null;
 	await page.reload();
