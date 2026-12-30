@@ -96,6 +96,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := b.build(); err != nil {
 		return nil, err
 	}
+	sayWhoMaySee(b.result, config.IncludeLimited, func(string) string { return closedReason })
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

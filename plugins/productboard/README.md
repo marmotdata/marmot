@@ -4,11 +4,15 @@ Discovery reads entities only. It never reads notes, which hold customer feedbac
 
 ## Before you start
 
-A workspace admin creates a public API access token in Productboard under **Settings**, then **Integrations**, and you set it as `token`. The token reads everything in the workspace, so the plugin's own limits are what keep discovery to entities. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a product, so if only some may see one, list the others in `products`. Objectives are catalogued either way, unless you turn them off.
+A workspace admin creates a public API access token in Productboard under **Settings**, then **Integrations**, and you set it as `token`. The token reads everything in the workspace, so the plugin's own limits are what keep discovery to entities. Everyone who can view assets in Marmot sees what the plugin catalogues, so if only some may see one, list the others in `products`. Objectives are catalogued either way, unless you turn them off.
 
 To connect instead, the Marmot instance needs an OAuth2 application registered at `https://app.productboard.com/oauth2/applications` with Marmot's redirect URL. Discovery needs the `entities:read` scope; tools also need `entities:write` and `entities:delete`. Only a maker with admin access can authorize the application for a workspace. Marmot exchanges the connection for an access token before every run. Without an application, a connected pipeline fails with a message saying so, and you set a token instead.
 
 Tools change only features under the products listed in `tools.products` and the components listed in `tools.components`, including nested components; both are empty unless you set them. The delete tool deletes only features the create tool made, proven by a receipt tied to the token, and the status tool sets only statuses the workspace already has.
+
+## Who may see the texts
+
+Productboard's API does not say who may see a product or feature, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. If everyone may see all that is catalogued, turn on `include_limited`.
 
 ## Naming
 

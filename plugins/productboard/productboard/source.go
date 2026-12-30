@@ -49,6 +49,8 @@ type Config struct {
 	IncludeObjectives   bool `json:"include_objectives" group:"What to include" label:"Objectives and key results" description:"Catalog objectives and their key results, linked to the features that work towards them." default:"true"`
 	IncludeReleases     bool `json:"include_releases" group:"What to include" label:"Releases" description:"Catalog release groups and their releases, linked to the features assigned to them." default:"true"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Texts of unknown access" description:"Open the texts to search and assistants although Productboard does not say who may see them. Turn it on when everyone may see all that is catalogued." default:"false"`
+
 	JiraSite string `json:"jira_site,omitempty" group:"Jira links" label:"Jira site" description:"Host name of the Atlassian site your Productboard Jira integration connects to, such as acme.atlassian.net. When set, each feature points at the Jira issues connected to it, as the Atlassian plugin names them."`
 	JiraZone string `json:"jira_zone,omitempty" group:"Jira links" label:"Jira zone" description:"Zone of the Atlassian pipeline that catalogs that site, so the links land on its issues. Leave empty when it has no zone."`
 

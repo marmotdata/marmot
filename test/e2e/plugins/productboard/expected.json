@@ -12,6 +12,7 @@
     "feature and subfeature: feature_type is the API type; product, product_id and component, component_id are the nearest of each above; parent_feature_id when the parent is not a product or component; jira_issues are the sorted connected keys (PAY-12 for One-click checkout, PAY-40 for Refund API; PAY-3 belongs to the archived Old wallet)",
     "key result: objective and objective_id of its parent; release: release_group and release_group_id of its parent",
     "documentation: descriptionMarkdown(htmlToText) for every kept entity with a description: Payments ('Everything about taking money.') and One-click checkout ('## Why\\n\\nReturning buyers drop off at the card form. Ask Ada or write to [email removed].\\n\\n- Saved cards\\n- See [the spec](https://example.com/spec)', the mailto link reduced to its text, the address removed and the script dropped); Fraud rules' empty description adds none; the asset description is excerpt() of the same text on one line",
+    "texts.go sayWhoMaySee: include_limited is off and Productboard does not say who may see it, so each asset with a documentation gets closedReason as text_closed_reason: Payments and One-click checkout",
     "lineage: CONTAINS from each kept parent (8); REFERENCES from One-click checkout to 2027 Q1 (link read on the feature) and from Velocity limits to Grow conversion (link read on the objective); REFERENCES to jiraIssueMRN(e2e-test.atlassian.net, '', key) for PAY-12 and PAY-40, which nothing catalogues, so they are unresolved lineage"
   ],
   "assets": [
@@ -27,6 +28,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Productboard does not say who may see it, and the token reads the whole workspace. Turn on include_limited if everyone may see all that is catalogued.",
         "entity_id": "11111111-1111-4111-8111-000000000001",
         "archived": false,
         "url": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000001",
@@ -96,6 +98,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "Productboard does not say who may see it, and the token reads the whole workspace. Turn on include_limited if everyone may see all that is catalogued.",
         "entity_id": "33333333-3333-4333-8333-000000000001",
         "archived": false,
         "url": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000001",

@@ -54,7 +54,7 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, "Product", product.Type)
 	assert.Equal(t, map[string]any{
 		"entity_id": idPayments, "archived": false, "url": "https://acme.productboard.com/detail/" + idPayments,
-		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "teams": []string{"Payments team"},
+		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "teams": []string{"Payments team"}, "text_closed_reason": closedReason,
 		"custom_fields": []string{"Business unit (product)", "Effort (feature, subfeature)"},
 	}, product.Metadata)
 	assert.Equal(t, "Everything about taking money.", *product.Description)
@@ -66,7 +66,7 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"entity_id": idOneClick, "archived": false, "url": "https://acme.productboard.com/detail/" + idOneClick,
 		"created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z",
-		"feature_type": "feature", "status": "In progress",
+		"feature_type": "feature", "status": "In progress", "text_closed_reason": closedReason,
 		"timeframe_start": "2027-01-01", "timeframe_end": "2027-03-31", "timeframe_granularity": "quarter",
 		"teams": []string{"Payments team"}, "product": "Payments", "product_id": idPayments,
 		"component": "Checkout", "component_id": idCheckout, "jira_issues": []string{"PAY-12"},
