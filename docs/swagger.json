@@ -11097,6 +11097,68 @@
                 }
             }
         },
+        "/api/v1/land/where": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the place that each asset lies in, and the place within that when there is one, in the order asked for. An asset that is gone, that the caller may not view or that lies in no place is left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "land"
+                ],
+                "summary": "Find where assets lie",
+                "operationId": "getLandWhere",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset IDs, separated by commas, at most 100",
+                        "name": "ids",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/LandWhere"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/land/{id}": {
             "get": {
                 "security": [
@@ -34774,6 +34836,31 @@
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "LandWhere": {
+            "type": "object",
+            "properties": {
+                "things": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandWhereabouts"
+                    }
+                }
+            }
+        },
+        "LandWhereabouts": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "inner": {
+                    "type": "string"
+                },
+                "place": {
                     "type": "string"
                 }
             }

@@ -27,6 +27,8 @@ const (
 	partsAtOnce = 2
 	// MostThings is how many things of a place are listed at once.
 	MostThings = 200
+	// MostWhere is how many things are looked up at once.
+	MostWhere = 100
 )
 
 // The states of an overview.
@@ -89,6 +91,18 @@ type Thing struct {
 	// Through is the id of what it names, when that is why.
 	Through string `json:"through,omitempty"`
 } // @name LandThing
+
+// Where says in which places things lie, in the order asked for.
+type Where struct {
+	Things []Whereabouts `json:"things"`
+} // @name LandWhere
+
+// Whereabouts is the place of one asset, and the place within that when it lies in one.
+type Whereabouts struct {
+	ID    string `json:"id"`
+	Place string `json:"place"`
+	Inner string `json:"inner,omitempty"`
+} // @name LandWhereabouts
 
 // Store reads the land as somebody sees it.
 type Store struct {
@@ -161,6 +175,53 @@ func (s *Store) Place(ctx context.Context, viewer auth.Principal, id, after stri
 		in.Unsorted = 0
 	}
 	return in, nil
+}
+
+// Where looks up where assets lie. One that is hidden, gone or in no place is left out, and which of those it is isn't told.
+func (s *Store) Where(ctx context.Context, viewer auth.Principal, ids []string) (*Where, error) {
+	land, part, err := s.whole(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]Whereabouts{}
+	switch {
+	case land == nil || part != nil && part.tooMany:
+	case part != nil:
+		for _, t := range part.things {
+			if t.seat.in == nil {
+				continue
+			}
+			at := Whereabouts{ID: t.id, Place: t.seat.in.id}
+			if t.inner.in != nil {
+				at.Inner = t.inner.in.id
+			}
+			found[t.id] = at
+		}
+	default:
+		rows, err := s.db.Query(ctx, `SELECT a.id, m.place_id::text, COALESCE(m.inner_id::text, '') FROM land_members m JOIN assets a ON a.id = m.asset_id WHERE m.asset_id = ANY($1) AND m.place_id IS NOT NULL`, ids)
+		if err != nil {
+			return nil, fmt.Errorf("reading where things lie: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var at Whereabouts
+			if err := rows.Scan(&at.ID, &at.Place, &at.Inner); err != nil {
+				return nil, fmt.Errorf("reading where a thing lies: %w", err)
+			}
+			found[at.ID] = at
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("reading where things lie: %w", err)
+		}
+	}
+	out := &Where{Things: []Whereabouts{}}
+	for _, id := range ids {
+		if at, ok := found[id]; ok {
+			out.Things = append(out.Things, at)
+			delete(found, id)
+		}
+	}
+	return out, nil
 }
 
 // whole returns the land itself, nil before there is one, and for somebody who sees a part of the catalog that part.

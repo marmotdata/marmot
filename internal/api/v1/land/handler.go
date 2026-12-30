@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 
@@ -38,6 +39,7 @@ func (h *Handler) Routes() []common.Route {
 	}
 	return []common.Route{
 		{Path: path, Method: http.MethodGet, Handler: h.overview, Middleware: middleware},
+		{Path: path + "/where", Method: http.MethodGet, Handler: h.where, Middleware: middleware},
 		{Path: path + "/{id}", Method: http.MethodGet, Handler: h.place, Middleware: middleware},
 	}
 }
@@ -64,6 +66,41 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	common.RespondJSON(w, http.StatusOK, o)
+}
+
+// @Summary Find where assets lie
+// @Description Returns the place that each asset lies in, and the place within that when there is one, in the order asked for. An asset that is gone, that the caller may not view or that lies in no place is left out.
+// @Tags land
+// @Produce json
+// @Param ids query string true "Asset IDs, separated by commas, at most 100"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} land.Where
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getLandWhere
+// @Router /api/v1/land/where [get]
+func (h *Handler) where(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+	if ids[0] == "" && len(ids) == 1 {
+		common.RespondError(w, http.StatusBadRequest, "ids is required")
+		return
+	}
+	if len(ids) > land.MostWhere {
+		common.RespondError(w, http.StatusBadRequest, "At most "+strconv.Itoa(land.MostWhere)+" ids can be looked up at once")
+		return
+	}
+	principal, _ := common.PrincipalFromContext(r.Context())
+	found, err := h.store.Where(r.Context(), principal, ids)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to read where assets lie")
+		common.RespondError(w, http.StatusInternalServerError, "Failed to read where the assets lie")
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, found)
 }
 
 // @Summary Get a place

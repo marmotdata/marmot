@@ -5672,6 +5672,22 @@ definitions:
       type:
         type: string
     type: object
+  LandWhere:
+    properties:
+      things:
+        items:
+          $ref: '#/definitions/LandWhereabouts'
+        type: array
+    type: object
+  LandWhereabouts:
+    properties:
+      id:
+        type: string
+      inner:
+        type: string
+      place:
+        type: string
+    type: object
   LessSafeSetting:
     properties:
       reason:
@@ -21251,6 +21267,47 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get a place
+      tags:
+      - land
+  /api/v1/land/where:
+    get:
+      description: Returns the place that each asset lies in, and the place within
+        that when there is one, in the order asked for. An asset that is gone, that
+        the caller may not view or that lies in no place is left out.
+      operationId: getLandWhere
+      parameters:
+      - description: Asset IDs, separated by commas, at most 100
+        in: query
+        name: ids
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/LandWhere'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Find where assets lie
       tags:
       - land
   /api/v1/lineage:

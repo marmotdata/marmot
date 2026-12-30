@@ -396,6 +396,8 @@ __all__ = [
     "LandPlace",
     "LandPlaceDetails",
     "LandThing",
+    "LandWhere",
+    "LandWhereabouts",
     "LessSafeSetting",
     "LimitErrorResponse",
     "LineageEdge",
@@ -1469,6 +1471,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.land_place import LandPlace as LandPlace
     from marmot.generated.models.land_place_details import LandPlaceDetails as LandPlaceDetails
     from marmot.generated.models.land_thing import LandThing as LandThing
+    from marmot.generated.models.land_where import LandWhere as LandWhere
+    from marmot.generated.models.land_whereabouts import LandWhereabouts as LandWhereabouts
     from marmot.generated.models.less_safe_setting import LessSafeSetting as LessSafeSetting
     from marmot.generated.models.limit_error_response import (
         LimitErrorResponse as LimitErrorResponse,
@@ -2539,6 +2543,8 @@ else:
         "LandPlace": ".models.land_place",
         "LandPlaceDetails": ".models.land_place_details",
         "LandThing": ".models.land_thing",
+        "LandWhere": ".models.land_where",
+        "LandWhereabouts": ".models.land_whereabouts",
         "LessSafeSetting": ".models.less_safe_setting",
         "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",

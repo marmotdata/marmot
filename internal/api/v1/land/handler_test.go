@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -77,7 +78,7 @@ func ask(t *testing.T, h *Handler, key, target string) *httptest.ResponseRecorde
 
 func TestTheLandAsksForTheRightToViewAssets(t *testing.T) {
 	h := NewHandler(land.NewStore(nil, whole{}), users{}, nil, &config.Config{})
-	for _, target := range []string{path, path + "/" + uuid.NewString()} {
+	for _, target := range []string{path, path + "/" + uuid.NewString(), path + "/where?ids=a"} {
 		assert.Equal(t, http.StatusForbidden, ask(t, h, "k", target).Code)
 		assert.Equal(t, http.StatusUnauthorized, ask(t, h, "wrong", target).Code)
 	}
@@ -120,4 +121,54 @@ func TestHiddenUnknownAndGoneAnswerAlike(t *testing.T) {
 		assert.Equal(t, unknown.Body.String(), w.Body.String(), name)
 		assert.Equal(t, unknown.Header(), w.Header(), name)
 	}
+}
+
+func TestWhereThingsLie(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(sql string) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT s || n, 't' || n, 'mrn://asset/table/postgresql/shop.' || s || '.t' || n, 'Table', '{PostgreSQL}', 'test' FROM unnest('{sales,hr,crm,web,old}'::text[]) s, generate_series(1, 40) n`)
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT 'big' || w || n, w || '_' || n, 'mrn://asset/table/postgresql/shop.big.' || w || '_' || n, 'Table', '{PostgreSQL}', 'test' FROM unnest('{order,user,bill,cart}'::text[]) w, generate_series(1, 30) n`)
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lone', 'lone', 'mrn://asset/bucket/s3/lone', 'Bucket', '{S3}', 'test')`)
+	require.NoError(t, land.Refresh(t.Context(), db))
+	exec(`DELETE FROM assets WHERE id = 'crm1'`)
+	place := func(id string) string {
+		t.Helper()
+		var at string
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT place_id::text FROM land_members WHERE asset_id = $1`, id).Scan(&at))
+		return at
+	}
+	where := func(h *Handler, ids string) []land.Whereabouts {
+		t.Helper()
+		w := ask(t, h, "k", path+"/where?ids="+ids)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+		var got land.Where
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		require.NotNil(t, got.Things)
+		return got.Things
+	}
+	all := NewHandler(land.NewStore(db, whole{}), users{may: true}, nil, &config.Config{})
+	got := where(all, "web2,crm1,nobody,lone,bigorder1,sales1,web2")
+	require.Len(t, got, 3, "%v", got)
+	assert.Equal(t, land.Whereabouts{ID: "web2", Place: place("web2")}, got[0])
+	assert.Equal(t, "bigorder1", got[1].ID)
+	assert.Equal(t, place("bigorder1"), got[1].Place)
+	assert.NotEmpty(t, got[1].Inner)
+	assert.Equal(t, "sales1", got[2].ID)
+	assert.JSONEq(t, `{"things":[]}`, ask(t, all, "k", path+"/where?ids=crm1").Body.String())
+
+	// Who sees a part gets the ids of their own land, which open, and learns nothing of the rest
+	part := NewHandler(land.NewStore(db, but{"web2"}), users{may: true}, nil, &config.Config{})
+	got = where(part, "web2,hr1,nobody")
+	require.Len(t, got, 1)
+	assert.Equal(t, "hr1", got[0].ID)
+	assert.NotEqual(t, place("hr1"), got[0].Place)
+	assert.Equal(t, http.StatusOK, ask(t, part, "k", path+"/"+got[0].Place).Code)
+
+	assert.Equal(t, http.StatusBadRequest, ask(t, all, "k", path+"/where").Code)
+	assert.Equal(t, http.StatusBadRequest, ask(t, all, "k", path+"/where?ids="+strings.Repeat("a,", land.MostWhere)+"a").Code)
 }

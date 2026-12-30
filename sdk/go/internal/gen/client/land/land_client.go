@@ -68,6 +68,12 @@ type ClientService interface {
 	// GetLandPlaceContext get a place.
 	GetLandPlaceContext(ctx context.Context, params *GetLandPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLandPlaceOK, error)
 
+	// GetLandWhere find where assets lie.
+	GetLandWhere(params *GetLandWhereParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLandWhereOK, error)
+
+	// GetLandWhereContext find where assets lie.
+	GetLandWhereContext(ctx context.Context, params *GetLandWhereParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLandWhereOK, error)
+
 	SetTransport(transport runtime.ContextualTransport)
 }
 
@@ -202,6 +208,73 @@ func (a *Client) GetLandPlaceContext(ctx context.Context, params *GetLandPlacePa
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getLandPlace: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetLandWhere finds where assets lie.
+//
+// Returns the place that each asset lies in, and the place within that when there is one, in the order asked for. An asset that is gone, that the caller may not view or that lies in no place is left out..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetLandWhereContext] instead.
+func (a *Client) GetLandWhere(params *GetLandWhereParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLandWhereOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetLandWhereContext(ctx, params, authInfo, opts...)
+}
+
+// GetLandWhereContext finds where assets lie.
+//
+// Returns the place that each asset lies in, and the place within that when there is one, in the order asked for. An asset that is gone, that the caller may not view or that lies in no place is left out..
+//
+// Do not use the deprecated [GetLandWhereParams.Context] with this method: it would be ignored.
+func (a *Client) GetLandWhereContext(ctx context.Context, params *GetLandWhereParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLandWhereOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetLandWhereParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getLandWhere",
+		Method:             "GET",
+		PathPattern:        "/api/v1/land/where",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetLandWhereReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetLandWhereOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getLandWhere: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -444,7 +444,7 @@ for asset in sales.members:
     print(asset.name, asset.rule)
 ```
 
-For Go and TypeScript, call `GET /api/v1/land` and `GET /api/v1/land/{id}` in the [REST API](/api). Marmot updates places after each pipeline run, and only the assets the run changed can move.
+For Go and TypeScript, call `GET /api/v1/land` and `GET /api/v1/land/{id}` in the [REST API](/api). `GET /api/v1/land/where?ids=` returns the places of up to 100 assets. Marmot updates places after each pipeline run. It sorts the whole catalog again only while the catalog is new and growing fast, or when a new source comes and one place then holds more than half of everything.
 
 ### Create, update, delete
 

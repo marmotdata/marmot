@@ -47,6 +47,18 @@ class TestLandApi(unittest.IsolatedAsyncioTestCase):
         Get a place
         """
 
+    async def test_get_land_where(self) -> None:
+        """Test case for get_land_where
+
+        Find where assets lie
+        """
+
+    def test_get_land_where_sync(self) -> None:
+        """Test case for get_land_where (synchronous)
+
+        Find where assets lie
+        """
+
 
 if __name__ == "__main__":
     unittest.main()
