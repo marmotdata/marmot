@@ -10,7 +10,7 @@ Without a connection, create an [internal integration](https://developers.notion
 
 ## Content only some may see
 
-Everyone who can view assets in Marmot sees what the plugin catalogues. Notion's API doesn't say which people may see a page, so the plugin looks at the token instead. An internal integration and **Connect to Notion** read only the pages someone chose for them: share only pages that everyone may see. A page you stop sharing leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it.
+Everyone who can view assets in Marmot sees what the plugin catalogues. Notion's API doesn't say which people may see a page, so the plugin looks at the token instead. An internal integration and **Connect to Notion** read only the pages someone chose for them: share only pages that everyone may see, with what is under them, as a page below that fewer people may see can come along. A page you stop sharing leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it.
 
 A personal access token reads everything its owner may see, private pages included. A run with one catalogues all of it and stores its text, but search and assistants don't read the texts, and `text_closed_reason` in each page's metadata says why. If everyone may see what that person sees, turn on `include_limited` to open them. The check is one request in each run.
 

@@ -18,7 +18,7 @@ Teams and projects are named by ID, files by file key, and components, component
 
 With `folders:read`, an invite-only project is left out with its files, unless you name it in `projects`. The run says how many it left out, and a project that became invite-only since the last run leaves the catalogue. A project open to the organization or to the team's workspace stays. Turn on `include_limited` to catalogue every project. This costs one request per team.
 
-Without that scope, the plugin catalogues every project the token can open. Search and assistants then read the long descriptions of components and styles only in files whose link is open to the organization; for any other, the asset's `text_closed_reason` says what opens it.
+Without that scope, the plugin catalogues every project the token can open. Search and assistants then read the long descriptions of components and styles only in files whose link is open to the organization or whose project you name in `projects`; for any other, the asset's `text_closed_reason` says what opens it.
 
 ## Limits
 
