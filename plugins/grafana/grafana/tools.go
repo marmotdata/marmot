@@ -247,7 +247,7 @@ func readToolSpecs() []pluginsdk.ToolSpec {
 				{Name: "label_value", Description: "The value label_name must have; needs label_name", Type: pluginsdk.ParamString, MaxLength: 256},
 				{Name: "include_silenced", Description: "Include silenced and inhibited alerts (Alertmanager sources)", Type: pluginsdk.ParamBool},
 				{Name: "include_pending", Description: "Include alerts still pending (Prometheus sources)", Type: pluginsdk.ParamBool},
-				{Name: "from_rules", Description: "Read Grafana's own alerts from its alert rules, which still know them just after a restart, when its Alertmanager lists none yet. Has no effect on data sources", Type: pluginsdk.ParamBool},
+				{Name: "from_rules", Description: "Read Grafana's own alerts from its alert rules, which still know them right after a restart, when its Alertmanager lists none yet. Has no effect on data sources", Type: pluginsdk.ParamBool},
 				{Name: "limit", Description: "Most alerts to return. Defaults to 50", Type: pluginsdk.ParamInt, Min: 1, Max: maxAlertsCeiling},
 			},
 			Reversibility: pluginsdk.ReversibilityReadOnly,
