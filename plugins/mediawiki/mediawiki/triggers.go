@@ -33,7 +33,7 @@ const (
 func TriggerSpecs() []pluginsdk.TriggerSpec {
 	return []pluginsdk.TriggerSpec{{
 		Name: triggerPageChanged, Version: 1, Title: "Page created or edited",
-		Description: "Fires once for each page created or edited, after the watch starts, in the namespaces or categories named. User pages are never watched, and talk pages only through namespaces. Reads the wiki's recent changes every interval_minutes; the edit summary is in the event's untrusted detail.",
+		Description: "Fires once for each page created or edited, after the watch starts, in the namespaces or categories named. User pages are never watched, and talk pages only through namespaces. Pages only some may read are left out unless the config includes them. Reads the wiki's recent changes every interval_minutes; the edit summary is in the event's untrusted detail.",
 		Targets:     []pluginsdk.TargetKind{kindPage},
 		Conditions:  []string{conditionCreated, conditionEdited},
 		Params: []pluginsdk.ToolParam{
@@ -84,7 +84,11 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if err != nil {
 		return err
 	}
-	w := &watch{client: c, site: st, namespaces: namespaces, emit: emit}
+	l, err := s.limits(ctx, config, c)
+	if err != nil {
+		return wireError(err)
+	}
+	w := &watch{client: c, site: st, limits: l, namespaces: namespaces, emit: emit}
 	for _, name := range categories {
 		w.categories = append(w.categories, st.categoryName(name))
 	}
@@ -125,6 +129,7 @@ type change struct {
 type watch struct {
 	client     *client
 	site       *site
+	limits     *limits
 	namespaces []int
 	categories []string
 	// started is set once the first poll has recorded where the feed stands.
@@ -192,7 +197,24 @@ func (w *watch) poll(ctx context.Context) error {
 		}
 		log.Warn().Err(err).Msg("Could not read the categories of changed pages; their changes are skipped")
 	}
+	var titles []string
 	for _, ch := range fresh {
+		if !slices.Contains(titles, ch.Title) {
+			titles = append(titles, ch.Title)
+		}
+	}
+	limited, err := w.limits.limited(ctx, titles)
+	if err != nil {
+		if fatal(err) {
+			return err
+		}
+		log.Warn().Err(err).Msg("Could not read who may see the changed pages; their changes are skipped")
+		return ctx.Err()
+	}
+	for _, ch := range fresh {
+		if limited[ch.Title] {
+			continue
+		}
 		if !slices.Contains(w.namespaces, ch.NS) && !inCategory[ch.PageID] {
 			continue
 		}

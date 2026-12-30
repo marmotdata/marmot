@@ -16,6 +16,20 @@ $wgRCMaxAge = 90 * 86400;
 $wgEnableBotPasswords = true;
 // The tools test signs in once per call.
 $wgPasswordAttemptThrottle = false;
+// Pages named in this file are kept from all but bots and administrators, and the wiki is private while the other file exists.
+if ( file_exists( '/var/www/data/limited.txt' ) ) {
+	$wgHooks['getUserPermissionsErrors'][] = static function ( $title, $user, $action, &$result ) {
+		$limited = file( '/var/www/data/limited.txt', FILE_IGNORE_NEW_LINES );
+		if ( $action === 'read' && in_array( $title->getPrefixedText(), $limited, true ) && !$user->isAllowed( 'bot' ) && !$user->isAllowed( 'protect' ) ) {
+			$result = 'badaccess-group0';
+			return false;
+		}
+		return true;
+	};
+}
+if ( file_exists( '/var/www/data/private' ) ) {
+	$wgGroupPermissions['*']['read'] = false;
+}
 PHP
   chown -R www-data:www-data /var/www/data
 fi

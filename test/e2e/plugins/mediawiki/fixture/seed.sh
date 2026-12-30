@@ -63,5 +63,10 @@ edit "Category:Data platform" <<'WIKI'
 Everything about the data platform.
 WIKI
 
+edit "Pay bands" <<'WIKI'
+What everyone earns, for a few eyes only. [[Category:Salaries]]
+WIKI
+echo "Pay bands" > /var/www/data/limited.txt
+
 m protect --user Admin --reason "Seed" Runbooks >/dev/null
 m runJobs >/dev/null

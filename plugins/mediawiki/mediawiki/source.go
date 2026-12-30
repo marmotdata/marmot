@@ -104,15 +104,17 @@ type Config struct {
 
 	URL string `json:"url" label:"API endpoint" description:"The address of the wiki's api.php, such as https://en.wikipedia.org/w/api.php." validate:"required"`
 
-	Username    string `json:"username,omitempty" group:"Authentication" label:"Bot username" description:"The login name of a bot password from Special:BotPasswords, such as MarmotBot@marmot. Leave empty to read a public wiki anonymously. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
+	Username    string `json:"username,omitempty" group:"Authentication" label:"Bot username" description:"The login name of a bot password from Special:BotPasswords, such as MarmotBot@marmot. Leave empty to read a public wiki anonymously."`
 	BotPassword string `json:"bot_password,omitempty" group:"Authentication" label:"Bot password" description:"The password Special:BotPasswords generated for the bot username." sensitive:"true"`
-	AccessToken string `json:"access_token,omitempty" group:"Authentication" label:"OAuth access token" description:"An access token from an owner-only OAuth 2.0 consumer registered on the wiki, used instead of a bot password. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." sensitive:"true"`
+	AccessToken string `json:"access_token,omitempty" group:"Authentication" label:"OAuth access token" description:"An access token from an owner-only OAuth 2.0 consumer registered on the wiki, used instead of a bot password." sensitive:"true"`
 
 	Namespaces namespaceIDs `json:"namespaces,omitempty" group:"Discovery" label:"Namespaces" description:"IDs of the namespaces whose pages to catalog, such as 0 for the main namespace and 4 for project pages. User namespaces are never read, and talk namespaces only when listed." default:"[0]"`
 
 	IncludeContent bool `json:"include_content" group:"Discovery" label:"Page text as documentation" description:"Attach each page's text, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks   bool `json:"include_links" group:"Discovery" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page and each GitHub or GitLab repository it links to." default:"true"`
 	IncludeEditors bool `json:"include_editors" group:"Discovery" label:"Last editors" description:"Record the username of the account that last edited each page." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalog the pages the account can read but not everyone may. Everyone who can view assets in Marmot then sees them, and the tools read them."`
 
 	MaxPages    int               `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=500000"`
 	GitHubHosts []string          `json:"github_hosts,omitempty" group:"Advanced" label:"GitHub hosts" description:"Hosts whose repository links point at GitHub repositories. Add a GitHub Enterprise Server host here." default:"[\"github.com\"]"`
@@ -284,10 +286,20 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	w := &wiki{config: config, client: s.client(config, userAgentBase)}
+	if w.limits, err = s.limits(ctx, config, w.client); err != nil {
+		return nil, err
+	}
 	if err := w.read(ctx); err != nil {
 		return nil, err
 	}
 	result := w.build()
+	if len(w.left) > 0 {
+		log.Info().Int("items", len(w.left)).Msg("Left out pages that only some people may see")
+	}
+	if w.limits != nil && w.limits.untold != "" {
+		log.Warn().Msg("The wiki does not say who may read its pages, so search and assistants leave their texts closed. " + w.limits.untold)
+	}
+	w.letGo(ctx, result)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("MediaWiki discovery completed")
 	return result, nil
 }
