@@ -17,6 +17,12 @@ Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separa
 
 **Settings → Plugins → Tools** shows whether the runner works and what it needs if it doesn't.
 
+## Let people read live data
+
+To let people and agents read a source, such as its logs and metrics, switch on **Let people and agents read live data through this source** when you add the pipeline, or later on its **Tools** tab. It switches on every tool that only reads. Changes and events keep their own switches.
+
+Everyone who can use Ask Marmot, agents and people's own agents over MCP then read with the pipeline's sign-in, whatever they could open in the source themselves. Give that sign-in only what they may all see.
+
 ## Which pipelines can have tools
 
 A pipeline can have tools when its plugin has them and it signs in with a stored credential, with [Marmot's identity](../workload-identity.md) or with what the server's own environment gives it. These can't use the built-in runner:
