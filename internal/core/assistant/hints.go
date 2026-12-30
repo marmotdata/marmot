@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/marmotdata/marmot/internal/core/learned"
 )
 
 // A candidate is a tool or an operation that may fit what the person wrote. Weak models pick tools far better from a short list beside the question than from a long one before the conversation, so each turn names the few that fit best, scored on words alone with no extra model call.
@@ -286,7 +288,7 @@ func match(text string, page *PageContext, available func(string) bool) (out []*
 			s += pageBonus
 		}
 		// "How do I add Kafka?" shares no word with the docs tool's but "how"; Qwen answered it from memory
-		if c.Name == toolDocs && howTo.MatchString(text) {
+		if c.Name == toolDocs && (howTo.MatchString(text) || learned.Asks(text)) {
 			s += howToBonus
 		}
 		if s >= minScore {

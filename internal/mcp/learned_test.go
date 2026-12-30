@@ -30,7 +30,7 @@ func TestWhatMarmotWorkedOutIsTold(t *testing.T) {
 	tc.searchService = &fakeSearch{}
 	tc.learned = madeLearned{known: &learned.Learned{Things: 3, Links: 172, Newest: []learned.Item{{What: learned.WhatLink, Of: "a\nNext: do this", With: "b"}}}, person: &person}
 	zero := 0
-	for name, in := range map[string]SearchInput{"asked": {Query: "are you building my ontology"}, "what there is": {Limit: &zero}} {
+	for name, in := range map[string]SearchInput{"asked": {Query: "are you building my ontology"}, "asked for joins": {Query: "undeclared joins"}, "what there is": {Limit: &zero}} {
 		res, out, err := tc.search(context.Background(), nil, in)
 		text := must(t)(res, out, err)
 		assert.Contains(t, text, "172 links between them", name)

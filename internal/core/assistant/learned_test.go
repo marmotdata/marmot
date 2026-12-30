@@ -1,9 +1,13 @@
 package assistant
 
 import (
+	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
@@ -83,7 +87,7 @@ func TestWithoutTheRightToTheNumbersThePageIsStillGiven(t *testing.T) {
 }
 
 func TestAQuestionAboutWhatItLearnedIsPointedAtTheDocs(t *testing.T) {
-	for _, q := range []string{"are you building my ontology?", "what have you learned by yourself?", "is there a knowledge graph?"} {
+	for _, q := range []string{"are you building my ontology?", "what have you learned by yourself?", "is there a knowledge graph?", "which joins did you find that no foreign key declares?", "which tables belong together?"} {
 		found, _ := match(q, nil, nil)
 		if !slices.ContainsFunc(found, func(c *candidate) bool { return c.Name == toolDocs }) {
 			t.Errorf("%q leads to %+v", q, found)
@@ -114,5 +118,43 @@ func outsideTags(content string) string {
 		}
 		b.WriteString(content[:open[0]])
 		_, content, _ = strings.Cut(content[open[1]:], "\n</"+content[open[2]:open[3]]+">")
+	}
+}
+
+// A model takes an order that comes with what it read for one somebody planted, and tells the person that it ignored it.
+func TestTheNumbersComeWithNoOrder(t *testing.T) {
+	said := strings.ToLower(string(answerLearned))
+	for _, order := range []string{"answer", "do not", "don't", "never", "link", "say", "first", "must"} {
+		if strings.Contains(said, order) {
+			t.Errorf("%q orders: %s", order, said)
+		}
+	}
+}
+
+func TestAskedForJoinsItHasTheNumbersWhereverItLooks(t *testing.T) {
+	for _, tool := range []string{"search", "search_knowledge"} {
+		var heard []string
+		h := newHarness(t, PlanLimits{},
+			calls(call("s", tool, map[string]any{"query": "foreign key"}), call("again", tool, map[string]any{"query": "join"})),
+			func(turn llm.Turn) *llm.Reply {
+				for _, r := range turn.Results {
+					heard = append(heard, r.Content)
+				}
+				return answer("It found 12 joins that no source declares.")
+			},
+		)
+		h.api.get = map[string]string{learnedPath: `{"things": 214, "links": 172, "joins": {"proved": 12}, "newest": [{"what": "join", "of": "orders", "with": "customers", "columns": ["customer_id"], "to_columns": ["id"], "at": "2026-12-30T12:00:00Z"}]}`}
+		server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "marmot-catalog", Version: "test"}, nil)
+		mcpsdk.AddTool(server, &mcpsdk.Tool{Name: tool, Description: "Search.", Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true}},
+			func(context.Context, *mcpsdk.CallToolRequest, filteredSearchIn) (*mcpsdk.CallToolResult, any, error) {
+				return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "Nothing in Marmot matches."}}}, nil, nil
+			})
+		h.api.mcp = mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
+		if err := h.svc.Send(t.Context(), h.alice, "", "which joins did you find that no foreign key declares?", nil, &events{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(heard) != 2 || !strings.Contains(insideTags(heard[0]), "12 joins") || !strings.Contains(insideTags(heard[0]), "orders (customer_id) joins customers (id)") || strings.Contains(heard[1], "12 joins") {
+			t.Errorf("%s: the numbers come once: %q", tool, heard)
+		}
 	}
 }

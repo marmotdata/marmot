@@ -346,6 +346,8 @@ type turnRows struct {
 	// cards is the queries that ran, kept until the answer is written so each card follows the sentence that reads it
 	cards     []*QueryCard
 	navigated []string
+	// learned is set once a search gave what Marmot worked out by itself
+	learned bool
 	// prepared counts the buttons to connect a source
 	prepared int
 	// docsRead is the documentation pages the turn read, by address

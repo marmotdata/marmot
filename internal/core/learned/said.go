@@ -14,7 +14,11 @@ const page = "/what-marmot-works-out"
 func IsPage(address string) bool { return strings.HasSuffix(strings.TrimSuffix(address, "/"), page) }
 
 // aboutIt are the words people ask about what Marmot works out by itself with, and about what it does unasked.
-var aboutIt = regexp.MustCompile(`(?i)\bontolog(?:y|ies|ical)\b|\b(?:knowledge|semantic|context)[\s-]+(?:graph|layer)s?\b|\b(?:marmot|you|it)(?:['’]ve|\s+have|\s+has)?\s+(?:already\s+|also\s+|ever\s+)?(?:learn(?:s|ed|t|ing)?|work(?:s|ed)?\s+out|figured?\s+out)\b|\b(?:are|is)\s+(?:you|marmot|it)\s+(?:still\s+|already\s+)?(?:learning|working\s+out|figuring\s+out)\b|\blearn(?:s|ed|t|ing)?\s+(?:by|on)\s+(?:your|its)\s*(?:self|own)\b|\b(?:in|doing)\s+(?:the\s+)?background\b`)
+var aboutIt = regexp.MustCompile(`(?i)\bontolog(?:y|ies|ical)\b|\b(?:knowledge|semantic|context)[\s-]+(?:graph|layer)s?\b|\b(?:marmot|you|it)(?:['’]ve|\s+have|\s+has)?\s+(?:already\s+|also\s+|ever\s+)?(?:learn(?:s|ed|t|ing)?|work(?:s|ed)?\s+out|figured?\s+out)\b|\b(?:are|is)\s+(?:you|marmot|it)\s+(?:still\s+|already\s+)?(?:learning|working\s+out|figuring\s+out)\b|\blearn(?:s|ed|t|ing)?\s+(?:by|on)\s+(?:your|its)\s*(?:self|own)\b|\b(?:in|doing)\s+(?:the\s+)?background\b` +
+	// The joins it found
+	`|\bundeclared\s+(?:joins?|keys?|links?|relation(?:ship)?s?)\b|\bjoins?\b[^.?!]{0,60}\b(?:no|not|without|never|undeclared)\b[^.?!]{0,30}\b(?:foreign\s+keys?|declare[sd]?)\b|\b(?:no|without|missing)\s+(?:a\s+|any\s+)?(?:declared\s+)?foreign\s+keys?\b` +
+	`|\bjoins?\s+(?:that\s+|which\s+)?(?:did\s+|have\s+|has\s+)?(?:you|marmot)\s+(?:find|found|discover(?:ed)?|detect(?:ed)?|prove[dn]?)\b|\b(?:did|have|has)\s+(?:you|marmot)\s+(?:find|found|discover(?:ed)?|detect(?:ed)?)\s+(?:any\s+|the\s+|new\s+)?joins?\b|\b(?:tables?|data)\s+(?:that\s+)?(?:belongs?|go(?:es)?|fits?)\s+together\b` +
+	`|\bwhat\s+(?:did|have)\s+(?:you|marmot)\s+(?:find|found)(?:\s+out)?(?:\s+so\s+far|\s+by\s+yourself)?\s*(?:\?|$)`)
 
 // Asks reports whether words are about what Marmot works out by itself.
 func Asks(words string) bool { return aboutIt.MatchString(words) }
@@ -26,7 +30,7 @@ func count(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-const what = "Marmot works out by itself, without being asked, how what is in the connected sources belongs together, which people call an ontology, a semantic layer or a knowledge graph."
+const what = "Marmot works out by itself, without being asked, how what is in the connected sources belongs together, which people call an ontology or a knowledge graph. Of a semantic layer it is only that part: definitions and metrics are written by people, as glossary terms and knowledge, and Marmot makes up none."
 
 // Said is what was learned as sentences for a model, in numbers alone, with nothing in it that anybody else wrote.
 func (l *Learned) Said() string {
@@ -50,13 +54,13 @@ func (l *Learned) Said() string {
 	out[0] += "."
 	switch {
 	case l.Joins.Proved > 0 && l.Counted > 0:
-		out = append(out, fmt.Sprintf("It found %s of tables that no source declares, by comparing their values, and counted what %s.", count(l.Joins.Proved, "join", "joins"), count(l.Counted, "table holds", "tables hold")))
+		out = append(out, fmt.Sprintf("It found %s of tables that no source declares, by comparing their values, each told on the Schema tab of its table, and counted what %s.", count(l.Joins.Proved, "join", "joins"), count(l.Counted, "table holds", "tables hold")))
 	case l.Joins.Proved > 0:
-		out = append(out, fmt.Sprintf("It found %s of tables that no source declares, by comparing their values.", count(l.Joins.Proved, "join", "joins")))
+		out = append(out, fmt.Sprintf("It found %s of tables that no source declares, by comparing their values, each told on the Schema tab of its table.", count(l.Joins.Proved, "join", "joins")))
 	case l.Counted > 0:
 		out = append(out, fmt.Sprintf("It counted what %s, and found no join yet that no source declares.", count(l.Counted, "table holds", "tables hold")))
 	default:
-		out = append(out, "It has not counted what any table holds.")
+		out = append(out, "It has not counted what any table holds, so it found no join yet that no source declares.")
 	}
 	if l.Replaces > 0 {
 		out = append(out, "People said of "+count(l.Replaces, "table", "tables")+" that another replaces it.")

@@ -13,7 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
-const answerLearned fixedWords = "Answer with these numbers first, then link the page above if there is one. Do not say that Marmot does not do this."
+const answerLearned fixedWords = "This is how far Marmot is now, for the person who asks."
 
 // besideLearned is what follows a search of the documentation or a page of it that is about what Marmot works out by itself: how far it is, in the person's own numbers, read as them.
 func besideLearned(ctx context.Context, tr *transport, asked string, pages ...string) (spoken, sensitivity.Origin) {

@@ -34,6 +34,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/learned"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -1153,7 +1154,8 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		}
 		rv.last = step+3 > s.cfg.MaxSteps || toolCalls+1 > s.cfg.MaxToolCalls || used+int64(overhead) >= s.cfg.MaxTurnTokens
 		// Until a tool has been called, the answer may yet be asked for again
-		hold := check != nil && !called && !nudged || first.text != ""
+		// Nor is what comes after an answer shown before it is known whether it only says the same again
+		hold := check != nil && !called && !nudged || first.text != "" || len(answer) > 0
 		fitResults(chat, state.nonce, overhead+turnTokens(turn), conn.ContextTokens)
 		var written strings.Builder
 		shown, g := "", gate{review: rv}
@@ -1465,6 +1467,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			text, hold = plain, true
 		}
+		if !unshown {
+			text = newlySaid(answer, text)
+		}
 		if text != "" {
 			body := said(text, !unshown)
 			if hold {
@@ -1520,7 +1525,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				s.errorMessage(saveCtx, convID, errCutOff, sink)
 			}
 			// A turn never ends in silence: what the model wrote beside its last lookup is the answer when it wrote no other, and a turn with no words for the person after being asked says it could not finish
-			if reply.Stop == llm.StopEnd && text == "" && !leaked && len(answer) == 0 {
+			if reply.Stop != llm.StopMaxTokens && text == "" && !leaked && len(answer) == 0 {
 				if f, _ := rv.fault(narration); narration != "" && f == noFault {
 					body := said(narration, true)
 					sink.Event("text", map[string]string{"text": body["text"]})
@@ -2515,6 +2520,11 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				text = truncate(text, room-utf8.RuneCountInString(resultCut)-1) + resultCut
 			}
 			text += notes
+		}
+		if (call.Name == "search" || call.Name == "search_knowledge") && !isErr && !rows.learned && learned.Asks(rows.asked) {
+			// Neither search holds what Marmot worked out by itself, and a model that finds nothing says there is nothing
+			known, origin := besideLearned(ctx, tr, rows.asked)
+			after, from, rows.learned = after.and(known), together(ctx, from, origin), true
 		}
 		return toolResult(call, nonce, told("%s", inTag(text)).and(after), isErr, from), nil
 	}

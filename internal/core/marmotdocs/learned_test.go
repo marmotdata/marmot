@@ -34,6 +34,7 @@ func TestWhatMarmotWorksOutIsFoundByAnyNameForIt(t *testing.T) {
 	}
 	for _, q := range []string{
 		"ontology", "are you building my ontology", "what have you learned", "do you learn by yourself", "knowledge graph", "semantic layer", "what are you doing in the background",
+		"undeclared joins", "which tables belong together", "what did you work out",
 	} {
 		most := 1
 		if q == "knowledge graph" {
