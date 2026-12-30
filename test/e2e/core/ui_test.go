@@ -37,8 +37,47 @@ func TestUICommunity(t *testing.T) { playwright(t, "tests/community.spec.ts") }
 // TestUILiveReading switches live reading on while a made-up source is connected, and allows the model what its tools return.
 func TestUILiveReading(t *testing.T) { playwright(t, "tests/live-reading.spec.ts") }
 
+// TestUIHome runs what Home shows: the map, what waits for a person, the setup steps and what Marmot learned. The answers are made up in the browser, but Home greets a server that holds nothing with its setup, so it is given a table first.
+func TestUIHome(t *testing.T) {
+	c := harness.NewClient(t)
+	var table struct {
+		ID string `json:"id"`
+	}
+	c.JSON(t, http.MethodPost, "/api/v1/assets", map[string]any{"name": "ui_home_orders", "type": "Table", "providers": []string{"PostgreSQL"}, "mrn": "mrn://table/postgresql/ui_home_orders"}, http.StatusCreated, &table)
+	t.Cleanup(func() { c.JSON(t, http.MethodDelete, "/api/v1/assets/"+table.ID, nil, http.StatusNoContent, nil) })
+	playwright(t, "tests/home.spec.ts", "tests/home-setup.spec.ts", "tests/learning.spec.ts")
+}
+
+// TestUIModels runs the dialog that connects a model.
+func TestUIModels(t *testing.T) { playwright(t, "tests/model-dialog.spec.ts") }
+
+// TestUIConnect runs the ways to a new pipeline: what was found, a pasted connection, a link to the form and the form itself.
+func TestUIConnect(t *testing.T) {
+	playwright(t, "tests/found.spec.ts", "tests/pasted-connection.spec.ts", "tests/pipeline-link.spec.ts", "tests/create-stops.spec.ts", "tests/create-tester.spec.ts")
+}
+
+// TestUIPeople runs the invitation of a person and the certificate settings.
+func TestUIPeople(t *testing.T) { playwright(t, "tests/invite.spec.ts", "tests/certificate.spec.ts") }
+
+// TestUISpecsAreAllRun fails for a journey that no test here runs.
+func TestUISpecsAreAllRun(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(harness.Root(), "core", "ui_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs, err := filepath.Glob(filepath.Join(harness.Root(), "ui", "tests", "*.spec.ts"))
+	if err != nil || len(specs) == 0 {
+		t.Fatalf("finding the journeys: %d found, %v", len(specs), err)
+	}
+	for _, s := range specs {
+		if name := `"tests/` + filepath.Base(s) + `"`; !strings.Contains(string(src), name) {
+			t.Errorf("no test runs %s", name)
+		}
+	}
+}
+
 // playwright runs one spec file of test/e2e/ui (the login setup runs first as its dependency) and reports each Playwright test as a subtest.
-func playwright(t *testing.T, spec string) {
+func playwright(t *testing.T, specs ...string) {
 	c := harness.NewClient(t)
 	if c.T.AdminPassword == "" || c.T.APIKey == "" {
 		t.Skipf("%s the UI journeys need MARMOT_ADMIN_PASSWORD and MARMOT_API_KEY in the target env file", harness.InfraPrefix)
@@ -78,7 +117,7 @@ func playwright(t *testing.T, spec string) {
 		// Always set, even empty, so the shell's own value never reaches the journeys; empty means the default home heading.
 		"MARMOT_E2E_HOME_HEADING=" + c.T.Var("MARMOT_E2E_HOME_HEADING"),
 	}
-	out, runErr := command(t, dir, env, 15*time.Minute, pnpm, "exec", "playwright", "test", spec)
+	out, runErr := command(t, dir, env, 15*time.Minute, pnpm, append([]string{"exec", "playwright", "test"}, specs...)...)
 	raw, err := os.ReadFile(report)
 	if err != nil {
 		t.Fatalf("playwright wrote no report (%v): %v\n%s", runErr, err, tail(out, 4000))

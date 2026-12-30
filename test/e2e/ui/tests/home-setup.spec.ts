@@ -139,7 +139,8 @@ test('the source step leads with what was found, and without it takes an address
 	const field = open(page).getByRole('searchbox');
 	// With nothing found there is still something to press, of what this Marmot has
 	const common = open(page).getByRole('group', { name: 'Common sources' });
-	await expect(common.getByRole('link')).toHaveText(['PostgreSQL']);
+	await expect(common.getByRole('link')).toHaveCount(1);
+	await expect(common.getByRole('link')).toHaveAccessibleName('PostgreSQL');
 	await expect(common.getByRole('link')).toHaveAttribute('href', '/pipelines/new?plugin=postgresql');
 	await checkA11y(page, '/ with common sources');
 	await field.fill('postgres://reader:Kestrel77blue@db.kelp.test:5433/shop');
