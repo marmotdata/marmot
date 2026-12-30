@@ -287,3 +287,37 @@ func TestTheStartOfAWordInAnotherOrderIsFoundByItsIndex(t *testing.T) {
 		}
 	}
 }
+
+// A name with hyphens in it is a name, whatever system wrote slashes before it. A hyphen at the start of a word still leaves the word out.
+func TestANameWithHyphensIsFoundByIt(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, created_by) SELECT n, n, 'mrn://asset/x/y/' || replace(n, '/', '-'), 'Service', 'test'
+		FROM unnest('{home/flux-system/home-ops,home/data/victoria-metrics,home/monitoring/loki,stgs-orders-daily,home ops handbook,checkout web}'::text[]) n`)
+	require.NoError(t, err)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	for query, want := range map[string][]string{
+		"home-ops":          {"home/flux-system/home-ops", "home ops handbook"},
+		"victoria-metrics":  {"home/data/victoria-metrics"},
+		"flux-system":       {"home/flux-system/home-ops"},
+		"stgs-orders-daily": {"stgs-orders-daily"},
+		"home-metrics-none": nil,
+		"checkout -web":     nil,
+	} {
+		t.Run(query, func(t *testing.T) {
+			res, err := svc.Search(t.Context(), Filter{Query: query, Types: []ResultType{ResultTypeAsset}, Limit: 10})
+			require.NoError(t, err)
+			var got []string
+			for _, r := range res.Results {
+				got = append(got, r.Name)
+			}
+			assert.ElementsMatch(t, want, got)
+			assert.Equal(t, len(want), res.Total)
+		})
+	}
+
+	// One that is still being typed is searched by likeness, as any other word is, and the names that go on from it come first
+	res, err := svc.Search(t.Context(), Filter{Query: "Home-Op", Types: []ResultType{ResultTypeAsset}, Limit: 2})
+	require.NoError(t, err)
+	require.Len(t, res.Results, 2)
+	assert.ElementsMatch(t, []string{"home/flux-system/home-ops", "home ops handbook"}, []string{res.Results[0].Name, res.Results[1].Name})
+}

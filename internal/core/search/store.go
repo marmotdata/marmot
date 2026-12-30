@@ -359,6 +359,9 @@ var levelName = regexp.MustCompile(`^([\p{L}\p{N}_][\p{L}\p{N}_-]*)?\p{L}[\p{L}\
 // searchOperatorChars send a query to full-text search with websearch_to_tsquery semantics.
 const searchOperatorChars = "\"'*?+-|&()~:"
 
+// hyphenated is one name with hyphens in it, such as home-ops. A hyphen before a word leaves the word out.
+var hyphenated = regexp.MustCompile(`^[\p{L}\p{N}_]+(-[\p{L}\p{N}_]+)+$`)
+
 // classifyQuery determines the optimal search strategy based on query characteristics
 func classifyQuery(q string) queryType {
 	q = strings.TrimSpace(q)
@@ -367,7 +370,7 @@ func classifyQuery(q string) queryType {
 	}
 
 	words := strings.Fields(q)
-	hasSpecialChars := strings.ContainsAny(q, searchOperatorChars)
+	hasSpecialChars := strings.ContainsAny(q, searchOperatorChars) && !hyphenated.MatchString(q)
 
 	if len(q) <= 2 {
 		return queryTypePrefix
