@@ -69,8 +69,12 @@
 			id: `t:${source}:${table.mrn}`,
 			label: table.name,
 			icon: table.type === 'View' ? 'visibility' : 'table',
-			// The size the catalog last saw, so the biggest tables stand out before anyone queries them
-			secondary: table.row_count != null ? formatRowCount(table.row_count) : undefined,
+			// Which one to take instead, or else the size the catalog last saw, so the biggest tables stand out before anyone queries them
+			secondary: table.replaced?.confirmed
+				? m.discover_result_replaced({ name: table.replaced.name })
+				: table.row_count != null
+					? formatRowCount(table.row_count)
+					: undefined,
 			secondaryMono: false,
 			hasChildren: !!table.asset_id,
 			badges: pii ? [{ label: m.discover_blade_personal_data(), variant: 'pii' }] : undefined,

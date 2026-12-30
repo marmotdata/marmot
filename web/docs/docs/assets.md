@@ -55,6 +55,14 @@ Anyone with `assets:manage` can add to what the catalog says about an asset, alo
 - **Notes**: open the menu beside the asset's name and select **Edit notes**. Notes are a short line on what the asset is and who uses it, shown with the description its plugin sent.
 - **Documentation**: on the **Documentation** tab select **Write the first page**. A good first page says what one row means, how the asset is built and who to ask. Add sub-pages for anything longer, and images where a diagram says it better.
 
+### Say that a table is replaced
+
+When a new table takes over from an old one, open the old one, select **Add replacement** and choose the new one. The old table's page then says what replaces it, who said so and when. Ask Marmot, agents and AI tools connected over [MCP](MCP/index.md) are told the same, unless they can't view the new table. People without an account aren't told.
+
+One person's word is shown as not confirmed yet. An owner of the old table confirms it with **Confirm**, or a second person with `assets:manage` where the table has no owner. An owner who says it confirms it at the same time. From then on searches and lists of tables to query put the new table before the old one, and models are told to use it and to say why. The owners are notified when somebody else says that their table is replaced.
+
+**Undo** takes it back at once. It also stops applying while either table is gone from the catalog, and it follows both when they are renamed.
+
 To hear about changes to an asset you don't own, follow it with the bell beside its name. See [notifications](Notifications/index.md#owned-and-followed-assets).
 
 ## Add an asset manually

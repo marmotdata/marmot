@@ -17,6 +17,7 @@
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/env';
 	import { fetchApi } from '#lib/api.ts';
+	import type { ReplacedBy } from '#lib/assets/types.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { spanShort } from '#components/schema/columnFacts.ts';
@@ -77,6 +78,7 @@
 		column_count?: number;
 		partitions?: number;
 		span?: { column: string; first: string; last: string };
+		replaced?: ReplacedBy;
 		matched_column?: string;
 		matched_comment?: string;
 		matched_passage?: { text: string; source: string; updated_at: string };
@@ -532,6 +534,7 @@
 			if (zone) parts.push(zone);
 			const qualified = mrnQualifiedName(r.metadata?.mrn);
 			if (qualified && qualified !== r.name.toLowerCase()) parts.push(qualified);
+			if (r.replaced?.confirmed) parts.push(m.discover_result_replaced({ name: r.replaced.name }));
 			if (r.matched_comment) parts.push(shortened(r.matched_comment));
 			if (r.matched_passage) parts.push(r.matched_passage.text);
 			// The column a search matched says more than how many there are

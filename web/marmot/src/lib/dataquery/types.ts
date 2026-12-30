@@ -1,3 +1,5 @@
+import type { ReplacedBy } from '#lib/assets/types.ts';
+
 export type AccessPrincipalType = 'user' | 'service_account';
 
 export type QueryDecision = 'allowed' | 'denied';
@@ -41,6 +43,8 @@ export interface QuerySourceTable {
 	row_count?: number;
 	// Nothing matches the search, and this name is only spelt like it
 	alike?: boolean;
+	// The table that somebody said replaces this one
+	replaced?: ReplacedBy;
 }
 
 export interface QuerySourceList {

@@ -1095,6 +1095,7 @@
 	"asset_page_add_description": "Add description",
 	"asset_page_add_link": "Add link",
 	"asset_page_add_owner": "Add owner",
+	"asset_page_add_replacement": "Add replacement",
 	"asset_page_add_schema": "Add schema",
 	"asset_page_add_tag": "Add tag",
 	"asset_page_agent_runs_empty_heading": "No runs yet",
@@ -1142,6 +1143,7 @@
 	"asset_page_env_metadata_label": "Metadata of {name}",
 	"asset_page_filter_runs": "Filter runs",
 	"asset_page_find_owner": "Find a person or team",
+	"asset_page_find_replacement": "Find the new table",
 	"asset_page_find_run": "Find a run",
 	"asset_page_find_term": "Find a glossary term",
 	"asset_page_from_plugins": "From plugins",
@@ -1170,6 +1172,7 @@
 	"asset_page_no_matching_runs": "No runs match",
 	"asset_page_no_notes": "No notes yet.",
 	"asset_page_no_owners_found": "No people or teams match.",
+	"asset_page_no_tables_found": "No other tables match.",
 	"asset_page_no_terms": "No glossary terms are linked yet.",
 	"asset_page_not_catalogued": "not cataloged yet",
 	"asset_page_not_set": "Not set",
@@ -1187,6 +1190,13 @@
 	"asset_page_owner_remove_error": "The owner could not be removed. Try again.",
 	"asset_page_owner_results": "People and teams",
 	"asset_page_parent": "Parent",
+	"asset_page_replaced_by": "Replaced by",
+	"asset_page_replaced_confirmed": "Confirmed by {who}.",
+	"asset_page_replaced_said": "Said by {who} on {when}.",
+	"asset_page_replaced_unconfirmed": "Nobody else has confirmed it yet.",
+	"asset_page_replaced_unconfirmed_owner": "No owner has confirmed it yet.",
+	"asset_page_replacement_error": "The replacement could not be saved. Try again.",
+	"asset_page_replacement_results": "Tables",
 	"asset_page_sensitive_earlier": "Marmot put the tag \"sensitive\" on this because of what somebody wrote on the earlier item. If you take it off, it stays off.",
 	"asset_page_some_partitions": "{count} of {of} partitions",
 	"asset_page_some_partitions_named": "{count} of {of} partitions: {names}",
@@ -2850,6 +2860,7 @@
 			}
 		}
 	],
+	"discover_result_replaced": "Replaced by {name}",
 	"discover_result_rows": [
 		{
 			"declarations": ["input count", "input rows", "local countPlural = count: plural"],

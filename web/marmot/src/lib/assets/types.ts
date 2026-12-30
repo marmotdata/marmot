@@ -25,6 +25,21 @@ export interface EnrichedExternalLink extends ExternalLink {
 	rule_name?: string;
 }
 
+/** The table that somebody said replaces another. */
+export interface ReplacedBy {
+	id: string;
+	mrn: string;
+	name: string;
+	said_by: string;
+	said_at: string;
+	/** An owner said it too, or a second person where the table has no owner; only then does the new table go first. */
+	confirmed: boolean;
+	confirmed_by?: string;
+	owned: boolean;
+	/** Whether this person would confirm it by saying it too. */
+	can_confirm?: boolean;
+}
+
 export interface Asset {
 	id: string;
 	name: string;
@@ -44,6 +59,7 @@ export interface Asset {
 	parent_mrn?: string;
 	/** Marmot put the tag sensitive on it for what somebody wrote on an earlier asset with its MRN. */
 	protected_by_earlier?: boolean;
+	replaced?: ReplacedBy;
 	is_stub?: boolean; // Placeholder created from lineage before the asset was catalogued
 	last_sync_at?: string;
 	has_run_history: boolean;

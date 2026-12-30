@@ -35,6 +35,7 @@
 	import AssetQueryPanel from '#components/dataquery/AssetQueryPanel.svelte';
 	import SubscribeButton from '#components/asset/SubscribeButton.svelte';
 	import AssetPageBlade from '#components/asset/AssetPageBlade.svelte';
+	import AssetReplacement from '#components/asset/AssetReplacement.svelte';
 	import AssetOwnerPicker, { type AssetOwner } from '#components/asset/AssetOwnerPicker.svelte';
 	import AssetLinksEditor from '#components/asset/AssetLinksEditor.svelte';
 	import { linkIcon, providerKey } from '#components/asset/assetFormat.ts';
@@ -42,7 +43,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatRelativeTime } from '#lib/utils/index.ts';
-	import { formatNumber } from '#lib/utils/format.ts';
+	import { formatDate, formatNumber } from '#lib/utils/format.ts';
 	import { formatBytes } from '#lib/settings/system.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
@@ -417,6 +418,33 @@
 		}
 	}
 
+	let changingReplacement = $state(false);
+
+	// Without a table it takes back what was said
+	async function setReplacement(table?: string): Promise<boolean> {
+		const of = asset;
+		if (!of?.id || !canManageAssets) return false;
+		changingReplacement = true;
+		try {
+			const response = await fetchApi(`/assets/replaced-by/${encodeURIComponent(of.id)}`, {
+				method: table ? 'PUT' : 'DELETE',
+				body: table && JSON.stringify({ asset_id: table })
+			});
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) {
+				toasts.error(data.error || m.asset_page_replacement_error());
+				return false;
+			}
+			of.replaced = data.replaced;
+			return true;
+		} catch {
+			toasts.error(m.asset_page_replacement_error());
+			return false;
+		} finally {
+			changingReplacement = false;
+		}
+	}
+
 	// One tag at a time, as saving the whole list would leave on what a source sends and undo what others changed since the page was opened
 	let tagChanges: Promise<unknown> = Promise.resolve();
 
@@ -740,6 +768,9 @@
 			{#if canManageAssets}
 				<span slot="links" style="display: contents">
 					<AssetLinksEditor bind:links={asset.external_links} assetId={asset.id} />
+					{#if isTable && !asset.is_stub && !asset.replaced}
+						<AssetReplacement {asset} onchoose={(table) => setReplacement(table.id)} />
+					{/if}
 				</span>
 			{/if}
 
@@ -783,6 +814,44 @@
 
 		{#if asset.protected_by_earlier && asset.tags?.includes('sensitive')}
 			<mm-callout tone="info" compact>{m.asset_page_sensitive_earlier()}</mm-callout>
+		{/if}
+
+		{#if asset.replaced}
+			{@const by = asset.replaced}
+			{@const path = discoverPath(by.mrn)}
+			<mm-callout tone="info" compact data-replaced>
+				{m.asset_page_replaced_by()}
+				<a class="mm-link" href={path ? resolve(discoverPathname(path)) : undefined}>{by.name}</a>.
+				{m.asset_page_replaced_said({ who: by.said_by, when: formatDate(by.said_at) })}
+				{#if by.confirmed_by}
+					{m.asset_page_replaced_confirmed({ who: by.confirmed_by })}
+				{:else if !by.confirmed}
+					{by.owned
+						? m.asset_page_replaced_unconfirmed_owner()
+						: m.asset_page_replaced_unconfirmed()}
+				{/if}
+				{#if canManageAssets}
+					{#if by.can_confirm}
+						<mm-button
+							slot="actions"
+							size="sm"
+							disabled={changingReplacement}
+							onclick={() => setReplacement(by.id)}
+						>
+							{m.common_confirm()}
+						</mm-button>
+					{/if}
+					<mm-button
+						slot="actions"
+						variant="ghost"
+						size="sm"
+						disabled={changingReplacement}
+						onclick={() => setReplacement()}
+					>
+						{m.glossary_undo()}
+					</mm-button>
+				{/if}
+			</mm-callout>
 		{/if}
 
 		<AssetAccount {asset} edges={around.edges} assets={around.assets} />
