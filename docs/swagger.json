@@ -14109,6 +14109,73 @@
                 }
             }
         },
+        "/api/v1/pipeline-tools/check": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Say whether the person asking could switch on tools for a pipeline with these settings, and why not. Nothing is started or stored.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pipeline-tools"
+                ],
+                "summary": "Check whether a new pipeline can have tools",
+                "operationId": "checkPipelineTools",
+                "parameters": [
+                    {
+                        "description": "The plugin and its settings",
+                        "name": "pipeline",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CheckPipelineToolsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AllowedOption"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/CodedError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/pipeline-tools/{pipeline}": {
             "get": {
                 "security": [
@@ -28533,6 +28600,22 @@
                 }
             }
         },
+        "CheckPipelineToolsRequest": {
+            "type": "object",
+            "required": [
+                "plugin_id"
+            ],
+            "properties": {
+                "config": {
+                    "description": "Config is the plugin's settings. Which secrets are filled in is all that counts of them, so send any other text in place of each.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "plugin_id": {
+                    "type": "string"
+                }
+            }
+        },
         "CheckPluginVersionsResponse": {
             "type": "object",
             "properties": {
@@ -37402,6 +37485,10 @@
                 "triggers"
             ],
             "properties": {
+                "reads_only": {
+                    "description": "ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.",
+                    "type": "boolean"
+                },
                 "tools": {
                     "description": "Tools are the names of the tools that are on.",
                     "type": "array",

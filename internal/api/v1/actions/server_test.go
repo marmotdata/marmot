@@ -273,6 +273,24 @@ func TestToolsOverTheAPI(t *testing.T) {
 		byAssistant.assistant = true
 		r.refused(byAssistant, http.StatusForbidden, "not_allowed", http.MethodPut, tools, `{"tools":["put_count"],"triggers":{}}`)
 
+		// The switch for reading carries no change
+		r.refused(asAdmin, http.StatusBadRequest, "invalid", http.MethodPut, tools, `{"tools":["put_count"],"triggers":{},"reads_only":true}`)
+
+		// Whether a pipeline could have tools is known before it is saved, with the reason in the server's words
+		check := "/api/v1/pipeline-tools/check"
+		var can common.Option
+		r.ok(asAdmin, http.StatusOK, http.MethodPost, check, `{"plugin_id":"faketools","config":{"note":"set"}}`, &can)
+		assert.Equal(t, common.Option{Allowed: true}, can)
+		r.ok(asAdmin, http.StatusOK, http.MethodPost, check, `{"plugin_id":"kelp/kelp"}`, &can)
+		assert.Equal(t, "not_eligible", can.Code)
+		assert.Contains(t, can.Reason, "community plugins")
+		r.refused(asAdmin, http.StatusBadRequest, "invalid", http.MethodPost, check, `{"config":{}}`)
+		_, asKeeper := r.person("kay", r.role("keeper", "ingestion:manage"))
+		can = common.Option{}
+		r.ok(asKeeper, http.StatusOK, http.MethodPost, check, `{"plugin_id":"faketools"}`, &can)
+		assert.False(t, can.Allowed)
+		assert.Equal(t, "not_allowed", can.Code)
+
 		// What cannot be recorded is not switched
 		r.exec(`CREATE FUNCTION no_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the disk is full'; END $$`)
 		r.exec(`CREATE TRIGGER no_log BEFORE INSERT ON task_action_events FOR EACH ROW EXECUTE FUNCTION no_log()`)
@@ -289,9 +307,10 @@ func TestToolsOverTheAPI(t *testing.T) {
 
 		r.ok(asAdmin, http.StatusOK, http.MethodPut, tools, `{"tools":["put_count","drop_counter"],"triggers":{}}`, &after)
 		assert.Equal(t, "ada", after.UpdatedBy)
+		r.ok(asAdmin, http.StatusOK, http.MethodPut, tools, `{"tools":["put_count","drop_counter"],"triggers":{},"reads_only":true}`, &after)
 		assert.True(t, after.CanSwitchOn.Allowed)
 		var actor, detail string
-		require.NoError(t, r.db.QueryRow(r.ctx, `SELECT actor, body FROM task_action_events WHERE kind = $1`, pipelinetoolsAPI.EventChanged).Scan(&actor, &detail))
+		require.NoError(t, r.db.QueryRow(r.ctx, `SELECT actor, body FROM task_action_events WHERE kind = $1 ORDER BY seq LIMIT 1`, pipelinetoolsAPI.EventChanged).Scan(&actor, &detail))
 		assert.Equal(t, "user:ada", actor)
 		assert.Contains(t, detail, "put_count")
 
@@ -788,6 +807,7 @@ func testPermissions(t *testing.T, r *rig, pipeline string) {
 		{"GET", "/api/v1/pipeline-tools", "/api/v1/pipeline-tools", "", []string{"tool:use", "ingestion:view"}},
 		{"GET", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, "", []string{"tool:use", "ingestion:view"}},
 		{"PUT", "/api/v1/pipeline-tools/{pipeline}", "/api/v1/pipeline-tools/" + pipeline, `{"tools":["put_count"],"triggers":{}}`, []string{"tool:manage", "ingestion:manage"}},
+		{"POST", "/api/v1/pipeline-tools/check", "/api/v1/pipeline-tools/check", `{"plugin_id":"faketools"}`, []string{"ingestion:manage"}},
 		{"GET", "/api/v1/local-runner", "/api/v1/local-runner", "", []string{"tool:manage"}},
 	}
 	listed := map[string]bool{}

@@ -78,6 +78,7 @@ func (h *Handler) Routes() []common.Route {
 		route(http.MethodGet, "/api/v1/pipeline-tools", h.list, use, view),
 		route(http.MethodGet, "/api/v1/pipeline-tools/{pipeline}", h.get, use, view),
 		route(http.MethodPut, "/api/v1/pipeline-tools/{pipeline}", h.set, manage, [2]string{"ingestion", "manage"}),
+		route(http.MethodPost, "/api/v1/pipeline-tools/check", h.check, [2]string{"ingestion", "manage"}),
 		route(http.MethodGet, "/api/v1/local-runner", h.localRunner, manage),
 	}
 }
@@ -157,7 +158,16 @@ type SetRequest struct {
 	Tools *[]string `json:"tools" binding:"required"`
 	// Triggers are the triggers that are on, by name.
 	Triggers *map[string]TriggerSettings `json:"triggers" binding:"required"`
+	// ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.
+	ReadsOnly bool `json:"reads_only,omitempty"`
 } // @name SetPipelineToolsRequest
+
+// CheckRequest is a pipeline nobody has saved yet.
+type CheckRequest struct {
+	PluginID string `json:"plugin_id" binding:"required"`
+	// Config is the plugin's settings. Which secrets are filled in is all that counts of them, so send any other text in place of each.
+	Config map[string]any `json:"config"`
+} // @name CheckPipelineToolsRequest
 
 // list returns the pipelines with their tools
 // @Summary List pipelines' tools
@@ -304,12 +314,47 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 	for name, t := range *req.Triggers {
 		triggers[name] = core.Trigger(t)
 	}
-	now, err := h.runner.Tools().Set(r.Context(), schedule.ID, *req.Tools, triggers, common.CreatedBy(r.Context()), recordBy(by))
+	set := h.runner.Tools().Set
+	if req.ReadsOnly {
+		set = h.runner.Tools().SetReads
+	}
+	now, err := set(r.Context(), schedule.ID, *req.Tools, triggers, common.CreatedBy(r.Context()), recordBy(by))
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	common.RespondJSON(w, http.StatusOK, h.describe(r, schedule, now, map[string]string{}))
+}
+
+// check says whether a pipeline could have tools before it is saved
+// @Summary Check whether a new pipeline can have tools
+// @Description Say whether the person asking could switch on tools for a pipeline with these settings, and why not. Nothing is started or stored.
+// @Tags pipeline-tools
+// @Accept json
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param pipeline body CheckRequest true "The plugin and its settings"
+// @Success 200 {object} common.Option
+// @Failure 400 {object} common.CodedError
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 503 {object} common.CodedError
+// @ID checkPipelineTools
+// @Router /api/v1/pipeline-tools/check [post]
+func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
+	var req CheckRequest
+	if !common.DecodeStrict(w, r, maxBody, &req, false) {
+		return
+	}
+	if req.PluginID == "" {
+		common.RespondCoded(w, http.StatusBadRequest, "invalid", "plugin_id is needed")
+		return
+	}
+	if !ready(w) {
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, canSwitchOn(r, core.EligibleConfig(req.PluginID, req.Config)))
 }
 
 // recordBy adds to the action log that by switched a pipeline's tools. A trigger's settings may hold anything, so only its name is kept.
@@ -413,18 +458,26 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 
 // switches says whether whoever sent r may switch a pipeline's tools on and off.
 func switches(r *http.Request, schedule *runs.Schedule, settings *core.Settings) (on, off common.Option) {
-	if !common.HasPermission(r.Context(), "tool", "manage") || !common.HasPermission(r.Context(), "ingestion", "manage") {
-		no := common.Option{Code: "not_allowed", Reason: "Only someone who may manage both tools and pipelines can switch these"}
-		return no, no
+	_, _, err := core.Eligible(schedule)
+	if on = canSwitchOn(r, err); on.Code == "not_allowed" {
+		return on, on
 	}
-	on, off = common.Option{Allowed: true}, common.Option{Allowed: true}
-	if _, _, err := core.Eligible(schedule); err != nil {
-		on = common.Option{Code: "not_eligible", Reason: common.Sentence(err.Error())}
-	}
+	off = common.Option{Allowed: true}
 	if !settings.On() {
 		off = common.Option{Code: "nothing_on", Reason: "Nothing is switched on here"}
 	}
 	return on, off
+}
+
+// canSwitchOn says whether whoever sent r may switch tools on, where ineligible is why the pipeline can't have any.
+func canSwitchOn(r *http.Request, ineligible error) common.Option {
+	if !common.HasPermission(r.Context(), "tool", "manage") || !common.HasPermission(r.Context(), "ingestion", "manage") {
+		return common.Option{Code: "not_allowed", Reason: "Only someone who may manage both tools and pipelines can switch these"}
+	}
+	if ineligible != nil {
+		return common.Option{Code: "not_eligible", Reason: common.Sentence(ineligible.Error())}
+	}
+	return common.Option{Allowed: true}
 }
 
 func (h *Handler) username(ctx context.Context, id string, names map[string]string) string {

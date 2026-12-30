@@ -151,6 +151,15 @@ func scan(row pgx.Row) (*Settings, error) {
 
 // Set replaces what is switched on for a pipeline. Switching everything off is always allowed; anything else needs a pipeline the local runner can serve, and tools and triggers its plugin has. Saves of one pipeline happen one after the other, so each record is given what the one before it left.
 func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, records ...Record) (*Settings, error) {
+	return s.set(ctx, scheduleID, tools, triggers, updatedBy, false, records)
+}
+
+// SetReads is Set for a switch that says it only lets people read: it refuses to switch on a tool that makes changes, or to switch on or change a trigger.
+func (s *Store) SetReads(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, records ...Record) (*Settings, error) {
+	return s.set(ctx, scheduleID, tools, triggers, updatedBy, true, records)
+}
+
+func (s *Store) set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, readsOnly bool, records []Record) (*Settings, error) {
 	schedule, err := s.schedules.GetSchedule(ctx, scheduleID)
 	if err != nil {
 		return nil, err
@@ -162,9 +171,9 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 	if triggers == nil {
 		triggers = map[string]Trigger{}
 	}
+	var meta pluginsdk.Meta
 	if len(tools) > 0 || len(triggers) > 0 {
-		meta, _, err := Eligible(schedule)
-		if err != nil {
+		if meta, _, err = Eligible(schedule); err != nil {
 			return nil, err
 		}
 		if err := check(meta, tools, triggers); err != nil {
@@ -193,6 +202,11 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 		if c.Was, err = get(ctx, tx, scheduleID); err != nil {
 			return err
 		}
+		if readsOnly {
+			if err := addsOnlyReads(meta, c.Was, tools, triggers); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, names, updated_at)
 			SELECT id, $2, $3, $4, ARRAY[name::text], clock_timestamp() FROM ingestion_schedules WHERE id = $1
@@ -216,6 +230,30 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 		return nil, err
 	}
 	return c.Now, nil
+}
+
+// addsOnlyReads fails when tools or triggers have anything that was not on before, but for tools that only read.
+func addsOnlyReads(meta pluginsdk.Meta, was *Settings, tools []string, triggers map[string]Trigger) error {
+	for _, name := range tools {
+		reads := slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == name && t.ReadOnly() })
+		if !reads && !slices.Contains(was.Tools, name) {
+			return fmt.Errorf("%w: %q makes changes, and this may switch on only tools that read", ErrInvalid, name)
+		}
+	}
+	for name, trigger := range triggers {
+		before, on := was.Triggers[name]
+		if !on || !sameTrigger(before, trigger) {
+			return fmt.Errorf("%w: this may switch on only tools that read, and not trigger %q or its settings", ErrInvalid, name)
+		}
+	}
+	return nil
+}
+
+// sameTrigger compares settings as they are stored, so an empty list of parameters is the same as none.
+func sameTrigger(a, b Trigger) bool {
+	was, err := json.Marshal(a)
+	now, nerr := json.Marshal(b)
+	return err == nil && nerr == nil && string(was) == string(now)
 }
 
 func check(meta pluginsdk.Meta, tools []string, triggers map[string]Trigger) error {
@@ -298,6 +336,12 @@ func CanWatch(schedule *runs.Schedule) error {
 		return ErrNoEvents
 	}
 	return nil
+}
+
+// EligibleConfig says why a pipeline with this plugin and these settings could not have tools, before there is one. It is nil when it could.
+func EligibleConfig(pluginID string, config map[string]any) error {
+	_, _, err := Eligible(&runs.Schedule{PluginID: pluginID, Config: config})
+	return err
 }
 
 // Eligible returns the plugin a pipeline's tools would run on, or why the local runner cannot serve the pipeline. It is checked when tools are switched on and again before each start, since a pipeline or its plugin can change in between.

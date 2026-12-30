@@ -28,7 +28,7 @@ func (binarySource) Binary() plugin.Binary { return plugin.Binary{Path: "/nowher
 var azureSecret = []string{"tenant_id", "client_id", "client_secret"}
 
 func TestMain(m *testing.M) {
-	tools := []pluginsdk.ToolSpec{{Name: "scale"}, {Name: "restart"}}
+	tools := []pluginsdk.ToolSpec{{Name: "scale"}, {Name: "restart"}, {Name: "logs", Reversibility: pluginsdk.ReversibilityReadOnly}, {Name: "status", Reversibility: pluginsdk.ReversibilityReadOnly}}
 	triggers := []pluginsdk.TriggerSpec{{Name: "unhealthy", Params: []pluginsdk.ToolParam{{Name: "minutes", Type: pluginsdk.ParamInt, Min: 1, Max: 60}}}}
 	for _, p := range []struct {
 		meta   pluginsdk.Meta
@@ -101,6 +101,65 @@ func TestSetGetAndList(t *testing.T) {
 	enabled, err = store.ListEnabled(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, enabled, "the settings go with the pipeline")
+}
+
+// The one switch that lets people read must not carry a change or an event, whatever a page sends with it.
+func TestSetReadsAddsNothingButReads(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := t.Context()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	one, err := schedules.CreateSchedule(ctx, "one", "toolful", nil, "", true, false, false, nil)
+	require.NoError(t, err)
+
+	got, err := store.SetReads(ctx, one.ID, []string{"logs", "status"}, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"logs", "status"}, got.Tools)
+
+	watched := map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 5}, Cooldown: "10m"}}
+	for name, bad := range map[string]struct {
+		tools    []string
+		triggers map[string]Trigger
+	}{
+		"a change":                 {tools: []string{"logs", "scale"}},
+		"an event":                 {tools: []string{"logs"}, triggers: watched},
+		"a tool it does not have":  {tools: []string{"logs", "destroy"}},
+		"an event without setting": {triggers: map[string]Trigger{"unhealthy": {}}},
+	} {
+		_, err := store.SetReads(ctx, one.ID, bad.tools, bad.triggers, nil)
+		require.ErrorIs(t, err, ErrInvalid, name)
+		now, err := store.Get(ctx, one.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"logs", "status"}, now.Tools, name)
+		assert.Empty(t, now.Triggers, name)
+	}
+
+	// What was on already goes back untouched, and only the same
+	_, err = store.Set(ctx, one.ID, []string{"scale"}, watched, nil)
+	require.NoError(t, err)
+	got, err = store.SetReads(ctx, one.ID, []string{"scale", "logs", "status"}, watched, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"logs", "scale", "status"}, got.Tools)
+	assert.Equal(t, "10m", got.Triggers["unhealthy"].Cooldown)
+	_, err = store.SetReads(ctx, one.ID, []string{"scale", "logs"}, map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 9}}}, nil)
+	require.ErrorIs(t, err, ErrInvalid, "the settings of an event are not this switch's to change")
+	got, err = store.SetReads(ctx, one.ID, []string{"scale"}, watched, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"scale"}, got.Tools, "switched off again, the change stays")
+}
+
+func TestEligibleConfigSaysWhyBeforeThereIsAPipeline(t *testing.T) {
+	require.NoError(t, EligibleConfig("toolful", map[string]any{"host": "x"}))
+	require.NoError(t, EligibleConfig("toolful", nil))
+	for name, err := range map[string]error{
+		"Marmot's identity": EligibleConfig("toolful", map[string]any{"audience": "sts.amazonaws.com"}),
+		"a connection":      EligibleConfig("github", map[string]any{"connection": "set"}),
+		"no tools":          EligibleConfig("toolless", nil),
+		"a community one":   EligibleConfig("kelp/kelp", nil),
+		"not installed":     EligibleConfig("gone", nil),
+	} {
+		require.ErrorIs(t, err, ErrNotEligible, name)
+	}
 }
 
 func TestToolOn(t *testing.T) {
