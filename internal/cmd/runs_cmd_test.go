@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,4 +49,37 @@ func TestRunSummaryRows_ShowWhatTheRunCouldNotRead(t *testing.T) {
 
 func TestRunSummaryRows_AreEmptyWithoutASummary(t *testing.T) {
 	assert.Empty(t, runSummaryRows(decodeRun(t, `{}`)))
+}
+
+func TestRemoveMissingAsksWithTheTypesAndRemovesOnce(t *testing.T) {
+	var asked []string
+	missing := `{"types":[{"type":"Table","count":2},{"type":"View","count":12}],"warning":0}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			_, _ = io.WriteString(w, `{"assets_deleted":14,"missing":`+missing+`}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"r1","pipeline_name":"warehouse","summary":{"missing":`+missing+`}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	host, key := globalHost, globalAPIKey
+	globalHost, globalAPIKey = srv.URL, "k"
+	defer func() { globalHost, globalAPIKey = host, key }()
+
+	_, _, err := runChanges(t, runsRemoveMissingCmd, "r1")
+	require.ErrorContains(t, err, "pass --yes", "no terminal to ask on")
+	assert.Equal(t, []string{"GET /api/v1/runs/r1"}, asked)
+
+	_, _, err = runChanges(t, runsRemoveMissingCmd, "r1", "--yes")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GET /api/v1/runs/r1", "GET /api/v1/runs/r1", "POST /api/v1/runs/r1/remove-missing"}, asked)
+
+	run := decodeRun(t, `{"summary":{"missing":`+missing+`}}`)
+	assert.Equal(t, "Table (2), View (12)", missingTypes(run.Summary.Missing))
+	missing = strings.Replace(missing, `"warning":0`, `"warning":-1,"removed_by":"ana","removed_at":"2026-12-30T04:00:00Z"`, 1)
+	assert.Contains(t, runSummaryRows(decodeRun(t, `{"summary":{"missing":`+missing+`}}`)), [2]string{"Removed by ana", "Table (2), View (12)"})
 }

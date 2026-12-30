@@ -11,7 +11,7 @@ import (
 
 var runsCmd = &cobra.Command{
 	Use:   "runs",
-	Short: "View pipeline runs",
+	Short: "View pipeline runs and settle what they warn of",
 }
 
 var runsListCmd = &cobra.Command{
@@ -148,7 +148,65 @@ var runsEntitiesCmd = &cobra.Command{
 	},
 }
 
+var runsRemoveMissingCmd = &cobra.Command{
+	Use:   "remove-missing <id>",
+	Short: "Remove the assets a run kept because it found none of their type",
+	Long: `Remove the assets a run kept because it found none of their type, once you
+know that they are gone from the source. Only the latest run of a pipeline can be named.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		p := getPrinter()
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		r, err := c.Runs.Get(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		if r.Summary == nil || r.Summary.Missing == nil {
+			return fmt.Errorf("run %s kept nothing that can be removed", args[0])
+		}
+		if r.Summary.Missing.RemovedAt == "" {
+			if err := confirm(cmd, fmt.Sprintf("Remove %s, which this run of %s didn't find?", missingTypes(r.Summary.Missing), r.PipelineName)); err != nil {
+				return err
+			}
+		}
+		removed, err := c.Runs.RemoveMissing(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		if p.IsRaw() {
+			data, err := marshalPayload(removed)
+			if err != nil {
+				return err
+			}
+			return p.PrintRaw(data)
+		}
+		if r.Summary.Missing.RemovedAt != "" {
+			fmt.Printf("%s removed them already.\n", r.Summary.Missing.RemovedBy)
+			return nil
+		}
+		fmt.Printf("Assets removed: %d.\n", removed.AssetsDeleted)
+		for _, warning := range removed.Warnings {
+			fmt.Printf("Warning: %s\n", warning)
+		}
+		return nil
+	},
+}
+
+// missingTypes lists what a run kept, such as "View (12), Table (3)".
+func missingTypes(missing *marmot.MissingAssets) string {
+	types := make([]string, 0, len(missing.Types))
+	for _, t := range missing.Types {
+		types = append(types, fmt.Sprintf("%s (%d)", t.Type, t.Count))
+	}
+	return strings.Join(types, ", ")
+}
+
 func init() {
+	runsRemoveMissingCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+
 	runsListCmd.Flags().Int("limit", 20, "Maximum number of results")
 	runsListCmd.Flags().Int("offset", 0, "Offset for pagination")
 	runsListCmd.Flags().StringSlice("pipelines", nil, "Filter by pipeline names")
@@ -160,6 +218,7 @@ func init() {
 	runsCmd.AddCommand(runsListCmd)
 	runsCmd.AddCommand(runsGetCmd)
 	runsCmd.AddCommand(runsEntitiesCmd)
+	runsCmd.AddCommand(runsRemoveMissingCmd)
 	rootCmd.AddCommand(runsCmd)
 }
 
@@ -178,6 +237,9 @@ func runSummaryRows(r *marmot.Run) [][2]string {
 	}
 	for _, warning := range r.Summary.Warnings {
 		rows = append(rows, [2]string{"Warning", warning})
+	}
+	if r.Summary.Missing != nil && r.Summary.Missing.RemovedAt != "" {
+		rows = append(rows, [2]string{"Removed by " + r.Summary.Missing.RemovedBy, missingTypes(r.Summary.Missing)})
 	}
 	return append(rows, [2]string{"Errors", fmt.Sprintf("%d", r.Summary.ErrorsCount)})
 }
