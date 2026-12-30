@@ -34,6 +34,9 @@ func TestUIAccess(t *testing.T) { playwright(t, "tests/access.spec.ts") }
 // TestUICommunity runs the community plugin journeys in the console (browse, review and approve, an update that asks for more, the pipeline form allowing a local host, the turned-off state and a viewer who can't approve) against the community API answered with a fixture plugin, since a real one needs a published, signed image and a sandboxed runtime.
 func TestUICommunity(t *testing.T) { playwright(t, "tests/community.spec.ts") }
 
+// TestUILiveReading switches live reading on while a made-up source is connected, and allows the model what its tools return.
+func TestUILiveReading(t *testing.T) { playwright(t, "tests/live-reading.spec.ts") }
+
 // playwright runs one spec file of test/e2e/ui (the login setup runs first as its dependency) and reports each Playwright test as a subtest.
 func playwright(t *testing.T, spec string) {
 	c := harness.NewClient(t)
