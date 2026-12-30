@@ -54,6 +54,7 @@ type ToolContext struct {
 	notes              Notes
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
+	links              LinkReader
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
@@ -773,6 +774,7 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
 	}
+	b.WriteString(tc.linkSection(ctx, a))
 
 	said, sql := a.Metadata, deref(a.Query)
 	if facts.HidesLists(a.Schema) {

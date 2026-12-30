@@ -16,6 +16,9 @@ const (
 	edgeContains   = "CONTAINS"
 	edgeForeignKey = "FOREIGN_KEY"
 	edgeReferences = "REFERENCES"
+	edgeDeploys    = "DEPLOYS"
+	edgeExposes    = "EXPOSES"
+	edgeRuns       = "RUNS"
 )
 
 func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.TrimSpace(e.Type)) }
@@ -23,7 +26,7 @@ func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.T
 // movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
 func movesData(e lineage.LineageEdge) bool {
 	switch edgeTypeOf(e) {
-	case edgeContains, edgeForeignKey, edgeReferences:
+	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes, edgeRuns:
 		return false
 	}
 	return true
@@ -38,6 +41,16 @@ func edgeSentence(e lineage.LineageEdge, source, target string) string {
 		return source + " has a foreign key to " + target
 	case edgeReferences:
 		return source + " refers to " + target
+	case edgeDeploys:
+		return source + " deploys " + target
+	case edgeExposes:
+		return source + " exposes " + target
+	case edgeRuns:
+		return source + " runs " + target
+	case "CONSUMES":
+		return target + " consumes " + source
+	case "USES":
+		return target + " uses " + source
 	case "PRODUCES":
 		return source + " produces " + target
 	case "CREATES":

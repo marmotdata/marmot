@@ -1,0 +1,101 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
+	"github.com/marmotdata/marmot/internal/core/auth"
+)
+
+// LinkReader reads the links between assets of different sources that somebody may see.
+type LinkReader interface {
+	Of(ctx context.Context, viewer auth.Principal, assetID string) (*assetlinks.Links, error)
+}
+
+// WithLinks adds the links between assets of different sources to the card of an asset.
+func (s *Server) WithLinks(links LinkReader) *Server {
+	s.links = links
+	return s
+}
+
+// linkWords say how the asset of a card relates to another, first where it is the one that points and then where it answers.
+var linkWords = map[pluginsdk.Relation][2]string{
+	pluginsdk.RelationServedBy:     {"It is served by %s", "It serves %s"},
+	pluginsdk.RelationWatches:      {"It watches %s", "It is watched by %s"},
+	pluginsdk.RelationDeployedFrom: {"It is deployed from %s", "%s is deployed from it"},
+	pluginsdk.RelationRuns:         {"It runs %s", "It is run by %s"},
+	pluginsdk.RelationBuiltFrom:    {"It is built from %s", "%s is built from it"},
+	pluginsdk.RelationReachedAt:    {"It is reached at %s", "%s is reached at it"},
+	pluginsdk.RelationSameAs:       {"It is the same thing as %s", "It is the same thing as %s"},
+	pluginsdk.RelationStoredOn:     {"It is stored on %s", "%s is stored on it"},
+	pluginsdk.RelationLinksTo:      {"It links to %s", "%s links to it"},
+}
+
+// evidenceWords say where the one that points names the other.
+var evidenceWords = map[pluginsdk.Evidence]string{
+	pluginsdk.EvidenceAddress:   "the address it uses",
+	pluginsdk.EvidenceSetting:   "a setting",
+	pluginsdk.EvidenceQuery:     "a query it runs",
+	pluginsdk.EvidenceInventory: "its list of what it deployed",
+	pluginsdk.EvidenceRecord:    "its registry's record",
+	pluginsdk.EvidenceLabel:     "a label",
+	pluginsdk.EvidenceContents:  "what is stored there",
+}
+
+// linkSection says what an asset is linked to in other sources, in sentences of the server's own with every name in quotes.
+func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
+	if tc.links == nil {
+		return ""
+	}
+	links, err := tc.links.Of(ctx, tc.principal, a.ID)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the links of an asset")
+		return ""
+	}
+	var b strings.Builder
+	for _, l := range links.Links {
+		words, ok := linkWords[pluginsdk.Relation(l.Relation)]
+		if !ok {
+			continue
+		}
+		way, who := words[0], "It"
+		if !l.Outgoing {
+			way, who = words[1], "The other"
+		}
+		fmt.Fprintf(&b, "\n- "+way, fmt.Sprintf("%s (%s in %s) %s", named(l.Asset.Name), oneLine(l.Asset.Type), oneLine(strings.Join(l.Asset.Providers, ", ")), oneLine(l.Asset.MRN)))
+		if by, ok := evidenceWords[pluginsdk.Evidence(l.Evidence)]; ok {
+			fmt.Fprintf(&b, ". %s says so in %s", who, by)
+			if l.Identifier != "" {
+				b.WriteString(", " + oneLine(l.Identifier))
+			}
+		}
+		fmt.Fprintf(&b, ". Last read %s.", l.SeenAt.UTC().Format("2 January 2006"))
+	}
+	if more := links.Total - len(links.Links); more > 0 {
+		fmt.Fprintf(&b, "\n%d more not shown.", more)
+	}
+	for _, d := range links.Doubts {
+		var names []string
+		for _, answer := range d.Answers {
+			names = append(names, named(answer.Asset.Name))
+		}
+		if d.SharedMRN {
+			fmt.Fprintf(&b, "\n- Not linked: %s is named, but a source has two things with the same MRN, so which one is meant can't be told.", oneLine(d.Identifier))
+			continue
+		}
+		fmt.Fprintf(&b, "\n- Not linked: %s answer to %s, so which one is meant can't be told.", strings.Join(names, " and "), oneLine(d.Identifier))
+	}
+	if len(links.Places) > 0 && links.Said == nil {
+		b.WriteString("\n- Not placed: it uses an address that only means something inside one network, and nothing shows where its source runs. Somebody who manages pipelines can say so on its page.")
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n\n## Linked in other sources (exact matches only)" + b.String()
+}

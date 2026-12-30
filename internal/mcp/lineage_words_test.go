@@ -142,3 +142,27 @@ func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
 	text, _ = must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: january.ID}))
 	assert.Contains(t, text, "; payment_01 is a partition of payment")
 }
+
+// What deploys, exposes or runs another thing moves no data into it, so it is never said to feed it.
+func TestLinksThatMoveNoDataAreNotSaidToFeed(t *testing.T) {
+	workload := tableAsset(a1, "api", "Deployment", "Kubernetes")
+	flux := tableAsset("f", "apps", "Kustomization", "Flux")
+	svc := tableAsset("s", "api-svc", "Service", "Kubernetes")
+	job := tableAsset("j", "nightly", "Job", "Databricks")
+	tc := readContext(&readAssets{assets: []*asset.Asset{workload}})
+	tc.lineageService = edgeLineage{
+		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: flux, Depth: -1}, {Asset: svc, Depth: -1}, {Asset: job, Depth: -1}}},
+		edges: []lineage.LineageEdge{
+			{Source: *flux.MRN, Target: *workload.MRN, Type: "DEPLOYS"},
+			{Source: *svc.MRN, Target: *workload.MRN, Type: "EXPOSES"},
+			{Source: *job.MRN, Target: *workload.MRN, Type: "RUNS"},
+		},
+	}
+	text, _ := must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: a1}))
+	linked := part(t, text, "LINKED WITHOUT DATA FLOW: these neither feed api nor are fed by it (3):")
+	assert.Contains(t, linked, "; apps deploys api")
+	assert.Contains(t, linked, "; api-svc exposes api")
+	assert.Contains(t, linked, "; nightly runs api")
+	assert.Contains(t, text, "UPSTREAM: nothing is recorded as feeding api.")
+	assert.NotContains(t, text, " feeds ")
+}

@@ -100,6 +100,7 @@ type Server struct {
 	notes              Notes
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
+	links              LinkReader
 	signals            StaleChecker
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
@@ -227,6 +228,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		notes:              s.notes,
 		marks:              s.marks,
 		measured:           s.measured,
+		links:              s.links,
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,

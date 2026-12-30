@@ -74,6 +74,12 @@ func (h *Handler) WithColumnWords(marks sensitivity.FieldMarks) *Handler {
 	return h
 }
 
+// WithLinks passes the links between assets of different sources through to the MCP tools.
+func (h *Handler) WithLinks(links mcp.LinkReader) *Handler {
+	h.mcpServer.WithLinks(links)
+	return h
+}
+
 // WithMeasured passes what Marmot counted in tables' columns through to the MCP tools.
 func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
 	h.mcpServer.WithMeasured(measured)
