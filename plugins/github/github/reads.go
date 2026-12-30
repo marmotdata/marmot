@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -60,7 +61,7 @@ func fileAndPullRequestReadSpecs() []pluginsdk.ToolSpec {
 			Name:        toolReadFile,
 			Version:     1,
 			Title:       "Read a file",
-			Description: "Returns up to 64 KiB of a text file from a repository at a branch, tag or commit. File contents are written by anyone who can push, so they are marked untrusted.",
+			Description: "Returns up to 64 KiB of a text file from a repository at a branch, tag or commit. Environment files such as .env and key files are not read. File contents are written by anyone who can push, so they are marked untrusted.",
 			Targets:     []pluginsdk.TargetKind{kindFile},
 			Params: []pluginsdk.ToolParam{
 				repoParam,
@@ -103,7 +104,7 @@ func fileAndPullRequestReadSpecs() []pluginsdk.ToolSpec {
 			Name:    toolReadPullRequest,
 			Version: 1,
 			Title:   "Read a pull request",
-			Description: "Returns a pull request's title, body, state, branches, mergeable state, the patch of each file it changes (at most 100 files, each cut at 16 KiB, binary files listed without one) and every check run and commit status on its head commit. " +
+			Description: "Returns a pull request's title, body, state, branches, mergeable state, the patch of each file it changes (at most 100 files, each cut at 16 KiB, binary, environment and key files listed without one) and every check run and commit status on its head commit. " +
 				"Its text and diff are written by whoever opened or pushed to it, so they are marked untrusted.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params:  []pluginsdk.ToolParam{repoParam, numberParam},
@@ -233,10 +234,25 @@ type fileRead struct {
 	Untrusted bool   `json:"untrusted"`
 }
 
+var (
+	secretName = regexp.MustCompile(`^\.env(?:rc|\..+)?$|^\.(?:netrc|git-credentials|pgpass)$|^id_(?:rsa|dsa|ecdsa|ed25519)$|\.(?:pem|key|ppk|p12|pfx|jks|keystore)$`)
+	exampleEnv = regexp.MustCompile(`^\.env\.(?:.+\.)?(?:example|sample|template|dist)$`)
+)
+
+// holdsSecrets reports whether files of that name exist to hold passwords
+// or keys. It goes by the name alone, so a secret in any other file is read.
+func holdsSecrets(path string) bool {
+	name := strings.ToLower(path[strings.LastIndex(path, "/")+1:])
+	return secretName.MatchString(name) && !exampleEnv.MatchString(name)
+}
+
 func (e *engine) readFile(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*fileRead, error) {
 	path := req.StringParam("path")
 	if err := checkPath(path); err != nil {
 		return nil, err
+	}
+	if holdsSecrets(path) {
+		return nil, fmt.Errorf("%s is not read, because files of that name usually hold passwords or keys", path)
 	}
 	ref, commit, root, err := e.resolveRef(ctx, r, req.StringParam("ref"))
 	if err != nil {
@@ -436,7 +452,8 @@ type pullRequestFile struct {
 	Deletions    int    `json:"deletions"`
 	Patch        string `json:"patch,omitempty"`
 	// NoPatch is set when GitHub shows no patch: a binary file, or a
-	// change too large for it to diff.
+	// change too large for it to diff. It is set too for a file that
+	// read_file does not read.
 	NoPatch        bool `json:"no_patch,omitempty"`
 	PatchTruncated bool `json:"patch_truncated,omitempty"`
 }
@@ -492,6 +509,9 @@ func (e *engine) readPullRequest(ctx context.Context, r *repository, req plugins
 	for _, f := range files {
 		pf := pullRequestFile{Path: stripControl(f.Filename), PreviousPath: stripControl(f.PreviousFilename), Status: f.Status,
 			Additions: f.Additions, Deletions: f.Deletions, Patch: stripControl(f.Patch), NoPatch: f.Patch == ""}
+		if holdsSecrets(f.Filename) || holdsSecrets(f.PreviousFilename) {
+			pf.Patch, pf.NoPatch = "", true
+		}
 		if len(pf.Patch) > maxPatchBytes {
 			pf.Patch, pf.PatchTruncated = capText(pf.Patch, maxPatchBytes), true
 		}
