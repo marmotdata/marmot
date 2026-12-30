@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -32,6 +32,10 @@ class AssistantStatus(BaseModel):
     )
     connection: StrictStr | None = None
     limit_reached: StrictBool | None = None
+    location: StrictStr | None = Field(
+        default=None,
+        description="Location is where the model that answers runs, as someone declared it, and empty when nobody has.",
+    )
     model: StrictStr | None = Field(
         default=None,
         description="Model and Connection name the model that answers and the connection it comes from, empty when there is none.",
@@ -45,6 +49,7 @@ class AssistantStatus(BaseModel):
         "available",
         "connection",
         "limit_reached",
+        "location",
         "model",
         "reason",
         "tokens_per_month",
@@ -52,6 +57,16 @@ class AssistantStatus(BaseModel):
         "turns_per_day",
         "turns_today",
     ]
+
+    @field_validator("location")
+    def location_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["local", "private", "external"]):
+            raise ValueError("must be one of enum values ('local', 'private', 'external')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -105,6 +120,7 @@ class AssistantStatus(BaseModel):
                 "available": obj.get("available"),
                 "connection": obj.get("connection"),
                 "limit_reached": obj.get("limit_reached"),
+                "location": obj.get("location"),
                 "model": obj.get("model"),
                 "reason": obj.get("reason"),
                 "tokens_per_month": obj.get("tokens_per_month"),

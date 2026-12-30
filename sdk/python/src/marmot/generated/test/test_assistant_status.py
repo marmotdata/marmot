@@ -36,6 +36,7 @@ class TestAssistantStatus(unittest.TestCase):
                 available = True,
                 connection = '',
                 limit_reached = True,
+                location = 'local',
                 model = '',
                 reason = '',
                 tokens_per_month = 56,

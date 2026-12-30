@@ -27757,6 +27757,15 @@ const docTemplate = `{
                 "limit_reached": {
                     "type": "boolean"
                 },
+                "location": {
+                    "description": "Location is where the model that answers runs, as someone declared it, and empty when nobody has.",
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
+                    ]
+                },
                 "model": {
                     "description": "Model and Connection name the model that answers and the connection it comes from, empty when there is none.",
                     "type": "string"

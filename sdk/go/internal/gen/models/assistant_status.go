@@ -4,9 +4,13 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssistantStatus assistant status
@@ -22,6 +26,10 @@ type AssistantStatus struct {
 
 	// limit reached
 	LimitReached bool `json:"limit_reached,omitempty"`
+
+	// Location is where the model that answers runs, as someone declared it, and empty when nobody has.
+	// Enum: ["local","private","external"]
+	Location string `json:"location,omitempty"`
 
 	// Model and Connection name the model that answers and the connection it comes from, empty when there is none.
 	Model string `json:"model,omitempty"`
@@ -43,7 +51,61 @@ type AssistantStatus struct {
 }
 
 // Validate validates this assistant status
-func (m *AssistantStatus) Validate(_ strfmt.Registry) error {
+func (m *AssistantStatus) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateLocation(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+var assistantStatusTypeLocationPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["local","private","external"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		assistantStatusTypeLocationPropEnum = append(assistantStatusTypeLocationPropEnum, v)
+	}
+}
+
+const (
+
+	// AssistantStatusLocationLocal captures enum value "local"
+	AssistantStatusLocationLocal string = "local"
+
+	// AssistantStatusLocationPrivate captures enum value "private"
+	AssistantStatusLocationPrivate string = "private"
+
+	// AssistantStatusLocationExternal captures enum value "external"
+	AssistantStatusLocationExternal string = "external"
+)
+
+// prop value enum
+func (m *AssistantStatus) validateLocationEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, assistantStatusTypeLocationPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *AssistantStatus) validateLocation(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Location) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateLocationEnum("location", "body", m.Location); err != nil {
+		return err
+	}
+
 	return nil
 }
 

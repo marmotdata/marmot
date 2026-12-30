@@ -268,10 +268,12 @@ type Status struct {
 	Model      string `json:"model"`
 	Connection string `json:"connection"`
 	// ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.
-	ToolResultsHeld bool  `json:"tool_results_held,omitempty"`
-	LimitReached    bool  `json:"limit_reached"`
-	TurnsPerDay     int64 `json:"turns_per_day,omitempty"`
-	TokensPerMonth  int64 `json:"tokens_per_month,omitempty"`
+	ToolResultsHeld bool `json:"tool_results_held,omitempty"`
+	// Location is where the model that answers runs, as someone declared it, and empty when nobody has.
+	Location       modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+	LimitReached   bool               `json:"limit_reached"`
+	TurnsPerDay    int64              `json:"turns_per_day,omitempty"`
+	TokensPerMonth int64              `json:"tokens_per_month,omitempty"`
 	Usage
 } // @name AssistantStatus
 
@@ -285,7 +287,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	res, err := s.resolve(ctx)
 	switch {
 	case err == nil:
-		st.Available, st.Model, st.Connection = true, res.Model.Name(), res.Connection.Name
+		st.Available, st.Model, st.Connection, st.Location = true, res.Model.Name(), res.Connection.Name, res.Connection.Location
 		st.ToolResultsHeld = !s.models.MayGoOn(ctx, res.Connection.ID, withoutLookup.Classify(ctx, FromTool))
 	case errors.Is(err, ErrNoModel):
 		st.Reason = ReasonNoModel
@@ -2440,7 +2442,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			if r.IsError {
 				status, failure = "error", r.Content
 			}
-			step("Used "+strings.ReplaceAll(call.Name, "_", " "), status)
+			step(extraStep(call, r.IsError), status)
 		}
 		return r, action
 	}

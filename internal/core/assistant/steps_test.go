@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
 func TestStepLabels(t *testing.T) {
@@ -147,6 +149,25 @@ func TestUndoPutsAChangeBackOnce(t *testing.T) {
 		}
 		if said := h.model.Turns[2+i].Text; strings.Contains(said, "the person undid these changes") != want || strings.Contains(said, "Switched to dark mode") != want {
 			t.Errorf("message %d told the model:\n%s", i+1, said)
+		}
+	}
+}
+
+// A tool that ran is named with its pipeline. One that failed may name what does not exist, so the model's words stay off the step.
+func TestAPipelinesToolIsNamedOnItsStep(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		failed      bool
+		want        string
+	}{
+		{"run_action", `{"pipeline":"grafana-home","tool":"list_datasources","params":{}}`, false, "Used list datasources on grafana-home"},
+		{"run_action", `{"pipeline":"grafana-home","tool":"list_datasources"}`, true, "Used run action"},
+		{"run_action", `{"action_id":"a1"}`, false, "Used run action"},
+		{"run_action", `[]`, false, "Used run action"},
+		{"find_actions", `{"pipeline":"grafana-home","tool":"x"}`, false, "Used find actions"},
+	} {
+		if got := extraStep(llm.ToolCall{Name: tc.name, Input: []byte(tc.input)}, tc.failed); got != tc.want {
+			t.Errorf("%s %s = %q, want %q", tc.name, tc.input, got, tc.want)
 		}
 	}
 }

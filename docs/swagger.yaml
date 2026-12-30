@@ -1173,6 +1173,14 @@ definitions:
         type: string
       limit_reached:
         type: boolean
+      location:
+        description: Location is where the model that answers runs, as someone declared
+          it, and empty when nobody has.
+        enum:
+        - local
+        - private
+        - external
+        type: string
       model:
         description: Model and Connection name the model that answers and the connection
           it comes from, empty when there is none.

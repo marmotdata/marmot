@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
 // defaultStep is what the panel says for a read whose operation names no step of its own.
@@ -71,4 +73,16 @@ func foundName(ctx context.Context, tr *transport, op *Operation, body []byte) (
 		n = r.Title
 	}
 	return flat(n), r.ID
+}
+
+// extraStep words a call of a tool from outside the assistant. One that ran a pipeline's tool names both, which exist once it has answered; before that they are only what the model wrote.
+func extraStep(call llm.ToolCall, failed bool) string {
+	var in struct {
+		Pipeline string `json:"pipeline"`
+		Tool     string `json:"tool"`
+	}
+	if call.Name == "run_action" && !failed && json.Unmarshal(call.Input, &in) == nil && in.Pipeline != "" && in.Tool != "" {
+		return "Used " + truncate(oneLine(strings.ReplaceAll(in.Tool, "_", " ")), 60) + " on " + truncate(oneLine(in.Pipeline), 60)
+	}
+	return "Used " + strings.ReplaceAll(call.Name, "_", " ")
 }
