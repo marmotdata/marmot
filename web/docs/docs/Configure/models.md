@@ -455,7 +455,7 @@ Then choose under **Personal and confidential data may go to** in **Settings →
 
 **More settings** below it has two more choices:
 
-- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. Ask Marmot and agents that work from such text then need a model that may receive sensitive data. Switched off, any model can be sent it, outside providers included, and for every source. That covers what tools, alerts, webhooks and failed runs or queries return, messages that bots post in a chat thread and forwarded ones, query results, documents and pages Marmot can't trace and text with email addresses.
+- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. Ask Marmot and agents that work from such text then need a model that may receive sensitive data. Switched off, any model can be sent it, outside providers included, and for every source. That covers what tools, alerts, webhooks, queries and runs of pipelines, jobs or agents return, including the names of jobs that ran without a problem. It also covers messages that bots post in a chat thread, forwarded messages, text with email addresses and other text Marmot can't trace, such as query results, documents and pages.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
 The first time a model is refused data, everyone who can manage models gets a notification.
