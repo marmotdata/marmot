@@ -171,6 +171,11 @@ func (e *SecretReentryError) Error() string {
 
 // RestoreMaskedFieldsFromSpec swaps sensitive fields still holding SensitiveMask for their value in previous, so a config read back from the API can be saved without wiping its secrets; masked fields with no previous value are removed. A sensitive map or list is restored entry by entry, and the objects of a list are matched to previous by position. A stored secret is only restored while every other setting of the plugin's own matches previous, since otherwise whoever edits the config could send the secret somewhere new, so a changed config still holding the mask returns a *SecretReentryError and is left as it was
 func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField) error {
+	return RestoreMaskedFieldsBeside(config, previous, configSpec, nil)
+}
+
+// RestoreMaskedFieldsBeside is RestoreMaskedFieldsFromSpec for someone who may also change the settings at the paths in free, such as ToolListSettings, and keep the stored secrets.
+func RestoreMaskedFieldsBeside(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField, free []string) error {
 	sensitive := extractSensitiveFieldsFromSpec(configSpec, "")
 
 	var apply []func()
@@ -194,7 +199,7 @@ func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, config
 		})
 	}
 
-	if len(restoredPaths) > 0 && !sameConnection(config, previous, configSpec, sensitive) {
+	if len(restoredPaths) > 0 && !sameConnection(config, previous, configSpec, sensitive, free) {
 		labels := make([]string, 0, len(restoredPaths))
 		for _, path := range restoredPaths {
 			labels = append(labels, fieldLabel(configSpec, path))
@@ -278,15 +283,15 @@ func containsMask(value interface{}) bool {
 	return false
 }
 
-// sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values. A plugin's settings for its tools count as well: most only limit what tools may touch, but one can name where the secret is sent, as Zendesk's help center brand does, and nothing in the spec tells the two apart
-func sameConnection(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive []string) bool {
-	a, errA := connectionSettings(config, configSpec, sensitive)
-	b, errB := connectionSettings(previous, configSpec, sensitive)
+// sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values. A plugin's settings for its tools count as well: most only limit what tools may touch, but one can name where the secret is sent, as Zendesk's help center brand does, and nothing in the spec tells the two apart, so only the exact paths in free are left out
+func sameConnection(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive, free []string) bool {
+	a, errA := connectionSettings(config, configSpec, sensitive, free)
+	b, errB := connectionSettings(previous, configSpec, sensitive, free)
 	return errA == nil && errB == nil && reflect.DeepEqual(a, b)
 }
 
-// connectionSettings copies a config through JSON without its secrets or shared settings, filling absent settings with their default and dropping empty values, so a setting the edit form fills in with what the plugin assumes anyway does not count as a change; an empty list counts as the default of a list setting, since the form sends one for every list it shows
-func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive []string) (map[string]interface{}, error) {
+// connectionSettings copies a config through JSON without its secrets or shared settings, filling absent settings with their default and dropping empty values, so a setting the edit form fills in with what the plugin assumes anyway does not count as a change; an empty list counts as the default of a list setting, since the form sends one for every list it shows. Each list in free holds the same whatever it held, so that only the rest is compared
+func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive, free []string) (map[string]interface{}, error) {
 	var settings map[string]interface{}
 	if err := jsonCopy(config, &settings); err != nil {
 		return nil, err
@@ -305,11 +310,34 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 			delete(parent, key)
 		})
 	}
+	for _, path := range free {
+		levelList(settings, path)
+	}
 	if err := fillDefaults(settings, configSpec); err != nil {
 		return nil, err
 	}
 	pruneEmpty(settings, configSpec)
 	return settings, nil
+}
+
+// levelList gives the list at group.name one fixed entry, in a group of its own when settings has none: without the list the group could look empty, whose defaults are not filled in.
+func levelList(settings map[string]interface{}, path string) {
+	group, name, _ := strings.Cut(path, ".")
+	if keys := SettingKeys(settings, group); len(keys) > 0 {
+		group = keys[0]
+	}
+	nested, ok := settings[group].(map[string]interface{})
+	if !ok {
+		if settings[group] != nil {
+			return
+		}
+		nested = map[string]interface{}{}
+		settings[group] = nested
+	}
+	for _, key := range SettingKeys(nested, name) {
+		delete(nested, key)
+	}
+	nested[name] = []interface{}{"*"}
 }
 
 // spelledTwice reports whether any setting other than a secret is given under two spellings, of which a plugin reads only one, so a config cannot be told apart from another by looking at it.

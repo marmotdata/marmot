@@ -308,3 +308,32 @@ func TestSettingNamesAPluginReadsDifferently(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.NotContains(t, repo.schedules["sched-1"].Config, "<<")
 }
+
+// Whoever may manage tools chooses what a core plugin's reads may see without typing the password again, and nothing else.
+func TestUpdateSchedule_AToolListKeepsTheSecretForWhoManagesTools(t *testing.T) {
+	require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "bookstack", Name: "bookstack", ConfigSpec: []pluginsdk.ConfigField{
+		{Name: "host"}, {Name: "password", Sensitive: true}, {Name: "tools", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{{Name: "books", IsArray: true}}},
+	}}, nil))
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore("bookstack") })
+	for name, tc := range map[string]struct {
+		host  string
+		perms []string
+		want  int
+	}{
+		"manages tools":                  {"db.internal", []string{"ingestion:manage", "tool:manage"}, http.StatusOK},
+		"manages pipelines alone":        {"db.internal", []string{"ingestion:manage"}, http.StatusBadRequest},
+		"manages tools and moves a host": {"db2.internal", []string{"ingestion:manage", "tool:manage"}, http.StatusBadRequest},
+	} {
+		h, repo, enc := newTestHandler(t, storedSchedule("bookstack"))
+		body, err := json.Marshal(UpdateScheduleRequest{Name: "warehouse", PluginID: "bookstack", CronExpression: "0 3 * * *",
+			Config: map[string]interface{}{"host": tc.host, "password": plugin.SensitiveMask, "tools": map[string]interface{}{"books": []interface{}{"runbooks"}}}})
+		require.NoError(t, err)
+		p := auth.NewServiceAccountPrincipal("sa-1", "editor", nil, tc.perms)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/ingestion/schedules/sched-1", strings.NewReader(string(body))).WithContext(context.WithValue(context.Background(), common.PrincipalContextKey, p))
+		req.SetPathValue("id", "sched-1")
+		rec := httptest.NewRecorder()
+		h.updateSchedule(rec, req)
+		assert.Equal(t, tc.want, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Equal(t, "hunter2", decryptedPassword(t, repo, enc), name)
+	}
+}

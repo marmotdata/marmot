@@ -24,7 +24,7 @@ An agent can use the tools of every plugin. Ask Marmot can use them too, except 
 <Steps>
 <Step title="Say what the tools may touch">
 
-Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same.
+Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same. Lists a read needs, such as **Jira projects tools may use** in Atlassian, are an exception: if you can manage tools, you can change them without the token.
 
 The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
 

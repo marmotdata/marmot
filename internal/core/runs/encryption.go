@@ -97,14 +97,18 @@ func redactWarnings(warnings []string, config map[string]interface{}) []string {
 	return redacted
 }
 
-// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached
-func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}) error {
+// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached. Whoever may manage tools may change what a core plugin's reads may see beside it
+func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}, managesTools bool) error {
 	entry, err := plugin.GetRegistry().Get(pluginID)
 	if err != nil {
 		return fmt.Errorf("getting plugin: %w", err)
 	}
 
-	return plugin.RestoreMaskedFieldsFromSpec(config, previous, entry.Meta.ConfigSpec)
+	var free []string
+	if managesTools {
+		free = plugin.ToolListSettings(pluginID)
+	}
+	return plugin.RestoreMaskedFieldsBeside(config, previous, entry.Meta.ConfigSpec, free)
 }
 
 // replacedPluginTimeout bounds each pass over one plugin's pipelines after the plugin moves to another version; the first pass holds up the version switch while it runs.

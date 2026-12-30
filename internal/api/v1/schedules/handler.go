@@ -393,7 +393,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
+		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, common.HasPermission(r.Context(), "tool", "manage")); err != nil {
 			respondRestoreError(w, req.PluginID, err)
 			return
 		}
@@ -873,7 +873,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
+	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous, common.HasPermission(r.Context(), "tool", "manage")); err != nil {
 		respondRestoreError(w, req.PluginID, err)
 		return
 	}
