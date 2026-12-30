@@ -154,3 +154,56 @@ test.describe('on a phone', () => {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	});
 });
+
+test.describe('beside the chat', () => {
+	// The answer is made up, as a test may ask no model. How a real one comes to be is tested in the assistant.
+	async function answered(page: Page, named?: string[]) {
+		const said = [
+			{ id: 1, role: 'user', body: { text: 'Why is refunds late?' }, created_at: '2026-12-30T09:00:00Z' },
+			{ id: 2, role: 'step', body: { tool: 'answer', label: 'answer', status: 'ok', ...(named && { named }) }, created_at: '2026-12-30T09:00:01Z' },
+			{ id: 3, role: 'assistant', body: { text: 'It is late because load_payouts failed.' }, created_at: '2026-12-30T09:00:02Z' },
+		];
+		await page.route('**/api/v1/assistant/conversations/late', (route) => route.fulfill({ json: { id: 'late', title: 'Refunds', created_at: said[0].created_at, updated_at: said[2].created_at, messages: said, actions: [] } }));
+		const asked: string[] = [];
+		await page.route('**/api/v1/land/where?*', (route) => {
+			asked.push(new URL(route.request().url()).searchParams.get('ids') ?? '');
+			return route.fulfill({ json: { things: [{ id: 'cause', place: 'p2', inner: 'p2-1' }, { id: 'refunds', place: 'p0' }] } });
+		});
+		return asked;
+	}
+	const lit = (page: Page) => region(page).locator('a.lit');
+
+	test('the land lights where the things of the answer lie, on every level, until the chat is closed', async ({ page }) => {
+		await land(page, company());
+		const asked = await answered(page, ['cause', 'hidden', 'refunds']);
+		await page.goto('/?ask=late');
+		await expect(page.getByText('It is late because load_payouts failed.')).toBeVisible();
+		await expect(lit(page)).toHaveCount(2);
+		await expect(place(page, 'Orders')).toHaveClass(/\blit\b/);
+		expect(asked).toEqual(['cause,hidden,refunds']);
+
+		await page.goto('/?land=p2&ask=late');
+		await expect(lit(page)).toHaveCount(1);
+		await page.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(lit(page)).toHaveCount(0);
+	});
+
+	test('an answer that names nothing leaves the land as it is', async ({ page }) => {
+		await land(page, company());
+		const asked = await answered(page);
+		await page.goto('/?ask=late');
+		await expect(page.getByText('It is late because load_payouts failed.')).toBeVisible();
+		await expect(place(page, 'Orders')).toBeVisible();
+		await expect(lit(page)).toHaveCount(0);
+		expect(asked).toEqual([]);
+	});
+
+	test('on a phone the chat stands alone', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await land(page, company());
+		await answered(page, ['cause', 'refunds']);
+		await page.goto('/?ask=late');
+		await expect(page.getByText('It is late because load_payouts failed.')).toBeVisible();
+		expect(await page.evaluate(() => document.elementFromPoint(195, 500)?.closest('.land'))).toBeNull();
+	});
+});

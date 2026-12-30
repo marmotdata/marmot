@@ -73,3 +73,15 @@ test('the light claims no way between the things, and reaches them in their orde
 		Math.min(...glow.dots.filter((t, i) => t >= 0 && ground.dots[i].cell.place.id === id));
 	assert.ok(first('p16') < first('p0') && first('p0') < first('p5'));
 });
+
+test('one thing named in a full place lights one dot of it, not all', () => {
+	const { places, ...rest } = company();
+	const small = places.map((p) => ({ ...p, things: 12, wrong: 0, new: 0, places: undefined }));
+	const file = fileOf({ ...rest, things: 216, places: small }, '', null, words);
+	const ground = shapeGround(file, HALF, 60, 44);
+	const at = ground.dots[0].cell.place.id;
+	const many = ground.dots.filter((dot) => dot.cell.place.id === at).length;
+	assert.ok(many > 1);
+	const glow = glowFrom(ground, lightOn(file, [{ id: 'x', place: at }])!)!;
+	assert.equal(glow.dots.filter((time) => time >= 0).length, 1);
+});

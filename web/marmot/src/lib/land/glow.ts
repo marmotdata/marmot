@@ -131,8 +131,7 @@ export function glowFrom(ground: Ground, light: Light): Glow | null {
 
 	const reached = ground.dots.map((dot) => {
 		const c = dot.cell;
-		if (light.named) return (arrives.get(c.at) ?? arrives.get(c.place.id))?.time ?? -1;
-		if (place ? c.place === place : c === cell) return 0;
+		if (!light.named && (place ? c.place === place : c === cell)) return 0;
 		const to = arrives.get(c.at) ?? arrives.get(c.place.id);
 		if (!to || to.left <= 0) return -1;
 		to.left--;
