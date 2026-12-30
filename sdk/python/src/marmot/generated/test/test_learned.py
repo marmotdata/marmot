@@ -103,7 +103,15 @@ class TestLearned(unittest.TestCase):
                         with_id = '',
                         with_mrn = '', )
                     ],
-                working = True
+                working = True,
+                would_help = marmot.generated.models.source_would_help.SourceWouldHelp(
+                    from = ["Jira"],
+                    hosts = ["docs.google.com"],
+                    id = '5f2b8c0d1e3a4b69',
+                    name = 'Google Drive',
+                    plugin_id = 'googledrive',
+                    readable = 212,
+                    things = 340, )
             )
         else:
             return Learned(

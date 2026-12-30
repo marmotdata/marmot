@@ -9066,7 +9066,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, joins and rows that may be there twice by turns, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old.",
+                "description": "What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, joins and rows that may be there twice by turns, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. would_help is a source that nobody has connected and that at least 25 things in the catalog point at, told only to a person who is signed in themselves, may connect a source and may view every asset; DELETE /ingestion/suggestions/{id} stops it for everyone. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old.",
                 "produces": [
                     "application/json"
                 ],
@@ -35716,6 +35716,14 @@ const docTemplate = `{
                 "working": {
                     "description": "Working is set while Now has anything.",
                     "type": "boolean"
+                },
+                "would_help": {
+                    "description": "WouldHelp is a source that the things in the catalog point at and nobody connected. It is told only to somebody signed in themselves who may connect one and view every asset, and is absent for everybody else.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SourceWouldHelp"
+                        }
+                    ]
                 }
             }
         },
@@ -40779,6 +40787,53 @@ const docTemplate = `{
                 "pipeline_id": {
                     "description": "PipelineID is the pipeline whose settings put it right, for someone who may change them.",
                     "type": "string"
+                }
+            }
+        },
+        "SourceWouldHelp": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Jira"
+                    ]
+                },
+                "hosts": {
+                    "description": "Hosts are where they point, without the name of an account.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "docs.google.com"
+                    ]
+                },
+                "id": {
+                    "description": "ID is what DELETE /ingestion/suggestions/{id} takes, which stops it for everyone and for good.",
+                    "type": "string",
+                    "example": "5f2b8c0d1e3a4b69"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Google Drive"
+                },
+                "plugin_id": {
+                    "type": "string",
+                    "example": "googledrive"
+                },
+                "readable": {
+                    "description": "Readable is at how many different addresses of a form that the plugin reads. It is the most that connecting it can bring.",
+                    "type": "integer",
+                    "example": 212
+                },
+                "things": {
+                    "description": "Things is how many assets point there, and From what those are from where two providers at most hold them all.",
+                    "type": "integer",
+                    "example": 340
                 }
             }
         },

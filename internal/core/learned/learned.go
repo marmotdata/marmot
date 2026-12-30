@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
+	"github.com/marmotdata/marmot/internal/core/suggest"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
@@ -74,6 +75,8 @@ type Learned struct {
 	Newest        []Item     `json:"newest"`
 	// ToConfirm are guesses that a person can say are right. They are told only to somebody signed in themselves.
 	ToConfirm []Item `json:"to_confirm"`
+	// WouldHelp is a source that the things in the catalog point at and nobody connected. It is told only to somebody signed in themselves who may connect one and view every asset, and is absent for everybody else.
+	WouldHelp *suggest.WouldHelp `json:"would_help,omitempty"`
 } // @name Learned
 
 // Joins counts those that no source declares.
@@ -143,6 +146,11 @@ type Links interface {
 // Counter tells what this server counts at this moment.
 type Counter interface{ Doing() *tablefacts.Doing }
 
+// Wanted tells what would help Marmot to learn more.
+type Wanted interface {
+	WouldHelp(ctx context.Context) (*suggest.WouldHelp, error)
+}
+
 // Service works it out.
 type Service struct {
 	db      *pgxpool.Pool
@@ -151,6 +159,7 @@ type Service struct {
 	facts   Facts
 	links   Links
 	counter Counter
+	wanted  Wanted
 	kept    kept
 	now     latest
 }
@@ -158,6 +167,12 @@ type Service struct {
 // New has the counter be nil where nothing is counted.
 func New(db *pgxpool.Pool, s sight.Sight, roles sight.Roles, facts Facts, links Links, counter Counter) *Service {
 	return &Service{db: db, sight: s, roles: roles, facts: facts, links: links, counter: counter}
+}
+
+// WithWanted adds the source that would help.
+func (s *Service) WithWanted(w Wanted) *Service {
+	s.wanted = w
+	return s
 }
 
 // Of is what viewer may be told. What was worked out is kept for a moment, for longer the longer it took. person is set for somebody signed in themselves, who is told guesses as well: nothing with those may reach a model.
@@ -196,6 +211,11 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, person bool) (*
 		return nil, err
 	}
 	out.Working = len(out.Now) > 0
+	if s.wanted != nil && person && all && viewer.HasPermission("ingestion", "manage") && viewer.HasPermission("assets", "view") {
+		if out.WouldHelp, err = s.wanted.WouldHelp(ctx); err != nil {
+			return nil, err
+		}
+	}
 	may := !visitor && viewer != nil && viewer.HasPermission("assets", "manage")
 	out.ToConfirm = slices.Clone(out.ToConfirm)
 	for i := range out.ToConfirm {

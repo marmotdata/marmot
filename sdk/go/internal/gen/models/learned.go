@@ -54,6 +54,11 @@ type Learned struct {
 
 	// Working is set while Now has anything.
 	Working bool `json:"working,omitempty"`
+
+	// WouldHelp is a source that the things in the catalog point at and nobody connected. It is told only to somebody signed in themselves who may connect one and view every asset, and is absent for everybody else.
+	WouldHelp struct {
+		SourceWouldHelp
+	} `json:"would_help,omitempty"`
 }
 
 // Validate validates this learned
@@ -73,6 +78,10 @@ func (m *Learned) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateToConfirm(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateWouldHelp(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -195,6 +204,14 @@ func (m *Learned) validateToConfirm(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *Learned) validateWouldHelp(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.WouldHelp) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 // ContextValidate validate this learned based on the context it is used
 func (m *Learned) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -212,6 +229,10 @@ func (m *Learned) ContextValidate(ctx context.Context, formats strfmt.Registry) 
 	}
 
 	if err := m.contextValidateToConfirm(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateWouldHelp(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -329,6 +350,11 @@ func (m *Learned) contextValidateToConfirm(ctx context.Context, formats strfmt.R
 		}
 
 	}
+
+	return nil
+}
+
+func (m *Learned) contextValidateWouldHelp(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

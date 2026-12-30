@@ -188,6 +188,8 @@ type Server struct {
 	documentWords *background.SingletonTask
 	// addressesRead keeps what the texts of assets point at
 	addressesRead *background.SingletonTask
+	// wouldHelp counts what those point at and nobody connected
+	wouldHelp *background.SingletonTask
 
 	// Operator Run CRD syncer
 	operatorSyncer *operatorSync.Syncer
@@ -907,7 +909,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	suggestSvc := suggest.NewService(db, coreManifest, suggest.Here{Databases: []string{
 		net.JoinHostPort(config.Database.Host, strconv.Itoa(config.Database.Port)),
 		net.JoinHostPort(cmp.Or(config.Database.DirectHost, config.Database.Host), strconv.Itoa(cmp.Or(config.Database.DirectPort, config.Database.Port))),
-	}, Contained: sysinfo.InContainer(), Names: sysinfo.MachineNames(), Database: config.Database.Name})
+	}, Contained: sysinfo.InContainer(), Names: sysinfo.MachineNames(), Database: config.Database.Name}).WithPointers(addresses)
+	server.wouldHelp = background.NewSingletonTask(background.SingletonConfig{Name: "would-help", DB: db, Interval: suggest.CountEvery, InitialDelay: suggest.CountAfter, TaskFn: suggestSvc.Count})
+	server.wouldHelp.Start(context.Background())
 	finished := runEnds{suggestSvc}
 	if server.agents != nil {
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
@@ -922,7 +926,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.places.Start(context.Background())
 	finished = append(finished, server.places)
 	places := land.NewStore(db, assetSight)
-	workedOut := learned.New(db, assetSight, userSvc, measured, links, server.tableChecks)
+	workedOut := learned.New(db, assetSight, userSvc, measured, links, server.tableChecks).WithWanted(suggestSvc)
 	runsSvc.SetFinishObserver(finished)
 	// A run that failed before it could start has no plugin run whose end would tell its starter.
 	scheduleSvc.SetFinishObserver(append(runEnds{toldOfRunEnd{runNotifier}}, finished...))
@@ -1134,6 +1138,7 @@ func (s *Server) Stop() {
 	s.knowledgeUpkeep.Stop()
 	s.tableChecks.Stop()
 	s.places.Stop()
+	s.wouldHelp.Stop()
 	if s.actions != nil {
 		s.actions.stop()
 	}

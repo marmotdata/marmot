@@ -2,6 +2,7 @@ package learned
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/suggest"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
@@ -335,4 +337,42 @@ func TestAnErrorIsNotKept(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assert.LessOrEqual(t, len(k.of), maxKept)
+}
+
+type wanted struct{ asked atomic.Int32 }
+
+func (w *wanted) WouldHelp(context.Context) (*suggest.WouldHelp, error) {
+	w.asked.Add(1)
+	return &suggest.WouldHelp{ID: "x", PluginID: "googledrive", Name: "Google Drive", Things: 340, Hosts: []string{"docs.google.com"}, Readable: 212}, nil
+}
+
+func TestASourceThatWouldHelpIsToldOnlyToWhoMayConnectItAndSeesAll(t *testing.T) {
+	b := newBench(t)
+	b.shop()
+	said := func(s *Service, viewer auth.Principal, person bool) string {
+		out, err := json.Marshal(b.of(s, viewer, person))
+		require.NoError(t, err)
+		return string(out)
+	}
+	whole := auth.NewServiceAccountPrincipal("w", "w", nil, []string{"assets:view", "assets:manage", "ingestion:manage"})
+	w := &wanted{}
+	require.NotNil(t, b.of(b.service().WithWanted(w), whole, true).WouldHelp)
+	require.Equal(t, int32(1), w.asked.Load())
+
+	connects := auth.NewServiceAccountPrincipal("c", "c", nil, []string{"ingestion:manage"})
+	for name, c := range map[string]struct {
+		viewer auth.Principal
+		person bool
+		hidden []string
+	}{
+		"a model that asks for an administrator":     {viewer: whole},
+		"an administrator some assets are closed to": {viewer: whole, person: true, hidden: []string{"pay"}},
+		"who may change assets and not connect":      {viewer: admin, person: true},
+		"who may only view":                          {viewer: reader, person: true},
+		"who may connect and not view":               {viewer: connects, person: true},
+		"a visitor":                                  {viewer: visitor, person: true},
+	} {
+		assert.Equal(t, said(b.service(c.hidden...), c.viewer, c.person), said(b.service(c.hidden...).WithWanted(w), c.viewer, c.person), name)
+	}
+	assert.Equal(t, int32(1), w.asked.Load(), "nor is it read for them")
 }

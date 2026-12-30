@@ -23,6 +23,7 @@ from typing_extensions import Self
 from marmot.generated.models.learned_item import LearnedItem
 from marmot.generated.models.learned_joins import LearnedJoins
 from marmot.generated.models.learned_now import LearnedNow
+from marmot.generated.models.source_would_help import SourceWouldHelp
 
 
 class Learned(BaseModel):
@@ -66,6 +67,10 @@ class Learned(BaseModel):
     working: StrictBool | None = Field(
         default=None, description="Working is set while Now has anything."
     )
+    would_help: SourceWouldHelp | None = Field(
+        default=None,
+        description="WouldHelp is a source that the things in the catalog point at and nobody connected. It is told only to somebody signed in themselves who may connect one and view every asset, and is absent for everybody else.",
+    )
     __properties: ClassVar[list[str]] = [
         "between_systems",
         "contained",
@@ -79,6 +84,7 @@ class Learned(BaseModel):
         "things",
         "to_confirm",
         "working",
+        "would_help",
     ]
 
     model_config = ConfigDict(
@@ -139,6 +145,9 @@ class Learned(BaseModel):
             for _item_to_confirm in self.to_confirm:
                 _items.append(_item_to_confirm.to_dict() if _item_to_confirm is not None else None)
             _dict["to_confirm"] = _items
+        # override the default output from pydantic by calling `to_dict()` of would_help
+        if self.would_help:
+            _dict["would_help"] = self.would_help.to_dict()
         return _dict
 
     @classmethod
@@ -172,5 +181,8 @@ class Learned(BaseModel):
                 if obj.get("to_confirm") is not None
                 else None,
                 "working": obj.get("working"),
+                "would_help": SourceWouldHelp.from_dict(obj["would_help"])
+                if obj.get("would_help") is not None
+                else None,
             }
         )
