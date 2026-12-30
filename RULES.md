@@ -49,7 +49,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-UI-2 | New strings go in `web/marmot/messages/en.json`; change another catalogue only when someone can review that language | Paraglide falls back to English, and a translation nobody can check is worse than the fallback | `make verify-web` (`i18n:check`, English only), review |
 | R-UI-3 | Navigation and pages are shown to everyone, with a plain no-access state where the viewer lacks permission; raw permission names never appear | Hidden features look missing, and permission ids mean nothing to users | review, `test/e2e` UI journeys |
 | R-UI-4 | Creating uses a modal for small creates, a Blade when starting from a list, a sectioned page for complex objects and a wizard only for pipelines; view pages edit inline | One predictable pattern per size of task | review |
-| R-UI-5 | UI copy follows the design system's copy guide: errors say what failed, why if known and what to do next; empty states say what is missing and how to add it; no sentences that summarise live data; numerals for counts; no badge for the default happy state | The app cannot count, pluralise and translate every combination, and such copy goes stale | review |
+| R-UI-5 | UI copy follows the design system's copy guide: errors say what failed, why if known and what to do next; empty states say what is missing and how to add it; no sentences that summarise live data, except short ones about one place of the land on Home whose every number the server counted and which leave out what it doesn't know; numerals for counts; no badge for the default happy state | The app cannot count, pluralise and translate every combination, and such copy goes stale | review |
 
 ## Component library and tokens
 
