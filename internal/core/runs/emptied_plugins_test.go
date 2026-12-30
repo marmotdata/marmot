@@ -45,7 +45,7 @@ func TestTheLastThingInAContainerGoesByWhatEachPluginSays(t *testing.T) {
 			if err != nil || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			source, err := os.ReadFile(path)
+			source, err := os.ReadFile(path) //nolint:gosec // G122: a file of this repository
 			if m := featuresOf.FindSubmatch(source); m != nil {
 				for _, f := range strings.Split(string(m[1]), ",") {
 					features = append(features, strings.Trim(strings.TrimSpace(f), `"`))
