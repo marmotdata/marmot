@@ -31,6 +31,7 @@ func watchFor(t *testing.T, f *fake, trigger string, params map[string]any, now 
 	require.NoError(t, err)
 	cfg, err := loadConfig(pluginsdk.RawConfig{"token": testToken})
 	require.NoError(t, err)
+	w.config = cfg
 	w.c, err = f.source().newAPIClient(context.Background(), cfg, "test")
 	require.NoError(t, err)
 	return w, &events

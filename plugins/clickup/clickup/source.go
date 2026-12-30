@@ -38,11 +38,12 @@ type Config struct {
 	// Connection is what "Connect to ClickUp" stores, through ClickUp's OAuth authorization at https://app.clickup.com/api, which has no scopes: the user picks the workspaces the app may reach. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"ClickUp connection" description:"Set by Marmot when the pipeline is connected to ClickUp." hidden:"true" sensitive:"true"`
 
-	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID, the first number in a ClickUp URL. Leave empty for every workspace the token can reach. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
-	Spaces     []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Leave empty for every space in the catalogued workspaces."`
+	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID, the first number in a ClickUp URL. Leave empty for every workspace the token can reach."`
+	Spaces     []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID, private ones too. Leave empty for every space in the catalogued workspaces that is not private."`
 
 	IncludeArchived     bool `json:"include_archived" group:"What to include" label:"Archived spaces, folders and lists" description:"Catalog archived spaces, folders and lists as well." default:"false"`
 	IncludeCustomFields bool `json:"include_custom_fields" group:"What to include" label:"Custom fields" description:"Read the custom fields of each list as its schema, with their types and options." default:"true"`
+	IncludeLimited      bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog private spaces, folders and lists. Everyone who can view assets in Marmot then sees them, and the tools reach them." default:"false"`
 	IncludeMembers      bool `json:"include_members" group:"What to include" label:"Members" description:"Keep the display names of workspace and space members as metadata. Email addresses are never kept." default:"false"`
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Task preview" description:"Let people preview ten tasks of a list, with their status and custom field text. Discovery never reads tasks either way." default:"false"`

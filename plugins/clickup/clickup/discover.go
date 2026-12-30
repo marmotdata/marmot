@@ -77,6 +77,8 @@ type folder struct {
 	Statuses         []taskStatus `json:"statuses"`
 	ParentFolder     flexString   `json:"parent_folder"`
 	space            *space
+	// untold says that ClickUp does not tell whether the folder is private.
+	untold bool
 }
 
 type list struct {
@@ -285,6 +287,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	var left leftOut
+	spaces = left.leaveOutSpaces(config, spaces)
+
 	// Pointers into folders and lists are taken once each slice is complete.
 	var folders []folder
 	for i := range spaces {
@@ -293,6 +298,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, err
 		}
 		folders = append(folders, got...)
+	}
+	if folders, err = left.leaveOutFolders(ctx, c, config, folders); err != nil {
+		return nil, err
 	}
 	var lists []list
 	for i := range spaces {
@@ -309,6 +317,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		lists = append(lists, got...)
 	}
+	if lists, err = left.leaveOutLists(ctx, c, config, lists); err != nil {
+		return nil, err
+	}
 	if config.IncludeCustomFields {
 		for i := range lists {
 			if lists[i].fields, err = listFields(ctx, c, string(lists[i].ID)); err != nil {
@@ -321,6 +332,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := b.build(); err != nil {
 		return nil, err
 	}
+	left.sayWhoMaySee(b)
+	left.letGo(ctx, b)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

@@ -4,11 +4,17 @@ Discovery asks ClickUp for structure only and never reads a task, a comment or a
 
 ## Before you start
 
-Create a personal API token in ClickUp under **Settings**, then **Apps**, and set it as `token`. The token reads what its user can see, so use an account that is a member of the spaces you want to catalog. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at whether a space, folder or list is private, so use an account that sees only what everyone may. A workspace ID is the first number in a ClickUp URL, and a list ID is the number after `/li/`.
+Create a personal API token in ClickUp under **Settings**, then **Apps**, and set it as `token`. The token reads what its user can see, so use an account that is a member of the spaces you want to catalog. Everyone who can view assets in Marmot sees what the plugin catalogues. A workspace ID is the first number in a ClickUp URL, and a list ID is the number after `/li/`.
 
 To connect instead, the Marmot instance needs a ClickUp OAuth app, which a workspace owner or admin creates under **Settings**, then **Apps**, with Marmot's redirect URL. ClickUp's OAuth has no scopes: the person connecting picks the workspaces the app may reach, and the app can then read and change everything that person can in them. Marmot exchanges the connection for an access token before every run. Without an app, a connected pipeline fails with a message saying so, and you set a token instead.
 
 Tools change only the lists listed under `tools.lists`, which is empty unless you set it. The delete tool deletes only tasks the create tool made, proven by a receipt tied to the token, and the status tool sets only statuses the list already has.
+
+## Content only some may see
+
+A private space is left out with all it holds, unless you name it in `spaces`. So is a private folder, and a private list that has a description. The run says how many it left out, and what became private since the last run leaves the catalogue. The tools, the triggers and the preview answer for a private list as if it weren't there. Turn on `include_limited` to catalogue all of them and let the tools reach them.
+
+The plugin asks ClickUp once per folder and once per list with a description whether it is private. A private list without a description is catalogued by name like any other. If ClickUp does not tell the token, the list is catalogued with its description, but search and assistants do not read that text; the list's `text_closed_reason` says what opens it.
 
 ## Limits
 

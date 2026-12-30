@@ -266,6 +266,42 @@
           "url": "https://app.clickup.com/t/abc123"
         }
       }
+    },
+    {
+      "name": "archived spaces of 9001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.clickup.com"
+        },
+        "urlPath": "/api/v2/team/9001/space",
+        "headers": {
+          "Authorization": {
+            "equalTo": "pk_e2e_clickup_token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "archived": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "100",
+          "X-RateLimit-Remaining": "97",
+          "X-RateLimit-Reset": "1767225660"
+        },
+        "jsonBody": {
+          "spaces": []
+        }
+      }
     }
   ]
 }

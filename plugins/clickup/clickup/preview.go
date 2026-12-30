@@ -61,6 +61,9 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 	if err := inScope(ctx, c, config, listID); err != nil {
 		return nil, nil, err
 	}
+	if err := visible(ctx, c, config, listID, noList(listID)); err != nil {
+		return nil, nil, err
+	}
 
 	fields, err := listFields(ctx, c, listID)
 	if err != nil {

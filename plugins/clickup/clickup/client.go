@@ -102,6 +102,15 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	return c.do(ctx, http.MethodGet, path, query, nil, out, true)
 }
 
+// getV3 reads path from version 3 of the API, which alone says who may see a folder or list.
+func (c *client) getV3(ctx context.Context, path string, out any) error {
+	v3 := *c
+	v3.base = strings.TrimSuffix(c.base, "/v2") + "/v3"
+	err := v3.get(ctx, path, nil, out)
+	c.resume = v3.resume
+	return err
+}
+
 // write sends a change and decodes the answer into out. It is sent again only when ClickUp refused it for the rate limit, which it does before running anything; a timeout or an outage may have hidden a change that happened, so those are never retried.
 func (c *client) write(ctx context.Context, method, path string, body, out any) error {
 	return c.do(ctx, method, path, nil, body, out, false)

@@ -53,4 +53,5 @@ type ListFields struct {
 	LinkedLists           []string `json:"linked_lists" metadata:"linked_lists" description:"IDs of the lists the list's relationship fields link to"`
 	CustomFieldsTruncated bool     `json:"custom_fields_truncated" metadata:"custom_fields_truncated" description:"Set when the list has more custom fields than the plugin keeps"`
 	URL                   string   `json:"url" metadata:"url" description:"List URL in ClickUp"`
+	TextClosedReason      string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the description of the list, and what opens it"`
 }

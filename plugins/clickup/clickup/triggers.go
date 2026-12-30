@@ -83,11 +83,13 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if w.c, err = s.newAPIClient(ctx, config, "marmot-plugin-clickup/triggers"); err != nil {
 		return err
 	}
+	w.config = config
 	return w.run(ctx)
 }
 
 type taskWatch struct {
 	c          *client
+	config     *Config
 	trigger    string
 	emit       func(pluginsdk.TriggerEvent) error
 	now        func() time.Time
@@ -187,7 +189,7 @@ func (w *taskWatch) readTasks(ctx context.Context, listID string, q url.Values, 
 		}
 		if err := w.c.get(ctx, "/list/"+listID+"/task", q, &out); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return nil, status.Errorf(codes.NotFound, "ClickUp has no list %s the token can see", listID)
+				return nil, noList(listID)
 			}
 			return nil, fmt.Errorf("reading tasks of ClickUp list %s: %w", listID, err)
 		}
@@ -205,6 +207,12 @@ func baseQuery() url.Values {
 func (w *taskWatch) pollOnce(ctx context.Context) error {
 	pollAt := w.now()
 	from := w.last.Add(-overlap)
+	// Who may see a list is read again in each poll.
+	for _, l := range w.lists {
+		if err := visible(ctx, w.c, w.config, l, noList(l)); err != nil {
+			return err
+		}
+	}
 	if !w.started && w.trigger == triggerStatusChanged {
 		// A status watch first learns every task's current status, so the first change it sees has a before.
 		for _, l := range w.lists {

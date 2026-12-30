@@ -170,6 +170,9 @@ type toolTask struct {
 }
 
 func (e *engine) readList(ctx context.Context, id string) (*toolList, error) {
+	if err := visible(ctx, e.c, e.config, id, fmt.Errorf("list %s is %w for this token", id, ErrNotFound)); err != nil {
+		return nil, err
+	}
 	var l toolList
 	if err := e.c.get(ctx, "/list/"+id, nil, &l); err != nil {
 		if statusOf(err) == http.StatusNotFound {
@@ -197,6 +200,9 @@ func (e *engine) scopedTask(ctx context.Context, id string) (*toolTask, error) {
 	}
 	if !e.config.Tools.writable(string(t.List.ID)) {
 		return nil, fmt.Errorf("task %s is in list %s, which is %w: allow it in tools.lists", id, t.List.ID, ErrOutOfScope)
+	}
+	if err := visible(ctx, e.c, e.config, string(t.List.ID), fmt.Errorf("task %s is %w for this token", id, ErrNotFound)); err != nil {
+		return nil, err
 	}
 	if t.Archived {
 		return nil, fmt.Errorf("task %s is archived: %w", id, ErrState)
