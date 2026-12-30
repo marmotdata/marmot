@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,15 +35,19 @@ const (
 	maxLag = 12 * time.Second
 )
 
-// use is how much a table of a source is used by the source's own counter. It is told nobody, and only says which tables are measured first.
+// use is how much a table of a source is used by the source's own counter. Its figures are told nobody and only say which tables are measured first. What is told is in Reads.
 type use struct {
 	counter int64
+	// tuples is how many rows were read by the source's counter, and index how many of the scans were of an index, which is known only during a run.
+	tuples, index int64
 	// perDay is how many scans there are a day of late.
 	perDay float64
-	// since is when the watch began that nothing broke, seen how many scans others made from then on, and lastRead the first day of the month of the last of them. A scan counts for the month it was read in, up to a run late.
-	since    time.Time
-	seen     int64
-	lastRead *time.Time
+	// since is when the watch began that nothing broke, seen how many scans others made from then on, and lastRead the first day of the month of the last of them whose month is certain, with readBefore the one before.
+	since                time.Time
+	seen                 int64
+	lastRead, readBefore *time.Time
+	// quiet is until when somebody may have read the table, and quietBefore the last such time before the month that is in.
+	quiet, quietBefore time.Time
 	// clean is when the counter was last read without Marmot's own scans in between, and wasClean when it was before this run, for a table that the run scans after all.
 	clean, wasClean time.Time
 	// mark is what the counter is of.
@@ -61,8 +66,8 @@ type uses struct {
 
 // advanced is what the counters say now of some tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
 //
-// own are the tables Marmot scanned itself meanwhile. How often it did cannot be told, as a source may share one statement out over several scans and a join may be thousands, so nothing is credited to them. A read of others is lost where it falls in the minutes of a run that measured the same table.
-func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, own map[string]bool, now time.Time) uses {
+// own are the tables Marmot scanned itself meanwhile. How often it did cannot be told, as a source may share one statement out over several scans and a join may be thousands, so nothing is credited to them. A read of others in the minutes of a run that measured the same table is not credited, and shows in the rows read, whose number own has where it is known.
+func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, own map[string]int64, now time.Time) uses {
 	out := uses{of: map[string]use{}, at: now, first: len(u.of) == 0}
 	gone := max(now.Sub(u.at), time.Second)
 	keep := math.Exp2(-float64(gone) / float64(halfLife))
@@ -73,27 +78,35 @@ func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, o
 			continue
 		}
 		before, known := u.of[id]
-		next := use{counter: is.Count, perDay: before.perDay, since: now, clean: now, wasClean: now, mark: is.Mark}
+		next := use{counter: is.Count, tuples: is.Tuples, index: is.Index, quiet: now, quietBefore: now, perDay: before.perDay, since: now, clean: now, wasClean: now, mark: is.Mark}
 		if !known || u.unsure {
 			out.of[id] = next
 			continue
 		}
 		rose := is.Count - before.counter
+		read := is.Tuples - before.tuples
+		rows, mine := own[id]
 		if rose >= 0 && is.Mark == before.mark && now.Sub(before.clean) <= cleanAge {
 			next.since, next.seen, next.lastRead, next.wasClean = before.since, before.seen, before.lastRead, before.clean
-			if own[id] {
+			next.readBefore, next.quiet, next.quietBefore = before.readBefore, before.quiet, before.quietBefore
+			// Marmot reads whole tables, however many workers share that, and no index
+			onlyMine := mine && rows > 0 && read == rows && is.Index == before.index
+			if is.Unseen || (rose > 0 || read != 0) && !onlyMine {
+				next.mayHaveBeenRead(u.at, now)
+			}
+			if mine {
 				next.clean = before.wasClean
 			}
-			if rose > 0 && !own[id] {
-				month := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
-				next.seen, next.lastRead = before.seen+rose, &month
+			if rose > 0 && !mine {
+				next.seen = before.seen + rose
+				next.wasRead(u.at, now)
 			}
 		}
 		if rose < 0 {
 			rose = is.Count
 		}
 		switch {
-		case own[id]:
+		case mine:
 		case before.perDay == 0:
 			next.perDay = float64(rose) / max(days, 1)
 		default:
@@ -113,8 +126,10 @@ type scanned struct {
 	uses    uses
 	// read means that this run tried to read the counters, opened that it could, and asked that a statement followed.
 	read, opened, asked bool
-	// own are the tables Marmot scanned in this run.
-	own map[string]bool
+	// own are the tables Marmot scanned in this run, each with how many of its rows it read in all, or unknownRows.
+	own map[string]int64
+	// rows is how many rows each table that was counted has.
+	rows map[string]int64
 }
 
 // begin reads the counters, unless that was done, and keeps that Marmot is about to scan tables itself.
@@ -139,11 +154,30 @@ func (s *scanned) RunCheck(ctx context.Context, source, statement string, maxRow
 	}
 	res, err := s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
 	if err == nil || errors.As(err, new(dataquery.RanError)) {
-		for _, t := range tables {
-			s.own[t.AssetID] = true
-		}
+		s.count(statement, res, err, tables)
 	}
 	return res, err
+}
+
+// unknownRows is what Marmot read of a table where nobody can tell.
+const unknownRows = -1
+
+// count keeps how many rows a statement of Marmot's read. Each reads the whole of its tables once, and one that doesn't is taken for a read of somebody else.
+func (s *scanned) count(statement string, res *dataquery.QueryResult, err error, tables []dataquery.CheckTable) {
+	if err == nil && len(tables) == 1 && strings.HasPrefix(statement, "SELECT count(*)") && len(res.Rows) == 1 && len(res.Rows[0]) > 0 {
+		if n, ok := number(res.Rows[0][0]); ok {
+			s.rows[tables[0].AssetID] = n
+		}
+	}
+	for _, t := range tables {
+		n, before := s.rows[t.AssetID], s.own[t.AssetID]
+		// Of an empty table a read of others shows in nothing
+		if err != nil || n <= 0 || before == unknownRows {
+			s.own[t.AssetID] = unknownRows
+			continue
+		}
+		s.own[t.AssetID] = before + n
+	}
 }
 
 // open reads the counters before Marmot asks for anything, and reports whether that went well.
@@ -210,12 +244,15 @@ func (s *scanned) close(ctx context.Context) {
 			return err
 		}
 		for id, is := range s.uses.of {
-			if is.mark == stored.of[id].mark {
-				is.counter = stored.of[id].counter
+			if other := stored.of[id]; is.mark == other.mark {
+				is.counter, is.tuples = other.counter, other.tuples
+				if other.quiet.After(is.quiet) {
+					is.quiet, is.quietBefore = other.quiet, other.quietBefore
+				}
 				s.uses.of[id] = is
 			}
 		}
-		if err := s.checker.store.tellOthers(ctx, s.source, s.uses, counters, s.own); err != nil {
+		if err := s.checker.store.tellOthers(ctx, s.source, s.checker.now(), s.uses, counters, s.own); err != nil {
 			return err
 		}
 		return s.checker.store.saveUses(ctx, s.source, s.uses.advanced(slices.Collect(maps.Keys(s.uses.of)), counters, s.own, s.checker.now()))
@@ -241,7 +278,7 @@ func (c *Checker) scanning(ctx context.Context, source string, tables []dataquer
 	if err != nil {
 		return nil, err
 	}
-	s := &scanned{Checks: c.checks, checker: c, scans: scans, source: source, uses: before, own: map[string]bool{}}
+	s := &scanned{Checks: c.checks, checker: c, scans: scans, source: source, uses: before, own: map[string]int64{}, rows: map[string]int64{}}
 	if c.now().Sub(before.at) >= minAge && !s.open(ctx) {
 		// The run is one of a source that counts nothing, but what it scans still has to be known as Marmot's
 		s.uses = uses{}
@@ -418,39 +455,40 @@ func (s store) catalogued(ctx context.Context, assetIDs []string) (map[string]ti
 // uses is what was last read of a source.
 func (s store) uses(ctx context.Context, source string) (uses, error) {
 	out := uses{of: map[string]use{}}
-	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_read, u.read_at, u.unsure, u.since, u.seen, u.mark, u.clean_at FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
+	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_read, u.read_at, u.unsure, u.since, u.seen, u.mark, u.clean_at, u.tuples, u.quiet_since, u.quiet_before, u.read_before FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
 	if err != nil {
 		return out, fmt.Errorf("reading how much tables are used: %w", err)
 	}
 	var id string
 	var u use
-	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastRead, &out.at, &out.unsure, &u.since, &u.seen, &u.mark, &u.clean}, func() error { out.of[id] = u; return nil })
+	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastRead, &out.at, &out.unsure, &u.since, &u.seen, &u.mark, &u.clean, &u.tuples, &u.quiet, &u.quietBefore, &u.readBefore}, func() error { out.of[id] = u; return nil })
 	return out, err
 }
 
 // saveUses puts a reading in the place of the last. The switch may be off by now, which the end of the run looks at.
 func (s store) saveUses(ctx context.Context, source string, u uses) error {
 	var ids []string
-	var counters []int64
+	var counters, tuples []int64
 	var perDay []float64
-	var months []*time.Time
-	var since, clean []time.Time
+	var months, monthsBefore []*time.Time
+	var since, clean, quiet, quietBefore []time.Time
 	var seen []int64
 	var marks []string
 	for id, is := range u.of {
 		ids, counters, perDay, months = append(ids, id), append(counters, is.counter), append(perDay, is.perDay), append(months, is.lastRead)
 		since, seen, marks = append(since, is.since), append(seen, is.seen), append(marks, is.mark)
-		clean = append(clean, is.clean)
+		clean, tuples, monthsBefore = append(clean, is.clean), append(tuples, is.tuples), append(monthsBefore, is.readBefore)
+		quiet, quietBefore = append(quiet, is.quiet), append(quietBefore, is.quietBefore)
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1`, source); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_read, read_at, since, seen, mark, clean_at)
-			SELECT s.id, a.id, n.counter, n.per_day, n.last_read, $6, n.since, n.seen, n.mark, n.clean_at
-			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[], $10::timestamptz[]) n(id, counter, per_day, last_read, since, seen, mark, clean_at) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
-			source, ids, counters, perDay, months, u.at, since, seen, marks, clean)
+			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_read, read_at, since, seen, mark, clean_at, tuples, quiet_since, quiet_before, read_before)
+			SELECT s.id, a.id, n.counter, n.per_day, n.last_read, $6, n.since, n.seen, n.mark, n.clean_at, n.tuples, n.quiet_since, n.quiet_before, n.read_before
+			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[], $10::timestamptz[], $11::bigint[], $12::timestamptz[], $13::timestamptz[], $14::date[]) n(id, counter, per_day, last_read, since, seen, mark, clean_at, tuples, quiet_since, quiet_before, read_before) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
+			source, ids, counters, perDay, months, u.at, since, seen, marks, clean, tuples, quiet, quietBefore, monthsBefore)
 		return err
 	})
 }
@@ -464,19 +502,23 @@ func (s store) onlyUses(ctx context.Context, source string, open []string) error
 	return nil
 }
 
-// tellOthers moves the counters that other pipelines of the same database last read past what this run scanned, so that Marmot is nobody's use there either. The mark says that it is the same counter. One read while this run was under way has some of its scans already, so none goes past what the source says now.
-func (s store) tellOthers(ctx context.Context, source string, u uses, counters map[string]dataquery.Scanned, own map[string]bool) error {
+// tellOthers moves the counters that other pipelines of the same database last read past what this run scanned, so that Marmot is nobody's use there either. The mark says that it is the same counter. One read while this run was under way has some of its scans already, so none goes past what the source says now. Where others may have read a table meanwhile, no other pipeline says that nobody did.
+func (s store) tellOthers(ctx context.Context, source string, at time.Time, u uses, counters map[string]dataquery.Scanned, own map[string]int64) error {
 	var ids, marks []string
-	var rose, now []int64
-	for id := range own {
+	var rose, now, read, tuples []int64
+	var others []bool
+	for id, rows := range own {
 		if is, n := u.of[id], counters[id]; is.mark == n.Mark && n.Count > is.counter {
 			ids, marks, rose, now = append(ids, id), append(marks, n.Mark), append(rose, n.Count-is.counter), append(now, n.Count)
+			read, tuples = append(read, n.Tuples-is.tuples), append(tuples, n.Tuples)
+			others = append(others, rows <= 0 || n.Tuples-is.tuples != rows || n.Index != is.index)
 		}
 	}
 	_, err := s.db.Exec(ctx, `
-		UPDATE asset_use u SET counter = greatest(u.counter, least(u.counter + n.rose, n.now))
-		FROM unnest($2::text[], $3::text[], $4::bigint[], $5::bigint[]) n(id, mark, rose, now), ingestion_schedules s
-		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose, now)
+		UPDATE asset_use u SET counter = greatest(u.counter, least(u.counter + n.rose, n.now)), tuples = greatest(u.tuples, least(u.tuples + n.read, n.tuples)),
+			quiet_since = CASE WHEN n.others THEN $9 ELSE u.quiet_since END, quiet_before = CASE WHEN n.others THEN $9 ELSE u.quiet_before END
+		FROM unnest($2::text[], $3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::bool[]) n(id, mark, rose, now, read, tuples, others), ingestion_schedules s
+		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose, now, read, tuples, others, at)
 	if err != nil {
 		return fmt.Errorf("telling other pipelines what Marmot read: %w", err)
 	}

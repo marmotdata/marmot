@@ -220,6 +220,12 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 	if i := slices.IndexFunc(measured, func(m Measured) bool { return m.ID == id }); i >= 0 {
 		return refusal{id: id, path: measured[i].Column, Types: [][2]string{{measured[i].columnType}}}, nil
 	}
+	if id == readsID {
+		if reads, err := r.Reads(ctx, a); err != nil || reads.To.IsZero() {
+			return refusal{}, errors.Join(err, ErrNoLine)
+		}
+		return refusal{id: id, path: readsPath}, nil
+	}
 	told, err := r.Told(ctx, a)
 	if err != nil {
 		return refusal{}, err

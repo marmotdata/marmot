@@ -39,7 +39,7 @@ var (
 )
 
 // notCalls are words of SQL itself that a bracket may follow.
-var notCalls = map[string]bool{"FROM": true, "coalesce": true}
+var notCalls = map[string]bool{"FROM": true, "JOIN": true, "EXISTS": true, "coalesce": true}
 
 // withoutSchemas are the names in a statement that are looked up in the search path of whoever runs it, where others may have put something of that name.
 func withoutSchemas(statement string) (out []string) {
@@ -68,6 +68,7 @@ func withoutSchemas(statement string) (out []string) {
 
 func TestEveryNameHasItsSchema(t *testing.T) {
 	require.Len(t, tableScans, 2)
+	assert.Empty(t, withoutSchemas(readsElsewhere))
 	for name, s := range tableScans {
 		assert.Empty(t, withoutSchemas(s), "%s: a plain login may have put a function, an operator, a type or a table of that name where Marmot's login looks, and it would run as that login. Write pg_catalog. before it, and OPERATOR(pg_catalog.=) for =", name)
 	}
@@ -137,6 +138,8 @@ func TestNothingPlantedRunsAsMarmot(t *testing.T) {
 			require.NoError(t, err, "%s on %s", plugin, path)
 			assert.NotEmpty(t, rows)
 		}
+		_, err := b.read(readsElsewhere)
+		require.NoError(t, err, path)
 	}
 }
 
@@ -255,7 +258,7 @@ func TestACounterIsOfOneTable(t *testing.T) {
 	got, err := scansByAsset(tables, rowsOf([][]any{{"s", "a", int64(1)}, {"s.b", "c", float64(2)}, {"s", "b.c", "3"}, {"s", "d", int64(4)}, {"s", "e", int64(-1)}, {"s", "f", 1.5}, {"s", "g", nil}, {"other", "a", int64(9)}}))
 	require.NoError(t, err)
 	mark := "[16384 1 16384 1.5 0]"
-	assert.Equal(t, map[string]Scanned{"a": {1, mark}, "b": {2, mark}, "b2": {3, mark}}, got)
+	assert.Equal(t, map[string]Scanned{"a": {Count: 1, Mark: mark}, "b": {Count: 2, Mark: mark}, "b2": {Count: 3, Mark: mark}}, got)
 	for _, bad := range [][]any{{"s"}, {nil, "a", int64(1)}, {"s", 1, int64(1)}} {
 		_, err := scansByAsset(tables, rowsOf([][]any{bad}))
 		assert.ErrorIs(t, err, errNoScans)
@@ -269,7 +272,7 @@ func TestACounterIsOfOneTable(t *testing.T) {
 // rowsOf puts behind the count of each table what its mark is made of.
 func rowsOf(rows [][]any) (out [][]any) {
 	for _, r := range rows {
-		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0), "on"))
+		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0), "on", int64(0), int64(0), true))
 	}
 	return out
 }
@@ -289,12 +292,15 @@ func TestReadingCountersIsMarmotsOwn(t *testing.T) {
 		f := scannedSource(t, id)
 		got, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
 		require.NoError(t, err)
-		assert.Equal(t, map[string]Scanned{"asset-1": {7, "[16384 1 16384 1.5 0]"}}, got)
-		q := f.repo.only(t)
-		assert.Equal(t, tableScans[id], q.Statement)
-		assert.Equal(t, PrincipalMarmot, q.PrincipalType)
+		assert.Equal(t, map[string]Scanned{"asset-1": {Count: 7, Mark: "[16384 1 16384 1.5 0]", Unseen: true}}, got, "what it answers to whether it is read elsewhere is no plain no")
+		var asked []string
+		for _, q := range f.repo.queries {
+			asked = append(asked, q.Statement)
+			assert.Equal(t, PrincipalMarmot, q.PrincipalType)
+			assert.Empty(t, q.ReferencedMRNs, "it is nobody's use of a table")
+		}
+		assert.ElementsMatch(t, []string{tableScans[id], readsElsewhere}, asked)
 		assert.Equal(t, PrincipalMarmot, f.runner.lastReq.Identity)
-		assert.Empty(t, q.ReferencedMRNs, "it is nobody's use of a table")
 	}
 }
 
@@ -322,4 +328,100 @@ func TestAnErrorOfTheCountersIsInFixedWords(t *testing.T) {
 	require.ErrorIs(t, err, ErrCheckFailed)
 	assert.NotContains(t, err.Error(), "secret")
 	assert.Equal(t, "the source's counters could not be read", *f.repo.only(t).Error)
+}
+
+// Asked of a real server: every way of reading a table shows in some figure, but for a row fetched by its place alone, and Marmot's own statements read each row once.
+func TestEveryReadOfATableShows(t *testing.T) {
+	b := newScansBench(t)
+	b.exec(`CREATE TABLE orders AS SELECT n AS id, n % 5 AS kind FROM generate_series(1, 300000) n`)
+	b.exec(`CREATE INDEX ON orders (id)`)
+	b.exec(`ANALYZE orders`)
+	b.exec(`SET max_parallel_workers_per_gather = 2`)
+	tables := []SourceTable{{AssetID: "orders", place: [2]string{"public", "orders"}}}
+	read := func() Scanned {
+		// The session keeps its counts back for a while otherwise
+		b.exec(`SELECT pg_stat_force_next_flush()`)
+		rows, err := b.read(tableScans["postgresql"])
+		require.NoError(t, err)
+		got, err := scansByAsset(tables, rows)
+		require.NoError(t, err)
+		require.Contains(t, got, "orders")
+		assert.False(t, got["orders"].Unseen)
+		return got["orders"]
+	}
+	for statement, tuples := range map[string]int64{
+		`SELECT count(*), count(kind) FROM orders`:                 300000,
+		`SELECT kind, count(*) FROM orders GROUP BY kind LIMIT 52`: 300000,
+		`SELECT count(*) FROM orders TABLESAMPLE SYSTEM (50)`:      -1,
+		`SELECT count(*) FROM orders WHERE ctid < '(10,1)'`:        -1,
+		`SELECT * FROM orders LIMIT 1`:                             1,
+		`SELECT kind FROM orders WHERE id = 7`:                     0,
+	} {
+		before := read()
+		b.exec(statement)
+		after := read()
+		assert.True(t, after.Count > before.Count || after.Tuples > before.Tuples, statement)
+		if tuples >= 0 {
+			assert.Equal(t, tuples, after.Tuples-before.Tuples, statement)
+		}
+		assert.Equal(t, tuples == 0, after.Index > before.Index, statement)
+	}
+	before := read()
+	b.exec(`ANALYZE orders`)
+	b.exec(`VACUUM orders`)
+	assert.Equal(t, before, read(), "what the server does by itself is no read")
+}
+
+func TestATableWhoseReadsDoNotAllCount(t *testing.T) {
+	b := newScansBench(t)
+	for _, s := range []string{
+		`CREATE TABLE orders (id int)`, `CREATE TABLE hyper (id int)`, `CREATE SCHEMA _timescaledb_internal`, `CREATE TABLE _timescaledb_internal.chunk () INHERITS (hyper)`,
+		`CREATE TABLE visits (id int) PARTITION BY RANGE (id)`, `CREATE TABLE visits_1 PARTITION OF visits FOR VALUES FROM (0) TO (10)`,
+		`CREATE TABLE far (id int) PARTITION BY RANGE (id)`, `CREATE TABLE far_1 PARTITION OF far FOR VALUES FROM (0) TO (10) PARTITION BY RANGE (id)`, `CREATE TABLE far_1_0 PARTITION OF far_1 FOR VALUES FROM (0) TO (5)`,
+		`CREATE FOREIGN DATA WRAPPER nothing`, `CREATE SERVER away FOREIGN DATA WRAPPER nothing`, `CREATE FOREIGN TABLE far_1_1 PARTITION OF far_1 FOR VALUES FROM (5) TO (10) SERVER away`,
+		`CREATE ACCESS METHOD columnar TYPE TABLE HANDLER heap_tableam_handler`, `CREATE TABLE packed (id int) USING columnar`,
+	} {
+		b.exec(s)
+	}
+	var tables []SourceTable
+	for _, name := range []string{"orders", "hyper", "visits", "far", "packed"} {
+		tables = append(tables, SourceTable{AssetID: name, place: [2]string{"public", name}})
+	}
+	for plugin, s := range tableScans {
+		rows, err := b.read(s)
+		require.NoError(t, err)
+		got, err := scansByAsset(tables, rows)
+		require.NoError(t, err)
+		unseen := map[string]bool{}
+		for id, is := range got {
+			unseen[id] = is.Unseen
+		}
+		assert.Equal(t, map[string]bool{"orders": false, "hyper": true, "visits": false, "far": true, "packed": true}, unseen, plugin)
+	}
+}
+
+func TestAServerWithAStandbySaysSo(t *testing.T) {
+	b := newScansBench(t)
+	says := func() bool {
+		rows, err := b.read(readsElsewhere)
+		require.NoError(t, err)
+		return !saysNo(rows)
+	}
+	b.exec(`SELECT pg_create_physical_replication_slot('marmot_test_' || pg_backend_pid(), false, true)`)
+	assert.True(t, says())
+	b.exec(`SELECT pg_drop_replication_slot('marmot_test_' || pg_backend_pid())`)
+	if rows, err := b.read(`SELECT 1 FROM pg_replication_slots UNION ALL SELECT 1 FROM pg_stat_replication`); err == nil && len(rows) == 0 {
+		assert.False(t, says())
+	}
+	b.exec(`CREATE FUNCTION aurora_version() RETURNS text LANGUAGE sql AS 'SELECT 1::text'`)
+	assert.True(t, says())
+}
+
+func TestOnlyAPlainNoIsANo(t *testing.T) {
+	for _, no := range []any{false, "f", "false"} {
+		assert.True(t, saysNo([][]any{{no}}))
+	}
+	for _, rows := range [][][]any{nil, {}, {{}}, {{nil}}, {{true}}, {{"t"}}, {{""}}, {{false, false}}, {{false}, {false}}} {
+		assert.False(t, saysNo(rows), "%v", rows)
+	}
 }

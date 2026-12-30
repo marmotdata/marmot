@@ -21,6 +21,9 @@ type counting struct {
 	*database
 	b        *bench
 	counters map[string]int64
+	// tuples are the rows read and index the scans of an index, and unseen the tables read where nobody counts.
+	tuples, index map[string]int64
+	unseen        map[string]bool
 	// marks are what the counters are of.
 	marks map[string]string
 	// reads is how often the counters were read and unread what goes wrong with that.
@@ -28,6 +31,8 @@ type counting struct {
 	unread error
 	// own is how many scans a statement of Marmot's is.
 	own int64
+	// rows is how many each table has, all of which such a statement reads.
+	rows int64
 	// slow are tables whose statements are given up, each after so long.
 	slow map[string]time.Duration
 	// unplanned makes them give up before the statement runs, so that they are tried again the next day.
@@ -58,11 +63,12 @@ func (c *counting) TableScans(context.Context, string) (map[string]dataquery.Sca
 			return false
 		}
 		c.counters[l.table] += c.own
+		c.tuples[l.table] += c.rows
 		return true
 	})
 	out := map[string]dataquery.Scanned{}
 	for id, n := range c.counters {
-		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id]}
+		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id], Tuples: c.tuples[id], Index: c.index[id], Unseen: c.unseen[id]}
 	}
 	return out, nil
 }
@@ -89,6 +95,7 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 			c.pending = append(c.pending, lateScan{t.AssetID, time.Now()})
 		} else {
 			c.counters[t.AssetID] += c.own
+			c.tuples[t.AssetID] += c.rows
 		}
 		if d := c.slow[t.AssetID]; d > 0 {
 			c.b.now = c.b.now.Add(d)
@@ -109,7 +116,7 @@ type lateScan struct {
 func newCounting(t *testing.T) (*bench, *counting) {
 	t.Helper()
 	b := newBench(t)
-	c := &counting{database: b.source, b: b, counters: map[string]int64{}, marks: map[string]string{}, own: 3, slow: map[string]time.Duration{}}
+	c := &counting{database: b.source, b: b, counters: map[string]int64{}, tuples: map[string]int64{}, index: map[string]int64{}, unseen: map[string]bool{}, rows: 20, marks: map[string]string{}, own: 3, slow: map[string]time.Duration{}}
 	b.checker.checks, b.checker.lag = c, 0
 	return b, c
 }
