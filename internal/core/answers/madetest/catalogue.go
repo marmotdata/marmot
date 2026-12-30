@@ -1,0 +1,167 @@
+package madetest
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// meaning is what a link was made to mean. The truth goes by it, so it needs no table of relations.
+type meaning int
+
+const (
+	needs meaning = iota // the target needs the source
+	needsBack
+	part
+	order
+	apart
+	unheard // no table has the relation
+)
+
+// Thing is one asset.
+type Thing struct {
+	MRN, Name, Type, Provider string
+	New, Placeholder          bool
+}
+
+// Link is one link between two assets.
+type Link struct {
+	From, To *Thing
+	Relation string
+	New      bool
+	means    meaning
+}
+
+// Catalogue is a made catalogue.
+type Catalogue struct {
+	Name   string
+	Things []*Thing
+	Links  []Link
+	// Since is the day between the first runs and the second ones, and Now the day of those
+	Since, Now time.Time
+	// Late are the sources whose second run never came, and Fresh those whose first run was on Now
+	Late, Fresh []string
+	// Missing are names that nothing has
+	Missing []string
+	// Hidden are what a second person may not see
+	Hidden []string
+	byMRN  map[string]*Thing
+}
+
+func newCatalogue(name string, now time.Time) *Catalogue {
+	return &Catalogue{Name: name, Now: now, Since: now.AddDate(0, 0, -3), byMRN: map[string]*Thing{}}
+}
+
+// FirstRead is when a source's first run was.
+func (c *Catalogue) FirstRead(provider string) time.Time {
+	if slices.Contains(c.Fresh, provider) {
+		return c.Now
+	}
+	return c.Now.AddDate(0, 0, -30)
+}
+
+// LastRead is when a source was last read.
+func (c *Catalogue) LastRead(provider string) time.Time {
+	if slices.Contains(c.Late, provider) {
+		return c.FirstRead(provider)
+	}
+	return c.Now
+}
+
+func (c *Catalogue) thing(provider, typ, name string) *Thing {
+	t := &Thing{MRN: strings.ToLower(fmt.Sprintf("mrn://asset/%s/%s/%s", typ, strings.ReplaceAll(provider, " ", "-"), strings.NewReplacer("/", ".", " ", "-").Replace(name))), Name: name, Type: typ, Provider: provider}
+	if c.byMRN[t.MRN] != nil {
+		panic("made twice: " + t.MRN)
+	}
+	c.byMRN[t.MRN] = t
+	c.Things = append(c.Things, t)
+	return t
+}
+
+func (c *Catalogue) link(from, to *Thing, relation string, means meaning) {
+	c.Links = append(c.Links, Link{From: from, To: to, Relation: relation, means: means})
+}
+
+// in makes a thing that is a part of another.
+func (c *Catalogue) in(whole *Thing, typ, name string) *Thing {
+	t := c.thing(whole.Provider, typ, name)
+	c.link(whole, t, "CONTAINS", part)
+	return t
+}
+
+func (c *Catalogue) feeds(from *Thing, to ...*Thing) {
+	for _, t := range to {
+		c.link(from, t, "FEEDS", needs)
+	}
+}
+
+// fresh marks what was made since the call before as found by the second run.
+func (c *Catalogue) fresh(make func()) {
+	things, links := len(c.Things), len(c.Links)
+	make()
+	for _, t := range c.Things[things:] {
+		t.New = true
+	}
+	for i := range c.Links[links:] {
+		c.Links[links+i].New = true
+	}
+}
+
+func (c *Catalogue) hide(things ...*Thing) {
+	for _, t := range things {
+		c.Hidden = append(c.Hidden, t.MRN)
+	}
+}
+
+// last is the last part of a name.
+func last(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[i+1:]
+	}
+	return name[strings.LastIndex(name, ".")+1:]
+}
+
+func called(t *Thing, name string) bool {
+	return strings.EqualFold(t.Name, name) || strings.EqualFold(last(t.Name), name)
+}
+
+// Asks are all four questions about every name, every last part of one, every MRN and every missing name, and again for somebody who may not see all.
+func (c *Catalogue) Asks() []Ask {
+	names := map[string]bool{}
+	for _, t := range c.Things {
+		if !t.Placeholder {
+			names[t.Name], names[last(t.Name)], names[strings.ToUpper(last(t.Name))], names[t.MRN] = true, true, true, true
+		}
+	}
+	for _, n := range c.Missing {
+		names[n] = true
+	}
+	// A name that only a placeholder has isn't asked for, since what it's worth isn't settled
+	for _, t := range c.Things {
+		if t.Placeholder {
+			for n := range names {
+				if called(t, n) {
+					delete(names, n)
+				}
+			}
+		}
+	}
+	sorted := make([]string, 0, len(names))
+	for n := range names {
+		sorted = append(sorted, n)
+	}
+	slices.Sort(sorted)
+	var out []Ask
+	for _, hidden := range [][]string{nil, c.Hidden} {
+		if hidden == nil && len(out) > 0 {
+			break
+		}
+		for _, n := range sorted {
+			for _, q := range Questions {
+				out = append(out, Ask{Question: q, Name: n, Since: c.Since, Hidden: hidden})
+			}
+		}
+	}
+	return out
+}
