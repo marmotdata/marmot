@@ -150,7 +150,7 @@ test('behind it stands what was learned, with what a person can settle first', a
 	const before = await map(page);
 	await line(page).press('Enter');
 	const open = drawer(page);
-	await expect(open.getByRole('heading', { level: 3 })).toHaveText(['Only a person can tell', 'Lately']);
+	await expect(open.getByRole('heading', { level: 3 })).toHaveText(['Where a person can help', 'Lately']);
 	await expect(open.getByText('readings may hold the same thing twice, by kind')).toBeVisible();
 	await expect(open.getByText('The rows where kind is everything look like a total of all the others, in 15 of 15 years')).toHaveCount(2);
 	await expect(open.getByText('parts joins to colours by color_id, all 131 values match')).toBeVisible();
@@ -168,7 +168,7 @@ test('behind it stands what was learned, with what a person can settle first', a
 	await expect(open.getByRole('button', { name: "That's right" })).toBeFocused();
 	await expect(open.getByText('That could not be saved. Try again.')).toHaveCount(0);
 	await open.getByRole('button', { name: 'Not right' }).click();
-	await expect(open.getByText('Only a person can tell')).toHaveCount(0);
+	await expect(open.getByText('Where a person can help')).toHaveCount(0);
 	expect(seen.sent).toEqual(['PUT /readings/line-readings/right', 'PUT /readings/line-readings/right', 'DELETE /meters/line-meters']);
 	await page.keyboard.press('Escape');
 	await expect(open).toHaveCount(0);

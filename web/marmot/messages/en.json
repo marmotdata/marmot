@@ -3228,7 +3228,7 @@
 	"home_jump_ran": "Saved query · Run {when}",
 	"home_jump_saved": "Saved query · Saved {when}",
 	"home_jump_viewed": "{kind} · Viewed {when}",
-	"home_learned_ask": "Only a person can tell",
+	"home_learned_ask": "Where a person can help",
 	"home_learned_ask_done": "Settled.",
 	"home_learned_connect": "Connect",
 	"home_learned_counts_up": "The values match, but both columns only count up, so it could be chance",
