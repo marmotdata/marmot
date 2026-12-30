@@ -61,6 +61,12 @@ type Serving struct {
 	Close func()
 }
 
+// Identity mints pipelines' tokens and names the subject they carry. *workloadidentity.Issuer satisfies it.
+type Identity interface {
+	runs.IdentityMinter
+	PipelineSubject(name, id string) string
+}
+
 // Options configures the local runner of one server.
 type Options struct {
 	// Enabled is plugins.local_runner.enabled.
@@ -74,7 +80,7 @@ type Options struct {
 	// Encryptor is nil without an encryption key, and then nothing starts.
 	Encryptor *crypto.Encryptor
 	// Identity mints the tokens of pipelines that sign in with Marmot's identity. It is nil on a server without an issuer, and then their tools do not run.
-	Identity runs.IdentityMinter
+	Identity Identity
 	// Open starts the hub the child connects to, or returns the one already running. It is called only once something is switched on.
 	Open func(ctx context.Context) (*Serving, error)
 	// OpenOnEveryReplica has replicas without the lock open theirs too, so they can pass tools on to the one with it.

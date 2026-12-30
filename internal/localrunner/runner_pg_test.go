@@ -80,7 +80,7 @@ type rig struct {
 	dir       string
 	pluginBin string
 	// identity mints for the servers, which have no issuer without it.
-	identity runs.IdentityMinter
+	identity Identity
 }
 
 func newRig(t *testing.T) *rig {

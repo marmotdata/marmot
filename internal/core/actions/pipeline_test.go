@@ -399,3 +399,39 @@ func TestAPipelineThatIsNotThereIsNotCalledSwitchedOff(t *testing.T) {
 	_, err = h.ForPipeline(t.Context(), h.principal("bob"), pipeline)
 	require.ErrorContains(t, err, "Nothing runs tools")
 }
+
+func TestASystemThatDoesNotTrustThePipelineIsToldApart(t *testing.T) {
+	h := newHarness(t)
+	jwt := status.Error(codes.PermissionDenied, "/api/datasources: Unauthorized: Failed to verify JWT.")
+	for name, tc := range map[string]struct {
+		subject string
+		receipt *pluginserve.ToolReceipt
+		err     error
+		want    string
+	}{
+		"by name":                 {"pipeline:" + pipeline, verified("x"), jwt, `Failed to verify JWT. Marmot signed in as "pipeline:k8s", which the system must trust and which changes when the pipeline is renamed: see the README of the grafana plugin.`},
+		"by id":                   {"pipeline-id:7", verified("x"), jwt, `Failed to verify JWT. Marmot signed in as "pipeline-id:7", which the system must trust: see the README of the grafana plugin.`},
+		"no code":                 {"pipeline:" + pipeline, verified("x"), status.Error(codes.Unknown, "the server has asked for the client to provide credentials: Unauthorized"), "must trust"},
+		"a code":                  {"pipeline:" + pipeline, verified("x"), status.Error(codes.Unauthenticated, "who are you"), "must trust"},
+		"known but not let":       {"pipeline:" + pipeline, verified("x"), status.Error(codes.PermissionDenied, "/api/datasources: Forbidden: no permission"), ""},
+		"a stored credential":     {"", verified("x"), jwt, ""},
+		"the runner's own words":  {"pipeline:" + pipeline, nil, status.Error(codes.PermissionDenied, "refused by the serving process: unauthorized"), ""},
+		"a number that is no 401": {"pipeline:" + pipeline, verified("x"), status.Error(codes.Unknown, "14012 rows"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h.deps.SignsInAs = func(context.Context, string) (string, string, error) { return tc.subject, "grafana", nil }
+			h.hub.onRead = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+				return nil, tc.receipt, tc.err
+			}
+			_, err := h.Propose(t.Context(), h.request("bob", "workload_status"))
+			var r *Refusal
+			require.ErrorAs(t, err, &r)
+			assert.True(t, r.Outside)
+			if tc.want == "" {
+				assert.NotContains(t, r.Message, "Marmot signed in")
+				return
+			}
+			assert.Contains(t, r.Message, tc.want)
+		})
+	}
+}

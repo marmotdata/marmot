@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
@@ -204,7 +206,7 @@ func (s *Service) plan(ctx context.Context, p *Proposal, sa *servedTool) (*plugi
 	defer cancel()
 	planned, receipt, err := s.deps.Hub.PlanTool(hctx, call)
 	if err != nil {
-		return nil, nil, hubRefusal("The plan", p, receipt, err)
+		return nil, nil, s.untrusted(ctx, p, receipt, err, hubRefusal("The plan", p, receipt, err))
 	}
 	p.Plan = planOf(planned)
 	if p.Plan.Precondition == "" {
@@ -266,7 +268,7 @@ func (s *Service) read(ctx context.Context, p *Proposal, sa *servedTool) (*ReadR
 		err = errors.New("the plugin returned nothing")
 	}
 	if err != nil {
-		err = hubRefusal("The read", p, receipt, err)
+		err = s.untrusted(ctx, p, receipt, err, hubRefusal("The read", p, receipt, err))
 		s.logRefusal(ctx, EventReadRefused, p, err)
 		return nil, err
 	}
@@ -315,6 +317,34 @@ func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err 
 		return refused("The runner for this pipeline is not connected. Try again once it is back.")
 	}
 	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg)}
+}
+
+// signInRefused finds a system that did not accept who asked, as opposed to one that knows them and does not let them. Plugins pass both on with one code or none, and with the system's own words.
+var signInRefused = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|401|invalid_grant)\b`)
+
+// untrusted adds to why what a system must trust when it did not accept the token of Marmot's own identity it was sent. Most often its pipeline was renamed, which nothing in the system's own answer says.
+func (s *Service) untrusted(ctx context.Context, p *Proposal, receipt *pluginserve.ToolReceipt, err, why error) error {
+	var r *Refusal
+	if receipt == nil || s.deps.SignsInAs == nil || !errors.As(why, &r) || !r.Outside {
+		return why
+	}
+	if status.Code(err) != codes.Unauthenticated && !signInRefused.MatchString(status.Convert(err).Message()) {
+		return why
+	}
+	subject, pluginID, serr := s.deps.SignsInAs(ctx, p.PipelineID)
+	if serr != nil {
+		log.Warn().Err(serr).Str("pipeline", p.Source).Msg("Reading who a pipeline signs in as failed")
+	}
+	if serr != nil || subject == "" {
+		return why
+	}
+	renamed := ""
+	if subject == workloadidentity.Subject(workloadidentity.KindPipeline, p.Source) {
+		renamed = " and which changes when the pipeline is renamed"
+	}
+	told := *r
+	told.Message = fmt.Sprintf("%s. Marmot signed in as %q, which the system must trust%s: see the README of the %s plugin.", strings.TrimRight(r.Message, ". "), subject, renamed, pluginID)
+	return &told
 }
 
 func notConnected(err error) bool {

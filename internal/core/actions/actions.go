@@ -121,6 +121,8 @@ type Deps struct {
 	Bindings Bindings
 	// Starting says about a pipeline whose tools nothing serves whether Marmot's own runner is to serve them, and whether it is about to. Optional: without it such a pipeline is taken to have its tools off.
 	Starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
+	// SignsInAs says which subject a pipeline's tokens of Marmot's own identity carry and the plugin that sends them, both empty for a pipeline that signs in another way. Optional: without it a system that refuses such a token gets no advice.
+	SignsInAs func(ctx context.Context, pipelineID string) (subject, pluginID string, err error)
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer

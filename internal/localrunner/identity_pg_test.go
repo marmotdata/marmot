@@ -39,6 +39,8 @@ func (m *mints) Mint(_ context.Context, c workloadidentity.Claims) (string, erro
 	return token, nil
 }
 
+func (m *mints) PipelineSubject(name, _ string) string { return "pipeline:" + name }
+
 func (m *mints) all() ([]workloadidentity.Claims, []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -78,6 +80,11 @@ func TestEachCallSignsInWithATokenOfItsOwn(t *testing.T) {
 	r.turnOn(runner, s)
 	r.turnOn(runner, stored)
 	r.healthy(runner)
+	for id, want := range map[string][2]string{s.ID: {"pipeline:p", s.PluginID}, stored.ID: {}} {
+		subject, pluginID, err := runner.SignsInAs(r.ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, want, [2]string{subject, pluginID})
+	}
 	require.Zero(t, issuer.count(), "nothing is minted before a call")
 
 	_, err := r.plan(runner, "stored")

@@ -39,7 +39,7 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 	if err != nil || replica == "" {
 		replica = "marmot"
 	}
-	var minter runService.IdentityMinter
+	var minter localrunner.Identity
 	if issuer != nil {
 		minter = issuer
 	}

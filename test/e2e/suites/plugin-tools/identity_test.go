@@ -59,6 +59,7 @@ func TestIdentity(t *testing.T) {
 		{"an agent reads", w.agentReads},
 		{"calls at once", w.atOnce},
 		{"events stay off and say why", w.noEvents},
+		{"a token beside the identity", w.twoSignIns},
 		{"a runner that was killed", w.killedRunner},
 		{"a pipeline changed since a change was asked for", w.changedPipeline},
 		{"a renamed pipeline", w.renamedPipeline},
@@ -452,6 +453,16 @@ func (w *watched) killedRunner(t *testing.T) {
 	harness.Until(t, 2*time.Minute, "the next runner answering", func() bool { return !w.read(t, w.signsIn.Name).failed })
 }
 
+// twoSignIns has settings that a run of the pipeline is refused with too.
+func (w *watched) twoSignIns(t *testing.T) {
+	p := w.admin.CreatePipeline(t, "both", "grafana", map[string]any{"host": w.grafana, "audience": w.grafana, "api_key": "glsa_not-a-real-one"})
+	got := w.admin.Do(t, http.MethodPut, "/api/v1/pipeline-tools/"+p.ID, map[string]any{"tools": reads, "triggers": map[string]any{}})
+	if got.Status < 400 || got.Status >= 500 || !strings.Contains(string(got.Body), "a setting of another sign-in, api_key,") || strings.Contains(string(got.Body), "glsa_") {
+		t.Errorf("switching tools on was answered %d %s", got.Status, got.Body)
+	}
+	w.admin.JSON(t, http.MethodDelete, "/api/v1/ingestion/schedules/"+p.ID, nil, http.StatusNoContent, nil)
+}
+
 func (w *watched) silences(t *testing.T) int {
 	t.Helper()
 	var all []json.RawMessage
@@ -496,6 +507,13 @@ func (w *watched) renamedPipeline(t *testing.T) {
 	if users := w.users(t); !strings.Contains(users, "pipeline:metrics-renamed") {
 		t.Errorf("Grafana's users: %s", users)
 	}
+	old := fmt.Sprintf("There is no pipeline %q.", w.signsIn.Name)
+	if got := w.read(t, w.signsIn.Name); !got.failed || !strings.Contains(got.text, old) || strings.Contains(got.text, "switched off") {
+		t.Errorf("the old name: %s", got.text)
+	}
+	if got := mcp(t, w.reader, "run_action", map[string]any{"pipeline": w.signsIn.Name, "tool": "list_alerts", "params": map[string]any{}}); !strings.HasSuffix(strings.TrimSpace(got.text), old) {
+		t.Errorf("the old name, for someone who may not see pipelines: %s", got.text)
+	}
 }
 
 // refusedToken signs in at another name of the same Grafana, which refuses a token that is not for its own.
@@ -504,7 +522,7 @@ func (w *watched) refusedToken(t *testing.T) {
 	p := w.admin.CreatePipeline(t, "elsewhere", "grafana", map[string]any{"host": other, "audience": other})
 	switchTools(t, w.admin, p.ID, reads...)
 	serving(t, w.admin, p.ID, reads...)
-	if got := w.read(t, p.Name); !got.failed || !strings.Contains(got.text, "Failed to verify JWT") {
+	if got := w.read(t, p.Name); !got.failed || !strings.Contains(got.text, "Failed to verify JWT") || !strings.Contains(got.text, `Marmot signed in as "pipeline:elsewhere"`) {
 		t.Errorf("a Grafana that refuses the token: %s", got.text)
 	}
 }

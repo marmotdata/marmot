@@ -110,3 +110,15 @@ func (m *mintedTokens) clean(s string) string {
 	}
 	return s
 }
+
+// SignsInAs is the subject a pipeline's tokens of Marmot's own identity carry, which the system it signs in to must trust, and the pipeline's plugin. Both are empty for a pipeline that signs in another way.
+func (r *Runner) SignsInAs(ctx context.Context, pipelineID string) (subject, pluginID string, err error) {
+	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
+	if err != nil {
+		return "", "", err
+	}
+	if r.opts.Identity == nil || !pipelinetools.SignsInWithMarmot(schedule) {
+		return "", "", nil
+	}
+	return r.opts.Identity.PipelineSubject(schedule.Name, schedule.ID), schedule.PluginID, nil
+}

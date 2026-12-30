@@ -46,6 +46,7 @@ func newActions(db *pgxpool.Pool, runner *localrunner.Runner, hub actions.Hub, t
 		Switches:  runner.Tools(),
 		Bindings:  runner,
 		Starting:  runner.Starting,
+		SignsInAs: runner.SignsInAs,
 		Tokens:    tokens,
 		OnBehalf:  origin.IsAssistant,
 		Announcer: announcer,
