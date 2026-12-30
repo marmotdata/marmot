@@ -2,17 +2,18 @@
   "plugin": "coda",
   "trace": [
     "plugins/coda/coda/client.go: base https://coda.io/apis/v1 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is Bearer e2e-coda-token on the API host only; every listing sends limit=100 and follows nextPageToken (none in the fixture)",
-    "source.go loadConfig: no docs or workspaces filter, include_content and include_views absent so true, enable_preview false, tags [e2e]",
-    "discover.go listDocs: GET /docs?limit=100 -> E2eDocA1, E2eDocB2; ownerName kept as owner, owner (email) never decoded; docSize.overApiSizeLimit false so no over_api_size_limit key",
-    "discover.go per doc: GET /docs/{id}/pages, then for each canvas page POST .../export {outputFormat: markdown}, GET .../export/{id} until complete (Welcome answers inProgress first, so one poll waits), GET the downloadLink on coda.io; the embed page Status page is not exported; then GET /docs/{id}/tables, GET each table, GET /columns of each base table (not the view)",
-    "no call reads /rows, /comments, /acl or /formulas, and the fixture maps none, so any such read hits the proxy's catch-all and fails RequireAllMatched",
+    "source.go loadConfig: no docs or workspaces filter, include_content and include_views absent so true, include_limited and enable_preview false, tags [e2e]",
+    "discover.go listDocs: GET /docs?limit=100 -> E2eDocA1, E2eDocB2, E2eDocC3; ownerName kept as owner, of owner (email) only the domain private.example is decoded, to compare it, and never kept; docSize.overApiSizeLimit false so no over_api_size_limit key",
+    "limited.go: GET /docs/{id}/acl/permissions?limit=100 of each doc -> E2eDocA1 is shared with its workspace ws-E2eAcme and E2eDocB2 with its owner's domain, so both are open; E2eDocC3 with a person and a group alone, so it and its folder fl-E2eBoard are left out and nothing in it is read (the fixture maps no page or table of it)",
+    "discover.go per open doc: GET /docs/{id}/pages, then for each canvas page POST .../export {outputFormat: markdown}, GET .../export/{id} until complete (Welcome answers inProgress first, so one poll waits), GET the downloadLink on coda.io; the embed page Status page is not exported; then GET /docs/{id}/tables, GET each table, GET /columns of each base table (not the view)",
+    "no call reads /rows, /comments, /acl/settings or /formulas, and the fixture maps none, so any such read hits the proxy's catch-all and fails RequireAllMatched",
     "builder.doc: workspace and folder assets come from the doc's references (workspace_id, url; folder_id, workspace_id, workspace, url); workspace CONTAINS folder CONTAINS doc; organizationId is never decoded",
     "builder.doc metadata: doc_id, owner, workspace, workspace_id, folder, folder_id, url, created_at and updated_at normalised to RFC 3339 seconds in UTC (2026-01-02T03:04:05.678Z -> 2026-01-02T03:04:05Z)",
     "builder.doc pages: page_id, doc_id, doc, hidden always; content_type, url, created_at, updated_at when set; parent_page_id when a parent is given; description = subtitle (Welcome: Start here); a page with a catalogued parent hangs off it, else off the doc; authors, createdBy and updatedBy are never decoded",
     "documentation: Welcome, Onboarding and Pipeline carry their exported text; cleanText reduces [Ada](mailto:...) to Ada and replaces e2e-trap-help@private.example with [email removed]; Welcome's is '# Welcome\\n\\nThis handbook explains how the data team works.\\n\\nAsk Ada or write to [email removed].\\n'",
     "builder.table: table_id, doc_id, doc, page, page_id, layout, url, created_at, display_column (name of the displayColumn) and linked_tables (doc ID/table ID of each lookup's format.table, the doc read from its href); updatedAt and rowCount are not metadata (rowCount is a row_count statistic); doc CONTAINS table",
     "discover.go columnsOf: column_name, data_type = format.type, is_nullable true, column_id, calculated always; display_column and is_array only when true; is_pii for person and email; options for select; linked_table and linked_table_id for lookup; formula and defaultValue are never decoded",
-    "lineage: Projects.Team looks up Teams (same run) -> REFERENCES Projects -> Teams; Deals' lookup points at E2eDocZ9/grid-E2eArchive, not catalogued, so no edge and no unresolved lineage; the view Active teams draws DEPENDS_ON from its parentTable Teams; 13 assets, 13 edges"
+    "lineage: Projects.Team looks up Teams (same run) -> REFERENCES Projects -> Teams; Deals' lookup points at E2eDocZ9/grid-E2eArchive, not catalogued, so no edge and no unresolved lineage; the view Active teams draws DEPENDS_ON from its parentTable Teams, and its doc CONTAINS it like a table; 13 assets, 14 edges"
   ],
   "assets": [
     {
@@ -402,6 +403,11 @@
   ],
   "lineage": [
     {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "target": "mrn://asset/view/coda@${ZONE}/e2edoca1.table-e2eactive",
+      "type": "CONTAINS"
+    },
+    {
       "source": "mrn://asset/workspace/coda@${ZONE}/ws-e2eacme",
       "target": "mrn://asset/folder/coda@${ZONE}/fl-e2eops",
       "type": "CONTAINS"
@@ -469,6 +475,6 @@
   ],
   "run": {
     "assets_created": 13,
-    "lineage_created": 13
+    "lineage_created": 14
   }
 }

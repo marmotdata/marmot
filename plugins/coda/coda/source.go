@@ -33,13 +33,15 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is a Coda API token. Coda offers no OAuth authorization a third party can register for its REST API, only these tokens, so there is no "Connect to Coda".
-	Token string `json:"token" label:"API token" description:"A Coda API token from the API settings section of your Coda account settings. It reads what its user can see. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." sensitive:"true" validate:"required"`
+	Token string `json:"token" label:"API token" description:"A Coda API token from the API settings section of your Coda account settings. It reads what its user can see." sensitive:"true" validate:"required"`
 
 	Docs       []string `json:"docs,omitempty" label:"Docs" description:"Only catalog these docs, by ID, the part of a doc's URL after _d. Leave empty for every doc the token can reach."`
 	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog docs in these workspaces, by ID, starting with ws-. Leave empty for every workspace."`
 
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Page text as documentation" description:"Export each page's text as Markdown and attach it to the page as documentation, up to 128 KiB a page. Email addresses in the text are removed." default:"true"`
 	IncludeViews   bool `json:"include_views" group:"What to include" label:"Views" description:"Catalog each table's views, linked to the table they show." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog the docs that are shared with neither their workspace nor the whole company. Everyone who can view assets in Marmot then sees them, and the tools, the trigger and the preview reach them." default:"false"`
 
 	EnablePreview bool `json:"enable_preview" group:"Data preview" label:"Row preview" description:"Let people preview ten rows of a table, without its person and email columns. Discovery never reads rows either way." default:"false"`
 

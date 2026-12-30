@@ -100,6 +100,43 @@
               },
               "workspaceId": "ws-E2eAcme",
               "folderId": "fl-E2eSales"
+            },
+            {
+              "id": "E2eDocC3",
+              "type": "doc",
+              "href": "https://coda.io/apis/v1/docs/E2eDocC3",
+              "browserLink": "https://coda.io/d/_dE2eDocC3",
+              "icon": {
+                "name": "rocket",
+                "type": "image/png",
+                "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+              },
+              "name": "E2E-TRAP-LIMITED layoffs",
+              "owner": "e2e-trap-owner@private.example",
+              "ownerName": "Grace Hopper",
+              "docSize": {
+                "totalRowCount": 5,
+                "tableAndViewCount": 1,
+                "pageCount": 1,
+                "overApiSizeLimit": false
+              },
+              "createdAt": "2026-01-06T00:00:00.000Z",
+              "updatedAt": "2026-01-07T08:09:10.000Z",
+              "workspace": {
+                "id": "ws-E2eAcme",
+                "type": "workspace",
+                "organizationId": "org-e2e-trap",
+                "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+                "name": "Acme Analytics"
+              },
+              "folder": {
+                "id": "fl-E2eBoard",
+                "type": "folder",
+                "browserLink": "https://coda.io/docs?folderId=fl-E2eBoard",
+                "name": "E2E-TRAP-LIMITED board"
+              },
+              "workspaceId": "ws-E2eAcme",
+              "folderId": "fl-E2eBoard"
             }
           ],
           "href": "https://coda.io/apis/v1/docs?limit=100"
@@ -1191,6 +1228,151 @@
           "Content-Type": "text/markdown; charset=utf-8"
         },
         "body": "Deals move from left to right.\n"
+      }
+    },
+    {
+      "name": "sharing of E2eDocA1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/acl/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "principal": {
+                "type": "email",
+                "email": "e2e-trap-author@private.example"
+              },
+              "id": "AclE2e0",
+              "access": "write"
+            },
+            {
+              "principal": {
+                "type": "workspace",
+                "workspaceId": "ws-E2eAcme"
+              },
+              "id": "AclE2e1",
+              "access": "write"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/acl/permissions?limit=100"
+        }
+      }
+    },
+    {
+      "name": "sharing of E2eDocB2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/acl/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "principal": {
+                "type": "email",
+                "email": "e2e-trap-author@private.example"
+              },
+              "id": "AclE2e0",
+              "access": "write"
+            },
+            {
+              "principal": {
+                "type": "domain",
+                "domain": "private.example"
+              },
+              "id": "AclE2e1",
+              "access": "readonly"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/acl/permissions?limit=100"
+        }
+      }
+    },
+    {
+      "name": "sharing of E2eDocC3",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocC3/acl/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "principal": {
+                "type": "email",
+                "email": "e2e-trap-author@private.example"
+              },
+              "id": "AclE2e0",
+              "access": "write"
+            },
+            {
+              "principal": {
+                "type": "group",
+                "groupId": "grp-E2eBoard",
+                "groupName": "E2E-TRAP-LIMITED group"
+              },
+              "id": "AclE2e1",
+              "access": "readonly"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocC3/acl/permissions?limit=100"
+        }
       }
     }
   ]

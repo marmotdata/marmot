@@ -34,15 +34,16 @@ type DocFields struct {
 // PageFields represents Coda page metadata fields
 // +marmot:metadata
 type PageFields struct {
-	PageID       string `json:"page_id" metadata:"page_id" description:"Coda page ID, such as canvas-IjkLmnO"`
-	DocID        string `json:"doc_id" metadata:"doc_id" description:"ID of the doc the page is in"`
-	Doc          string `json:"doc" metadata:"doc" description:"Name of the doc the page is in"`
-	ParentPageID string `json:"parent_page_id" metadata:"parent_page_id" description:"ID of the page this page is nested under"`
-	ContentType  string `json:"content_type" metadata:"content_type" description:"Kind of page: canvas for a page of text and tables, embed for an embedded site, syncPage for a page synced from another doc"`
-	Hidden       bool   `json:"hidden" metadata:"hidden" description:"Whether the page is hidden in the doc"`
-	URL          string `json:"url" metadata:"url" description:"Page URL in Coda"`
-	CreatedAt    string `json:"created_at" metadata:"created_at" description:"When the page was created"`
-	UpdatedAt    string `json:"updated_at" metadata:"updated_at" description:"When the page's content was last changed"`
+	PageID           string `json:"page_id" metadata:"page_id" description:"Coda page ID, such as canvas-IjkLmnO"`
+	DocID            string `json:"doc_id" metadata:"doc_id" description:"ID of the doc the page is in"`
+	Doc              string `json:"doc" metadata:"doc" description:"Name of the doc the page is in"`
+	ParentPageID     string `json:"parent_page_id" metadata:"parent_page_id" description:"ID of the page this page is nested under"`
+	ContentType      string `json:"content_type" metadata:"content_type" description:"Kind of page: canvas for a page of text and tables, embed for an embedded site, syncPage for a page synced from another doc"`
+	Hidden           bool   `json:"hidden" metadata:"hidden" description:"Whether the page is hidden in the doc"`
+	URL              string `json:"url" metadata:"url" description:"Page URL in Coda"`
+	CreatedAt        string `json:"created_at" metadata:"created_at" description:"When the page was created"`
+	UpdatedAt        string `json:"updated_at" metadata:"updated_at" description:"When the page's content was last changed"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the page, and what opens it"`
 }
 
 // TableFields represents Coda table metadata fields

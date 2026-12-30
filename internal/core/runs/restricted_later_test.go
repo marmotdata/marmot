@@ -21,10 +21,10 @@ import (
 )
 
 // leavesOutRestricted are the plugins that leave out what only some of a source's people may see. Each has a TestRecordWhatIsRestrictedLater.
-var leavesOutRestricted = []string{"asana", "atlassian", "azuredevops", "bookstack", "clickup", "discourse", "dropbox", "figma", "freshdesk", "gitbook", "github", "gitlab", "googledrive", "guru", "intercom", "linear", "looker", "mediawiki", "monday", "outline", "pagerduty", "sharepoint", "trello", "wikijs", "zendesk"}
+var leavesOutRestricted = []string{"asana", "atlassian", "azuredevops", "bookstack", "clickup", "coda", "discourse", "dropbox", "figma", "freshdesk", "gitbook", "github", "gitlab", "googledrive", "guru", "intercom", "linear", "looker", "mediawiki", "monday", "outline", "pagerduty", "sharepoint", "trello", "wikijs", "zendesk"}
 
-// nothingEmptied are those whose restricted things sit in nothing the plugin sends.
-var nothingEmptied = map[string]bool{"github": true, "linear": true}
+// nothingEmptied are those whose restricted things sit in nothing the plugin sends, or in what it only sends with something in it.
+var nothingEmptied = map[string]bool{"coda": true, "github": true, "linear": true}
 
 // namesUnread are those that name what a run could not read, so one of their cases must have an unread part. Google Drive names none while it leaves something out, and with BookStack what it did not read goes then too.
 var namesUnread = map[string]bool{"atlassian": true, "dropbox": true, "gitbook": true, "github": true, "gitlab": true, "linear": true, "looker": true, "mediawiki": true, "monday": true, "outline": true, "sharepoint": true}

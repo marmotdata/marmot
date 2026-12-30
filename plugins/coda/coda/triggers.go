@@ -77,6 +77,7 @@ type watchedTable struct {
 
 type rowWatch struct {
 	c      *client
+	config *Config
 	emit   func(pluginsdk.TriggerEvent) error
 	now    func() time.Time
 	tables []*watchedTable
@@ -111,7 +112,7 @@ func newRowWatch(config *Config, params map[string]any, emit func(pluginsdk.Trig
 	}
 	start := now()
 	return &rowWatch{
-		emit: emit, now: now, tables: tables, poll: time.Duration(pollSeconds) * time.Second,
+		config: config, emit: emit, now: now, tables: tables, poll: time.Duration(pollSeconds) * time.Second,
 		since: start, last: start, reported: map[string]time.Time{},
 	}, nil
 }
@@ -135,6 +136,9 @@ func (w *rowWatch) run(ctx context.Context) error {
 			// A token that stops working ends the watch; anything else is retried on the next poll.
 			if s := statusOf(err); s == http.StatusUnauthorized || s == http.StatusForbidden {
 				return status.Error(codes.PermissionDenied, err.Error())
+			}
+			if status.Code(err) == codes.FailedPrecondition {
+				return err
 			}
 			log.Warn().Err(err).Msg("Coda poll failed; trying again at the next poll")
 		}
@@ -193,7 +197,15 @@ func (w *rowWatch) readRows(ctx context.Context, t *watchedTable) ([]watchedRow,
 func (w *rowWatch) pollOnce(ctx context.Context) error {
 	pollAt := w.now()
 	from := w.last.Add(-overlap)
+	seen := map[string]bool{}
 	for _, t := range w.tables {
+		// Whom a doc is shared with is read again in each poll.
+		if !seen[t.docID] {
+			seen[t.docID] = true
+			if err := visible(ctx, w.c, w.config, t.docID, status.Errorf(codes.NotFound, "Coda has no table %s in doc %s the token can see", t.tableID, t.docID)); err != nil {
+				return wireError(err)
+			}
+		}
 		rows, err := w.readRows(ctx, t)
 		if err != nil {
 			return err

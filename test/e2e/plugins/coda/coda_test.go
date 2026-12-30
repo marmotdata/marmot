@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package coda runs the coda plugin through Marmot against a WireMock fake of the Coda API v1, built from Coda's published OpenAPI description and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, that one page carries the Markdown exported from Coda with email addresses removed, that discovery never reads a row (the fixture maps no row endpoint for it) and that no owner email, author, formula or row value reaches the catalog, that a second run changes nothing, that update_row and add_row plan and execute and report success only once Coda's mutation status says completed, and that a preview reads rows only when it is called over the plugin protocol with fixture/toolcall, that a run with Coda unreachable withdraws nothing and that a page Coda stops listing is removed.
+// Package coda runs the coda plugin through Marmot against a WireMock fake of the Coda API v1, built from Coda's published OpenAPI description and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, that one page carries the Markdown exported from Coda with email addresses removed, that discovery never reads a row (the fixture maps no row endpoint for it) and that no owner email, author, formula or row value reaches the catalog, that a second run changes nothing, that update_row and add_row plan and execute and report success only once Coda's mutation status says completed, and that a preview reads rows only when it is called over the plugin protocol with fixture/toolcall, that a run with Coda unreachable withdraws nothing, that a page Coda stops listing is removed and that a doc shared with a few people alone is left out, one shared so later included.
 package coda
 
 import (
@@ -28,7 +28,7 @@ const (
 )
 
 // traps are values the fixture puts in owners, authors, formulas, page text and rows; none may reach the catalog.
-var traps = []string{"e2e-trap-owner@private.example", "E2E-TRAP-AUTHOR", "e2e-trap-author@private.example", "E2E-TRAP-FORMULA", "E2E-TRAP-DEFAULT", "e2e-trap-mention@private.example", "e2e-trap-help@private.example", "e2e-trap-row@private.example", "E2E-TRAP-ROWNAME", "org-e2e-trap"}
+var traps = []string{"e2e-trap-owner@private.example", "E2E-TRAP-AUTHOR", "e2e-trap-author@private.example", "E2E-TRAP-FORMULA", "E2E-TRAP-DEFAULT", "e2e-trap-mention@private.example", "e2e-trap-help@private.example", "e2e-trap-row@private.example", "E2E-TRAP-ROWNAME", "E2E-TRAP-LIMITED", "org-e2e-trap"}
 
 func TestCoda(t *testing.T) {
 	c := harness.NewClient(t)
@@ -99,6 +99,18 @@ func TestCoda(t *testing.T) {
 		t.Errorf("run after a page disappeared deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(status), status)
+	px.RequireAllMatched(t, host)
+
+	// Limiting: Sales tracker is shared with a person and a group alone, so it goes with its page, its table and its folder, which holds nothing else.
+	px.Load(t, fx.Path("fixture/limit"), nil)
+	of := "@" + zone + "/"
+	gone := []string{status, "mrn://asset/doc/coda" + of + "e2edocb2", "mrn://asset/page/coda" + of + "e2edocb2.canvas-e2epipe", "mrn://asset/table/coda" + of + "e2edocb2.grid-e2edeals", "mrn://asset/folder/coda" + of + "fl-e2esales"}
+	fourth := c.RunPipeline(t, p.ID, 3*time.Minute)
+	harness.RequireSucceeded(t, fourth)
+	if fourth.AssetsDeleted != 4 {
+		t.Errorf("run after a doc was limited deleted %d assets, want 4", fourth.AssetsDeleted)
+	}
+	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
 	px.RequireAllMatched(t, host)
 }
 

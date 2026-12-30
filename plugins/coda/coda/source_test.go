@@ -57,6 +57,7 @@ func TestDiscover(t *testing.T) {
 	assert.ElementsMatch(t, []string{ws, folder, docA, docB, welcome, onboard, embed, pipe, teams, projects, active, deals}, names)
 
 	assert.ElementsMatch(t, []string{
+		docA + " -CONTAINS-> " + active,
 		docA + " -CONTAINS-> " + embed,
 		docA + " -CONTAINS-> " + projects,
 		docA + " -CONTAINS-> " + teams,
@@ -119,19 +120,22 @@ func TestDiscover(t *testing.T) {
 	}, docs, "the embed page has no text, and email addresses are removed")
 
 	assert.Equal(t, []pluginsdk.Statistic{
+		{AssetMRN: welcome, MetricName: "marmot.text.open", Value: 1},
+		{AssetMRN: onboard, MetricName: "marmot.text.open", Value: 1},
 		{AssetMRN: teams, MetricName: "row_count", Value: 4},
 		{AssetMRN: projects, MetricName: "row_count", Value: 8},
+		{AssetMRN: pipe, MetricName: "marmot.text.open", Value: 1},
 	}, res.Statistics)
 
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
-	for _, trap := range []string{"owner-trap", "author-trap", "Author Trap", "E2E-TRAP-FORMULA", "User()", "row-trap", "ada-trap", "help-trap", "org-1"} {
+	for _, trap := range []string{"owner-trap", "author-trap", "Author Trap", "E2E-TRAP-FORMULA", "User()", "row-trap", "ada-trap", "help-trap", "paula-trap", "org-1"} {
 		assert.NotContains(t, string(raw), trap)
 	}
 	for _, path := range f.paths() {
 		assert.NotContains(t, path, "/rows", "discovery never reads rows")
 		assert.NotContains(t, path, "/comments")
-		assert.NotContains(t, path, "/acl")
+		assert.NotContains(t, path, "/acl/settings")
 	}
 }
 
