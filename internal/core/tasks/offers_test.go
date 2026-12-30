@@ -179,6 +179,10 @@ func TestARunnerThatAllowsNoToolsSaysTheOneReason(t *testing.T) {
 	if _, err := a.svc.lookupOffered(t.Context(), servedSource, "scale"); err == nil || !strings.Contains(err.Error(), reason) {
 		t.Errorf("the reason: %v", err)
 	}
+	// It is there, so nothing is waited for and no switch of Marmot's would help
+	if missing, err := a.svc.missingTool(t.Context(), saved); err != nil || missing == nil || missing.passing || !strings.Contains(missing.why, reason) {
+		t.Errorf("before a run: %+v, %v", missing, err)
+	}
 	for _, may := range []bool{false, true} {
 		want := nothing
 		if may {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -45,6 +46,8 @@ func (s *Service) missingTool(ctx context.Context, t *Task) (*missingTool, error
 		switch {
 		case errors.Is(err, errReportUnknown):
 			return nil, err
+		case errors.As(err, &nobody) && nobody.why.Cause == pipelinetools.CauseNoneServed:
+			return &missingTool{why: fmt.Sprintf("This agent cannot use %s. %s", tool, nobody.why)}, nil
 		case errors.As(err, &nobody):
 			pipelines, err := s.store.switches(ctx, []string{b.Source}, nil)
 			if err != nil {
