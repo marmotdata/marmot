@@ -1,0 +1,45 @@
+package redshift
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestInTimeDoesNotWaitForAReaderThatCannotBeStopped(t *testing.T) {
+	stuck := make(chan struct{})
+	defer close(stuck)
+	begun := time.Now()
+	_, err := inTime(context.Background(), 20*time.Millisecond, func(context.Context) (int, error) { <-stuck; return 1, nil })
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(begun), 5*time.Second)
+
+	got, err := inTime(context.Background(), time.Minute, func(context.Context) (int, error) { return 1, nil })
+	require.NoError(t, err)
+	assert.Equal(t, 1, got)
+
+	broken := errors.New("no such column")
+	_, err = inTime(context.Background(), time.Minute, func(context.Context) (int, error) { return 0, broken })
+	require.ErrorIs(t, err, broken)
+
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = inTime(over, time.Minute, func(context.Context) (int, error) { t.Error("read after the end of the run"); return 0, nil })
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestViewsNotReadAreNamed(t *testing.T) {
+	assert.Empty(t, viewsNotRead(nil))
+	views := []unreadView{{"mrn://a", "shop.public.a"}, {"mrn://b", "shop.public.b"}, {"mrn://c", "shop.public.c"}, {"mrn://d", "shop.public.d"}, {"mrn://e", "shop.public.e"}, {"mrn://f", "shop.public.f"}}
+	assert.Equal(t, []pluginsdk.NotRead{{Under: "mrn://a", Reason: "The SQL of the view shop.public.a took too long to read, so the links it had stay as they were."}}, viewsNotRead(views[:1]))
+	assert.Equal(t, "The SQL of 2 views took too long to read, so the links they had stay as they were: shop.public.a and shop.public.b.", viewsNotRead(views[:2])[1].Reason)
+	all := viewsNotRead(views)
+	require.Len(t, all, 6)
+	assert.Equal(t, "mrn://f", all[5].Under)
+	assert.Equal(t, "The SQL of 6 views took too long to read, so the links they had stay as they were: shop.public.a, shop.public.b, shop.public.c, shop.public.d, shop.public.e and 1 more.", all[5].Reason)
+}

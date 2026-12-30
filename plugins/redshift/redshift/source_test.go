@@ -248,7 +248,18 @@ func TestAViewReadsTheTableRedshiftRecorded(t *testing.T) {
 	f = newFake()
 	seed(f)
 	f.setResult("analytics", "view_reads", fakeResult{fail: "ERROR: permission denied for relation pg_depend"})
-	assert.Equal(t, []string{"a.orders.id"}, reads(f)["late"], "the run goes on without the dependencies")
+	_, err := f.source().Discover(context.Background(), clusterConfig(nil))
+	require.ErrorContains(t, err, "reading view dependencies", "a run that could not read them would take the known links for removed")
+
+	f = newFake()
+	seed(f)
+	usual := viewLimit
+	t.Cleanup(func() { viewLimit = usual })
+	viewLimit = time.Nanosecond
+	res, err := f.source().Discover(context.Background(), clusterConfig(nil))
+	require.NoError(t, err)
+	require.Len(t, res.NotRead, 3)
+	assert.Equal(t, "mrn://asset/view/redshift/analytics.a.late", res.NotRead[0].Under)
 }
 
 func TestDiscoverTableLineageAndZones(t *testing.T) {

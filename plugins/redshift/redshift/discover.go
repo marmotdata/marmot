@@ -97,6 +97,8 @@ type discovery struct {
 	seenEdge map[string]bool
 	// keysErr is the first database whose foreign keys could not be read.
 	keysErr error
+	// notRead are the views whose SQL took too long to read.
+	notRead []pluginsdk.NotRead
 }
 
 type objectKey struct{ database, schema, name string }
@@ -294,7 +296,7 @@ func (d *discovery) discover(ctx context.Context) (*pluginsdk.DiscoveryResult, e
 		}
 	}
 
-	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, ZoneBindings: d.bindings}, nil
+	return &pluginsdk.DiscoveryResult{Assets: d.assets, Lineage: d.lineage, NotRead: d.notRead, ZoneBindings: d.bindings}, nil
 }
 
 // read runs one of discovery's statements, again when it failed because a relation it had listed was dropped before Redshift looked at it. The next one no longer lists it.
@@ -405,7 +407,7 @@ func (d *discovery) discoverLocal(ctx context.Context, database string, objects 
 			}
 		}
 		if err := d.viewReads(ctx, database, objects); err != nil {
-			log.Warn().Err(err).Str("database", database).Msg("The dependencies of views could not be read, so their lineage follows their SQL alone")
+			return nil, err
 		}
 	}
 

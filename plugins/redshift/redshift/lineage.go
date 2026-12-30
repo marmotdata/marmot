@@ -2,6 +2,7 @@ package redshift
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -32,6 +33,7 @@ func viewQuery(definition string) string {
 
 // viewLineage parses every view and materialised view definition and adds a DEPENDS_ON edge, with column lineage, from each catalogued table or view it reads. A definition that does not parse gives no edge rather than failing the run, since the views themselves are catalogued either way.
 func (d *discovery) viewLineage(ctx context.Context, objects map[objectKey]*object, order []objectKey) {
+	var unread []unreadView
 	byDatabase := map[string][]sqllineage.ExtractSource{}
 	byKey := map[objectKey]sqllineage.ExtractSource{}
 	for _, k := range order {
@@ -64,13 +66,19 @@ func (d *discovery) viewLineage(ctx context.Context, objects map[objectKey]*obje
 				}
 			}
 		}
-		result, err := extractor.Extract(ctx, sqllineage.ExtractRequest{
-			SQL:             viewQuery(o.definition),
-			Dialect:         "redshift",
-			DefaultDatabase: k.database,
-			DefaultSchema:   defaultSchema,
-			Sources:         sources,
+		result, err := inTime(ctx, viewLimit, func(ctx context.Context) (map[string][]pluginsdk.ColumnEdge, error) {
+			return extractor.Extract(ctx, sqllineage.ExtractRequest{
+				SQL:             viewQuery(o.definition),
+				Dialect:         "redshift",
+				DefaultDatabase: k.database,
+				DefaultSchema:   defaultSchema,
+				Sources:         sources,
+			})
 		})
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			unread = append(unread, unreadView{o.mrn, k.String()})
+			continue
+		}
 		if err != nil {
 			log.Info().Err(err).Str("view", k.String()).Msg("View definition did not parse; no lineage for it")
 			continue
@@ -79,6 +87,7 @@ func (d *discovery) viewLineage(ctx context.Context, objects map[objectKey]*obje
 			d.addEdge(source, o.mrn, "DEPENDS_ON", result[source])
 		}
 	}
+	d.notRead = viewsNotRead(unread)
 }
 
 // viewReads notes the tables Redshift recorded that each view reads. A materialised view may read only the table its own rows are kept in, which says nothing of where they come from.
