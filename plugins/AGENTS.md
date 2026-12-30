@@ -17,6 +17,11 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
   Name assets with the SDK's MRN helpers so that works.
 - A partition is a part of its table. Catalogue only the table where you can; where partitions are assets too, give
   the table the metadata field `partition_key` and a `CONTAINS` edge to each, so Marmot shows them as one table.
+- A text is open to search and assistants only where the source itself says that everybody may see it, where it gives
+  Marmot only what somebody shared with it (a Notion connection, a Box service account, SharePoint's
+  `Sites.Selected`), or where `include_limited` says so. Mark such a text with the statistic `marmot.text.open`.
+  Store every other text without it, with `text_closed_reason` in the asset's metadata, and send no description made
+  from it. Naming something in the config, or a group that holds most people, opens nothing.
 - To link to an asset another plugin owns, build its exact MRN, zone included, and send only the edge. Marmot
   never creates the missing end: the run records the edge as `waiting` and succeeds, and the link appears on
   your plugin's next run after the target exists. When the target goes, the edge goes with it. Add an `AttachOnly`
