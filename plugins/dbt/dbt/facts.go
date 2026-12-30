@@ -229,14 +229,14 @@ func (s *Source) namedTable(name string) string {
 	return found
 }
 
-// tablesNamed are the ids of the models, seeds and sources with a name, in dbt or in the warehouse.
+// tablesNamed are the ids of the models, seeds, snapshots and sources with a name, in dbt or in the warehouse.
 func (s *Source) tablesNamed(name string) []string {
 	if s.tables == nil {
 		s.tables = map[string][]string{}
 		for _, nodes := range []map[string]ManifestNode{s.manifest.Nodes, s.manifest.Sources} {
 			for _, id := range slices.Sorted(maps.Keys(nodes)) {
 				node := nodes[id]
-				if !slices.Contains([]string{"model", "seed", "source"}, node.ResourceType) {
+				if !slices.Contains([]string{"model", "seed", "snapshot", "source"}, node.ResourceType) {
 					continue
 				}
 				names := []string{strings.ToLower(node.Name), strings.ToLower(relationTable(node))}
@@ -807,7 +807,7 @@ func (s *Source) isEphemeral(id string) bool {
 // tableMRN is the MRN of the warehouse table a node stands for, or false for one that is no asset of its own, such as an ephemeral model.
 func (s *Source) tableMRN(id string) (string, bool) {
 	node, ok := s.lookupNode(id)
-	if !ok || !slices.Contains([]string{"model", "source", "seed"}, node.ResourceType) || s.isEphemeral(id) {
+	if !ok || !slices.Contains([]string{"model", "source", "seed", "snapshot"}, node.ResourceType) || s.isEphemeral(id) || node.ResourceType == "snapshot" && !namesItsTable(node) {
 		return "", false
 	}
 	return s.warehouseMRN(s.getAdapter(), s.relationType(node), node.Database, node.Schema, relationTable(node)), true

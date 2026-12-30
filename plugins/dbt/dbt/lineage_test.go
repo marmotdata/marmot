@@ -2,8 +2,6 @@ package dbt
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -240,10 +238,9 @@ func TestAModelDependsOnWhatItsEphemeralModelsRead(t *testing.T) {
 
 		from := map[string]string{}
 		for _, e := range edges {
-			if e.Type != "DEPENDS_ON" {
+			if e.Type != "DEPENDS_ON" || e.Target != "mrn://asset/model/dbt/wh.marts.final" {
 				continue
 			}
-			assert.Equal(t, "mrn://asset/model/dbt/wh.marts.final", e.Target)
 			assert.NotContains(t, from, e.Source, "each table once, however many ways lead to it")
 			from[e.Source] = ""
 			for _, c := range e.ColumnLineage {
@@ -251,13 +248,62 @@ func TestAModelDependsOnWhatItsEphemeralModelsRead(t *testing.T) {
 			}
 		}
 		const table = "mrn://asset/table/postgresql/wh."
+		want := map[string]string{table + "seeds.codes": "label>label", table + "snap.past": "amount>was"}
 		if sources {
-			assert.Equal(t, map[string]string{table + "seeds.codes": "label>label", table + "snap.past": "amount>was", table + "raw.orders": "id>order_id"}, from)
-		} else {
-			// The SQL then reads a table the run knows nothing of, so its columns need not be told.
-			assert.ElementsMatch(t, []string{table + "seeds.codes", table + "snap.past"}, slices.Collect(maps.Keys(from)))
+			want[table+"raw.orders"] = "id>order_id"
+		}
+		assert.Equal(t, want, from)
+	}
+}
+
+// Leaving out sources leaves out their edges, and not the columns that come from the tables that are catalogued.
+func TestColumnsOfCataloguedTablesAreToldWithoutSources(t *testing.T) {
+	manifest := manifestWithModelOnSource()
+	manifest.Nodes["model.shop.customers"] = ManifestNode{UniqueID: "model.shop.customers", Name: "customers", ResourceType: "model", Database: "analytics", Schema: "marts", Materialized: "table"}
+	reads := manifest.Nodes["model.shop.orders_summary"]
+	reads.DependsOn.Nodes = append(reads.DependsOn.Nodes, "model.shop.customers")
+	reads.CompiledCode = `select o.amount, c.name from "analytics"."raw"."orders" o join "analytics"."marts"."customers" c on c.id = o.customer_id`
+	manifest.Nodes["model.shop.orders_summary"] = reads
+
+	_, edges := sourceWith(manifest, false).discoverModels(context.Background())
+	var columns []string
+	for _, e := range edges {
+		if e.Type == "DEPENDS_ON" {
+			assert.Equal(t, "mrn://asset/table/postgresql/analytics.marts.customers", e.Source)
+			for _, c := range e.ColumnLineage {
+				columns = append(columns, strings.Join(c.FromColumns, ",")+">"+c.ToColumn)
+			}
 		}
 	}
+	assert.Equal(t, []string{"name>name"}, columns)
+}
+
+// A snapshot has no asset beside its table, so what it reads leads to the table itself.
+func TestASnapshotDependsOnWhatItReads(t *testing.T) {
+	manifest := throughEphemerals()
+	past := manifest.Nodes["snapshot.shop.past"]
+	past.DependsOn.Nodes = []string{"source.shop.raw.orders", "source.shop.raw.itself"}
+	past.CompiledCode = `select * from "wh"."raw"."orders"`
+	manifest.Nodes["snapshot.shop.past"] = past
+	manifest.Sources["source.shop.raw.itself"] = ManifestNode{UniqueID: "source.shop.raw.itself", Name: "past", ResourceType: "source", Database: "wh", Schema: "snap"}
+	s := sourceWith(manifest, true)
+	s.catalog = &DBTCatalog{Sources: map[string]CatalogNode{"source.shop.raw.orders": {Columns: map[string]CatalogColumn{"id": {Name: "id"}, "amount": {Name: "amount"}}}}}
+
+	_, edges := s.discoverModels(context.Background())
+	var into []pluginsdk.LineageEdge
+	for _, e := range edges {
+		if e.Target == "mrn://asset/table/postgresql/wh.snap.past" {
+			into = append(into, e)
+		}
+	}
+	require.Len(t, into, 1, "a table does not depend on itself")
+	assert.Equal(t, "mrn://asset/table/postgresql/wh.raw.orders", into[0].Source)
+	assert.Equal(t, "DEPENDS_ON", into[0].Type)
+	var columns []string
+	for _, c := range into[0].ColumnLineage {
+		columns = append(columns, strings.Join(c.FromColumns, ",")+">"+c.ToColumn)
+	}
+	assert.ElementsMatch(t, []string{"id>id", "amount>amount"}, columns)
 }
 
 func TestASnapshotIsTheWarehousesTable(t *testing.T) {

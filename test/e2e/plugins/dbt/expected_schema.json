@@ -53,5 +53,49 @@
       "type": "text",
       "description": "Two-letter ISO code"
     }
+  ],
+  "mrn://asset/table/postgresql@${TZONE}/warehouse.snapshots.orders_snapshot": [
+    {
+      "name": "id",
+      "type": "integer"
+    },
+    {
+      "name": "customer_id",
+      "type": "integer"
+    },
+    {
+      "name": "amount",
+      "type": "numeric(10,2)"
+    },
+    {
+      "name": "dbt_scd_id",
+      "type": "text"
+    },
+    {
+      "name": "dbt_updated_at",
+      "type": "timestamp without time zone"
+    },
+    {
+      "name": "dbt_valid_from",
+      "type": "timestamp without time zone"
+    },
+    {
+      "name": "dbt_valid_to",
+      "type": "timestamp without time zone"
+    }
+  ],
+  "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.amended_orders": [
+    {
+      "name": "id",
+      "type": "integer"
+    },
+    {
+      "name": "customer_id",
+      "type": "integer"
+    },
+    {
+      "name": "earlier_amount",
+      "type": "numeric(10,2)"
+    }
   ]
 }

@@ -3,6 +3,7 @@ package dbt
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -257,4 +258,24 @@ func TestAContractsForeignKeyMayNameTheTable(t *testing.T) {
 			assert.Equal(t, keeps, got["wh.marts.customers"]["foreign_keys"] != nil, form)
 		}
 	}
+}
+
+// Tests, owners and exposures of a snapshot are read as a model's are.
+func TestFactsOfASnapshot(t *testing.T) {
+	test := func(id, kind, args, config string) string {
+		return `"test.shop.` + id + `":{"unique_id":"test.shop.` + id + `","name":"` + id + `","resource_type":"test","package_name":"shop","depends_on":{"nodes":["snapshot.shop.past"` + map[bool]string{true: `,"model.shop.customers"`}[kind == "relationships"] + `]},"attached_node":"snapshot.shop.past","config":{` + config + `},"test_metadata":{"name":"` + kind + `","kwargs":{` + args + `}}}`
+	}
+	past := `"snapshot.shop.past":{"unique_id":"snapshot.shop.past","name":"past","resource_type":"snapshot","package_name":"shop","database":"wh","schema":"snap","meta":{"owner":"Ana Pop"},"config":{"materialized":"snapshot"}}`
+	nodes := strings.Join([]string{past, model("customers", ""),
+		test("u", "unique", `"column_name":"dbt_scd_id"`, ""), test("n", "not_null", `"column_name":"dbt_scd_id"`, ""),
+		test("current", "unique", `"column_name":"id"`, `"where":"dbt_valid_to is null"`), test("filled", "not_null", `"column_name":"id"`, ""),
+		test("fk", "relationships", `"column_name":"customer_id","to":"ref('customers')","field":"id"`, ""),
+		test("values", "accepted_values", `"column_name":"status","values":["new","paid"]`, ""),
+	}, ",")
+	got := discover(t, project(t, "postgres", nodes, "", "", ""), nil)["mrn://asset/table/postgresql/wh.snap.past"]
+	assert.Equal(t, []any{key("", "dbt_scd_id")}, got["unique_keys"], "id is unique among the current rows alone")
+	require.Len(t, got["foreign_keys"], 1)
+	assert.Equal(t, "marts.customers", got["foreign_keys"].([]any)[0].(map[string]any)["referenced_table"])
+	require.Len(t, got["accepted_values"], 1)
+	assert.Equal(t, []any{"Ana Pop"}, got["owners"])
 }

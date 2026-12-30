@@ -102,3 +102,24 @@ func TestTwoSourcesOfOneTableAreOneAsset(t *testing.T) {
 	}
 	assert.Len(t, discover(t, project(t, "postgres", "", source("app")+","+source("legacy"), "", ""), nil), 1)
 }
+
+// A snapshot's table is the asset the warehouse's own plugin files, whichever way each spells the name. The paths are those plugins/postgresql assetMRN, plugins/snowflake assetMRN and plugins/bigquery tableMRN build, from names as each warehouse stores them.
+func TestASnapshotIsTheAssetOfTheWarehousePlugin(t *testing.T) {
+	for _, c := range []struct {
+		adapter, provider       string
+		database, schema, table string
+		stored                  []string
+	}{
+		{"postgres", "PostgreSQL", "wh", "Snapshots", "Customers_Snap", []string{"wh", "Snapshots", "Customers_Snap"}},
+		{"snowflake", "Snowflake", "analytics", "snapshots", "customers_snap", []string{"ANALYTICS", "SNAPSHOTS", "CUSTOMERS_SNAP"}},
+		{"bigquery", "BigQuery", "my-project-1", "Snapshots", "Customers_Snap", []string{"my-project-1", "Snapshots", "Customers_Snap"}},
+	} {
+		dir := project(t, c.adapter, `"snapshot.shop.s":{"unique_id":"snapshot.shop.s","name":"s","alias":"`+c.table+`","resource_type":"snapshot","package_name":"shop","database":"`+c.database+`","schema":"`+c.schema+`","config":{"materialized":"snapshot"}}`, "", "", "")
+		result, err := (&Source{}).Discover(context.Background(), pluginsdk.RawConfig{"target_path": dir, "project_name": "shop", "target_zone": "Prod"})
+		require.NoError(t, err)
+		require.Len(t, result.Assets, 1)
+		assert.Equal(t, pluginsdk.BaseConfig{Zone: "Prod"}.AssetMRN("Table", c.provider, c.stored...), *result.Assets[0].MRN)
+		assert.Equal(t, "Table", result.Assets[0].Type)
+		assert.Equal(t, []string{c.provider}, result.Assets[0].Providers)
+	}
+}
