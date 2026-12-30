@@ -434,3 +434,17 @@ func TestAPassageBeginsWithItsSentence(t *testing.T) {
 	near := passage(strings.Repeat("word ", 10), strings.Repeat("loyalty ", 20)+"scheme")
 	assert.True(t, strings.HasSuffix(near, "scheme"), "what stands before never pushes out the words: %s", near)
 }
+
+// A page of a wiki is found once its plugin is known to leave out what only some may see, and one that says nothing of that is not.
+func TestThePagesOfOpenPluginsAreFound(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	for i, plugin := range []string{"atlassian", "outline", "zendesk", "linear", "notion", "gitlab", "sharepoint", "alice:atlassian"} {
+		documented(t, db, fmt.Sprint("p", i), "By "+plugin, plugin, loyalty)
+	}
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	resp, err := NewService(repo).Search(t.Context(), Filter{Query: "loyalty scheme"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"By atlassian", "By outline", "By zendesk", "By linear"}, names(resp.Results))
+}

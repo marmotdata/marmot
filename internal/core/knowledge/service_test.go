@@ -540,3 +540,19 @@ func TestApprovingAReplacementRetiresTheOldEntry(t *testing.T) {
 	require.NotNil(t, e.Supersedes)
 	assert.Equal(t, "superseded", e.Supersedes.Status)
 }
+
+func TestAnEntryIsFoundByWhatItsSourceHolds(t *testing.T) {
+	svc, ctx, db := seed(t)
+	_, err := db.Exec(ctx, `INSERT INTO documentation (mrn, source, content) VALUES
+		('mrn://asset/policy/marmot/retention-policy', 'run:docs/markdown|markdown', 'Invoices are shredded by the archive team'),
+		('mrn://asset/policy/marmot/pii-handling', 'run:docs/notion|notion', 'Invoices are shredded by nobody')`)
+	require.NoError(t, err)
+	for query, want := range map[string]int{"invoices": 1, "shredded invoice": 1, "retention invoices": 1, "invoices nowhere": 0, "the": 0} {
+		found, total, err := svc.List(ctx, ListFilter{Query: query, Limit: 10})
+		require.NoError(t, err, query)
+		assert.Equal(t, want, total, query)
+		for _, s := range found {
+			assert.Equal(t, "Retention policy", s.Name, query)
+		}
+	}
+}

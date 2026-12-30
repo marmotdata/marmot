@@ -8,16 +8,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	"github.com/marmotdata/marmot/internal/query"
 	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/rs/zerolog/log"
 )
-
-// searchedPlugins are the plugins whose documents a search reads. A plugin belongs here once it is known to store no page that its source shows only to some of those who may open the space or repository it is in: any other, a community plugin included, counts as one that may bring restricted pages. Private repositories are in, as whoever set up the pipeline chose to bring them here for everybody who may view assets. Its documents are found from the moment its name is added, as the words of all are kept. The empty name stands for what somebody wrote through the API, which was put here for everybody to read.
-var searchedPlugins = []string{"", "gitea", "github", "markdown"}
-
-// searchedSQL holds for a row of document_words when every document of the asset may be searched.
-var searchedSQL = "plugins <@ '{\"" + strings.Join(searchedPlugins, `","`) + "\"}'::text[]"
 
 // textLimit is how long a search waits for the documents that match it, and then for their passages. Past it, and when they cannot be read, it answers without them.
 const textLimit = 250 * time.Millisecond
@@ -69,7 +64,7 @@ func (r *PostgresRepository) findTexts(ctx context.Context, searchQuery string, 
 			SELECT of_id, %[7]s AS fit FROM found JOIN document_words USING (of_id), q WHERE of_type = 'asset' AND (asked = loose OR words @@ asked) LIMIT %[2]d
 		)
 		SELECT (SELECT count(*) FROM found) >= n OR EXISTS (SELECT 1 FROM instance_settings WHERE key = '%[8]s'), of_id, fit FROM most LEFT JOIN fits ON TRUE`,
-		fn, structuredResultWindow, phrases, from, searchedSQL, where, rank, documentsLeft), params, func(rows pgx.CollectableRow) error {
+		fn, structuredResultWindow, phrases, from, assetdocs.OpenSQL, where, rank, documentsLeft), params, func(rows pgx.CollectableRow) error {
 		var id *string
 		var rank *float32
 		if err := rows.Scan(&full, &id, &rank); err != nil || id == nil {
@@ -195,7 +190,7 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 		SELECT id, source, updated_at, substr(content, greatest(1, at - $4), least(at - 1, $4)), piece
 		FROM (SELECT want.id, doc.*, ts_headline('english', doc.content, to_tsquery('english', $3), 'StartSel="", StopSel="", MinWords=20, MaxWords=30') AS piece
 		FROM unnest($1::text[], $2::text[]) want(id, query)
-		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+searchedSQL+`
+		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+assetdocs.OpenSQL+`
 		JOIN assets a ON a.id = want.id
 		CROSS JOIN LATERAL (
 			SELECT CASE WHEN document_plugin(d.source) = '' THEN d.source ELSE split_part(d.source, '|', -1) END AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d
