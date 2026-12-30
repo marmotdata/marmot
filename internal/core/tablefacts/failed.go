@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -22,27 +23,28 @@ const (
 	MaxNoteColumns = 2000
 	// maxNamed bounds the names of one failed statement that are looked up.
 	maxNamed = 16
+	// maxOthers bounds the tables named for one name in it, beside those described.
+	maxOthers = 5
 )
 
 // NoteHeading leads what is said of the tables of a query.
 const NoteHeading = "\n\n## About these tables\nWhat the catalogue says each table read holds, in its owners' words.\n"
 
 // StatementTable is a table a statement names after FROM or JOIN, quoted or not, with its schema when given.
-var StatementTable = regexp.MustCompile("(?i)\\b(?:from|join)\\s+((?:[\"`\\[]?[\\w$-]+[\"`\\]]?\\.){0,2}[\"`\\[]?[\\w$-]+[\"`\\]]?)")
+var StatementTable = regexp.MustCompile("(?i)\\b(?:from|join)\\s+((?:[\"`\\[]?[\\w$-]*[\"`\\]]?\\.){0,2}[\"`\\[]?[\\w$-]+[\"`\\]]?)")
 
 // Named is a table as its source lists it.
 type Named struct {
 	MRN, Schema, Name string
 	// Bare is set for the table that the source reads when a statement gives the name alone, where that is known.
 	Bare bool
+	// In is the schema of its source that a statement may leave out or write, whatever the catalogue has, as main in SQLite.
+	In string
 }
 
 // NameIn is the schema, when it gives one, and the name of a table as a statement writes it, without their quotes.
 func NameIn(ident string) (schema, name string) {
-	parts := strings.Split(ident, ".")
-	for i, p := range parts {
-		parts[i] = strings.Trim(p, "\"`[]")
-	}
+	parts := identParts(ident)
 	if len(parts) > 1 {
 		schema = parts[len(parts)-2]
 	}
@@ -51,9 +53,19 @@ func NameIn(ident string) (schema, name string) {
 
 // Match finds the tables that a statement may mean by ident among some of its source, by their index: the ones with that name, and in the schema or database that ident gives. When several have it, the one read by the name alone is the only one, if that is known. others are then all that have the name, and when none has it they are the tables given, as ones with a like name.
 func Match(ident string, tables []Named) (found []int, others []string) {
+	parts := identParts(ident)
 	for i, t := range tables {
-		if t.called(ident) {
+		if t.inPath(parts) {
 			found = append(found, i)
+		}
+	}
+	if len(found) == 0 || len(parts) == 1 {
+		// Not every MRN has the names that its engine knows a table by
+		found = nil
+		for i, t := range tables {
+			if t.called(parts) {
+				found = append(found, i)
+			}
 		}
 	}
 	switch len(found) {
@@ -77,7 +89,7 @@ func Match(ident string, tables []Named) (found []int, others []string) {
 func NamesOf(tables []dataquery.SourceTable) []Named {
 	out := make([]Named, len(tables))
 	for i, t := range tables {
-		out[i] = Named{MRN: t.MRN, Schema: t.Schema, Name: t.Name, Bare: t.Bare}
+		out[i] = Named{MRN: t.MRN, Schema: t.Schema, Name: t.Name, Bare: t.Bare, In: t.In}
 	}
 	return out
 }
@@ -91,21 +103,42 @@ func (t Named) path() []string {
 	return strings.Split(m.Name, ".")
 }
 
-// called reports whether a statement that writes ident may mean the table.
-func (t Named) called(ident string) bool {
-	parts, path := strings.Split(ident, "."), t.path()
+// identParts is ident by its parts, without their quotes. One is empty where the default is meant, as in shop..orders.
+func identParts(ident string) []string {
+	parts := strings.Split(ident, ".")
 	for i, p := range parts {
 		parts[i] = strings.Trim(p, "\"`[]")
 	}
-	if len(path) >= len(parts) && slices.EqualFunc(path[len(path)-len(parts):], parts, strings.EqualFold) {
-		return true
+	return parts
+}
+
+// inPath reports whether the table's name in its MRN ends in parts.
+func (t Named) inPath(parts []string) bool {
+	path := t.path()
+	return len(path) >= len(parts) && slices.EqualFunc(path[len(path)-len(parts):], parts, func(a, b string) bool { return b == "" || strings.EqualFold(a, b) })
+}
+
+// called reports whether a statement that writes the name in parts may mean the table.
+func (t Named) called(parts []string) bool {
+	name, schema := parts[len(parts)-1], ""
+	if len(parts) > 1 {
+		schema = parts[len(parts)-2]
 	}
-	if t.Schema == "" && len(path) >= len(parts) && len(parts) > 1 {
-		// Its MRN says which database it is in, and it is another
-		return false
+	if t.In != "" && strings.EqualFold(schema, t.In) {
+		schema = ""
 	}
-	schema, name := NameIn(ident)
-	return strings.EqualFold(t.Name, name) && (schema == "" || t.Schema == "" || strings.EqualFold(t.Schema, schema))
+	if schema == "" {
+		return strings.EqualFold(t.Name, name) || t.inPath([]string{name})
+	}
+	if path := t.path(); t.In != "" && strings.EqualFold(t.Schema, t.In) && len(path) > 2 && strings.EqualFold(path[len(path)-3], schema) {
+		// DuckDB reads shop.orders as orders in the default schema of the database shop
+		return strings.EqualFold(t.Name, name)
+	}
+	if t.Schema == "" {
+		// Its MRN may say which database it is in, and then it is another
+		return strings.EqualFold(t.Name, name) && t.In == "" && len(t.path()) < len(parts)
+	}
+	return strings.EqualFold(t.Name, name) && strings.EqualFold(t.Schema, schema)
 }
 
 // label is what table i is called among tables: its schema and name, or its name in its MRN where those do not tell it from another.
@@ -166,9 +199,13 @@ func Failed(statement string, list func(name string) []Named, read func(i int) *
 		switch {
 		case len(others) == 0:
 		case len(found) == 0:
-			missing = append(missing, fmt.Sprintf("- There is no %s in this source. Tables with a like name: %s", catalogueLine(m[1]), strings.Join(others, ", ")))
+			missing = append(missing, fmt.Sprintf("- There is no %s in this source. Tables with a like name: %s", catalogueLine(m[1]), strings.Join(others[:min(len(others), maxOthers)], ", ")))
 		case told > 0:
-			missing = append(missing, fmt.Sprintf("- %d tables in this source are called %s: %s. Name the schema or database of the one you mean.", len(others), catalogueLine(m[1]), strings.Join(others, ", ")))
+			many := strconv.Itoa(len(others))
+			if len(others) > maxOthers {
+				others, many = others[:maxOthers], "More than "+strconv.Itoa(maxOthers)
+			}
+			missing = append(missing, fmt.Sprintf("- %s tables in this source are called %s: %s. Name the schema or database of the one you mean.", many, catalogueLine(m[1]), strings.Join(others, ", ")))
 		}
 	}
 	for _, t := range tables {

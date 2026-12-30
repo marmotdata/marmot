@@ -7002,7 +7002,7 @@ class QueryApi:
     ) -> list[QuerySourceTable]:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str
@@ -7069,7 +7069,7 @@ class QueryApi:
     ) -> ApiResponse[list[QuerySourceTable]]:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str
@@ -7136,7 +7136,7 @@ class QueryApi:
     ) -> RESTResponseType:
         """List a source's tables
 
-        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+        Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 
         :param name: Source name (required)
         :type name: str

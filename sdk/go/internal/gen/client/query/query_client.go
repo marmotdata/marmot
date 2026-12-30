@@ -1033,7 +1033,7 @@ func (a *Client) GetAPIV1QuerySourcesNameStatsContext(ctx context.Context, param
 
 // GetAPIV1QuerySourcesNameTables lists a sources tables.
 //
-// Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect..
+// Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1052,7 +1052,7 @@ func (a *Client) GetAPIV1QuerySourcesNameTables(params *GetAPIV1QuerySourcesName
 
 // GetAPIV1QuerySourcesNameTablesContext lists a sources tables.
 //
-// Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect..
+// Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set..
 //
 // Do not use the deprecated [GetAPIV1QuerySourcesNameTablesParams.Context] with this method: it would be ignored.
 func (a *Client) GetAPIV1QuerySourcesNameTablesContext(ctx context.Context, params *GetAPIV1QuerySourcesNameTablesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QuerySourcesNameTablesOK, error) {

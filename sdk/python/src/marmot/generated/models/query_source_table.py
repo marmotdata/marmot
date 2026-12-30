@@ -26,12 +26,21 @@ class QuerySourceTable(BaseModel):
     QuerySourceTable
     """
 
+    alike: StrictBool | None = Field(
+        default=None,
+        description="Alike is set when nothing matches the search and this table's name is only spelt like it.",
+    )
     asset_id: StrictStr | None = None
     bare: StrictBool | None = Field(
         default=None,
         description="Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
     )
     description: StrictStr | None = None
+    var_in: StrictStr | None = Field(
+        default=None,
+        description="In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.",
+        alias="in",
+    )
     mrn: StrictStr | None = None
     name: StrictStr | None = None
     queries: StrictInt | None = None
@@ -44,9 +53,11 @@ class QuerySourceTable(BaseModel):
     tags: list[StrictStr] | None = None
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "alike",
         "asset_id",
         "bare",
         "description",
+        "in",
         "mrn",
         "name",
         "queries",
@@ -106,9 +117,11 @@ class QuerySourceTable(BaseModel):
 
         return cls.model_validate(
             {
+                "alike": obj.get("alike"),
                 "asset_id": obj.get("asset_id"),
                 "bare": obj.get("bare"),
                 "description": obj.get("description"),
+                "in": obj.get("in"),
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
                 "queries": obj.get("queries"),

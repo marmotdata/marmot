@@ -197,6 +197,8 @@ type SourceTable struct {
 	Description     string `json:"description,omitempty"`
 	SampleStatement string `json:"sample_statement,omitempty"`
 	RowCount        *int64 `json:"row_count,omitempty"`
+	// Alike is set when nothing matches the search and the name is only spelt like it.
+	Alike bool `json:"-"`
 }
 
 // QueryData is the outcome of a governed query.

@@ -39,6 +39,8 @@ export interface QuerySourceTable {
 	sample_statement?: string;
 	// The table's size as its plugin last reported it in the catalog
 	row_count?: number;
+	// Nothing matches the search, and this name is only spelt like it
+	alike?: boolean;
 }
 
 export interface QuerySourceList {

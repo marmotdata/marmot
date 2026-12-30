@@ -304,7 +304,7 @@ func (g *governed) ListTables(ctx context.Context, source, search string) ([]age
 	for _, t := range tables {
 		out = append(out, agent.SourceTable{
 			MRN: t.MRN, Name: t.Name, Schema: t.Schema, Description: t.Description,
-			SampleStatement: t.SampleStatement, RowCount: t.RowCount,
+			SampleStatement: t.SampleStatement, RowCount: t.RowCount, Alike: t.Alike,
 		})
 	}
 	return out, nil

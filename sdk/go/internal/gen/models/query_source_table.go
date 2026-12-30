@@ -14,6 +14,9 @@ import (
 // swagger:model QuerySourceTable
 type QuerySourceTable struct {
 
+	// Alike is set when nothing matches the search and this table's name is only spelt like it.
+	Alike bool `json:"alike,omitempty"`
+
 	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
@@ -22,6 +25,9 @@ type QuerySourceTable struct {
 
 	// description
 	Description string `json:"description,omitempty"`
+
+	// In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.
+	In string `json:"in,omitempty"`
 
 	// mrn
 	Mrn string `json:"mrn,omitempty"`

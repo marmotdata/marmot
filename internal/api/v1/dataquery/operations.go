@@ -97,7 +97,7 @@ func (h *Handler) listSources(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary  List a source's tables
-// @Description Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.
+// @Description Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.
 // @Tags     query
 // @Produce  json
 // @Param    name path string true "Source name"

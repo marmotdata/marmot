@@ -7168,6 +7168,10 @@ definitions:
     type: object
   QuerySourceTable:
     properties:
+      alike:
+        description: Alike is set when nothing matches the search and this table's
+          name is only spelt like it.
+        type: boolean
       asset_id:
         type: string
       bare:
@@ -7176,6 +7180,10 @@ definitions:
           tables with one name, at most one has it.
         type: boolean
       description:
+        type: string
+      in:
+        description: In is the schema that a query may leave out or write whatever
+          the catalog has, such as main in SQLite.
         type: string
       mrn:
         type: string
@@ -24897,6 +24905,8 @@ paths:
     get:
       description: Lists the catalogued tables a queryable source can reach, busiest
         first, each with a statement that previews it in the source's own dialect.
+        When no name matches the search, at most five that are spelt like it are given
+        instead, each with alike set.
       parameters:
       - description: Source name
         in: path

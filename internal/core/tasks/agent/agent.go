@@ -1162,6 +1162,10 @@ func (r *run) listTables(ctx context.Context, raw json.RawMessage, step *Step) (
 	for i := range tables {
 		r.addresses(ctx, &tables[i].Description)
 	}
+	if len(tables) > 0 && tables[0].Alike {
+		step.Summary = fmt.Sprintf("Listed tables of %s: nothing matches, %d alike", truncateRunes(in.Source, 80), len(tables))
+		return "Nothing matches. Alike:\n" + r.wrapJSON(map[string]any{"tables": tables}), nil
+	}
 	step.Summary = fmt.Sprintf("Listed tables of %s: %d", truncateRunes(in.Source, 80), len(tables))
 	return r.wrapJSON(map[string]any{"tables": tables}), nil
 }

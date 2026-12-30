@@ -95,7 +95,10 @@ func (b *fakeBackend) ListSources(context.Context) ([]Source, error) {
 	return []Source{{Name: "warehouse", Type: "postgresql"}}, nil
 }
 
-func (b *fakeBackend) ListTables(context.Context, string, string) ([]SourceTable, error) {
+func (b *fakeBackend) ListTables(_ context.Context, _, search string) ([]SourceTable, error) {
+	if search == "orderz" {
+		return []SourceTable{{MRN: "mrn://postgresql/table/orders", Name: "orders", Alike: true}}, nil
+	}
 	return []SourceTable{{MRN: "mrn://postgresql/table/orders", Name: "orders", SampleStatement: "SELECT * FROM public.orders LIMIT 10"}}, nil
 }
 
@@ -764,5 +767,29 @@ func TestTheOutcomeNamesTheModelThatAnswered(t *testing.T) {
 	out = runOn(context.Background(), &llmtest.Scripted{Replies: []any{calls(submitCall("c1", "Done."))}}, &fakeBackend{}, &recorder{}, testConfig())
 	if out.Model != "" {
 		t.Errorf("a reply that names no model leaves it empty: %q", out.Model)
+	}
+}
+
+// Tables that are only spelt like the name searched for are told as such, and none is taken for the one named.
+func TestAlikeTablesAreNotTheOnesSearchedFor(t *testing.T) {
+	model := &llmtest.Scripted{Replies: []any{
+		calls(
+			call("c1", toolListTables, map[string]any{"source": "warehouse", "search": "orderz"}),
+			call("c2", toolListTables, map[string]any{"source": "warehouse", "search": "orders"}),
+			call("c3", toolGetAsset, map[string]any{"mrn": "orderz"}),
+		),
+		calls(submitCall("c4", "Nothing to report.")),
+	}}
+	if out := runOn(context.Background(), model, &fakeBackend{}, &recorder{}, testConfig()); out.Failure != nil {
+		t.Fatalf("failed: %v", out.Failure)
+	}
+	if got := resultText(model.Turns[1], 0); !strings.HasPrefix(got, "Nothing matches. Alike:\n") || !strings.Contains(got, `"orders"`) {
+		t.Errorf("alike tables: %q", got)
+	}
+	if got := resultText(model.Turns[1], 1); strings.Contains(got, "Nothing matches") {
+		t.Errorf("a table that matches: %q", got)
+	}
+	if got := resultText(model.Turns[1], 2); !strings.Contains(got, `No table "orderz"`) {
+		t.Errorf("a name no table has: %q", got)
 	}
 }

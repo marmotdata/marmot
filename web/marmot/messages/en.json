@@ -2458,6 +2458,7 @@
 	"dataquery_empty_title_enable": "Turn on querying for a source",
 	"dataquery_empty_turn_on": "Turn on querying",
 	"dataquery_empty_works_with": "Works with",
+	"dataquery_explorer_alike": "Nothing matches. Alike:",
 	"dataquery_explorer_collapse": "Collapse",
 	"dataquery_explorer_expand": "Expand",
 	"dataquery_explorer_filter": "Filter tables and columns",

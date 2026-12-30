@@ -18255,7 +18255,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.",
+                "description": "Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.",
                 "produces": [
                     "application/json"
                 ],
@@ -35972,6 +35972,10 @@ const docTemplate = `{
         "QuerySourceTable": {
             "type": "object",
             "properties": {
+                "alike": {
+                    "description": "Alike is set when nothing matches the search and this table's name is only spelt like it.",
+                    "type": "boolean"
+                },
                 "asset_id": {
                     "type": "string"
                 },
@@ -35980,6 +35984,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "in": {
+                    "description": "In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.",
                     "type": "string"
                 },
                 "mrn": {

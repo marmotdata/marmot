@@ -36,6 +36,10 @@ type SourceTable struct {
 	place [2]string
 	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
 	Bare bool `json:"bare,omitempty"`
+	// Alike is set when nothing matches the search and this table's name is only spelt like it.
+	Alike bool `json:"alike,omitempty"`
+	// In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.
+	In string `json:"in,omitempty"`
 } // @name QuerySourceTable
 
 // SourceTablesFilter narrows the tables listed for a source. Metadata pins
@@ -71,6 +75,8 @@ type sourceTableLocator struct {
 	statement func(meta map[string]any, name string) string
 	// bare, when set, is where the engine looks for a table named without a schema or database, first to last, as metadata. It is nil where the config cannot tell.
 	bare func(config map[string]any) []map[string]string
+	// in is the engine's default schema, where a query may write or leave it out otherwise than the plugin catalogues it.
+	in string
 	// database, when set, is how the plugin picks the database its queries run in from the databases the source has tables in, for a config that names none. It replaces metadata's pin.
 	database *databaseChoice
 }
@@ -257,6 +263,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	// the scoping it needs.
 	"sqlite": {
 		label:    "SQLite",
+		in:       "main",
 		required: []string{"table_name"},
 		statement: func(meta map[string]any, _ string) string {
 			return previewStatement(quoteIdent(metaString(meta, "table_name")))
@@ -264,6 +271,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 	},
 	"duckdb": {
 		label:    "DuckDB",
+		in:       "main",
 		bare:     bareIn("schema", "main"),
 		required: []string{"schema", "table_name"},
 		statement: func(meta map[string]any, _ string) string {
@@ -883,14 +891,16 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 	}
 	if len(tables) == 0 && filter.Search != "" {
 		// Nothing contains what was asked for, which a letter that is wrong is enough for
-		filter.Alike = true
+		limit := filter.Limit
+		filter.Alike, filter.Limit = true, alikeRead
 		if tables, meta, err = s.repo.ListSourceTables(ctx, filter); err != nil {
 			return nil, err
 		}
+		tables = closest(filter.Search, tables, limit)
 	}
 	markBare(tables, meta, filter.First)
 	for i := range tables {
-		tables[i].RowCount = rowCountOf(meta[tables[i].MRN])
+		tables[i].RowCount, tables[i].In = rowCountOf(meta[tables[i].MRN]), locator.in
 		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}
 		if known {
 			tables[i].SampleStatement = locator.statement(meta[tables[i].MRN], tables[i].Name)
