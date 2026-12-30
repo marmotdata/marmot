@@ -698,6 +698,31 @@ func TestWhatWasInAnAssetTheRunSentWasRead(t *testing.T) {
 	assert.True(t, e.has(t, kept))
 }
 
+// A run finds a view but not in time what its SQL reads, so it sends the view, names it and leaves its links out.
+func TestAnAssetTheRunSentKeepsItsLinksWhenItIsNamedItself(t *testing.T) {
+	t.Parallel()
+	e := newNotReadEnv(t)
+	orders, slow, quick := labMRN("table", "orders"), labMRN("view", "slow"), labMRN("view", "quick")
+	h := harvest{
+		assets: []CreateAssetInput{lab("table", "orders"), lab("view", "slow"), lab("view", "quick")},
+		edges:  []LineageInput{edge("DEPENDS_ON", orders, slow), edge("DEPENDS_ON", orders, quick)},
+	}
+	links := func(m string) int {
+		var n int
+		require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM lineage_edges WHERE target_mrn = $1`, m).Scan(&n))
+		return n
+	}
+	e.harvest(t, h)
+	for range 2 {
+		r := e.harvest(t, harvest{assets: h.assets}, NotReadInput{Under: slow, Reason: "The SQL of the view slow took too long to read."})
+		assert.Equal(t, []string{"The SQL of the view slow took too long to read."}, r.Warnings)
+		assert.Equal(t, 1, links(slow))
+		assert.Zero(t, links(quick), "its SQL was read and names no table any more")
+	}
+	e.harvest(t, harvest{assets: h.assets})
+	assert.Zero(t, links(slow), "the run that reads it decides")
+}
+
 // closedAsset is how a run names something it leaves out because it is closed now.
 func closedAsset(kind, m string) CreateAssetInput {
 	return CreateAssetInput{MRN: &m, Type: kind, Providers: []string{"Proxmox"}, AttachOnly: true}
