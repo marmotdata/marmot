@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -46,6 +47,8 @@ type AssetResponse struct {
 	Stale bool `json:"stale"`
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
 	Popularity *int `json:"popularity,omitempty"`
+	// ProtectedByEarlier is true when Marmot put the tag sensitive on the asset for what somebody wrote on an earlier one with its MRN.
+	ProtectedByEarlier bool `json:"protected_by_earlier,omitempty"`
 } // @name AssetResponse
 
 type CreateRequest struct {
@@ -246,6 +249,13 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		result.HasRunHistory = has
 	}
 	resp := &AssetResponse{Asset: result}
+	if slices.Contains(result.Tags, "sensitive") {
+		if marked, err := h.assetService.ProtectedByEarlier(r.Context(), result.ID); err != nil {
+			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to tell why the asset is marked as sensitive")
+		} else {
+			resp.ProtectedByEarlier = len(marked) > 0
+		}
+	}
 
 	enrichedLinks, err := h.assetRuleService.GetEnrichedLinks(r.Context(), result.ID)
 	if err != nil {

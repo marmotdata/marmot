@@ -7,6 +7,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/rs/zerolog/log"
 )
 
@@ -64,7 +65,7 @@ func (h *Handler) addTag(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Remove tag from asset
-// @Description Remove a tag from an existing asset
+// @Description Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -95,7 +96,11 @@ func (h *Handler) removeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.assetService.RemoveTag(r.Context(), id, input.Tag)
+	take := h.assetService.RemoveTag
+	if who, _ := common.PrincipalFromContext(r.Context()); !common.IsVisitor(who) && who.Type() == auth.PrincipalTypeUser {
+		take = h.assetService.TakeTagOff
+	}
+	updated, err := take(r.Context(), id, input.Tag)
 	if err != nil {
 		switch {
 		case errors.Is(err, asset.ErrAssetNotFound):

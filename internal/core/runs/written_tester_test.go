@@ -574,8 +574,10 @@ func TestTester_WhatIsPutAwayWaitsWhenItsPluginRenamesTheAsset(t *testing.T) {
 	got := e.find(*whTable("new").MRN)
 	require.NotNil(t, got)
 	assert.NotEqual(t, old.ID, got.ID, "a plugin's word for what an asset was before gives it the marks alone")
-	require.Len(t, r.Warnings, 1)
+	require.Len(t, r.Warnings, 2)
 	assert.Contains(t, r.Warnings[0], "put away")
+	assert.Contains(t, r.Warnings[1], "the tag `sensitive` on 1 item")
+	assert.Contains(t, got.Tags, "sensitive")
 	assert.Empty(t, got.UserDescription)
 	require.NoError(t, e.assets.GiveTo(t.Context(), old.ID, got.ID))
 	for _, w := range humanWords {

@@ -230,6 +230,10 @@ type Service interface {
 	DeleteByMRN(ctx context.Context, mrn string) error
 	AddTag(ctx context.Context, id string, tag string) (*Asset, error)
 	RemoveTag(ctx context.Context, id string, tag string) (*Asset, error)
+	// TakeTagOff is RemoveTag for a person who may edit the asset. A tag Marmot put on for what somebody wrote on an earlier item then doesn't come back for that.
+	TakeTagOff(ctx context.Context, id string, tag string) (*Asset, error)
+	// ProtectedByEarlier lists those of the assets that Marmot tagged as sensitive for what people wrote on an earlier one.
+	ProtectedByEarlier(ctx context.Context, ids ...string) ([]string, error)
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
 	GetByMRNs(ctx context.Context, mrns []string) (map[string]*Asset, error)
 	GetByTypeAndName(ctx context.Context, assetType, name string) (*Asset, error)
@@ -1209,6 +1213,14 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 
 // RemoveTag takes a tag off an asset by withdrawing it from every writer's contribution. It stays off for as long as the same sources keep sending it, unless a person adds it again.
 func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*Asset, error) {
+	return s.removeTag(ctx, assetId, tag, false)
+}
+
+func (s *service) TakeTagOff(ctx context.Context, assetID string, tag string) (*Asset, error) {
+	return s.removeTag(ctx, assetID, tag, true)
+}
+
+func (s *service) removeTag(ctx context.Context, assetId, tag string, meant bool) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, assetId)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -1220,7 +1232,14 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 		return asset, nil
 	}
 
-	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) (*string, error) { return nil, repo.WithdrawTag(ctx, assetId, tag) }, tag)
+	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) (*string, error) {
+		if tag == protectedTag {
+			if err := repo.Unprotect(ctx, assetId, meant); err != nil {
+				return nil, err
+			}
+		}
+		return nil, repo.WithdrawTag(ctx, assetId, tag)
+	}, tag)
 	if err != nil {
 		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}

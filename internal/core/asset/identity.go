@@ -489,6 +489,7 @@ var moveWritten = []string{
 		SELECT a.id, f.schema_name, f.field_path, f.kind, f.fact, f.source, f.measured_at FROM asset_facts f JOIN assets a ON a.id = $2 WHERE f.asset_id = $1 AND f.kind = 'refused' ON CONFLICT DO NOTHING`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
 	`UPDATE removed_rows SET asset_id = $2 WHERE asset_id = $1`,
+	marksBecome,
 }
 
 // Aliases lists the MRNs an asset used to have.
@@ -952,7 +953,7 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 			if w.Written {
 				err = putAway(ctx, tx, assetID, writer)
 			} else {
-				_, err = tx.Exec(ctx, `DELETE FROM removed_rows WHERE asset_id = $1 AND NOT `+hasRecord("$1"), assetID)
+				_, err = tx.Exec(ctx, `WITH marks AS (DELETE FROM removed_marks WHERE (asset_id = $1 OR of_id = $1 AND asset_id IS NULL) AND NOT `+hasRecord("$1")+`) DELETE FROM removed_rows WHERE asset_id = $1 AND NOT `+hasRecord("$1"), assetID)
 			}
 			if err != nil {
 				return err

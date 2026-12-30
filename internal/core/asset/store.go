@@ -85,6 +85,8 @@ type Repository interface {
 	UpsertContribution(ctx context.Context, c Contribution) error
 	ContributeTag(ctx context.Context, assetID, tag string) error
 	WithdrawTag(ctx context.Context, assetID, tag string) error
+	Unprotect(ctx context.Context, assetID string, meant bool) error
+	ProtectedByEarlier(ctx context.Context, ids []string) ([]string, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
 	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
@@ -391,7 +393,7 @@ func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 		}
 		return fmt.Errorf("getting asset MRN: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `WITH words AS (DELETE FROM removed_rows WHERE asset_id = $1),
+	if _, err := tx.Exec(ctx, `WITH words AS (DELETE FROM removed_rows WHERE asset_id = $1), marks AS (DELETE FROM removed_marks WHERE asset_id = $1 OR of_id = $1 AND asset_id IS NULL),
 		kept AS (DELETE FROM removed_assets r WHERE asset_id = $1 OR mrn = $2 AND NOT `+hasRecord("r.asset_id")+` RETURNING asset_id)
 		DELETE FROM removed_lineage WHERE source_id = $1 OR target_id = $1 OR source_id IN (SELECT asset_id FROM kept) OR target_id IN (SELECT asset_id FROM kept)`, id, mrn); err != nil {
 		return fmt.Errorf("forgetting the asset: %w", err)

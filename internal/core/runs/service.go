@@ -489,6 +489,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	currentMRNs := make([]string, 0, len(assets))
 	found := make([]string, 0, len(assets))
 	marked := 0
+	// arrived are those that got their MRN in this run.
+	var arrived []string
 	for i, ast := range assets {
 		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
 		if err := ctx.Err(); err != nil {
@@ -497,6 +499,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		ctx := context.WithoutCancel(ctx)
 		id := identities[i]
 		assetMRN := id.mrn
+		if id.movedFrom != "" && id.existing != nil {
+			arrived = append(arrived, id.existing.ID)
+		}
 		assetHash := s.hashAsset(ast)
 		inBaseline := false
 		assetError := id.err
@@ -601,6 +606,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				assetID = created.ID
 			}
 
+			if err == nil {
+				arrived = append(arrived, assetID)
+			}
 			if err == nil && id.was != nil && id.was.Marks {
 				marked++
 			}
@@ -724,6 +732,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	// Every asset the run found is asked for, so that what an earlier run could not give back is given now.
 	s.assetService.GiveBack(ctx, found, same...)
 	response.Warnings = append(response.Warnings, awayWarnings(0, 0, marked)...)
+	if tagged, err := s.assetService.ProtectedByEarlier(ctx, arrived...); err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Msg("Failed to tell which assets were tagged as sensitive")
+	} else if len(tagged) > 0 {
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Marmot put the tag `sensitive` on %s because of what somebody wrote on the earlier item. Whoever may edit the asset can take the tag off, and it then stays off", countItems(len(tagged))))
+	}
 
 	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
 	if inheritedBaseline && !mayTakeOver(baselineOwner) {

@@ -4329,7 +4329,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Remove a tag from an existing asset",
+                "description": "Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.",
                 "consumes": [
                     "application/json"
                 ],
@@ -26646,6 +26646,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "protected_by_earlier": {
+                    "description": "ProtectedByEarlier is true when Marmot put the tag sensitive on the asset for what somebody wrote on an earlier one with its MRN.",
+                    "type": "boolean"
                 },
                 "providers": {
                     "type": "array",

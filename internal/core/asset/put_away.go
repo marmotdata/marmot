@@ -351,10 +351,14 @@ func recordBack(ctx context.Context, tx pgx.Tx, ids []string) error {
 	return nil
 }
 
+// marksBecome has the reasons Marmot marked an asset for, and those found on it, follow it to another.
+const marksBecome = `UPDATE removed_marks SET asset_id = CASE WHEN asset_id = $1 THEN $2 ELSE asset_id END, of_id = CASE WHEN of_id = $1 THEN $2 ELSE of_id END WHERE $1 IN (asset_id, of_id)`
+
 // becomes has everything put away or kept of one asset belong to another.
 func becomes(ctx context.Context, tx pgx.Tx, from, to string) error {
 	for _, q := range []string{
 		`UPDATE removed_rows SET asset_id = $2 WHERE asset_id = $1`,
+		marksBecome,
 		// The record has it all, and the other may have one of its own.
 		`DELETE FROM removed_assets WHERE asset_id = $1 AND $2 <> $1`,
 		`UPDATE removed_lineage SET source_id = CASE WHEN source_id = $1 THEN $2 ELSE source_id END, target_id = CASE WHEN target_id = $1 THEN $2 ELSE target_id END WHERE $1 IN (source_id, target_id)`,
@@ -516,7 +520,9 @@ func (r *PostgresRepository) ForgetPutAway(ctx context.Context, id string) error
 		if gone.RowsAffected() == 0 {
 			return ErrNotPutAway
 		}
-		if _, err := tx.Exec(ctx, `WITH record AS (DELETE FROM removed_assets WHERE asset_id = $1) DELETE FROM removed_lineage WHERE $1 IN (source_id, target_id)`, id); err != nil {
+		if _, err := tx.Exec(ctx, `WITH record AS (DELETE FROM removed_assets WHERE asset_id = $1),
+			marks AS (DELETE FROM removed_marks WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1) OR of_id = $1 AND asset_id IS NULL)
+			DELETE FROM removed_lineage WHERE $1 IN (source_id, target_id)`, id); err != nil {
 			return fmt.Errorf("forgetting what is put away: %w", err)
 		}
 		return nil
