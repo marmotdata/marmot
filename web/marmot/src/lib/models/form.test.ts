@@ -15,17 +15,14 @@ import {
 	withScheme
 } from './form.ts';
 
-test('the API is told from the address, and without one from the model or the key', () => {
-	assert.equal(inferProtocol('https://api.anthropic.com', 'claude-x'), 'anthropic');
-	assert.equal(inferProtocol('', 'claude-x'), 'anthropic');
-	assert.equal(inferProtocol('', 'x', 'sk-ant-1'), 'anthropic');
-	assert.equal(inferProtocol('', 'gpt-oss:20b'), 'openai');
-	// The key of some gateway is not sent to Anthropic for the model's name
-	assert.equal(inferProtocol('', 'claude-x', 'sk-1234'), 'openai');
-	// A gateway that serves Claude speaks the common API
-	assert.equal(inferProtocol('http://litellm:4000/v1', 'claude-x', 'sk-ant-1'), 'openai');
-	assert.equal(inferProtocol('https://notanthropic.com/v1', 'x'), 'openai');
-	assert.equal(inferProtocol('https://anthropic.com.example.org/v1', 'x'), 'openai');
+test('the API is told from the address', () => {
+	assert.equal(inferProtocol('https://api.anthropic.com'), 'anthropic');
+	assert.equal(inferProtocol(' API.Anthropic.com/v1'), 'anthropic');
+	// A gateway speaks the common API, whatever it serves
+	assert.equal(inferProtocol('http://litellm:4000/v1'), 'openai');
+	assert.equal(inferProtocol('https://notanthropic.com/v1'), 'openai');
+	assert.equal(inferProtocol('https://anthropic.com.example.org/v1'), 'openai');
+	assert.equal(inferProtocol(''), 'openai');
 });
 
 test('a key names its service only when no other service gives out its form', () => {
@@ -49,7 +46,7 @@ test('a key names its service only when no other service gives out its form', ()
 		['xai-0123456789', ''],
 		// One form for every Google service
 		['AIza0123456789', ''],
-		// It needs no address
+		// It has no address of its own to fill in (runnerOfKey)
 		['sk-ant-api03-x', ''],
 		['', '']
 	])
@@ -74,13 +71,19 @@ test('changing one part of a connection sends the rest as it was', () => {
 		effort: 'high',
 		cached_input_price_per_mtok: 0,
 		location: 'private',
+		private_data: 'allowed',
 		has_api_key: true
 	} as ModelConnection;
 	const sent = inputOf(c);
 	assert.equal(sent.location, 'private');
 	assert.equal(sent.cached_input_price_per_mtok, 0);
 	assert.equal(sent.effort, 'high');
-	assert.ok(!('api_key' in sent) && !('clear_api_key' in sent) && !('id' in sent));
+	assert.ok(
+		!('private_data' in sent) &&
+			!('api_key' in sent) &&
+			!('clear_api_key' in sent) &&
+			!('id' in sent)
+	);
 });
 
 test('an address gets the scheme it lacks, and only a near one goes unencrypted', () => {

@@ -22,18 +22,21 @@
 	}: { rule: SensitiveDataState; models: ModelConnection[]; canManage: boolean } = $props();
 
 	const allowedLabel: Record<SensitiveData['allowed'], () => string> = {
+		per_model: m.models_sensitive_allowed_per_model,
 		local_private: m.models_sensitive_allowed_local_private,
 		local: m.models_sensitive_allowed_local,
 		any: m.models_sensitive_allowed_any
 	};
 
-	const allowedHelp: Record<string, () => string> = {
+	const allowedHelp: Record<SensitiveData['allowed'], () => string> = {
+		per_model: m.models_sensitive_allowed_per_model_help,
 		local_private: m.models_sensitive_allowed_local_private_help,
-		local: m.models_sensitive_allowed_local_help
+		local: m.models_sensitive_allowed_local_help,
+		any: m.models_sensitive_allowed_any_help
 	};
 
 	let mayKeep = $derived(holdsAtRoot($myAccess, 'assistant:manage'));
-	let receivers = $derived(models.filter((c) => permits(rule.allowed, c.location)));
+	let receivers = $derived(models.filter((c) => permits(rule.allowed, c)));
 	// One that cannot be used any more stays listed, so what was chosen can be seen and changed
 	let stale = $derived(
 		rule.continue_on && !receivers.some((c) => c.id === rule.continue_on)
@@ -74,8 +77,9 @@
 		onmm-change={(e: CustomEvent<{ value: string }>) =>
 			save({ allowed: e.detail.value as SensitiveData['allowed'] })}
 	>
-		{#each Object.entries(allowedLabel) as [value, label] (value)}
-			<mm-option {value} label={label()} description={allowedHelp[value]?.() ?? ''}></mm-option>
+		{#each Object.keys(allowedLabel) as SensitiveData['allowed'][] as value (value)}
+			<mm-option {value} label={allowedLabel[value]()} description={allowedHelp[value]()}
+			></mm-option>
 		{/each}
 	</mm-select>
 	{#if rule.allowed !== 'any'}<SensitiveBasis />{/if}

@@ -17,10 +17,24 @@ const models = [
 
 test('a location nobody declared counts as external', () => {
 	const may = (allowed: SensitiveDataState['allowed']) =>
-		(['local', 'private', 'external', undefined] as const).map((l) => permits(allowed, l));
+		(['local', 'private', 'external', undefined] as const).map((location) =>
+			permits(allowed, { location })
+		);
 	assert.deepEqual(may('local_private'), [true, true, false, false]);
+	assert.deepEqual(may('per_model'), [true, true, false, false]);
 	assert.deepEqual(may('local'), [true, false, false, false]);
 	assert.deepEqual(may('any'), [true, true, true, true]);
+});
+
+test('the stricter of the rule and the choice for the model wins', () => {
+	const may = (private_data: 'allowed' | 'withheld') =>
+		(['per_model', 'local_private', 'local', 'any'] as const).map((allowed) =>
+			permits(allowed, { location: 'external', private_data })
+		);
+	assert.deepEqual(may('allowed'), [true, false, false, true]);
+	assert.deepEqual(may('withheld'), [false, false, false, false]);
+	assert.equal(permits('any', { location: 'local', private_data: 'withheld' }), false);
+	assert.equal(permits('local', { location: 'local', private_data: 'allowed' }), true);
 });
 
 test('one change sends the rest as it was', () => {
@@ -57,6 +71,10 @@ test('the model in use is named when it may not have the data and nothing takes 
 	assert.equal(stopsAt({ ...alone, allowed: 'local' }, all, 'p')?.id, 'p');
 	assert.equal(stopsAt({ ...alone, allowed: 'any' }, all, 'unset'), undefined);
 	assert.equal(stopsAt(alone, all, undefined), undefined);
+	// Somebody chose that for it, so it is no news, but it takes over from nobody
+	const kept = all.map((c) => ({ ...c, private_data: 'withheld' as const }));
+	assert.equal(stopsAt(alone, kept, 'unset'), undefined);
+	assert.equal(stopsAt(rule, [all[2], kept[1]], 'unset')?.id, 'unset');
 	// One that takes over has to be allowed to, and still connected
 	assert.equal(stopsAt(rule, all, 'unset'), undefined);
 	assert.equal(stopsAt({ ...rule, allowed: 'local' }, all, 'unset')?.id, 'unset');
@@ -70,5 +88,6 @@ test('a model without a location is placed here, or in the configuration it come
 	assert.equal(lacksLocation(model, false), undefined);
 	assert.equal(lacksLocation(set, true), 'configuration');
 	assert.equal(lacksLocation({ ...set, location: 'external' }, true), undefined);
+	assert.equal(lacksLocation({ ...model, private_data: 'withheld' }, true), undefined);
 	assert.equal(lacksLocation(undefined, true), undefined);
 });

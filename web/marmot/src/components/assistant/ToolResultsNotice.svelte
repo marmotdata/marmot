@@ -31,13 +31,21 @@
 
 	const chat = $derived<HeldModel | undefined>(
 		assistant.toolResultsHeld
-			? { name: assistant.modelName, location: assistant.location }
+			? {
+					name: assistant.modelName,
+					location: assistant.location,
+					withheld: assistant.withheld
+				}
 			: undefined
 	);
 	const held = $derived(agent ?? chat ?? (source ? assistant.agentsHeld : undefined));
 	const byAgents = $derived(!agent && !chat);
 
-	function sentence({ name: model, location }: HeldModel): string {
+	function sentence({ name: model, location, withheld }: HeldModel): string {
+		if (withheld)
+			return byAgents
+				? m.assistant_tools_held_agents_withheld({ model })
+				: m.assistant_tools_held_withheld({ model });
 		switch (location) {
 			case 'external':
 				return byAgents
@@ -81,6 +89,13 @@
 		{sentence(held)}
 		{#if brief}
 			<!-- What can be done about it is said with the last answer -->
+		{:else if held.withheld}
+			<!-- Allowing it for every model would not let this one have it -->
+			{#if mayAllow}
+				<mm-link href={resolve('/settings/models')}>{m.assistant_tools_change_model()}</mm-link>
+			{:else}
+				{m.assistant_tools_ask()}
+			{/if}
 		{:else if assistant.toolResultsFixed}
 			{#if mayAllow}
 				{m.models_default_from_config({ setting: 'models.sensitive_data.untraced' })}

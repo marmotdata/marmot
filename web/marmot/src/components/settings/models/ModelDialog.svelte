@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '@marmotdata/elements/combobox.js';
-	import { tick, untrack } from 'svelte';
+	import '@marmotdata/elements/radio-group.js';
+	import { tick } from 'svelte';
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -18,12 +19,10 @@
 		type ModelLocation,
 		type ModelProtocol,
 		type OfferedModels,
-		type SensitiveData
+		type SensitiveDataState
 	} from '#lib/models/api.ts';
 	import {
-		addressOf,
 		defaultPrices,
-		inferProtocol,
 		nameFor,
 		shownName,
 		onLocalhost,
@@ -31,22 +30,34 @@
 		startingContext,
 		withScheme
 	} from '#lib/models/form.ts';
+	import { locationName, locations } from '#lib/models/location.ts';
+	import {
+		addressFor,
+		chooseRunner,
+		noService,
+		privateDataOf,
+		protocolOf,
+		providerOf,
+		providers,
+		ruleWithholds,
+		runnerOf,
+		runsAt,
+		typeKey,
+		type Runner,
+		type Service
+	} from '#lib/models/providers.ts';
 	import { permits } from '#lib/models/sensitive.ts';
-	import { locationHelp, locations } from '#lib/models/location.ts';
 
-	// Adds a model or edits one. It asks for what only the person knows and works out the rest, which the fold shows for the few who want to set it. A stored API key is never sent to the browser: typing a new one replaces it.
+	// Adds a model or edits one. It asks who runs the model and then for what only the person knows, and works out the rest, which the fold shows for the few who want to set it. A stored API key is never sent to the browser: typing a new one replaces it.
 
 	let {
 		models,
-		allowed,
-		asksLocation,
+		rule,
 		onSaved
 	}: {
 		models: ModelConnection[];
 		/** Where sensitive data may go, once known. */
-		allowed: SensitiveData['allowed'] | undefined;
-		/** Whether anything goes by where a model runs. */
-		asksLocation: boolean;
+		rule: SensitiveDataState | null | undefined;
 		onSaved: (saved: ModelConnection, added: boolean) => void;
 	} = $props();
 
@@ -55,20 +66,15 @@
 	let dialog = $state<MmDialog>();
 	let editing = $state<ModelConnection | null>(null);
 	let name = $state('');
-	let format = $state<ModelProtocol | ''>('');
-	let baseURL = $state('');
-	let model = $state('');
+	let service = $state<Service>(noService);
 	let contextTokens = $state('');
 	let maxOutputTokens = $state('');
 	let effort = $state('');
 	let inputPrice = $state('');
 	let outputPrice = $state('');
 	let cachedPrice = $state('');
-	let location = $state<ModelLocation | ''>('');
-	let suggestion = $state<LocationSuggestion | null>(null);
-	// Until a suggestion is there nothing is asked, since one question would turn into the other under someone's pointer
-	let guessing = $state(false);
-	let apiKey = $state('');
+	// Undefined while it is being asked for, and null when nobody could tell
+	let suggestion = $state<LocationSuggestion | null>();
 	let removeKey = $state(false);
 	let more = $state(false);
 	let opened = $state(false);
@@ -82,34 +88,40 @@
 	let outcome = $state<HTMLElement>();
 	let saveButton = $state<HTMLElement>();
 
-	let protocol = $derived(format || inferProtocol(baseURL, model, apiKey));
+	let protocol = $derived(protocolOf(service));
+	let hosted = $derived(providerOf(service.runner));
+	let address = $derived(withScheme(service.baseURL));
+	// What was given for one company says nothing of the next: the key, where it runs and what it may have
+	let moved = $derived(
+		!!editing && (editing.base_url !== address || editing.protocol !== protocol)
+	);
+	let keyStored = $derived(!!editing?.has_api_key && !moved);
 
 	// What the service at the address says it has, so nobody has to know a model's exact name
 	let offered = $state<OfferedModels | null>(null);
 	// The model filled in from it, which another answer may replace. One that was typed or picked stays
 	let guessed = $state('');
+	// The service gave no answer at all, so the name of the model is typed
+	let unlisted = $state(false);
 	let asking: AbortController | null = null;
 	let asked = '';
 	let answer: Promise<void> = Promise.resolve();
 	let timer: ReturnType<typeof setTimeout>;
 	let modelField = $state<HTMLElement>();
 
-	// The address filled in for the key, which goes when the key does
-	let addressed = '';
-	function belongs() {
-		if (editing || (baseURL && baseURL !== addressed)) return;
-		const next = addressOf(apiKey);
-		// The next service has other models
-		if (next !== addressed && offered?.models.some((o) => o.id === model)) model = '';
-		baseURL = addressed = next;
+	/** Takes who runs the model, which someone chose or their key told, and forgets what was asked of whoever did before. */
+	function take(next: Service) {
+		if (next.runner !== service.runner) {
+			asking?.abort();
+			offered = null;
+			unlisted = false;
+			guessed = asked = '';
+			contextTokens = maxOutputTokens = effort = '';
+			inputPrice = outputPrice = cachedPrice = '';
+			removeKey = false;
+		}
+		service = next;
 	}
-
-	const service = () => ({
-		protocol,
-		base_url: withScheme(baseURL),
-		api_key: apiKey.trim() || undefined,
-		id: editing?.id
-	});
 
 	/** Asks which models the service has. A half-typed address never gets the key: with one in the form, the address is asked only once it is left. */
 	function askFor(delay: number) {
@@ -119,39 +131,36 @@
 
 	function askNow() {
 		clearTimeout(timer);
-		const to = service();
+		const at = addressFor(service);
+		const api_key = service.apiKey.trim() || undefined;
+		const to = at && { ...at, api_key, id: editing?.id };
 		if (!opened || JSON.stringify(to) === asked) return;
 		asking?.abort();
-		asked = JSON.stringify(to);
+		asked = JSON.stringify(to) ?? '';
 		offered = null;
-		if (!to.base_url && (to.protocol !== 'anthropic' || (!to.api_key && !editing))) return;
+		if (!to || (hosted && !api_key && !keyStored)) return;
 		const stop = (asking = new AbortController());
 		answer = offeredModels(to, stop.signal)
 			.then((found) => {
 				if (stop.signal.aborted) return;
 				// The field changes into a list, which would take the cursor from someone typing in it
 				const here = !!modelField?.contains(document.activeElement);
-				offered = here && model.trim() ? { ...found, models: [] } : found;
-				if (!model.trim() || model === guessed) {
-					model = guessed = found.suggested ?? '';
-					// Yes was said of the address before this model was known
-					if (vouched && /cloud/i.test(model)) {
-						location = '';
-						vouched = false;
-					}
-				}
+				offered = here && service.model.trim() ? { ...found, models: [] } : found;
+				if (!service.model.trim() || service.model === guessed)
+					service.model = guessed = found.suggested ?? '';
 				if (here && offered.models.length)
 					void tick().then(() => modelField?.querySelector('mm-combobox')?.focus());
 			})
-			.catch(() => {}); // Then the name is typed, and saving says what is wrong with the address or the key
+			.catch(() => {
+				// Then the name is typed, and saving says what is wrong with the address or the key
+				if (!stop.signal.aborted) unlisted = true;
+			});
 	}
 
-	// A model that already runs on Marmot's machine, so the first one needs no typing. It waits for someone to press it, which is also their word on where it runs
+	// A model that already runs on Marmot's machine, so the first one needs no typing
 	let found = $state<FoundModel[]>([]);
 	let usable = $derived(found.filter((f) => !f.too_small));
 	let tooSmall = $derived(usable.length ? undefined : found.find((f) => f.too_small));
-	// The word given was for that model at that address, so it goes when either is changed
-	let vouched = false;
 	const own = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 	let looking: AbortController | null = null;
 
@@ -172,7 +181,7 @@
 				suggested = f.ollama_address || suggested;
 				contained = !!f.in_container;
 				// Nothing moves under someone who has begun to type
-				if (!baseURL && !apiKey && !model) found = f.models;
+				if (!service.runner && !service.apiKey) found = f.models;
 			})
 			.catch(() => {}); // Then the address is typed
 	}
@@ -190,28 +199,23 @@
 
 	async function use(f: FoundModel) {
 		if (saving) return;
-		unplace();
-		baseURL = f.base_url;
-		model = f.model;
 		// A key typed for another service is not for this one
-		apiKey = format = contextTokens = '';
+		take({ ...noService, runner: 'own', baseURL: f.base_url, model: f.model });
 		errors = {};
 		problem = '';
 		tried = typing = false;
 		found = [];
 		if (!f.here) return askNow();
-		place('local');
-		vouched = true;
 		await save();
 	}
 
 	// Said once the field is left, not to someone still typing
 	let typing = $state(false);
 	let blamed = $derived(typing ? undefined : offered?.problem);
-	let unheard = $derived(contained && blamed === 'no_answer' && onThisMachine(baseURL));
+	let unheard = $derived(contained && blamed === 'no_answer' && onThisMachine(address));
 
 	let servedContext = $derived(
-		offered?.models.find((o) => o.id === model.trim())?.context_tokens ?? 0
+		offered?.models.find((o) => o.id === service.model.trim())?.context_tokens ?? 0
 	);
 	let efforts = $derived(
 		protocol === 'anthropic' ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high']
@@ -225,118 +229,112 @@
 		max: m.models_effort_max
 	};
 
-	let edited = $derived(
-		!!editing && (editing.base_url !== baseURL.trim() || editing.model !== model.trim())
-	);
-	// Anthropic's own API is what an empty address means there; the other protocol needs one
-	let address = $derived(
-		opened && (baseURL.trim() || (protocol === 'anthropic' && model.trim()))
-			? JSON.stringify({ base_url: withScheme(baseURL), model: model.trim() })
+	// Where it runs, unless someone has corrected that for this address
+	let corrected = $state<{ at: string; where: ModelLocation | '' } | null>(null);
+	let at = $derived(protocol + ' ' + address);
+	let location = $derived.by((): ModelLocation | '' => {
+		if (corrected?.at === at) {
+			if (corrected.where) return corrected.where;
+		} else if (editing && !moved) {
+			// What was said of a local model does not hold for a hosted one behind the same address
+			const other =
+				editing.location === 'local' &&
+				editing.model !== service.model.trim() &&
+				suggestion?.location_suggested === 'external';
+			if (!other) return editing.location ?? '';
+		}
+		return runsAt(service.runner, suggestion);
+	});
+
+	let wondering = '';
+	let wonder: Promise<void> = Promise.resolve();
+	let looksAt = $derived(
+		opened && (address || hosted)
+			? JSON.stringify({ base_url: address, model: service.model.trim() })
 			: ''
 	);
-	let guessedAt = '';
-	// A suggestion is only a help, so without one the form says what it says of any address
+	function askWhere() {
+		if (!looksAt || looksAt === wondering) return;
+		const now = (wondering = looksAt);
+		wonder = suggestLocation(JSON.parse(now), AbortSignal.timeout(5000), '')
+			.catch(() => null)
+			.then((s) => {
+				if (now === wondering) suggestion = s;
+			});
+	}
+	let lookedAt = '';
 	$effect(() => {
-		const asked = address;
-		// A model filled in for the same address changes the suggestion at most, so the question stays where it is
-		const at = asked && JSON.parse(asked).base_url;
-		if (!asked || at !== guessedAt) suggestion = null;
-		guessedAt = at;
-		guessing = !!asked && !untrack(() => suggestion);
-		if (!asked) return;
-		const stop = new AbortController();
-		const wait = setTimeout(async () => {
-			try {
-				const found = await suggestLocation(JSON.parse(asked), stop.signal, '');
-				if (!stop.signal.aborted) suggestion = found;
-			} catch {
-				// See above
-			}
-			if (!stop.signal.aborted) guessing = false;
-		}, 300);
-		return () => {
-			clearTimeout(wait);
-			stop.abort();
-		};
+		const next = looksAt && address + ' ';
+		// Another model at the same address changes what is suggested at most, so nothing goes and comes back
+		if (!next || next !== lookedAt) suggestion = undefined;
+		lookedAt = next;
+		if (!looksAt) wondering = '';
+		else if (looksAt !== wondering) {
+			const wait = setTimeout(askWhere, 300);
+			return () => clearTimeout(wait);
+		}
 	});
-	// Nobody should first meet the rule in a run it stopped
-	let blocked = $derived(
-		!!allowed &&
-			(!!location || !!address) &&
-			!permits(allowed, location) &&
-			!models.some((c) => c.id !== editing?.id && permits(allowed, c.location))
+
+	// Whether private data is kept from the model. Nothing is asked of one that is clearly local
+	let withhold = $state(false);
+	let touched = $state(false);
+	let box = $state<HTMLElement>();
+	let allowed = $derived(rule?.allowed);
+	let asksPrivate = $derived.by(() => {
+		if (!service.runner) return false;
+		if (editing?.private_data === 'withheld') return true;
+		if (!location) return !!editing || service.runner !== 'own';
+		return location !== 'local' || suggestion?.location_reason_code === 'hosted_behind_local';
+	});
+	let locked = $derived(ruleWithholds(allowed, location));
+	let privateData = $derived(
+		asksPrivate && !locked
+			? privateDataOf({ withhold, touched, editing, moved, allowed, location })
+			: undefined
+	);
+	// Said where the box alone would promise too much
+	let partly = $derived(
+		rule?.untraced === 'allowed' &&
+			(locked || withhold) &&
+			(privateData ?? editing?.private_data) !== 'withheld'
 	);
 
-	// Set when a local-looking model was said to run somewhere else
-	let elsewhere = $state(false);
-	// Said and asked in one sentence, so what follows from the answer is not said again
-	let asksContract = $derived(
-		blocked &&
-			allowed === 'local_private' &&
-			!location &&
-			!elsewhere &&
-			suggestion?.location_suggested === 'external'
-	);
-	let told = $state(false);
-	function contract(yes: boolean) {
-		told = true;
-		return said(yes ? 'private' : 'external');
-	}
-	// The address the location was given for, since what holds for one provider says nothing of the next
-	let placedAt: string | null = null;
-	function place(where: ModelLocation | '') {
-		location = where;
-		placedAt = withScheme(baseURL);
-		vouched = false;
-	}
-	function unplace() {
-		location = '';
-		placedAt = null;
-		vouched = elsewhere = told = false;
-	}
-
-	/** Takes the answer to where a model runs. The choice takes the buttons' place, and so the focus. */
-	async function said(where: ModelLocation | '') {
-		place(where);
-		vouched = where === 'local';
-		elsewhere = !where;
-		await tick();
-		form?.querySelector<HTMLElement>('mm-segmented-control')?.focus();
-	}
-
-	let known = $derived(defaultPrices(location, suggestion));
-	let help = $derived(locationHelp(location, elsewhere ? null : suggestion, edited));
-	// In a container nothing on this machine is at localhost, so where it runs is not the question yet
-	let asksWhere = $derived(
-		!!location || (asksLocation && !!address && !guessing && !(unheard && onLocalhost(baseURL)))
-	);
+	let known = $derived(defaultPrices(location, suggestion ?? null));
 
 	/** Opens the dialog empty to add a model, or filled in from conn to edit it, with what was wrong at its last test. A model picked elsewhere from those found is used as if pressed here. */
 	export function open(conn: ModelConnection | null, picked?: FoundModel) {
 		const number = (n: number | undefined) => (n == null ? '' : String(n));
 		editing = conn;
 		name = conn?.name ?? '';
-		format = conn?.protocol ?? '';
-		baseURL = conn?.base_url ?? '';
-		model = conn?.model ?? '';
+		service = conn
+			? {
+					...noService,
+					runner: runnerOf(conn),
+					baseURL: conn.base_url,
+					format: conn.protocol,
+					model: conn.model
+				}
+			: noService;
 		contextTokens = number(conn?.context_tokens);
 		maxOutputTokens = number(conn?.max_output_tokens || undefined);
 		effort = conn?.effort ?? '';
 		inputPrice = number(conn?.input_price_per_mtok);
 		outputPrice = number(conn?.output_price_per_mtok);
 		cachedPrice = number(conn?.cached_input_price_per_mtok);
-		location = conn?.location ?? '';
-		vouched = elsewhere = told = false;
-		placedAt = conn?.location ? conn.base_url : null;
+		corrected = null;
+		suggestion = undefined;
+		wondering = '';
+		withhold =
+			!!conn && conn.private_data !== 'allowed' && !permits(rule?.allowed ?? 'per_model', conn);
+		touched = false;
 		more = false;
-		apiKey = '';
 		removeKey = false;
 		errors = {};
 		problem = conn?.last_test_ok === false ? (conn.last_test_message ?? '') : '';
 		tried = false;
 		offered = null;
-		guessed = asked = addressed = '';
-		typing = false;
+		guessed = asked = '';
+		typing = unlisted = false;
 		opened = true;
 		dialog?.show();
 		if (conn) askNow();
@@ -352,33 +350,34 @@
 	function input(): ModelConnectionInput {
 		const others = models.filter((c) => c.id !== editing?.id).map((c) => c.name);
 		const out: ModelConnectionInput = {
-			name: name.trim() || nameFor(model, others),
+			name: name.trim() || nameFor(service.model, others),
 			protocol,
 			base_url:
-				offered?.models.length && withScheme(baseURL) !== editing?.base_url
-					? offered.base_url
-					: withScheme(baseURL),
-			model: model.trim(),
+				offered?.models.length && address !== editing?.base_url ? offered.base_url : address,
+			model: service.model.trim(),
 			context_tokens: Number(contextTokens) || startingContext(servedContext) || MIN_CONTEXT,
 			max_output_tokens: Number(maxOutputTokens) || 0,
 			effort: efforts.includes(effort) ? effort : '',
 			input_price_per_mtok: price(inputPrice),
 			output_price_per_mtok: price(outputPrice),
 			cached_input_price_per_mtok: price(cachedPrice),
-			location: location || undefined
+			location: location || (editing ? undefined : 'external'),
+			private_data: privateData
 		};
-		if (apiKey.trim()) out.api_key = apiKey.trim();
+		if (service.apiKey.trim()) out.api_key = service.apiKey.trim();
 		else if (removeKey) out.clear_api_key = true;
 		return out;
 	}
 
 	function check(): boolean {
 		const next: Record<string, string> = {};
-		if (protocol === 'openai' && !baseURL.trim())
-			next.base_url = apiKey.trim() ? m.models_error_base_url_for_key() : m.models_error_base_url();
+		if (!service.runner) next.runner = m.models_error_runner();
+		else if (!addressFor(service)) next.base_url = m.models_error_base_url();
+		else if (hosted && !service.apiKey.trim() && !keyStored && (!editing || moved))
+			next.api_key = m.models_error_key_needed();
 		// With the address or a key the model may fill itself in
-		if (!model.trim() && !offered?.problem && !next.base_url) next.model = m.models_error_model();
-		else if (!contextTokens && servedContext && servedContext < MIN_CONTEXT)
+		else if (!service.model.trim() && !offered?.problem) next.model = m.models_error_model();
+		if (!next.model && !contextTokens && servedContext && servedContext < MIN_CONTEXT)
 			next.model = m.models_error_context_small({ min: MIN_CONTEXT });
 		if (contextTokens && Number(contextTokens) < MIN_CONTEXT)
 			next.context_tokens = m.models_error_context_small({ min: MIN_CONTEXT });
@@ -386,19 +385,20 @@
 			next[inputPrice.trim() ? 'output_price_per_mtok' : 'input_price_per_mtok'] =
 				m.models_error_both_prices();
 		errors = next;
-		return Object.keys(next).length === 0 && !!model.trim();
+		return Object.keys(next).length === 0 && !!service.model.trim();
 	}
 
-	const SHOWN = ['base_url', 'model', 'api_key', 'location'];
+	let folded = $derived(hosted ? ['base_url'] : []);
+	const SHOWN = ['runner', 'base_url', 'model', 'api_key'];
 
 	/** Brings what was found into view, since the form can be longer than the window. */
 	async function reveal() {
-		if (Object.keys(errors).some((f) => !SHOWN.includes(f))) more = true;
+		if (Object.keys(errors).some((f) => !SHOWN.includes(f) || folded.includes(f))) more = true;
 		await tick();
 		if (problem && opened) return outcome?.focus();
 		const wrong = [
 			...(form?.querySelectorAll<HTMLElement & { error?: string }>(
-				'mm-text-field, mm-combobox, mm-number-field, mm-select'
+				'mm-radio-group, mm-text-field, mm-combobox, mm-number-field, mm-select'
 			) ?? [])
 		].find((f) => f.error);
 		wrong?.scrollIntoView({ block: 'nearest' });
@@ -414,11 +414,22 @@
 		if (saving) return;
 		saving = true;
 		typing = false;
+		const asked = asksPrivate;
 		askNow();
 		await answer;
+		await tick();
+		askWhere();
+		await wonder;
+		await tick();
 		if (!check()) {
 			saving = false;
 			return reveal();
+		}
+		// Nobody has seen the box yet when only now it is known not to run here
+		if (asksPrivate && !asked && !locked) {
+			saving = false;
+			await tick();
+			return box?.focus();
 		}
 		const fallback = editing ? m.models_update_error() : m.models_create_error();
 		const next = input();
@@ -442,7 +453,7 @@
 			const saved = editing
 				? await updateModel(editing.id, next, fallback)
 				: await createModel(next, fallback);
-			apiKey = '';
+			service.apiKey = '';
 			dialog?.close();
 			onSaved(saved, !editing);
 		} catch (err) {
@@ -462,30 +473,96 @@
 		void tick().then(() => save());
 	}
 
-	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) => {
-		const before = baseURL + ' ' + model;
-		set(e.detail.value);
-		if (before !== baseURL + ' ' + model) {
-			if (vouched) location = '';
-			vouched = elsewhere = false;
-		}
-		if (placedAt !== null && placedAt !== withScheme(baseURL)) unplace();
+	/** What changes the connection, so what was found wrong with it is no longer known. */
+	function change(set: () => void) {
+		set();
 		problem = '';
 		errors = {};
 		tried = false;
-	};
+	}
+	const text = (set: (v: string) => void) => (e: CustomEvent<{ value: string }>) =>
+		change(() => set(e.detail.value));
+
+	function choose(e: CustomEvent<{ value: string }>) {
+		change(() => take(chooseRunner(service, e.detail.value as Runner)));
+		found = [];
+		typing = false;
+		askNow();
+	}
+
+	// Typed when the service gives no list. Until it has answered there is nothing to choose from
+	let asksModel = $derived(
+		!!service.runner && (!!editing || !!service.model || !!offered || unlisted || !!errors.model)
+	);
+
+	let automatic = $derived.by(() => {
+		if (editing && !moved && !editing.location) return m.models_location_not_set();
+		const where = runsAt(service.runner, suggestion);
+		return where
+			? m.models_automatic_location({ location: locationName(where) })
+			: m.models_automatic();
+	});
 
 	let saveLabel = $derived(
 		tried ? m.models_save_anyway() : editing ? m.models_save_button() : m.models_add_button()
 	);
 </script>
 
+{#snippet addressField()}
+	<mm-text-field
+		label={m.models_base_url_label()}
+		placeholder={service.runner === 'own'
+			? suggested
+			: service.runner === 'anthropic'
+				? m.models_base_url_anthropic_placeholder()
+				: m.models_base_url_other_placeholder()}
+		mono
+		value={service.baseURL}
+		error={errors.base_url ?? (blamed === 'no_answer' ? m.models_error_no_answer() : '')}
+		onmm-input={text((v) => {
+			service.baseURL = v;
+			typing = true;
+			if (!service.apiKey.trim() && !editing?.has_api_key) askFor(600);
+		})}
+		onmm-change={() => {
+			typing = false;
+			askNow();
+		}}
+	></mm-text-field>
+{/snippet}
+
+{#snippet keyField()}
+	<mm-text-field
+		label={m.models_api_key_label()}
+		type="password"
+		optional={!hosted}
+		placeholder={keyStored ? m.models_api_key_keep() : ''}
+		value={service.apiKey}
+		error={errors.api_key ??
+			(blamed === 'key_refused'
+				? service.apiKey.trim() || keyStored
+					? m.models_error_key_refused()
+					: m.models_error_key_needed()
+				: '')}
+		autocomplete="off"
+		onmm-input={text((v) => {
+			take(typeKey(service, v));
+			typing = true;
+			askFor(600);
+		})}
+		onmm-change={() => {
+			typing = false;
+			askNow();
+		}}
+	></mm-text-field>
+{/snippet}
+
 <mm-dialog
 	bind:this={dialog}
 	heading={editing ? m.models_edit_heading({ name: editing.name }) : m.models_add_heading()}
 	size="md"
 	onmm-close={() => {
-		apiKey = '';
+		service.apiKey = '';
 		opened = false;
 		clearTimeout(timer);
 		asking?.abort();
@@ -507,49 +584,24 @@
 				{raiseWindow(tooSmall.service, tooSmall.model, tooSmall.context_tokens ?? 0)}
 			</mm-callout>
 		{/if}
-		<mm-text-field
-			label={m.models_api_key_label()}
-			type="password"
-			optional
-			placeholder={editing?.has_api_key ? m.models_api_key_keep() : ''}
-			value={apiKey}
-			error={errors.api_key ??
-				(blamed === 'key_refused'
-					? apiKey.trim() || editing?.has_api_key
-						? m.models_error_key_refused()
-						: m.models_error_key_needed()
-					: '')}
-			autocomplete="off"
-			onmm-input={text((v) => {
-				apiKey = v;
-				belongs();
-				typing = true;
-				askFor(600);
-			})}
-			onmm-change={() => {
-				typing = false;
-				askNow();
-			}}
-		></mm-text-field>
-		<mm-text-field
-			label={editing ? m.models_base_url_label() : m.models_base_url_unless_claude()}
-			placeholder={suggested}
-			mono
-			value={baseURL}
-			error={errors.base_url ?? (blamed === 'no_answer' ? m.models_error_no_answer() : '')}
-			onmm-input={text((v) => {
-				baseURL = v;
-				typing = true;
-				if (!apiKey.trim() && !editing?.has_api_key) askFor(600);
-			})}
-			onmm-change={() => {
-				typing = false;
-				askNow();
-			}}
-		></mm-text-field>
+		<mm-radio-group
+			class="runners"
+			label={m.models_runner_label()}
+			orientation="horizontal"
+			value={service.runner}
+			error={errors.runner ?? ''}
+			onmm-change={choose}
+		>
+			{#each providers as p (p.id)}
+				<mm-radio value={p.id}>{p.name}</mm-radio>
+			{/each}
+			<mm-radio value="own">{m.models_runner_own()}</mm-radio>
+			<mm-radio value="other">{m.models_runner_other()}</mm-radio>
+		</mm-radio-group>
+		{#if service.runner && !hosted}{@render addressField()}{/if}
 		{#if unheard}
 			<span class="mm-caption">
-				{onLocalhost(baseURL)
+				{onLocalhost(address)
 					? m.models_container_localhost({ address: suggested })
 					: m.models_container_ollama()}
 				<a class="mm-link" href={CONTAINER_DOCS} target="_blank" rel="external noopener noreferrer">
@@ -557,76 +609,56 @@
 				</a>
 			</span>
 		{/if}
-		<!-- With its list closed Enter does what it does in every other field -->
-		<div bind:this={modelField} onkeydowncapture={submitOnEnter} role="presentation">
-			{#if offered?.models.length}
-				<mm-combobox
-					label={m.models_model_label()}
-					allow-custom
-					style="inline-size: 100%"
-					value={model}
-					error={errors.model ?? ''}
-					onmm-change={text((v) => (model = v))}
-				>
-					{#each offered.models as o (o.id)}
-						<mm-option value={o.id} label={o.id}></mm-option>
-					{/each}
-				</mm-combobox>
-			{:else}
-				<mm-text-field
-					label={m.models_model_label()}
-					placeholder={m.models_model_placeholder()}
-					mono
-					value={model}
-					error={errors.model ?? ''}
-					onmm-input={text((v) => (model = v))}
-				></mm-text-field>
-			{/if}
-		</div>
-		{#if asksWhere}
-			<div class="mm-stack" style="--mm-gap: var(--space-2)">
-				{#if !location && !elsewhere && suggestion?.location_suggested === 'local'}
-					<span>{help}</span>
-					<div class="mm-row" style="--mm-gap: var(--space-2)">
-						<mm-button onclick={() => said('local')}>
-							{m.models_location_yes_local()}
-						</mm-button>
-						<mm-button variant="ghost" onclick={() => said('')}>
-							{m.models_location_elsewhere()}
-						</mm-button>
-					</div>
-				{:else if asksContract}
-					<span>{m.models_location_contract()}</span>
-					<div class="mm-row" style="--mm-gap: var(--space-2)">
-						<mm-button onclick={() => contract(true)}>
-							{m.models_location_contract_yes()}
-						</mm-button>
-						<mm-button onclick={() => contract(false)}>
-							{m.models_location_contract_no()}
-						</mm-button>
-					</div>
-				{:else}
-					<mm-segmented-control
-						label={m.models_location_label()}
-						value={location}
-						onmm-change={(e: CustomEvent<{ value: string }>) =>
-							place(e.detail.value as ModelLocation)}
+		{@render keyField()}
+		{#if asksModel}
+			<!-- With its list closed Enter does what it does in every other field -->
+			<div bind:this={modelField} onkeydowncapture={submitOnEnter} role="presentation">
+				{#if offered?.models.length}
+					<mm-combobox
+						label={m.models_model_label()}
+						allow-custom
+						style="inline-size: 100%"
+						value={service.model}
+						error={errors.model ?? ''}
+						onmm-change={text((v) => (service.model = v))}
 					>
-						{#each locations as l (l.value)}
-							<mm-segment value={l.value}>{l.label()}</mm-segment>
+						{#each offered.models as o (o.id)}
+							<mm-option value={o.id} label={o.id}></mm-option>
 						{/each}
-					</mm-segmented-control>
-					{#if help}<span class="mm-caption">{help}</span>{/if}
-				{/if}
-				{#if errors.location}
-					<mm-callout tone="danger" compact>{errors.location}</mm-callout>
+					</mm-combobox>
+				{:else}
+					<mm-text-field
+						label={m.models_model_label()}
+						mono
+						value={service.model}
+						error={errors.model ?? ''}
+						onmm-input={text((v) => (service.model = v))}
+					></mm-text-field>
 				{/if}
 			</div>
 		{/if}
-		{#if blocked && asksWhere && !asksContract && !told}
-			<mm-callout tone="warning" compact>
-				{location ? m.models_location_blocked() : m.models_location_until()}
-			</mm-callout>
+		{#if asksPrivate}
+			<div class="mm-stack" style="--mm-gap: var(--space-1)">
+				<mm-checkbox
+					bind:this={box}
+					label={m.models_withhold_label()}
+					description={m.models_withhold_help()}
+					checked={withhold || locked}
+					disabled={locked}
+					onmm-change={(e: CustomEvent<{ checked: boolean }>) => {
+						withhold = e.detail.checked;
+						touched = true;
+					}}
+				></mm-checkbox>
+				{#if locked || partly}
+					<span class="mm-caption why">
+						{#if locked}
+							{allowed === 'local' ? m.models_withhold_local() : m.models_withhold_local_private()}
+						{/if}
+						{#if partly}{m.models_withhold_partly()}{/if}
+					</span>
+				{/if}
+			</div>
 		{/if}
 		<mm-disclosure
 			summary={m.models_more_settings()}
@@ -636,20 +668,21 @@
 			<div class="mm-stack" style="--mm-gap: var(--space-5)">
 				<mm-text-field
 					label={m.common_name()}
-					placeholder={model.trim()}
+					placeholder={service.model.trim()}
 					value={name}
 					error={errors.name ?? ''}
 					onmm-input={(e: CustomEvent<{ value: string }>) => (name = e.detail.value)}
 				></mm-text-field>
+				{#if hosted}{@render addressField()}{/if}
 				<div class="pair">
 					<mm-select
 						label={m.models_protocol_label()}
-						value={format}
+						value={service.format}
 						error={errors.protocol ?? ''}
 						style="inline-size: 100%"
-						onmm-change={text((v) => (format = v as ModelProtocol | ''))}
+						onmm-change={text((v) => (service.format = v as ModelProtocol | ''))}
 					>
-						{#if !editing}
+						{#if !editing && !hosted}
 							<mm-option value="" label={m.models_automatic()}></mm-option>
 						{/if}
 						<mm-option value="openai" label={m.models_protocol_openai()}></mm-option>
@@ -687,6 +720,25 @@
 						onmm-input={text((v) => (maxOutputTokens = v))}
 					></mm-number-field>
 				</div>
+				{#if service.runner}
+					<mm-select
+						label={m.models_location_label()}
+						help={location === 'local' ? m.models_location_caution() : ''}
+						error={errors.location ?? ''}
+						value={corrected?.at === at
+							? corrected.where
+							: location === editing?.location
+								? location
+								: ''}
+						style="inline-size: min(24rem, 100%)"
+						onmm-change={text((v) => (corrected = { at, where: v as ModelLocation | '' }))}
+					>
+						<mm-option value="" label={automatic}></mm-option>
+						{#each locations as l (l.value)}
+							<mm-option value={l.value} label={l.label()} description={l.help()}></mm-option>
+						{/each}
+					</mm-select>
+				{/if}
 				<div class="mm-stack" style="--mm-gap: var(--space-2)">
 					<strong>{m.models_price_heading()}</strong>
 					{#if known?.source === 'list'}
@@ -775,6 +827,10 @@
 		padding-block: var(--space-2);
 		white-space: normal;
 		overflow-wrap: anywhere;
+	}
+	/* Lines up with the words of the box above it */
+	.why {
+		padding-inline-start: var(--space-6);
 	}
 	.outcome:focus {
 		outline: none;

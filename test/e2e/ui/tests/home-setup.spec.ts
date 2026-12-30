@@ -184,8 +184,9 @@ test('a key goes through the dialog of Settings and stays nowhere', async ({ pag
 	await page.goto('/');
 	await open(page).getByRole('button', { name: 'Connect a model' }).click();
 	await expect(page.getByRole('dialog', { name: 'Add model' })).toBeVisible();
+	await page.getByRole('radio', { name: 'Your own machine or network' }).check({ force: true });
 	await page.getByRole('textbox', { name: /^API key/ }).fill('kestrel-key-77');
-	await page.getByRole('textbox', { name: /address/i }).fill('http://localhost:1/v1');
+	await page.getByRole('textbox', { name: 'Address' }).fill('http://localhost:1/v1');
 	await page.keyboard.press('Tab');
 	await page.getByRole('button', { name: 'Add model' }).click();
 	await expect(open(page).getByRole('heading', { name: 'Connect an AI client' })).toBeVisible();

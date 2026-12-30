@@ -60,7 +60,10 @@ export function heldModel(
 	byDefault: HeldModel | undefined
 ): HeldModel | undefined {
 	const runsOn = models.connections.find((c) => c.id === (id || models.defaultId));
-	if (runsOn) return from.includes(runsOn.id) ? runsOn : undefined;
+	if (runsOn)
+		return from.includes(runsOn.id)
+			? { ...runsOn, withheld: runsOn.private_data === 'withheld' }
+			: undefined;
 	return id ? undefined : byDefault;
 }
 

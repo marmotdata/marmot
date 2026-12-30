@@ -7,6 +7,9 @@ export type ModelProtocol = 'openai' | 'anthropic';
 /** Where a model runs: on hardware you control, at a provider under your own contract, or anywhere else. */
 export type ModelLocation = 'local' | 'private' | 'external';
 
+/** Whether a model may be sent personal and confidential data and what cannot be traced, as someone chose for it. */
+export type PrivateData = 'allowed' | 'withheld';
+
 export type LocationReason =
 	| 'no_base_url'
 	| 'unreadable'
@@ -54,6 +57,8 @@ export interface ModelConnection {
 	default_prices?: DefaultPrices;
 	/** As someone declared it. Left out when nobody has, which counts as external. */
 	location?: ModelLocation;
+	/** Left out when nobody has chosen, and then the location decides. A stricter rule for the whole instance wins. */
+	private_data?: PrivateData;
 	/** What the saved address and model suggest, and why. It decides nothing. */
 	location_suggested?: ModelLocation;
 	location_reason?: string;
@@ -96,6 +101,8 @@ export interface ModelConnectionInput {
 	cached_input_price_per_mtok?: number;
 	/** A save replaces the connection, so one that leaves this out takes back what was declared. */
 	location?: ModelLocation;
+	/** Left out, an edit keeps what was chosen, but for allowed with another address or protocol. */
+	private_data?: PrivateData;
 	api_key?: string;
 	clear_api_key?: boolean;
 }
@@ -198,7 +205,6 @@ export const setModelDefaults = (defaults: ModelDefaults, fallback: string) =>
 		fallback
 	);
 
-/** Where a model at this address seems to run. Nothing is called or stored. */
 /** What a service said it has when asked for its models; empty when it does not say. */
 export interface OfferedModels {
 	models: { id: string; context_tokens?: number }[];
@@ -216,7 +222,7 @@ export interface FoundModel {
 	base_url: string;
 	model: string;
 	context_tokens?: number;
-	/** The service showed that it runs there. Without it a person has to say where it runs. */
+	/** The service showed that it runs there. */
 	here: boolean;
 	/** Its context window has to be raised first. */
 	too_small?: boolean;
@@ -243,6 +249,7 @@ export const offeredModels = (
 		''
 	);
 
+/** Where a model at this address seems to run. Nothing is called or stored. */
 export const suggestLocation = (
 	address: { base_url: string; model: string },
 	signal: AbortSignal,
@@ -256,7 +263,8 @@ export const suggestLocation = (
 
 /** The rule for where sensitive data may go. A save takes all of it. */
 export interface SensitiveData {
-	allowed: 'local_private' | 'local' | 'any';
+	/** per_model goes by what was chosen for each, and is there until someone chooses another. */
+	allowed: 'per_model' | 'local_private' | 'local' | 'any';
 	untraced: 'sensitive' | 'allowed';
 	/** The model that takes over; empty to stop. */
 	continue_on: string;

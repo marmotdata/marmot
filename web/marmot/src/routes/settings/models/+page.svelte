@@ -128,7 +128,7 @@
 
 	async function saved(conn: ModelConnection, added: boolean) {
 		const first = added && !models.length;
-		answered = first && conn.location ? conn.id : '';
+		answered = first ? conn.id : '';
 		const before = models.find((c) => c.id === conn.id);
 		models = added
 			? [...models, conn].sort((a, b) => a.name.localeCompare(b.name))
@@ -311,11 +311,13 @@
 		'display:flex;align-items:center;gap:var(--space-2);max-inline-size:100%;min-inline-size:0';
 
 	function modelCell(c: ModelConnection, d: ModelDefaults, u: Usage | null, asks: boolean) {
-		const unplaced = asks && !c.location && canEdit && !c.read_only;
-		const under = modelAndLocation({
-			model: c.model === c.name ? '' : c.model,
-			location: c.location
-		});
+		const unplaced = asks && !c.location && !c.private_data && canEdit && !c.read_only;
+		const under = [
+			modelAndLocation({ model: c.model === c.name ? '' : c.model, location: c.location }),
+			c.private_data === 'withheld' ? m.models_withheld() : ''
+		]
+			.filter(Boolean)
+			.join(' · ');
 		return html`<span style=${CELL}
 			><span style=${LINE}
 				><span>${c.name}</span>${
@@ -333,7 +335,7 @@
 			><span style=${LINE}
 				>${
 					under
-						? html`<mm-text variant="caption" tone="secondary" truncate title=${c.model}
+						? html`<mm-text variant="caption" tone="secondary" truncate title=${under}
 								>${under}</mm-text
 							>`
 						: nothing
@@ -476,11 +478,5 @@
 <ModelUsage bind:this={usageDialog} />
 <ConfiguredModelDialog bind:this={configDialog} />
 {#if canEdit}
-	<ModelDialog
-		bind:this={dialog}
-		{models}
-		allowed={rule?.allowed}
-		asksLocation={!!rule && (rule.allowed !== 'any' || awaitsChoice(rule))}
-		onSaved={saved}
-	/>
+	<ModelDialog bind:this={dialog} {models} {rule} onSaved={saved} />
 {/if}

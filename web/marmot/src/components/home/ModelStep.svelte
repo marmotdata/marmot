@@ -4,7 +4,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { shownName } from '#lib/models/form.ts';
-	import { awaitsChoice } from '#lib/models/sensitive.ts';
 	import {
 		foundModels,
 		getSensitiveData,
@@ -16,7 +15,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import type ModelDialog from '#components/settings/models/ModelDialog.svelte';
 
-	// Leads with a model that already runs on Marmot's machine, and without one with a key. Both go through the dialog of Settings, so what it asks of a model is asked here too.
+	// Leads with a model that already runs on Marmot's machine. Both go through the dialog of Settings, so what it asks of a model is asked here too.
 	let { onconnected }: { onconnected: () => Promise<void> } = $props();
 
 	const PATIENCE_MS = 1500;
@@ -36,7 +35,7 @@
 		const patience = setTimeout(() => (settled = true), PATIENCE_MS);
 		void (async () => {
 			const looked = foundModels(stop.signal).catch(() => ({ models: [] }));
-			// The form says itself what is wrong with a model, so without these it only asks where one runs
+			// The form says itself what is wrong with a model, so without these it only knows no stricter rule
 			[{ models, managed }, rule, Dialog] = await Promise.all([
 				listModels('').catch(() => ({ models: [], managed: false })),
 				getSensitiveData('').catch(() => undefined),
@@ -93,13 +92,7 @@
 {/if}
 
 {#if Dialog && !managed}
-	<Dialog
-		bind:this={dialog}
-		{models}
-		allowed={rule?.allowed}
-		asksLocation={!!rule && (rule.allowed !== 'any' || awaitsChoice(rule))}
-		onSaved={saved}
-	/>
+	<Dialog bind:this={dialog} {models} {rule} onSaved={saved} />
 {/if}
 
 <style>

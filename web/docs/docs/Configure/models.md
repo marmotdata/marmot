@@ -31,10 +31,10 @@ Marmot needs the address of the service that runs the model, and a key if the se
 
 1. Open **Settings → Models**. With no model connected, the form is already open. Otherwise select **Add model**.
    If the form offers a model that already runs on Marmot's machine, such as **Use gpt-oss:20b on this machine**, select it and you're done.
-2. Enter the **API key** if the service needs one, then its **Address**. For Anthropic, OpenAI and OpenRouter, enter only the key. Marmot knows whose it is by its form, and asks for the address when it can't tell.
+2. Choose **Who runs the model?** For a provider in the list, enter the **API key**. For **Your own machine or network** or **Another service**, enter the **Address**, and a key if it needs one. If you paste a key first and its form shows whose it is, Marmot chooses the provider.
 3. Check the **Model**. Marmot asks the service which models it has and fills in one that can use tools when it can tell. Choose another from the list, or type the name if the service doesn't list its models.
-4. If the form asks, say [where the model runs](#choose-where-sensitive-data-may-go). For an address on your own machine or network, select **Yes, it's local**, or **No** to choose something else. For another provider, say whether it is under your own contract.
-5. Optional: open **More settings** to change the name, the context window or the other values Marmot fills in, or to enter your own prices. Marmot fills in the [list prices it knows](#how-marmot-estimates-cost).
+4. To keep personal and confidential data from the model, tick **Don't send private data to this model**. See [where sensitive data may go](#choose-where-sensitive-data-may-go). The form leaves the box out for a local model.
+5. Optional: open **More settings** to change the name, a provider's address, where the model runs, the context window or the other values Marmot fills in, or to enter your own prices. Marmot fills in the [list prices it knows](#how-marmot-estimates-cost).
 6. Select **Add model**. Marmot sends the model one short message first. If it doesn't answer, the form says what to check, and **Save anyway** adds it all the same.
 
   </TabItem>
@@ -101,7 +101,7 @@ Marmot multiplies the tokens the model's API reports by the model's prices:
 
 - **Prices you enter** always count, and then only those. Enter them for a discount you negotiated, a gateway that adds its own fee or a region with other prices. Enter 0 and 0 for a model that costs nothing.
 - **List prices** count when you leave the prices empty and connect to Anthropic, OpenAI or Amazon Bedrock directly. Marmot has the standard prices of their common models, as published on 23 December 2026. A new version of Marmot can bring newer ones, and Marmot never looks them up itself.
-- **A local model** costs nothing. That is one you said [runs on your own machine or network](#choose-where-sensitive-data-may-go).
+- **A local model** costs nothing. That is one that [runs on your own machine or network](#choose-where-sensitive-data-may-go).
 
 The cost of any other model is unknown, and an agent with a monthly limit can't use it until you enter its prices. That includes OpenAI's regional addresses and dated model versions. On Amazon Bedrock, Marmot knows Claude and GPT in every commercial region, and other models only in `us-east-1`, `us-east-2` and `us-west-2`.
 
@@ -116,7 +116,7 @@ Providers keep part of a conversation in a prompt cache and charge for it differ
 
 When someone who can manage models opens the form and no model is connected, Marmot looks for Ollama on port 11434, LM Studio on port 1234 and llama.cpp's server on ports 9931 and 8080. Anything else on those ports is passed over. It looks on its own machine and, when it runs in a container, on the machine underneath. It asks no other address and sends no key, and nothing is connected until you select the model.
 
-Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if one of these ports is a tunnel to another machine, enter its model yourself and choose where it runs. LM Studio can pass requests on to a linked machine without saying so, so for its models you choose where they run.
+Selecting **Use** and a model's name on this machine also records that the model runs locally, so [sensitive data may go to it](#choose-where-sensitive-data-may-go). Marmot leaves out the models Ollama says run in its cloud, because they send what they receive to Ollama. Marmot goes by what the service says, so if one of these ports is a tunnel to another machine, enter its model yourself and correct **Where it runs** under **More settings**. LM Studio can pass requests on to a linked machine without saying so. For its models Marmot fills in the form, and you check it and select **Add model**.
 
 To turn this off, set `models.find_local` to `false`. It's also off when [only the configuration can add models](./index.md#language-models).
 
@@ -129,6 +129,7 @@ Ollama serves models on your own machine. While no model is connected, Marmot [l
 
 | Field | Value |
 | --- | --- |
+| **Who runs the model?** | **Your own machine or network** |
 | **Address** | `http://localhost:11434/v1`, or the address of the machine running Ollama |
 | **Model** | The name `ollama list` shows, such as `gpt-oss:20b` |
 | **API key** | Leave empty |
@@ -212,7 +213,8 @@ Use these settings:
 
 | Field | Value |
 | --- | --- |
-| **Address** | Where the provider's API starts, usually ending in `/v1`, such as `https://api.openai.com/v1` |
+| **Who runs the model?** | The provider, if it is in the list. Marmot then knows its address. Otherwise **Another service** |
+| **Address** | Where the provider's API starts, usually ending in `/v1`, such as `https://models.example.com/v1` |
 | **Model** | The model name from the provider's documentation |
 | **Context window**, under **More settings** | The model's context window from the provider's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the provider |
@@ -255,7 +257,8 @@ Use these settings for Claude models through Anthropic's API, or through a gatew
 
 | Field | Value |
 | --- | --- |
-| **Address** | Leave empty for Anthropic's public API, or enter your gateway's address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
+| **Who runs the model?** | **Anthropic** for its own API, or **Another service** for a gateway |
+| **Address** | Only for a gateway. Enter its address without `/v1` and choose **Anthropic-compatible** as the **Protocol** under **More settings** |
 | **Model** | The model ID from Anthropic's documentation |
 | **Context window**, under **More settings** | The model's context window from Anthropic's documentation. Left empty, Marmot uses the size the service states, up to 200,000 tokens, or 32,768 if it states none |
 | **API key** | A key from the Claude Console |
@@ -443,7 +446,16 @@ Marmot recognises sensitive data by tags, glossary terms, descriptions and well-
 
 To be certain that nothing leaves your network, connect only local models.
 
-Say where each model runs, in its form or with **Set location** on its row:
+### Choose for each model
+
+When you add a model that doesn't run on your own machine or network, its form has the box **Don't send private data to this model**. Private data is what Marmot recognises as sensitive, and what it can't trace to the catalog, such as what tools, alerts and webhooks return.
+
+- **Not ticked**, as it is at first, the model may be sent all of it.
+- **Ticked**, the model is sent none of it. Answers and agents that need it stop, or go on with another model.
+
+If you change who runs a model or its address, check the box again before you save. A stricter rule for every model always wins. The box is then ticked and says why.
+
+Marmot works out where a model runs from who runs it and its address. To correct that, open **More settings** and change **Where it runs**:
 
 | Location | Meaning |
 | --- | --- |
@@ -451,16 +463,29 @@ Say where each model runs, in its form or with **Set location** on its row:
 | **Private** | A provider runs it under your own contract |
 | **External** | Any other provider. A model with no location counts as external |
 
-Then choose under **Personal and confidential data may go to** in **Settings → Models**: **Local and private models**, which is the default, **Local models only** or **Any model**. After an upgrade, sensitive data goes to any model until someone chooses.
+A model may have no choice of its own, such as one from the CLI, the API, the configuration or an earlier release. It is then sent private data only if it is local or private. For a model with no location, use **Set location** on its row.
+
+### Choose for every model
+
+Under **Personal and confidential data may go to** in **Settings → Models**, choose a rule for all models:
+
+| Rule | Which models may receive it |
+| --- | --- |
+| **As set for each model** | Goes by the box on each model. This is the rule until someone chooses another |
+| **Local and private models** | Only these, whatever their box says |
+| **Local models only** | Only these, whatever their box says |
+| **Any model** | Every model whose box isn't ticked |
+
+After an upgrade from a release without these rules, the rule is **Any model** until someone chooses.
 
 **More settings** below it has two more choices:
 
-- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. Ask Marmot and agents that work from such text then need a model that may receive sensitive data. Switched off, any model can be sent it, outside providers included, and for every source. That covers what tools, alerts, webhooks, queries and runs of pipelines, jobs or agents return, including the names of jobs that ran without a problem. It also covers messages that bots post in a chat thread, forwarded messages, text with email addresses and other text Marmot can't trace, such as query results, documents and pages.
+- **Include what tools, alerts and webhooks say** also counts text Marmot can't trace to the catalog as sensitive. The rows of a query that calls a function Marmot can't look into are such text. It is on by default. Ask Marmot and agents that work from such text then need a model that may receive sensitive data. Switched off, any model can be sent it, outside providers included, and for every source. Only a model whose own box is ticked is not. That covers what tools, alerts, webhooks, queries and runs of pipelines, jobs or agents return, including the names of jobs that ran without a problem. It also covers messages that bots post in a chat thread, forwarded messages, text with email addresses and other text Marmot can't trace, such as query results, documents and pages.
 - **When a model may not have the data** decides what happens next. Marmot stops and says why, or continues on a model you choose that may receive it.
 
 The first time a model is refused data, everyone who can manage models gets a notification.
 
-A model from the configuration takes its location there, not in **Settings → Models**. Set `location`, because Marmot doesn't assume that an address on your network runs the model itself. The configuration can set the other choices too:
+A model from the configuration takes its location there, not in **Settings → Models**. Set `location`, because Marmot doesn't assume that an address on your network runs the model itself. To choose for one model, set its `private_data` to `allowed` or `withheld`. With the CLI, use `--private-data`. The configuration can set the rule too:
 
 ```yaml
 models:

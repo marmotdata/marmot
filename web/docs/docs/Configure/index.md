@@ -250,6 +250,7 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `model` | The model's name as the server knows it. Required | - |
 | `context_tokens` | The model's context window in tokens, at least `32768`. Required | - |
 | `location` | Where the model runs: `local`, `private` or `external`. It decides whether the model may receive [sensitive data](./models.md#choose-where-sensitive-data-may-go) | Counts as `external` |
+| `private_data` | Whether the model may receive [sensitive data](./models.md#choose-for-each-model), whatever its location: `allowed` or `withheld`. A stricter `models.sensitive_data.allowed` wins | Decided by `location` |
 | `max_output_tokens` | Most tokens in one reply, the model's reasoning included | `8000`, or `16000` at `api.openai.com` |
 | `effort` | How much the model reasons: `low`, `medium` or `high`, and `xhigh` or `max` for `anthropic` | The model's own |
 | `input_price_per_mtok` | US dollars per million input tokens, to estimate what a run cost. Set both prices, or neither for the [list price](models.md#how-marmot-estimates-cost) | The list price |
@@ -281,7 +282,7 @@ These settings choose [where sensitive data may go](./models.md#choose-where-sen
 
 | Key | Description | Default |
 | --- | --- | --- |
-| `models.sensitive_data.allowed` | Models that may receive it: `local`, `local_private` or `any` | Chosen in Marmot, `local_private` at first |
+| `models.sensitive_data.allowed` | Models that may receive it: `per_model`, `local_private`, `local` or `any` | Chosen in Marmot, `per_model` at first |
 | `models.sensitive_data.untraced` | Whether text Marmot can't trace to the catalog counts as sensitive: `sensitive` or `allowed` | Chosen in Marmot, `sensitive` at first |
 | `models.sensitive_data.continue_on` | Name of the model that takes over when another may not receive it | Chosen in Marmot |
 

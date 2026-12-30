@@ -51,6 +51,7 @@ class AssistantState {
 	agentsHeld = $state<HeldModel>();
 	/** Where the model runs, when someone has said. */
 	location = $state<'local' | 'private' | 'external'>();
+	withheld = $state(false);
 	open = $state(false);
 	view = $state<'chat' | 'history'>('chat');
 	conversationId = $state<string | null>(null);
@@ -127,6 +128,7 @@ class AssistantState {
 		this.toolResultsHeldFrom = status?.tool_results_held_from ?? [];
 		this.agentsHeld = status?.agents_held;
 		this.location = status?.location;
+		this.withheld = status?.withheld ?? false;
 		if (this.running) return;
 		if ((status?.model ?? '') !== this.model) this.connection = '';
 		this.model = status?.model ?? '';

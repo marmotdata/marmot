@@ -14,6 +14,8 @@ export interface PageContext {
 export interface HeldModel {
 	name: string;
 	location?: 'local' | 'private' | 'external';
+	/** Someone chose that it is not sent private data. */
+	withheld?: boolean;
 }
 
 export interface AssistantStatus {
@@ -35,6 +37,8 @@ export interface AssistantStatus {
 	agents_held?: HeldModel;
 	/** Where the model runs, as someone declared it. */
 	location?: 'local' | 'private' | 'external';
+	/** Someone chose that it is not sent private data. */
+	withheld?: boolean;
 	limit_reached?: boolean;
 	turns_per_day?: number;
 	tokens_per_month?: number;

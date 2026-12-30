@@ -7,14 +7,9 @@ import type {
 	ModelProtocol
 } from './api.ts';
 
-/** Which API a model speaks, from what someone typed: Anthropic's own, or the one nearly everything else offers. The form has a way to say otherwise. */
-export function inferProtocol(baseURL: string, model: string, key = ''): ModelProtocol {
-	const address = baseURL.trim().toLowerCase();
-	if (address) return /(^|[/.])anthropic\.com(?=[:/]|$)/.test(address) ? 'anthropic' : 'openai';
-	// A gateway's key is not Anthropic's to see because the model behind it is Claude
-	if (key.trim()) return key.trim().startsWith('sk-ant-') ? 'anthropic' : 'openai';
-	return /^claude/i.test(model.trim()) ? 'anthropic' : 'openai';
-}
+/** Which API answers at an address: Anthropic's own, or the one nearly everything else offers. The form has a way to say otherwise. */
+export const inferProtocol = (baseURL: string): ModelProtocol =>
+	/(^|[/.])anthropic\.com(?=[:/]|$)/i.test(baseURL.trim()) ? 'anthropic' : 'openai';
 
 /** Where a key belongs, when its form leaves no doubt. OpenAI's hold its name in base64, which its documentation does not say and secret scanners go by, and OpenRouter documents its form. Many services give out keys that only start with sk-, so those get no address, since a guess would hand one to a stranger. */
 export function addressOf(key: string): string {
@@ -59,7 +54,7 @@ export function nameFor(model: string, taken: string[]): string {
 	return name;
 }
 
-/** A connection as a save takes it. A save replaces everything but the key, so a change to one part sends the rest as it was. */
+/** A connection as a save takes it. A save replaces everything but the key and what was chosen of private data, so a change to one part sends the rest as it was. */
 export const inputOf = (c: ModelConnection): ModelConnectionInput => ({
 	name: c.name,
 	protocol: c.protocol,
