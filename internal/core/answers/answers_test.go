@@ -530,6 +530,30 @@ func TestWhoLookedIsCountedOnlyForThoseWhoSeeAgents(t *testing.T) {
 	assert.Equal(t, "agent-helper", w.askAs(seesAgents, What, "helper").About[0].ID)
 }
 
+// Dashboards and rules that watch a thing, or a part of it, are told on both ends, and stop or need nothing by it.
+func TestWhatWatchesAThing(t *testing.T) {
+	hidden := closed{}
+	w := newWorld(t, hidden)
+	w.things("Namespace", "media", "games")
+	w.things("Deployment", "jellyfin")
+	w.things("Dashboard", "films", "secret")
+	w.things("AlertRule", "down")
+	w.link("namespace-media", "CONTAINS", "deployment-jellyfin")
+	w.link("namespace-media", "WATCHED_BY", "dashboard-films", "dashboard-secret")
+	w.link("deployment-jellyfin", "WATCHED_BY", "alertrule-down", "dashboard-films")
+	hidden["dashboard-secret"] = true
+	a := w.ask(What, "media")
+	assert.ElementsMatch(t, []string{"alertrule-down", "dashboard-films"}, ids(a, ListWatchedBy))
+	assert.Equal(t, Count{N: 2}, a.Says.Counts[ListWatchedBy])
+	assert.Empty(t, ids(a, ListNeeds))
+	assert.Empty(t, ids(a, ListNeededBy))
+	assert.NotContains(t, a.Says.Counts, ListWatches)
+	assert.ElementsMatch(t, []string{"alertrule-down", "dashboard-films"}, ids(w.ask(What, "jellyfin"), ListWatchedBy))
+	assert.ElementsMatch(t, []string{"deployment-jellyfin", "namespace-media"}, ids(w.ask(What, "films"), ListWatches))
+	assert.NotContains(t, w.ask(What, "games").Says.Counts, ListWatchedBy)
+	assert.Equal(t, SaysStopsNothing, w.ask(Stops, "jellyfin").Says.Code)
+}
+
 // twin is a catalog in which some things are hidden, or in which they never were.
 func twin(t *testing.T, hide bool) world {
 	hidden := closed{}

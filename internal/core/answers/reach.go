@@ -137,7 +137,7 @@ var relations = map[string]relation{
 	// Links between sources, as internal/core/assetlinks/lineage.go draws them
 	"SERVES":      {moves: true, means: targetNeeds},
 	"STORES":      {moves: true, means: targetNeeds},
-	"WATCHED_BY":  {moves: true, means: notANeed},
+	watchedBy:     {moves: true, means: notANeed},
 	"DEPLOYED_AS": {means: origin},
 	"BUILT_INTO":  {means: origin},
 	"SAME_AS":     {means: notANeed},
@@ -151,10 +151,11 @@ var relations = map[string]relation{
 const leadsTo = "LEADS_TO"
 
 // between are the relations that links between sources have.
-var between = []string{"SERVES", "STORES", "WATCHED_BY", "DEPLOYED_AS", "BUILT_INTO", leadsTo, "SAME_AS", "RUNS", "REFERENCES"}
+var between = []string{"SERVES", "STORES", watchedBy, "DEPLOYED_AS", "BUILT_INTO", leadsTo, "SAME_AS", "RUNS", "REFERENCES"}
 
 const (
 	agentLookup = "AGENT_LOOKUP"
+	watchedBy   = "WATCHED_BY"
 	dataQuery   = "DATA_QUERY"
 )
 

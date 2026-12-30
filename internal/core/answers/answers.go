@@ -68,6 +68,8 @@ const (
 	ListNeeds       = "needs"
 	ListNeededBy    = "needed_by"
 	ListAgents      = "agents"
+	ListWatchedBy   = "watched_by"
+	ListWatches     = "watches"
 	ListDefinedIn   = "defined_in"
 	ListWrittenBy   = "written_by"
 	ListPipelines   = "pipelines"
@@ -445,8 +447,15 @@ func (a *answering) what(ctx context.Context) error {
 		in(ListInstalls, false, near(a.about, fromSource, installs)),
 		in(ListNeeds, true, near(with, fromTarget, targetNeeds, origin), near(with, fromSource, sourceNeeds, sourceNeedsAll)),
 		in(ListNeededBy, true, near(with, fromSource, targetNeeds, origin), near(with, fromTarget, sourceNeeds, sourceNeedsAll)),
+		a.watching(ctx, ListWatchedBy, with, fromSource),
+		a.watching(ctx, ListWatches, a.about, fromTarget),
 		a.lookedAt(ctx, with),
 	)
+}
+
+// watching lists the dashboards and alert rules that watch a thing, or what one of those watches, where there are any.
+func (a *answering) watching(ctx context.Context, code string, at []node, from side) error {
+	return a.others(ctx, code, at, from, watchedBy, func(node) bool { return true })
 }
 
 // lookedAt lists the agents that looked at a thing, for those who may see agents. Who queried it is not told.
@@ -454,26 +463,31 @@ func (a *answering) lookedAt(ctx context.Context, at []node) error {
 	if !a.agents {
 		return nil
 	}
+	return a.others(ctx, ListAgents, at, fromSource, agentLookup, func(n node) bool { return strings.EqualFold(n.kind, "Agent") })
+}
+
+// others lists what one relation joins to some things, without a word where there is nothing.
+func (a *answering) others(ctx context.Context, code string, at []node, from side, relation string, is func(node) bool) error {
 	seen := map[string]bool{}
-	var agents []node
+	var found []node
 	more := false
-	err := a.links(ctx, at, fromSource, []string{agentLookup}, false, func(l link) bool {
-		if seen[l.far.mrn] || !strings.EqualFold(l.far.kind, "Agent") {
+	err := a.links(ctx, at, from, []string{relation}, false, func(l link) bool {
+		if seen[l.far.mrn] || !is(l.far) {
 			return true
 		}
-		if more = len(agents) == a.limits.things; more {
+		if more = len(found) == a.limits.things; more {
 			return false
 		}
 		seen[l.far.mrn] = true
-		agents = append(agents, l.far)
+		found = append(found, l.far)
 		return true
 	})
 	if errors.Is(err, errLate) {
 		more, err = a.all, nil
 	}
-	if len(agents) > 0 {
-		a.Says.Counts[ListAgents] = Count{len(agents), more}
-		a.list(ListAgents, agents, more)
+	if len(found) > 0 {
+		a.Says.Counts[code] = Count{len(found), more}
+		a.list(code, found, more)
 	}
 	return err
 }

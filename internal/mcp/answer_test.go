@@ -249,7 +249,7 @@ func TestEveryPartOfAnAnswerHasWords(t *testing.T) {
 	for _, code := range []string{answers.SaysStops, answers.SaysStopsNothing, answers.SaysIs, answers.SaysChangedAt, answers.SaysWrittenBy, answers.SaysNotKnown, answers.SaysWaits, answers.SaysWaitsNothing} {
 		assert.NotEmpty(t, saysWords(&answers.Answer{Says: answers.Sentence{Code: code}}, `"x"`), code)
 	}
-	for _, code := range []string{answers.ListStops, answers.ListPartly, answers.ListParts, answers.ListIn, answers.ListInstalls, answers.ListInstalledBy, answers.ListNeeds, answers.ListNeededBy, answers.ListAgents, answers.ListDefinedIn, answers.ListWrittenBy, answers.ListPipelines, answers.ListWaitsFirst, answers.ListWaitsThen, answers.ListWaitsFor} {
+	for _, code := range []string{answers.ListStops, answers.ListPartly, answers.ListParts, answers.ListIn, answers.ListInstalls, answers.ListInstalledBy, answers.ListNeeds, answers.ListNeededBy, answers.ListAgents, answers.ListWatchedBy, answers.ListWatches, answers.ListDefinedIn, answers.ListWrittenBy, answers.ListPipelines, answers.ListWaitsFirst, answers.ListWaitsThen, answers.ListWaitsFor} {
 		assert.NotEmpty(t, listWords[code], code)
 	}
 	for _, code := range []string{answers.NotOnlyRead, answers.NotAllSeen, answers.NotFurther, answers.NotFollowed, answers.NotLately, answers.NotAcross} {

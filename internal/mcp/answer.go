@@ -109,6 +109,8 @@ var listWords = map[string]string{
 	answers.ListNeeds:       "It needs",
 	answers.ListNeededBy:    "Need it",
 	answers.ListAgents:      "Agents that looked at it",
+	answers.ListWatchedBy:   "Dashboards and alert rules that watch it or a part of it",
+	answers.ListWatches:     "It watches",
 	answers.ListDefinedIn:   "Installed from",
 	answers.ListWrittenBy:   "Written by",
 	answers.ListPipelines:   "Read into Marmot by the pipelines",
