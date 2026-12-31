@@ -44,6 +44,7 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
 | `server.tls.ca_cert_path`        | Path to CA cert for client verification (mTLS)                                      | -         |
+| `server.tls.min_version`         | Minimum TLS version (`1.2` or `1.3`)                                                | `1.2`     |
 | `server.max_request_body_bytes`  | Largest request body Marmot accepts, in bytes                                       | `10485760` (10 MiB) |
 | `server.max_ingest_body_bytes`   | Largest request body for an ingestion run's batch (`POST /api/v1/runs/assets/batch`), in bytes | `268435456` (256 MiB) |
 | `server.request_body_timeout`    | Seconds a request body may take to arrive                                           | `60`      |

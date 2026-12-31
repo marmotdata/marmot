@@ -6,14 +6,27 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 )
 
 // TLSConfig holds TLS configuration for connecting to services with custom certificates.
 type TLSConfig struct {
 	InsecureSkipVerify bool   `mapstructure:"insecure_skip_verify"`
+	MinVersion         string `mapstructure:"min_version"`
 	CACertPath         string `mapstructure:"ca_cert_path"`
 	CertPath           string `mapstructure:"cert_path"`
 	KeyPath            string `mapstructure:"key_path"`
+}
+
+func parseTLSMinVersion(version string) (uint16, error) {
+	switch strings.TrimSpace(version) {
+	case "", "1.2":
+		return tls.VersionTLS12, nil
+	case "1.3":
+		return tls.VersionTLS13, nil
+	default:
+		return 0, fmt.Errorf("invalid TLS min_version %q: use \"1.2\" or \"1.3\"", version)
+	}
 }
 
 // ToTLSConfig builds a *crypto/tls.Config from the struct fields.
@@ -22,8 +35,13 @@ func (t *TLSConfig) ToTLSConfig() (*tls.Config, error) {
 		return nil, nil
 	}
 
+	minVersion, err := parseTLSMinVersion(t.MinVersion)
+	if err != nil {
+		return nil, err
+	}
+
 	tlsCfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
+		MinVersion:         minVersion,           //nolint:gosec // G402: validated to TLS 1.2 or 1.3 by parseTLSMinVersion
 		InsecureSkipVerify: t.InsecureSkipVerify, //nolint:gosec // G402: user-controlled TLS config
 	}
 
@@ -52,6 +70,7 @@ func (t *TLSConfig) ToTLSConfig() (*tls.Config, error) {
 
 // ServerTLSConfig holds the certificate Marmot serves HTTPS with and the CA that enables mutual TLS. It has no skip-verify option as a server does not verify its own certificate.
 type ServerTLSConfig struct {
+	MinVersion string `mapstructure:"min_version"`
 	CACertPath string `mapstructure:"ca_cert_path"`
 	CertPath   string `mapstructure:"cert_path"`
 	KeyPath    string `mapstructure:"key_path"`
@@ -65,13 +84,18 @@ func (t *ServerTLSConfig) ToServerTLSConfig() (*tls.Config, error) {
 		return nil, nil
 	}
 
+	minVersion, err := parseTLSMinVersion(t.MinVersion)
+	if err != nil {
+		return nil, err
+	}
+
 	cert, err := tls.LoadX509KeyPair(t.CertPath, t.KeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("loading server cert/key: %w", err)
 	}
 
 	tlsCfg := &tls.Config{
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   minVersion, //nolint:gosec // G402: validated to TLS 1.2 or 1.3 by parseTLSMinVersion
 		Certificates: []tls.Certificate{cert},
 	}
 
