@@ -23,7 +23,7 @@ func TestAPreviewDoesNotPickBetweenDatabases(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(tables)
 	}))
 	t.Cleanup(srv.Close)
-	c, err := marmot.NewClient(marmot.ClientOptions{Host: srv.URL})
+	c, err := marmot.NewClient(marmot.ClientOptions{Host: srv.URL, APIKey: "test"})
 	require.NoError(t, err)
 	cmd := &cobra.Command{}
 	cmd.SetContext(t.Context())
