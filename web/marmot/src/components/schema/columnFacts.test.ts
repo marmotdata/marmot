@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Asset } from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
+import { formatDate } from '#lib/utils/format.ts';
 import {
 	howPointed,
 	hasPersonalColumns,
@@ -99,10 +100,12 @@ test('a table that somebody said points here says so, and what speaks against it
 		counted_at: '2026-12-02T09:00:00Z',
 		confirmed: { by: 'Ada', at: '2026-12-01T09:00:00Z' }
 	};
-	assert.match(howPointed(said, 'PostgreSQL'), /^confirmed by Ada, [^,]*$/);
-	assert.match(
+	// How a day is written differs by locale, and some put a comma in it.
+	const day = formatDate(said.confirmed.at);
+	assert.equal(howPointed(said, 'PostgreSQL'), `confirmed by Ada, ${day}`);
+	assert.equal(
 		howPointed({ ...said, against: true }, 'PostgreSQL'),
-		/^confirmed by Ada, .*, but what was found since doesn't fit$/
+		`confirmed by Ada, ${day}, but what was found since doesn't fit`
 	);
 });
 
