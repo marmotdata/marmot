@@ -38,6 +38,7 @@
 	import AssetReplacement from '#components/asset/AssetReplacement.svelte';
 	import AssetOwnerPicker, { type AssetOwner } from '#components/asset/AssetOwnerPicker.svelte';
 	import AssetLinksEditor from '#components/asset/AssetLinksEditor.svelte';
+	import MarkdownRenderer from '#components/ui/MarkdownRenderer.svelte';
 	import { linkIcon, providerKey } from '#components/asset/assetFormat.ts';
 	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -640,7 +641,6 @@
 			provider={providerKey(asset)}
 			caption={caption || undefined}
 			mrn={asset.mrn}
-			description={editingNotes ? undefined : asset.user_description}
 		>
 			{#if editingNotes}
 				<div slot="description" class="mm-stack" style="--mm-gap: var(--space-2)">
@@ -695,6 +695,10 @@
 				>
 					{m.asset_page_add_description()}
 				</mm-button>
+			{:else if asset.user_description}
+				<div slot="description">
+					<MarkdownRenderer content={asset.user_description} rawHtml={false} />
+				</div>
 			{/if}
 
 			{#each shownTags(asset.tags) as tag (tag)}

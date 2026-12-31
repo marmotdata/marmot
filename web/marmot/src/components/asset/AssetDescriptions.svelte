@@ -4,6 +4,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { providerLabel } from '#components/query/catalogSearch.ts';
+	import MarkdownRenderer from '#components/ui/MarkdownRenderer.svelte';
 
 	// The "About" blade section: the plugin's description and, unless the page header already shows them, the notes people wrote.
 	let {
@@ -108,9 +109,11 @@
 						{/if}
 					</div>
 				{:else if asset.user_description}
-					<mm-text variant="dense" block style="white-space: pre-wrap">
-						{asset.user_description}
-					</mm-text>
+					<MarkdownRenderer
+						content={asset.user_description}
+						className="prose-dense"
+						rawHtml={false}
+					/>
 				{:else if canManageAssets}
 					<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_notes()}</mm-text>
 				{/if}
@@ -123,14 +126,7 @@
 							? m.asset_page_description_from({ source })
 							: m.asset_page_description_from_plugin()}
 					</mm-text>
-					<mm-text
-						variant="dense"
-						tone={showNotes && asset.user_description ? 'secondary' : 'default'}
-						block
-						style="white-space: pre-wrap"
-					>
-						{asset.description}
-					</mm-text>
+					<MarkdownRenderer content={asset.description} className="prose-dense" rawHtml={false} />
 				</div>
 			{/if}
 		</div>

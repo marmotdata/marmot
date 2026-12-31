@@ -54,7 +54,7 @@ Anyone with `assets:manage` can add to what the catalog says about an asset, alo
 - **Tags**: select **Add tag**. Tags from plugins and [asset rules](asset-rules.md) are shown too; [search](queries.md) finds assets by tag with `@tag: "finance"`.
 - **Links**: select **Add link** and give a name and URL, such as the runbook or the dashboard built on the asset.
 - **Glossary terms**: select the plus beside **What it means** and find a term. Terms on single columns are set on the **Schema** tab.
-- **Notes**: open the menu beside the asset's name and select **Edit notes**. Notes are a short line on what the asset is and who uses it, shown with the description its plugin sent.
+- **Notes**: open the menu beside the asset's name and select **Edit notes**. Notes are a short line on what the asset is and who uses it, shown with the description its plugin sent. Both are shown as Markdown.
 - **Documentation**: on the **Documentation** tab select **Write the first page**. A good first page says what one row means, how the asset is built and who to ask. Add sub-pages for anything longer, and images where a diagram says it better.
 
 ### Say that a table is replaced

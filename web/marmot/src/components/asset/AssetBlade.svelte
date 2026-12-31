@@ -18,6 +18,7 @@
 	import { compactNumber, providerLabel, typeLabel } from '#components/query/catalogSearch.ts';
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import MarkdownRenderer from '#components/ui/MarkdownRenderer.svelte';
 	import { flowNeighbourIds } from '#components/lineage/graph.ts';
 	import { whatStays } from './contents.ts';
 	import { hasPersonalColumns } from '#components/schema/columnFacts.ts';
@@ -284,7 +285,7 @@
 		{#if asset.description}
 			<mm-blade-section heading={m.discover_blade_technical_description()}>
 				<mm-tag slot="actions" variant="plugin"></mm-tag>
-				<mm-text variant="dense" block style="white-space: pre-wrap">{asset.description}</mm-text>
+				<MarkdownRenderer content={asset.description} className="prose-dense" rawHtml={false} />
 			</mm-blade-section>
 		{/if}
 		<AssetGlossaryTerms {asset} editable={true} />
@@ -369,7 +370,7 @@
 
 			{#if about}
 				<mm-blade-section heading={m.discover_blade_about()}>
-					<mm-text variant="dense" block style="white-space: pre-wrap">{about}</mm-text>
+					<MarkdownRenderer content={about} className="prose-dense" rawHtml={false} />
 				</mm-blade-section>
 			{/if}
 

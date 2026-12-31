@@ -9,6 +9,7 @@
 	import { discoverPathname, type DiscoverPath } from '#lib/mrn.ts';
 	import { assetHref, columnsByPair, edgeKind, observedIn, providerOf } from './graph';
 	import { shownTags } from '#lib/utils/tags.ts';
+	import MarkdownRenderer from '#components/ui/MarkdownRenderer.svelte';
 
 	interface Owner {
 		id: string;
@@ -199,7 +200,7 @@
 
 	{#if about}
 		<mm-blade-section heading={m.lineage_blade_about()}>
-			<mm-text variant="dense" block>{about}</mm-text>
+			<MarkdownRenderer content={about} className="prose-dense" rawHtml={false} />
 		</mm-blade-section>
 	{/if}
 
