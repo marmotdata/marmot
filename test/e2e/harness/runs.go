@@ -137,7 +137,7 @@ func AssertEmptiedKept(t testing.TB, run *JobRun) {
 			said = append(said, w)
 		}
 	}
-	if len(said) != 1 || !strings.Contains(said[0], "Marmot kept the 1 asset it had from there") {
+	if len(said) != 1 || !strings.Contains(said[0], "Marmot kept the 1 asset it knew from there") {
 		t.Errorf("run that found a container empty must say once that it kept its 1 asset, its warnings are %q", run.Warnings)
 	}
 }
