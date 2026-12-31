@@ -6,18 +6,24 @@
 package main
 
 import (
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/plugin/index"
 )
 
-// signingKeyEnv holds the base64 ed25519 private key the index is signed with.
+// signingKeyEnv holds the base64 Ed25519 or PKCS#8 ECDSA P-384 private key the index is signed with.
 const signingKeyEnv = "PLUGIN_INDEX_SIGNING_KEY"
 
 func main() {
@@ -42,19 +48,72 @@ func main() {
 	}
 }
 
+func generateKeyPair(alg string) (pubB64, privB64 string, err error) {
+	switch strings.ToLower(strings.TrimSpace(alg)) {
+	case "", "ed25519":
+		pub, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			return "", "", err
+		}
+		return base64.StdEncoding.EncodeToString(pub), base64.StdEncoding.EncodeToString(priv), nil
+	case "ecdsa-p384", "p384":
+		priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		if err != nil {
+			return "", "", err
+		}
+		pubDER, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+		if err != nil {
+			return "", "", err
+		}
+		privDER, err := x509.MarshalPKCS8PrivateKey(priv)
+		if err != nil {
+			return "", "", err
+		}
+		return base64.StdEncoding.EncodeToString(pubDER), base64.StdEncoding.EncodeToString(privDER), nil
+	default:
+		return "", "", fmt.Errorf("unsupported -alg %q: use ed25519 or ecdsa-p384", alg)
+	}
+}
+
+func parsePrivateKey(encoded string) (crypto.Signer, error) {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil || len(raw) == 0 {
+		return nil, fmt.Errorf("%s must hold a base64 Ed25519 or PKCS#8 ECDSA P-384 private key", signingKeyEnv)
+	}
+	if len(raw) == ed25519.PrivateKeySize {
+		return ed25519.PrivateKey(raw), nil
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s must hold a base64 Ed25519 or PKCS#8 ECDSA P-384 private key", signingKeyEnv)
+	}
+	switch key := parsed.(type) {
+	case ed25519.PrivateKey:
+		return key, nil
+	case *ecdsa.PrivateKey:
+		if key.Curve != elliptic.P384() {
+			return nil, errors.New("ECDSA private key must use curve P-384")
+		}
+		return key, nil
+	default:
+		return nil, fmt.Errorf("%s must hold an Ed25519 or ECDSA P-384 private key", signingKeyEnv)
+	}
+}
+
 func keygen(args []string) error {
 	fs := flag.NewFlagSet("keygen", flag.ExitOnError)
 	id := fs.String("id", "", "key id, e.g. marmot-plugins-2026")
+	alg := fs.String("alg", "ed25519", "key algorithm: ed25519 or ecdsa-p384")
 	_ = fs.Parse(args)
 	if *id == "" {
 		return fmt.Errorf("-id is required")
 	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := generateKeyPair(*alg)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Add to internal/plugin/index/trusted_keys.json:\n  {\"key_id\": %q, \"public_key\": %q}\n\n", *id, base64.StdEncoding.EncodeToString(pub))
-	fmt.Printf("Store as the %s secret (keep it nowhere else):\n%s\n", signingKeyEnv, base64.StdEncoding.EncodeToString(priv))
+	fmt.Printf("Add to internal/plugin/index/trusted_keys.json:\n  {\"key_id\": %q, \"public_key\": %q}\n\n", *id, pub)
+	fmt.Printf("Store as the %s secret (keep it nowhere else):\n%s\n", signingKeyEnv, priv)
 	return nil
 }
 
@@ -68,15 +127,15 @@ func sign(args []string) error {
 		return fmt.Errorf("-id is required")
 	}
 
-	raw, err := base64.StdEncoding.DecodeString(os.Getenv(signingKeyEnv))
-	if err != nil || len(raw) != ed25519.PrivateKeySize {
-		return fmt.Errorf("%s must hold a base64 ed25519 private key", signingKeyEnv)
+	signer, err := parsePrivateKey(os.Getenv(signingKeyEnv))
+	if err != nil {
+		return err
 	}
 	data, err := os.ReadFile(*in)
 	if err != nil {
 		return err
 	}
-	sig, err := index.Sign(data, *id, ed25519.PrivateKey(raw))
+	sig, err := index.Sign(data, *id, signer)
 	if err != nil {
 		return err
 	}
@@ -114,9 +173,9 @@ func verify(args []string) error {
 		return err
 	}
 	if *pub != "" {
-		key, err := base64.StdEncoding.DecodeString(*pub)
-		if err != nil || len(key) != ed25519.PublicKeySize {
-			return fmt.Errorf("-pub must be a base64 ed25519 public key")
+		key, err := index.ParsePublicKey(*pub)
+		if err != nil {
+			return fmt.Errorf("-pub: %w", err)
 		}
 		keys = []index.PublicKey{{ID: *id, Key: key}}
 	}

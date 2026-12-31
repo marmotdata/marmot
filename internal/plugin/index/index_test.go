@@ -2,8 +2,12 @@ package index
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -84,6 +88,83 @@ func TestVerify(t *testing.T) {
 	foreign, _ := Sign(data, "k1", other)
 	if _, err := Verify(data, foreign, keys); !errors.Is(err, ErrUntrusted) {
 		t.Errorf("foreign key: err = %v, want ErrUntrusted", err)
+	}
+}
+
+func TestVerifyECDSAP384AndKeyRotation(t *testing.T) {
+	edPub, edPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p384Priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&p384Priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedPub, err := ParsePublicKey(base64.StdEncoding.EncodeToString(spki))
+	if err != nil {
+		t.Fatalf("ParsePublicKey P-384: %v", err)
+	}
+
+	keys := []PublicKey{
+		{ID: "ed-2026", Key: edPub},
+		{ID: "p384-2027", Key: parsedPub},
+	}
+	data := []byte(`{"version": 11, "expires": "2999-01-01T00:00:00Z", "plugins": {}}`)
+
+	edSig, err := Sign(data, "ed-2026", edPriv)
+	if err != nil {
+		t.Fatalf("Sign Ed25519: %v", err)
+	}
+	if _, err := Verify(data, edSig, keys); err != nil {
+		t.Fatalf("Verify Ed25519 in mixed keyring: %v", err)
+	}
+
+	p384Sig, err := Sign(data, "p384-2027", p384Priv)
+	if err != nil {
+		t.Fatalf("Sign P-384: %v", err)
+	}
+	idx, err := Verify(data, p384Sig, keys)
+	if err != nil {
+		t.Fatalf("Verify P-384: %v", err)
+	}
+	if idx.Version != 11 {
+		t.Errorf("Version = %d, want 11", idx.Version)
+	}
+
+	tampered := []byte(`{"version": 12, "expires": "2999-01-01T00:00:00Z", "plugins": {}}`)
+	if _, err := Verify(tampered, p384Sig, keys); !errors.Is(err, ErrUntrusted) {
+		t.Errorf("tampered P-384 index: err = %v, want ErrUntrusted", err)
+	}
+
+	otherP384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignSig, err := Sign(data, "p384-2027", otherP384)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(data, foreignSig, keys); !errors.Is(err, ErrUntrusted) {
+		t.Errorf("foreign P-384 key: err = %v, want ErrUntrusted", err)
+	}
+
+	p256Priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Sign(data, "p256", p256Priv); err == nil {
+		t.Error("Sign accepted an ECDSA P-256 key")
+	}
+	p256SPKI, err := x509.MarshalPKIXPublicKey(&p256Priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParsePublicKey(base64.StdEncoding.EncodeToString(p256SPKI)); err == nil {
+		t.Error("ParsePublicKey accepted an ECDSA P-256 key")
 	}
 }
 
