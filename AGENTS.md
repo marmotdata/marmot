@@ -20,7 +20,7 @@ A plugin change also needs `make verify-plugin P=<name>`. `make -k verify` shows
 | Command | What |
 |---|---|
 | `make verify` | Go build, vet, lint and tests; svelte-check, prettier, ESLint and the message check; swagger drift; agent files; rule ids; prose (Vale over docs, UI strings, READMEs, plugin and CLI text) and docs structure |
-| `make verify-plugin P=<name>` | `GOWORK=off` build, vet and test of one plugin |
+| `make verify-plugin P=<name>` | `GOWORK=off` build, vet and test of one plugin; `make verify-plugins` does all of them side by side |
 | `make verify-agent-files` / `make verify-rule-ids` | the agent-file and rule-id checks on their own |
 | `make dev-deps` | golangci-lint, swag, go-swagger and actionlint at CI's versions |
 | `make build` / `make dev` | `bin/marmot`; `dev` adds the swagger UI and runs it |

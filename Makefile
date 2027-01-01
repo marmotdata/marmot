@@ -1,5 +1,5 @@
 .PHONY: swagger docs-llms assistant-eval evals evals-final evals-summary evals-compare evals-dry build run test test-part test-sandbox-container clean dev release docker-build quickstart-file openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
-	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
+	verify verify-go verify-web verify-swagger verify-plugin verify-plugins verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
 	sdk-py sdk-py-deps sdk-py-install sdk-py-generate sdk-py-lint sdk-py-test sdk-py-build sdk-py-clean \
@@ -179,12 +179,12 @@ agent-setup:
 
 # Build, vet and test one plugin as CI does, such as make verify-plugin P=kafka.
 verify-plugin:
-	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
-	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
-	GOWORK=off go test ./internal/plugin/install -run TestDeclarations
-	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/plugin/install -run TestToolsAnswerEveryOrigin
-	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/core/runs -run TestWhatIsRestrictedLater
-	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ] && [ -f plugins/$(P)/$(P)/restricted_later_test.go ]; then echo "SKIPPED: that what is restricted later leaves the catalog. The check needs MARMOT_TEST_POSTGRES_DSN; see AGENTS.md"; fi
+	@if [ -z "$(P)" ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
+	scripts/verify-plugins.sh $(P)
+
+# The same for every plugin, JOBS of them side by side, such as after an update of their dependencies.
+verify-plugins:
+	scripts/verify-plugins.sh
 
 # End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
 E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
