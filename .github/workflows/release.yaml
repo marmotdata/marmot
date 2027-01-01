@@ -58,7 +58,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.30.1
+          version: 12.31.0
           run_install: false
 
       - name: Clean build artifacts
@@ -96,7 +96,7 @@ jobs:
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.20.6"
+          version: "v2.20.7"
           args: release --clean --skip=before
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -113,8 +113,8 @@ jobs:
         if: ${{ !contains(github.ref_name, 'preview') }}
         # Pinned release and the checksum from its signed checksums file.
         env:
-          MCP_PUBLISHER_VERSION: v1.8.40
-          MCP_PUBLISHER_SHA256: aa4fa3c2c7c29013e332b3d965e149ad77433bfb7d1c929236eca6220462b475
+          MCP_PUBLISHER_VERSION: v1.8.63
+          MCP_PUBLISHER_SHA256: f941fe70294f400d98705b584c889d68172409eca22b392cc1e0a59eaf2ae043
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -264,7 +264,7 @@ jobs:
         if: steps.version.outputs.needed == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.30.1
+          version: 12.31.0
           run_install: false
 
       - name: Install docs dependencies

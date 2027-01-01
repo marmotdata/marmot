@@ -28,7 +28,7 @@
     "@marmotdata/icons": "^0.1.18",
     "@marmotdata/react": "^0.1.18",
     "@marmotdata/tokens": "^0.1.18",
-    "@mdx-js/react": "^3.1.1",
+    "@mdx-js/react": "^3.2.0",
     "clsx": "^2.1.1",
     "d3-contour": "^4.0.3",
     "d3-geo": "^3.1.2",
@@ -44,7 +44,7 @@
     "@docusaurus/module-type-aliases": "3.10.2",
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
-    "@iconify/json": "^2.2.571",
+    "@iconify/json": "^2.2.574",
     "@tailwindcss/postcss": "4.3.5",
     "autoprefixer": "^10.7.1",
     "docusaurus-plugin-llms": "^0.7.0",
@@ -68,7 +68,7 @@
   "engines": {
     "node": ">=20.0"
   },
-  "packageManager": "pnpm@12.30.1",
+  "packageManager": "pnpm@12.31.0",
   "pnpm": {
     "ignoredBuiltDependencies": [
       "core-js",

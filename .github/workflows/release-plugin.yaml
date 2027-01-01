@@ -125,7 +125,7 @@ jobs:
         env:
           GORELEASER_CURRENT_TAG: v${{ steps.meta.outputs.version }}
         with:
-          version: "v2.20.6"
+          version: "v2.20.7"
           args: build --clean --snapshot
           workdir: ${{ steps.meta.outputs.workdir }}
 
@@ -141,7 +141,7 @@ jobs:
             -v "$PWD:/workspace" \
             -w "/workspace/${{ steps.meta.outputs.workdir }}" \
             --entrypoint /bin/sh \
-            ghcr.io/goreleaser/goreleaser-cross:v1.27.3-7@sha256:91549420904aa33c337c1a7f80158fae9fb37e810ec6bb77abf0a65e87ff51a4 -c \
+            ghcr.io/goreleaser/goreleaser-cross:v1.27.3-8@sha256:784bb2cfc5178c42b21e8897a34b4703e7cd88548c9d0c3a4eef92544ea916bc -c \
             'git config --global --add safe.directory /workspace && goreleaser build --clean --snapshot'
 
       - name: Log in to GHCR
