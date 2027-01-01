@@ -26,6 +26,7 @@ const (
 	DefaultMaxWorkers        = 10
 	DefaultLeaseExpiry       = 5 * time.Minute
 	DefaultClaimExpiry       = 30 * time.Second
+	DefaultPollInterval      = 2 * time.Second
 )
 
 type Scheduler struct {
@@ -45,6 +46,7 @@ type Scheduler struct {
 	schedulerInterval time.Duration
 	leaseExpiry       time.Duration
 	claimExpiry       time.Duration
+	pollInterval      time.Duration
 
 	jobQueue      chan *JobRun
 	semaphore     chan struct{}
@@ -77,8 +79,10 @@ type SchedulerConfig struct {
 	SchedulerInterval time.Duration
 	LeaseExpiry       time.Duration
 	ClaimExpiry       time.Duration
-	LinkAssets        bool
-	DB                *pgxpool.Pool
+	// PollInterval is how often the server looks for runs that wait to start.
+	PollInterval time.Duration
+	LinkAssets   bool
+	DB           *pgxpool.Pool
 	// PluginVersions, when set, installs a core plugin a job needs and moves it to the version the cluster chose before the job runs it.
 	PluginVersions PluginVersions
 	// IdentityMinter is optional; nil refuses schedules whose plugin
@@ -131,6 +135,11 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		claimExpiry = DefaultClaimExpiry
 	}
 
+	pollInterval := config.PollInterval
+	if pollInterval <= 0 {
+		pollInterval = DefaultPollInterval
+	}
+
 	return &Scheduler{
 		service:           service,
 		runsService:       runsService,
@@ -147,6 +156,7 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		schedulerInterval: schedulerInterval,
 		leaseExpiry:       leaseExpiry,
 		claimExpiry:       claimExpiry,
+		pollInterval:      pollInterval,
 		workerID:          schedulerWorkerID(),
 		jobQueue:          make(chan *JobRun, 100),
 		semaphore:         make(chan struct{}, maxWorkers),
@@ -383,7 +393,7 @@ func (s *Scheduler) runDue(ctx context.Context, schedule *Schedule) {
 }
 
 func (s *Scheduler) pendingJobsPoller() {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 
 	for {

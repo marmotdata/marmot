@@ -105,7 +105,7 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 	recorded.Meta.ID = "test-recorded-" + recorded.Meta.ID
 	plugin.GetRegistry().Replace(recorded.Meta, source)
 	plugin.GetLoadState().MarkReady()
-	s := NewScheduler(svc, e.service, nil, plugin.GetRegistry(), nil, &SchedulerConfig{DB: e.pool, SchedulerInterval: 50 * time.Millisecond})
+	s := NewScheduler(svc, e.service, nil, plugin.GetRegistry(), nil, &SchedulerConfig{DB: e.pool, SchedulerInterval: 50 * time.Millisecond, PollInterval: 20 * time.Millisecond})
 	require.NoError(t, s.Start(context.WithoutCancel(ctx)))
 	defer s.Stop()
 	ids := make([]string, pipelines)
