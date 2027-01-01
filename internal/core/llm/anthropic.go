@@ -303,6 +303,8 @@ func (c *anthropicConversation) append(turn Turn) ([]anthropic.MessageParam, err
 	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(turn.Results)+1)
 	for _, r := range turn.Results {
 		block := anthropic.NewToolResultBlock(r.CallID, r.Content, r.IsError)
+		// The SDK leaves is_error out when it is false; it is always sent, so a conversation reads the same as the ones already stored.
+		block.OfToolResult.IsError = anthropic.Bool(r.IsError)
 		if strings.TrimSpace(r.Content) == "" {
 			// A tool that returned nothing is sent with no content, which is how the API documents it, and not as an empty text block
 			block.OfToolResult.Content = nil
