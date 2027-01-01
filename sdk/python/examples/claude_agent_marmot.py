@@ -72,22 +72,22 @@ async def main() -> None:
             }
         },
         hooks=tracker.hooks(),
-        permission_mode="bypassPermissions",
-        # Without this the agent loads the developer's own settings and CLAUDE.md
-        # files, and answers catalog questions from that context instead of asking
-        # Marmot.
+        # Settings, hooks, CLAUDE.md files and MCP servers found on this machine stay
+        # out, so the agent answers from Marmot and not from that context.
         setting_sources=[],
+        strict_mcp_config=True,
         system_prompt=SYSTEM_PROMPT,
-        # Every tool the Marmot MCP server exposes. Under bypassPermissions this
-        # is a permission allowlist, not a filter: the agent still sees any tool
-        # the server offers, so listing a subset here does not hide the rest.
+        # Catalog text is written by others, so the agent gets no shell, file or web
+        # tools, and any Marmot tool that is not listed here, such as one that writes,
+        # is refused.
+        tools=[],
+        permission_mode="dontAsk",
         allowed_tools=[
-            "mcp__marmot__discover_data",
-            "mcp__marmot__find_ownership",
-            "mcp__marmot__lookup_term",
-            "mcp__marmot__explore_data_products",
-            "mcp__marmot__explore_teams",
-            "mcp__marmot__trace_lineage",
+            "mcp__marmot__search",
+            "mcp__marmot__fetch",
+            "mcp__marmot__get_lineage",
+            "mcp__marmot__answer",
+            "mcp__marmot__search_knowledge",
         ],
     )
 

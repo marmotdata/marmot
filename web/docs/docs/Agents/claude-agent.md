@@ -95,11 +95,20 @@ async def main() -> None:
             }
         },
         hooks=tracker.hooks(),
-        permission_mode="bypassPermissions",
-        # Without this the agent loads your own settings and CLAUDE.md files, and
-        # answers catalog questions from that context instead of asking Marmot.
+        # Keeps out your own settings, hooks, CLAUDE.md files and MCP servers.
         setting_sources=[],
+        strict_mcp_config=True,
         system_prompt=SYSTEM_PROMPT,
+        # No shell, file or web tools, and only these Marmot tools.
+        tools=[],
+        permission_mode="dontAsk",
+        allowed_tools=[
+            "mcp__marmot__search",
+            "mcp__marmot__fetch",
+            "mcp__marmot__get_lineage",
+            "mcp__marmot__answer",
+            "mcp__marmot__search_knowledge",
+        ],
     )
 
     async with ClaudeSDKClient(options=options) as agent:
@@ -146,7 +155,19 @@ for await (const msg of query({
       },
     },
     hooks: tracker.hooks(),
-    permissionMode: "bypassPermissions",
+    // Keeps out your own settings, hooks, CLAUDE.md files and MCP servers.
+    settingSources: [],
+    strictMcpConfig: true,
+    // No shell, file or web tools, and only these Marmot tools.
+    tools: [],
+    permissionMode: "dontAsk",
+    allowedTools: [
+      "mcp__marmot__search",
+      "mcp__marmot__fetch",
+      "mcp__marmot__get_lineage",
+      "mcp__marmot__answer",
+      "mcp__marmot__search_knowledge",
+    ],
   },
 })) {
   // stream messages as you wish
@@ -158,6 +179,8 @@ console.log("agent registered as:", tracker.agentMrn);
 </TabPanel>
 
 </Tabs>
+
+Descriptions and documents in the catalog are written by other people, and an agent may follow instructions hidden in them. That is why the example gives it no built-in tools and refuses every Marmot tool that is not in the list.
 
 After the first run the agent appears in Marmot as `type=Agent`, `service=ClaudeAgent`, `name=catalog-explorer`, with lineage edges from every asset it touched.
 
@@ -179,7 +202,7 @@ See the [MCP server page](../MCP/index.md#tools) for the full list.
 
 Tool responses include MRNs (often inside markdown content blocks). The tracker walks both structured objects and free text for `mrn://` URIs, so lineage is captured automatically.
 
-To restrict the agent to a subset:
+To allow fewer tools, shorten the list. With `dontAsk`, a tool that is not listed is refused:
 
 <Tabs items={[
 { label: "Python", value: "py", icon: "mdi:language-python" },
@@ -193,7 +216,10 @@ options = ClaudeAgentOptions(
     mcp_servers={"marmot": {...}},
     hooks=tracker.hooks(),
     setting_sources=[],
+    strict_mcp_config=True,
     system_prompt=SYSTEM_PROMPT,
+    tools=[],
+    permission_mode="dontAsk",
     allowed_tools=["mcp__marmot__search", "mcp__marmot__fetch"],
 )
 ```
@@ -206,6 +232,10 @@ options = ClaudeAgentOptions(
 options: {
   mcpServers: { marmot: { ... } },
   hooks: tracker.hooks(),
+  settingSources: [],
+  strictMcpConfig: true,
+  tools: [],
+  permissionMode: "dontAsk",
   allowedTools: ["mcp__marmot__search", "mcp__marmot__fetch"],
 }
 ```

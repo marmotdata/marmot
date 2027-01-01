@@ -37,11 +37,19 @@ async function main() {
         marmot: { type: "http", url: mcpUrl, headers: mcpHeaders },
       },
       hooks: tracker.hooks() as never,
-      permissionMode: "bypassPermissions",
+      // Settings, hooks and MCP servers found on this machine or in this folder stay out of the session.
+      settingSources: [],
+      strictMcpConfig: true,
+      // Catalog text is written by others, so the agent gets no shell, file or web tools,
+      // and any Marmot tool that is not listed here, such as one that writes, is refused.
+      tools: [],
+      permissionMode: "dontAsk",
       allowedTools: [
-        "mcp__marmot__discover_data",
-        "mcp__marmot__find_ownership",
-        "mcp__marmot__lookup_term",
+        "mcp__marmot__search",
+        "mcp__marmot__fetch",
+        "mcp__marmot__get_lineage",
+        "mcp__marmot__answer",
+        "mcp__marmot__search_knowledge",
       ],
     },
   })) {
