@@ -46,6 +46,7 @@ server:
 | `server.tls.cert_path`    | PEM-encoded server certificate                         | `MARMOT_SERVER_TLS_CERT_PATH`    |
 | `server.tls.key_path`     | The certificate's private key                          | `MARMOT_SERVER_TLS_KEY_PATH`     |
 | `server.tls.ca_cert_path` | CA certificate that client certificates must chain to  | `MARMOT_SERVER_TLS_CA_CERT_PATH` |
+| `server.tls.min_version`  | Minimum TLS version: `1.2` or `1.3` (default: `1.2`)   | `MARMOT_SERVER_TLS_MIN_VERSION`  |
 
 ## Next steps
 

@@ -34,6 +34,33 @@ func TestTLSConfig_ToTLSConfig_Defaults(t *testing.T) {
 	assert.Empty(t, cfg.Certificates)
 }
 
+func TestTLSConfig_ToTLSConfig_MinVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+		want    uint16
+		wantErr bool
+	}{
+		{name: "empty defaults to 1.2", version: "", want: tls.VersionTLS12},
+		{name: "explicit 1.2", version: "1.2", want: tls.VersionTLS12},
+		{name: "explicit 1.3", version: "1.3", want: tls.VersionTLS13},
+		{name: "rejects 1.1", version: "1.1", wantErr: true},
+		{name: "rejects unknown", version: "tls13", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := (&TLSConfig{MinVersion: tt.version}).ToTLSConfig()
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "min_version")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.MinVersion)
+		})
+	}
+}
+
 func TestTLSConfig_ToTLSConfig_InsecureSkipVerify(t *testing.T) {
 	tc := &TLSConfig{InsecureSkipVerify: true}
 	cfg, err := tc.ToTLSConfig()
@@ -128,6 +155,19 @@ func TestServerTLSConfig_ToServerTLSConfig_ValidCertKey(t *testing.T) {
 	assert.Len(t, cfg.Certificates, 1)
 	assert.Nil(t, cfg.ClientCAs)
 	assert.Equal(t, tls.NoClientCert, cfg.ClientAuth)
+}
+
+func TestServerTLSConfig_ToServerTLSConfig_MinVersion13(t *testing.T) {
+	certPath, keyPath := writeTestClientCert(t)
+
+	tc := &ServerTLSConfig{CertPath: certPath, KeyPath: keyPath, MinVersion: "1.3"}
+	cfg, err := tc.ToServerTLSConfig()
+	require.NoError(t, err)
+	assert.Equal(t, uint16(tls.VersionTLS13), cfg.MinVersion)
+
+	_, err = (&ServerTLSConfig{CertPath: certPath, KeyPath: keyPath, MinVersion: "1.0"}).ToServerTLSConfig()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "min_version")
 }
 
 func TestServerTLSConfig_ToServerTLSConfig_WithCACert(t *testing.T) {

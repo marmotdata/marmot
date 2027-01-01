@@ -1,7 +1,13 @@
 package index
 
 import (
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha512"
+	"crypto/x509"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -15,10 +21,10 @@ import (
 //go:embed trusted_keys.json
 var trustedKeysJSON []byte
 
-// PublicKey is a key the index may be signed with.
+// PublicKey is a key the index may be signed with: an ed25519.PublicKey or an ECDSA P-384 *ecdsa.PublicKey.
 type PublicKey struct {
-	ID  string            `json:"key_id"`
-	Key ed25519.PublicKey `json:"public_key"`
+	ID  string           `json:"key_id"`
+	Key crypto.PublicKey `json:"public_key"`
 }
 
 // Signature is the detached signature published beside the index, over the index's exact bytes.
@@ -29,6 +35,32 @@ type Signature struct {
 
 // ErrUntrusted means the index was not signed by a trusted key.
 var ErrUntrusted = errors.New("plugin index signature is not from a trusted key")
+
+// ParsePublicKey decodes a base64 raw Ed25519 public key or a base64 PKIX Ed25519 or ECDSA P-384 public key.
+func ParsePublicKey(encoded string) (crypto.PublicKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return nil, fmt.Errorf("decoding public key: %w", err)
+	}
+	if len(raw) == ed25519.PublicKeySize {
+		return ed25519.PublicKey(raw), nil
+	}
+	parsed, err := x509.ParsePKIXPublicKey(raw)
+	if err != nil {
+		return nil, errors.New("public key is not a raw Ed25519 or PKIX Ed25519 or ECDSA P-384 key")
+	}
+	switch pub := parsed.(type) {
+	case ed25519.PublicKey:
+		return pub, nil
+	case *ecdsa.PublicKey:
+		if pub.Curve != elliptic.P384() {
+			return nil, errors.New("ECDSA public key must use curve P-384")
+		}
+		return pub, nil
+	default:
+		return nil, errors.New("public key must be Ed25519 or ECDSA P-384")
+	}
+}
 
 // TrustedKeys returns the keys built into this binary.
 func TrustedKeys() ([]PublicKey, error) {
@@ -41,13 +73,28 @@ func TrustedKeys() ([]PublicKey, error) {
 	}
 	keys := make([]PublicKey, 0, len(raw))
 	for _, k := range raw {
-		key, err := base64.StdEncoding.DecodeString(k.Key)
-		if err != nil || len(key) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("trusted plugin index key %s is not an ed25519 public key", k.ID)
+		key, err := ParsePublicKey(k.Key)
+		if err != nil {
+			return nil, fmt.Errorf("trusted plugin index key %s: %w", k.ID, err)
 		}
 		keys = append(keys, PublicKey{ID: k.ID, Key: key})
 	}
 	return keys, nil
+}
+
+func verifySignature(pub crypto.PublicKey, data, sig []byte) bool {
+	switch key := pub.(type) {
+	case ed25519.PublicKey:
+		return len(key) == ed25519.PublicKeySize && ed25519.Verify(key, data, sig)
+	case *ecdsa.PublicKey:
+		if key == nil || key.Curve != elliptic.P384() {
+			return false
+		}
+		digest := sha512.Sum384(data)
+		return ecdsa.VerifyASN1(key, digest[:], sig)
+	default:
+		return false
+	}
 }
 
 // Verify checks the signature over data against keys and only then parses the index.
@@ -58,7 +105,7 @@ func Verify(data, signature []byte, keys []PublicKey) (*Index, error) {
 	}
 	trusted := false
 	for _, k := range keys {
-		if k.ID == sig.KeyID && ed25519.Verify(k.Key, data, sig.Signature) {
+		if k.ID == sig.KeyID && verifySignature(k.Key, data, sig.Signature) {
 			trusted = true
 			break
 		}
@@ -86,7 +133,29 @@ func Verify(data, signature []byte, keys []PublicKey) (*Index, error) {
 	return &idx, nil
 }
 
-// Sign produces the detached signature for an index, for the tool that publishes it.
-func Sign(data []byte, keyID string, key ed25519.PrivateKey) ([]byte, error) {
-	return json.Marshal(Signature{KeyID: keyID, Signature: ed25519.Sign(key, data)})
+// Sign produces the detached signature for an index with an Ed25519 or ECDSA P-384 signer, for the tool that publishes it.
+func Sign(data []byte, keyID string, key crypto.Signer) ([]byte, error) {
+	if key == nil {
+		return nil, errors.New("signing key is nil")
+	}
+	var (
+		sig []byte
+		err error
+	)
+	switch pub := key.Public().(type) {
+	case ed25519.PublicKey:
+		sig, err = key.Sign(rand.Reader, data, crypto.Hash(0))
+	case *ecdsa.PublicKey:
+		if pub.Curve != elliptic.P384() {
+			return nil, errors.New("plugin index ECDSA signing key must use curve P-384")
+		}
+		digest := sha512.Sum384(data)
+		sig, err = key.Sign(rand.Reader, digest[:], crypto.SHA384)
+	default:
+		return nil, errors.New("plugin index signing key must be Ed25519 or ECDSA P-384")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("signing plugin index: %w", err)
+	}
+	return json.Marshal(Signature{KeyID: keyID, Signature: sig})
 }

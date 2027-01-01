@@ -438,6 +438,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.okta.team_sync.enabled")
 	v.BindEnv("auth.okta.team_sync.group_claim")
 	v.BindEnv("auth.okta.tls.insecure_skip_verify")
+	v.BindEnv("auth.okta.tls.min_version")
 	v.BindEnv("auth.okta.tls.ca_cert_path")
 	v.BindEnv("auth.okta.tls.cert_path")
 	v.BindEnv("auth.okta.tls.key_path")
@@ -465,6 +466,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.generic_oidc.team_sync.enabled")
 	v.BindEnv("auth.generic_oidc.team_sync.group_claim")
 	v.BindEnv("auth.generic_oidc.tls.insecure_skip_verify")
+	v.BindEnv("auth.generic_oidc.tls.min_version")
 	v.BindEnv("auth.generic_oidc.tls.ca_cert_path")
 	v.BindEnv("auth.generic_oidc.tls.cert_path")
 	v.BindEnv("auth.generic_oidc.tls.key_path")
@@ -488,6 +490,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.gitlab.allowed_audiences")
 	v.BindEnv("auth.gitlab.accept_opaque_access_tokens")
 	v.BindEnv("auth.gitlab.tls.insecure_skip_verify")
+	v.BindEnv("auth.gitlab.tls.min_version")
 	v.BindEnv("auth.gitlab.tls.ca_cert_path")
 	v.BindEnv("auth.gitlab.tls.cert_path")
 	v.BindEnv("auth.gitlab.tls.key_path")
@@ -506,6 +509,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.keycloak.team_sync.enabled")
 	v.BindEnv("auth.keycloak.team_sync.group_claim")
 	v.BindEnv("auth.keycloak.tls.insecure_skip_verify")
+	v.BindEnv("auth.keycloak.tls.min_version")
 	v.BindEnv("auth.keycloak.tls.ca_cert_path")
 	v.BindEnv("auth.keycloak.tls.cert_path")
 	v.BindEnv("auth.keycloak.tls.key_path")
@@ -533,6 +537,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.auth0.team_sync.enabled")
 	v.BindEnv("auth.auth0.team_sync.group_claim")
 	v.BindEnv("auth.auth0.tls.insecure_skip_verify")
+	v.BindEnv("auth.auth0.tls.min_version")
 	v.BindEnv("auth.auth0.tls.ca_cert_path")
 	v.BindEnv("auth.auth0.tls.cert_path")
 	v.BindEnv("auth.auth0.tls.key_path")
@@ -555,6 +560,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("server.encryption_key")
 	v.BindEnv("server.encryption_key_file")
 	v.BindEnv("server.allow_unencrypted")
+	v.BindEnv("server.tls.min_version")
 	v.BindEnv("server.tls.cert_path")
 	v.BindEnv("server.tls.key_path")
 	v.BindEnv("server.tls.ca_cert_path")
@@ -615,6 +621,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("search.elasticsearch.flush_interval")
 	v.BindEnv("search.elasticsearch.reindex_on_start")
 	v.BindEnv("search.elasticsearch.tls.insecure_skip_verify")
+	v.BindEnv("search.elasticsearch.tls.min_version")
 	v.BindEnv("search.elasticsearch.tls.ca_cert_path")
 	v.BindEnv("search.elasticsearch.tls.cert_path")
 	v.BindEnv("search.elasticsearch.tls.key_path")
@@ -1118,6 +1125,32 @@ func validate(cfg *Config) error {
 		if cfg.Server.TLS.CertPath == "" || cfg.Server.TLS.KeyPath == "" {
 			return fmt.Errorf("server.tls requires both cert_path and key_path")
 		}
+		if _, err := parseTLSMinVersion(cfg.Server.TLS.MinVersion); err != nil {
+			return fmt.Errorf("server.tls: %w", err)
+		}
+	}
+	clientTLS := []struct {
+		name string
+		cfg  *TLSConfig
+	}{
+		{"auth.okta.tls", providerTLS(cfg.Auth.Okta)},
+		{"auth.generic_oidc.tls", providerTLS(cfg.Auth.GenericOIDC)},
+		{"auth.gitlab.tls", providerTLS(cfg.Auth.GitLab)},
+		{"auth.keycloak.tls", providerTLS(cfg.Auth.Keycloak)},
+		{"auth.auth0.tls", providerTLS(cfg.Auth.Auth0)},
+	}
+	if cfg.Search.Elasticsearch != nil {
+		clientTLS = append(clientTLS, struct {
+			name string
+			cfg  *TLSConfig
+		}{"search.elasticsearch.tls", cfg.Search.Elasticsearch.TLS})
+	}
+	for _, entry := range clientTLS {
+		if entry.cfg != nil {
+			if _, err := parseTLSMinVersion(entry.cfg.MinVersion); err != nil {
+				return fmt.Errorf("%s: %w", entry.name, err)
+			}
+		}
 	}
 
 	if cfg.Pipelines.MaxWorkers < 1 {
@@ -1166,4 +1199,11 @@ func validRedirectHost(host string) bool {
 		}
 	}
 	return true
+}
+
+func providerTLS(p *OAuthProviderConfig) *TLSConfig {
+	if p == nil {
+		return nil
+	}
+	return p.TLS
 }

@@ -129,6 +129,36 @@ func TestLoadConfig_IgnoresRemovedServerTLSSkipVerify(t *testing.T) {
 	}
 }
 
+func TestLoadConfig_TLSMinVersionEnvAndValidation(t *testing.T) {
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	path := t.TempDir() + "/config.yaml"
+	body := "server:\n  tls:\n    cert_path: /certs/tls.crt\n    key_path: /certs/tls.key\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	t.Setenv("MARMOT_SERVER_TLS_MIN_VERSION", "1.3")
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load with 1.3: %v", err)
+	}
+	if config.Server.TLS == nil || config.Server.TLS.MinVersion != "1.3" {
+		t.Fatalf("expected server.tls.min_version 1.3, got %+v", config.Server.TLS)
+	}
+
+	t.Setenv("MARMOT_SERVER_TLS_MIN_VERSION", "1.1")
+	if err := loadConfig(path); err == nil {
+		t.Fatal("expected invalid server.tls.min_version to fail")
+	}
+
+	t.Setenv("MARMOT_SERVER_TLS_MIN_VERSION", "1.3")
+	t.Setenv("MARMOT_AUTH_GENERIC_OIDC_TLS_MIN_VERSION", "1.0")
+	if err := loadConfig(path); err == nil {
+		t.Fatal("expected invalid auth.generic_oidc.tls.min_version to fail")
+	}
+}
+
 func TestLoadConfig_RequestBodyLimits(t *testing.T) {
 	saved := config
 	t.Cleanup(func() { config = saved })

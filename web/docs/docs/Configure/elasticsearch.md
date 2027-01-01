@@ -67,6 +67,7 @@ search:
 | `search.elasticsearch.tls.ca_cert_path`         | Path to CA certificate for verifying the ES server     | -       |
 | `search.elasticsearch.tls.cert_path`            | Path to client certificate for mutual TLS              | -       |
 | `search.elasticsearch.tls.key_path`             | Path to client private key for mutual TLS              | -       |
+| `search.elasticsearch.tls.min_version`          | Minimum TLS version (`1.2` or `1.3`)                   | `1.2`   |
 | `search.elasticsearch.tls.insecure_skip_verify` | Skip server certificate verification; development only | `false` |
 
 ## If Elasticsearch is down

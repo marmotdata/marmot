@@ -126,4 +126,5 @@ auth:
 | `tls.ca_cert_path`         | Path to a PEM-encoded CA certificate to trust        |
 | `tls.cert_path`            | Path to a PEM-encoded client certificate for mTLS    |
 | `tls.key_path`             | Path to the client certificate's private key         |
+| `tls.min_version`          | Minimum TLS version: `1.2` or `1.3` (default: `1.2`) |
 | `tls.insecure_skip_verify` | Skip TLS certificate verification (default: `false`) |
