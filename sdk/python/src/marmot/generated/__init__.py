@@ -62,6 +62,13 @@ __all__ = [
     "ApiKeyError",
     "ApiAttributeError",
     "ApiException",
+    "BadRequestException",
+    "NotFoundException",
+    "UnauthorizedException",
+    "ForbiddenException",
+    "ServiceException",
+    "ConflictException",
+    "UnprocessableEntityException",
     "APIKey",
     "AWSCredentialStatus",
     "AcceptInviteRequest",
@@ -837,6 +844,15 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.exceptions import ApiKeyError as ApiKeyError
     from marmot.generated.exceptions import ApiAttributeError as ApiAttributeError
     from marmot.generated.exceptions import ApiException as ApiException
+    from marmot.generated.exceptions import BadRequestException as BadRequestException
+    from marmot.generated.exceptions import NotFoundException as NotFoundException
+    from marmot.generated.exceptions import UnauthorizedException as UnauthorizedException
+    from marmot.generated.exceptions import ForbiddenException as ForbiddenException
+    from marmot.generated.exceptions import ServiceException as ServiceException
+    from marmot.generated.exceptions import ConflictException as ConflictException
+    from marmot.generated.exceptions import (
+        UnprocessableEntityException as UnprocessableEntityException,
+    )
 
     # import models into sdk package
     from marmot.generated.models.api_key import APIKey as APIKey
@@ -2245,6 +2261,13 @@ else:
         "ApiKeyError": ".exceptions",
         "ApiAttributeError": ".exceptions",
         "ApiException": ".exceptions",
+        "BadRequestException": ".exceptions",
+        "NotFoundException": ".exceptions",
+        "UnauthorizedException": ".exceptions",
+        "ForbiddenException": ".exceptions",
+        "ServiceException": ".exceptions",
+        "ConflictException": ".exceptions",
+        "UnprocessableEntityException": ".exceptions",
         "APIKey": ".models.api_key",
         "AWSCredentialStatus": ".models.aws_credential_status",
         "AcceptInviteRequest": ".models.accept_invite_request",

@@ -394,7 +394,9 @@ class ApiClient:
 
         return self.sanitize_for_serialization(obj_dict)
 
-    def deserialize(self, response_text: str, response_type: str, content_type: str | None):
+    def deserialize(
+        self, response_text: str, response_type: str | object, content_type: str | None
+    ):
         """Deserializes response into an object.
 
         :param response: RESTResponse object to be deserialized.

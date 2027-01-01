@@ -16,6 +16,15 @@ import (
 // swagger:model pluginsdk.RiskTier
 type PluginsdkRiskTier int64
 
+func NewPluginsdkRiskTier(value PluginsdkRiskTier) *PluginsdkRiskTier {
+	return &value
+}
+
+// Pointer returns a pointer to a freshly-allocated PluginsdkRiskTier.
+func (m PluginsdkRiskTier) Pointer() *PluginsdkRiskTier {
+	return &m
+}
+
 // for schema
 var pluginsdkRiskTierEnum []any
 

@@ -12,7 +12,7 @@ VERSION ?= $(shell git describe --tags --always --dirty --match=v* 2> /dev/null 
 LDFLAGS_VERSION=-X "github.com/marmotdata/marmot/internal/cmd.Version=$(VERSION)"
 
 SWAG_VERSION := v1.16.6
-GO_SWAGGER_VERSION := v0.37.0
+GO_SWAGGER_VERSION := v0.38.0
 ACTIONLINT_VERSION := v1.7.12
 UV_VERSION := 0.14
 SWAG := $(shell go env GOPATH)/bin/swag
@@ -149,7 +149,7 @@ verify-rule-ids:
 	scripts/check-rule-ids.sh
 
 # Prose lint (R-WRITE-*) with a pinned Vale over user docs, the UI message catalog, plugin READMEs, agent guidance and the text tools/vale/extract copies out of plugins, CLI help, MCP tools and the docs site's pages: the rule cases in tools/vale/fixtures first, then the files, then the structural docs checks (R-DOC-7, R-DOC-9). Errors fail; make verify-prose VALE_LEVEL=warning also lists the heuristic warnings.
-VALE_VERSION := 3.32.0
+VALE_VERSION := 3.33.2
 VALE ?= bin/tools/vale-$(VALE_VERSION)
 VALE_LEVEL ?= error
 VALE_CONFIG := tools/vale/vale.ini
@@ -305,7 +305,7 @@ sdk-py-generate: swagger sdk-py-install $(SDK_OPENAPI3)
 # generate to tmp path with `generateSourceCodeOnly=true` and cross-reference marmots/generated pyproject.toml
 # when adding an API version, add namespacing
 	rm -rf sdk/python/src/marmot/generated && \
-	docker run --rm -v "$${PWD}:/local" openapitools/openapi-generator-cli:v7.28.0@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30 generate \
+	docker run --rm -v "$${PWD}:/local" openapitools/openapi-generator-cli:v7.29.0@sha256:78b78e238fabfed5bc9359acad3c91e8fe4b88b771a8abb89a4fc34c9dabb6da generate \
 		-i /local/$(SDK_OPENAPI3) \
 		-g python \
 		-o /local/_tmp \
