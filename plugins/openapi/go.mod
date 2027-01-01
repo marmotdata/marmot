@@ -3,9 +3,9 @@ module github.com/marmotdata/marmot/plugins/openapi
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/pb33f/go-yaml v0.2.0
-	github.com/pb33f/libopenapi v0.45.5
+	github.com/pb33f/libopenapi v0.46.0
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )

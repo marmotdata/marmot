@@ -3,10 +3,10 @@ module github.com/marmotdata/marmot/plugins/sqs
 go 1.27.5
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.51.1
-	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.2
-	github.com/aws/smithy-go v1.31.2
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/aws/aws-sdk-go-v2 v1.51.5
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.55.6
+	github.com/aws/smithy-go v1.33.1
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.86.0
@@ -22,8 +22,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.19 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect

@@ -3,13 +3,13 @@ module github.com/marmotdata/marmot/plugins/datacontract
 go 1.27.5
 
 require (
-	github.com/bmatcuk/doublestar/v4 v4.10.0
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/bmatcuk/doublestar/v4 v4.10.9
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/text v0.41.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -76,7 +76,7 @@ require (
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261216131220-24b868333c62 // indirect
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
-	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260729162451-8efbd57d26e0 // indirect
 	google.golang.org/grpc v1.82.1 // indirect

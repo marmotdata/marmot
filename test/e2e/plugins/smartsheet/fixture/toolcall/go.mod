@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/test/e2e/plugins/smartsheet/fixture/toolcall
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.4
+	github.com/marmotdata/plugin-sdk v0.1.6
 	google.golang.org/grpc v1.86.0
 )
 

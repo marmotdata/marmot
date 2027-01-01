@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/marmotdata/marmot/plugins/kafka v0.4.3
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/marmotdata/plugin-sdk v0.1.6
 )
 
 require (
@@ -48,10 +48,10 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
-	github.com/twmb/franz-go v1.22.4 // indirect
+	github.com/twmb/franz-go v1.22.5 // indirect
 	github.com/twmb/franz-go/pkg/kadm v1.20.1 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3 // indirect
-	github.com/twmb/franz-go/pkg/sr v1.9.0 // indirect
+	github.com/twmb/franz-go/pkg/sr v1.10.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261216131220-24b868333c62 // indirect

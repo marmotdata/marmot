@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/hashicorp/go-hclog v1.6.3
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.6
 	google.golang.org/grpc v1.86.0
 )
 

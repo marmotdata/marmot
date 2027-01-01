@@ -3,14 +3,14 @@ module github.com/marmotdata/marmot/plugins/kafka
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
-	github.com/twmb/franz-go v1.22.4
+	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
-	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261217003941-4c0e0b0782a0
+	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261231053241-b6f40ecbbee8
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3
-	github.com/twmb/franz-go/pkg/sr v1.9.0
+	github.com/twmb/franz-go/pkg/sr v1.10.0
 	google.golang.org/grpc v1.86.0
 )
 

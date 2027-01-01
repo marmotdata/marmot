@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	cloud.google.com/go/datacatalog v1.36.0
 	cloud.google.com/go/dataplex v1.40.0
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/oauth2 v0.38.0

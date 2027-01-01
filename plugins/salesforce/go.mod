@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/marmotdata/plugin-sdk v0.1.5
+	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.86.0

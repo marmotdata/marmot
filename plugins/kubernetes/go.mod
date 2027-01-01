@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/kubernetes
 go 1.27.5
 
 require (
-	github.com/google/cel-go v0.31.0
+	cel.dev/cel-go v0.33.5
 	github.com/marmotdata/plugin-sdk v0.1.6
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
@@ -12,7 +12,7 @@ require (
 	k8s.io/api v0.38.0
 	k8s.io/apimachinery v0.38.0
 	k8s.io/client-go v0.38.0
-	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
+	k8s.io/utils v0.0.0-20261228143213-df350c747765
 )
 
 require (
