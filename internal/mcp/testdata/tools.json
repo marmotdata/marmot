@@ -3050,7 +3050,7 @@
               "type": "string"
             },
             "tags": {
-              "description": "Only assets carrying these tags, such as pii",
+              "description": "Only assets carrying any of these tags, such as pii",
               "items": {
                 "type": "string"
               },
@@ -4053,7 +4053,7 @@
               "type": "string"
             },
             "tags": {
-              "description": "Only assets carrying these tags, such as pii",
+              "description": "Only assets carrying any of these tags, such as pii",
               "items": {
                 "type": "string"
               },
@@ -5203,7 +5203,7 @@
               "type": "string"
             },
             "tags": {
-              "description": "Only assets carrying these tags, such as pii",
+              "description": "Only assets carrying any of these tags, such as pii",
               "items": {
                 "type": "string"
               },
